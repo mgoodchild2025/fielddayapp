@@ -53,3 +53,17 @@ export function kudosAlert(giverShortName: string, kind: string, opponent: boole
     body: opponent ? 'From the other team. That is some respect 👏' : 'From a teammate 👏',
   }
 }
+
+/** One of the team's games on the same night, for the Kudos card's game switcher. */
+export interface KudosNightGame { gameId: string; opponent: string; at: string; done: boolean }
+
+/**
+ * Where "Next" goes after giving kudos: the first later game tonight the viewer
+ * hasn't given kudos in, else the first earlier one; null when every game is done.
+ */
+export function nextKudosGame(games: KudosNightGame[], currentId: string): KudosNightGame | null {
+  const sorted = [...games].sort((a, b) => a.at.localeCompare(b.at))
+  const i = sorted.findIndex((g) => g.gameId === currentId)
+  const open = (g: KudosNightGame) => g.gameId !== currentId && !g.done
+  return sorted.slice(i + 1).find(open) ?? sorted.slice(0, Math.max(i, 0)).find(open) ?? null
+}

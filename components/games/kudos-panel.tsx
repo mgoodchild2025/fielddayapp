@@ -1,11 +1,12 @@
 'use client'
 
+import Link from 'next/link'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { giveKudos } from '@/actions/kudos'
 import { safeAction } from '@/lib/action-errors'
 import { announce } from '@/lib/announce'
-import { KUDOS_KINDS, kudosMeta, summarizeKudos } from '@/lib/kudos'
+import { KUDOS_KINDS, kudosMeta, nextKudosGame, summarizeKudos, type KudosNightGame } from '@/lib/kudos'
 
 export interface KudosPlayer { userId: string; name: string }
 
@@ -14,8 +15,10 @@ export interface KudosPlayer { userId: string; name: string }
  * fixed list. One per player per game (tap another to change it). The
  * viewer's own kudos from this game show underneath.
  */
-export function KudosPanel({ gameId, open, teams, given: initialGiven, received }: {
+export function KudosPanel({ gameId, open, teams, given: initialGiven, received, nightGames = [] }: {
   gameId: string
+  /** The team's started games tonight (2+ = show the game switcher), in order. */
+  nightGames?: KudosNightGame[]
   /** Giving is open (from the start of the game for 3 days). */
   open: boolean
   teams: { name: string; mine: boolean; players: KudosPlayer[] }[]
@@ -29,6 +32,9 @@ export function KudosPanel({ gameId, open, teams, given: initialGiven, received 
   const [pending, start] = useTransition()
   const summary = summarizeKudos(received)
   const sentCount = Object.keys(given).length
+  // This game counts as done as soon as the viewer sends one here.
+  const night = nightGames.map((g) => (g.gameId === gameId ? { ...g, done: g.done || sentCount > 0 } : g))
+  const next = sentCount > 0 ? nextKudosGame(night, gameId) : null
 
   function send(player: KudosPlayer, kind: string) {
     const before = given[player.userId]
@@ -63,6 +69,31 @@ export function KudosPanel({ gameId, open, teams, given: initialGiven, received 
           <span className="font-semibold">You got kudos this game: </span>
           {summary.map((k) => `${k.emoji} ${k.label}${k.count > 1 ? ` ×${k.count}` : ''}`).join(' · ')}
         </p>
+      )}
+
+      {open && night.length > 1 && (
+        <nav aria-label="Tonight's games" className="mt-2 -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+          {night.map((g) => {
+            const current = g.gameId === gameId
+            return (
+              <Link
+                key={g.gameId}
+                href={`/games/${g.gameId}#kudos`}
+                prefetch={false}
+                aria-current={current ? 'page' : undefined}
+                className={`press inline-flex shrink-0 items-center min-h-10 rounded-full border px-3 text-sm font-medium whitespace-nowrap ${
+                  current ? 'border-brand-primary bg-brand-primary text-on-brand'
+                  : g.done ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
+                  : 'border-gray-300 bg-white text-gray-800 hover:bg-gray-50'
+                }`}
+              >
+                vs {g.opponent}
+                {g.done && <span aria-hidden className="ml-1">✓</span>}
+                {g.done && <span className="sr-only"> (kudos given)</span>}
+              </Link>
+            )
+          })}
+        </nav>
       )}
 
       {open && (
@@ -121,6 +152,17 @@ export function KudosPanel({ gameId, open, teams, given: initialGiven, received 
               )}
             </div>
           ))}
+          {next && (
+            <p className="fd-fade-in mt-3">
+              <Link
+                href={`/games/${next.gameId}#kudos`}
+                prefetch={false}
+                className="press inline-flex items-center min-h-10 text-sm font-semibold text-brand-ink"
+              >
+                Next: kudos for the game vs {next.opponent} →
+              </Link>
+            </p>
+          )}
         </>
       )}
     </section>

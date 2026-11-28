@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isKudosKind, kudosOpen, summarizeKudos, kudosAlert } from './kudos'
+import { isKudosKind, kudosOpen, summarizeKudos, kudosAlert, nextKudosGame } from './kudos'
 
 describe('kudos', () => {
   it('only the fixed kinds', () => {
@@ -21,5 +21,15 @@ describe('kudos', () => {
   })
   it('alert wording', () => {
     expect(kudosAlert('Sam L.', 'clutch', true)).toEqual({ title: 'Sam L. gave you kudos: 🧊 Clutch', body: 'From the other team. That is some respect 👏' })
+  })
+})
+
+describe('nextKudosGame', () => {
+  const g = (gameId: string, at: string, done = false) => ({ gameId, opponent: gameId, at, done })
+  it('goes forward first, then back to an earlier game, then nowhere', () => {
+    const night = [g('c', '2026-11-28T03:00:00Z'), g('a', '2026-11-28T01:00:00Z'), g('b', '2026-11-28T02:00:00Z')]
+    expect(nextKudosGame(night, 'a')?.gameId).toBe('b')
+    expect(nextKudosGame(night, 'c')?.gameId).toBe('a')
+    expect(nextKudosGame([g('a', '1', true), g('b', '2'), g('c', '3', true)], 'b')).toBeNull()
   })
 })
