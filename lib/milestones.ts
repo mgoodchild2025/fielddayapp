@@ -9,8 +9,8 @@
  * SEEN is the browser's business (the dashboard celebrates each once).
  *
  * "Games" are the games the player's team played while they were on it — the
- * app records RSVPs, not per-game attendance — so the copy says "games with
- * your team", never "games you attended". Pure; tested in milestones.test.ts.
+ * app records RSVPs, not per-game attendance — so the copy says "team games"
+ * (one team or several), never "games you attended". Pure; tested in milestones.test.ts.
  */
 
 export type MilestoneKind = 'events' | 'games' | 'sessions' | 'teammates' | 'years'
@@ -38,7 +38,7 @@ export interface Milestone {
   icon: string
   /** Short chip text: "25 games". */
   title: string
-  /** Sentence for the celebration: "25 games with your team at Kaboom." */
+  /** Sentence for the celebration: "25 team games at Kaboom." */
   description: string
 }
 
@@ -65,7 +65,7 @@ function describe(kind: MilestoneKind, n: number, orgName: string): { title: str
         ? { title: 'First event', description: `Your first event with ${orgName}. Welcome!` }
         : { title: `${n} events`, description: `You've joined ${n} events with ${orgName}.` }
     case 'games':
-      return { title: `${n} games`, description: `${n} games with your team at ${orgName}.` }
+      return { title: `${n} games`, description: `${n} team games at ${orgName}.` }
     case 'sessions':
       return { title: `${n} drop-ins`, description: `You've come out to ${n} drop-in sessions.` }
     case 'teammates':
