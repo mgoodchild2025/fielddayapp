@@ -250,7 +250,11 @@ async function alertTeamNight(db: Db, orgId: string, tz: string, teamId: string,
   if (userIds.length === 0) return
 
   const link = lastGame
-    ? { game_id: lastGame.gameId, href: `/games/${lastGame.gameId}#result`, link_label: 'See your result card' }
+    ? {
+        game_id: lastGame.gameId, href: `/games/${lastGame.gameId}#result`, link_label: 'See your result card',
+        // Kudos open for 3 days from kickoff; result alerts are only sent for fresh games.
+        href2: `/games/${lastGame.gameId}#kudos`, link_label2: 'Give kudos 👏',
+      }
     : { href: last.slug ? `/events/${last.slug}?tab=bracket` : '/dashboard', link_label: 'See the bracket' }
   await createNotifications(userIds.map((userId) => ({
     organization_id: orgId,

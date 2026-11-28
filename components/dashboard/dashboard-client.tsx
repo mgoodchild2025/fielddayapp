@@ -178,6 +178,8 @@ interface Props {
   streakNextDay?: string | null
   /** Today (org time) is the player's birthday. */
   birthdayToday?: boolean
+  /** A recent game still open for kudos that the player hasn't given any for. */
+  kudosPrompt?: { gameId: string; when: string; opponent: string } | null
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -414,6 +416,22 @@ function StreakLine({ text }: { text: string }) {
   )
 }
 
+// ── KudosPromptLine ──────────────────────────────────────────────────────────
+// "👏 Give kudos from last night's game vs Net Results →" — shown until the
+// player gives one for that game, or the 3-day kudos window closes.
+function KudosPromptLine({ prompt }: { prompt: { gameId: string; when: string; opponent: string } }) {
+  return (
+    <p className="mt-2">
+      <Link
+        href={`/games/${prompt.gameId}#kudos`}
+        className="press inline-flex items-center min-h-10 rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-sm font-medium text-sky-900 hover:bg-sky-100"
+      >
+        👏 Give kudos from {prompt.when} vs {prompt.opponent} →
+      </Link>
+    </p>
+  )
+}
+
 // ── SameDayGameRow ────────────────────────────────────────────────────────────
 // A compact RSVP row for a game later the same day. Controlled by the parent so
 // the hero can cascade its status to every same-day game at once.
@@ -608,7 +626,7 @@ function MyCardSection({ myCardBio, myCareer, myCardHref, hasCardBio, myCardGaps
   )
 }
 
-export function DashboardClient({ firstName, orgName = 'this site', timezone, nextItem, callOffs = [], scorekeeping = [], nextSessions = [], sameDayGames = [], teams, pendingActions, medals = [], myCardBio = null, myCareer = null, myCardHref = null, hasCardBio = false, myCardGaps = [], askToShowCard = false, showShop = false, streak = null, streakNextDay = null, birthdayToday = false }: Props) {
+export function DashboardClient({ firstName, orgName = 'this site', timezone, nextItem, callOffs = [], scorekeeping = [], nextSessions = [], sameDayGames = [], teams, pendingActions, medals = [], myCardBio = null, myCareer = null, myCardHref = null, hasCardBio = false, myCardGaps = [], askToShowCard = false, showShop = false, streak = null, streakNextDay = null, birthdayToday = false, kudosPrompt = null }: Props) {
   // The medal celebration nudges a photo onto the card the medal now sits on.
   const milestoneStrip = myCareer?.milestoneStats
     ? <MilestoneStrip stats={myCareer.milestoneStats} orgName={orgName} storageKey={`fd-milestones-seen:${orgName}`} />
@@ -725,6 +743,7 @@ export function DashboardClient({ firstName, orgName = 'this site', timezone, ne
           </h1>
           {streakText && <StreakLine text={streakText} />}
         {birthdayToday && <BirthdayBanner firstName={firstName} orgName={orgName} storageKey={`fd-birthday:${orgName}`} />}
+        {kudosPrompt && <KudosPromptLine prompt={kudosPrompt} />}
           {medals.length > 0 && (
             <div className="mt-3">
               <MedalCase medals={medals} isOwner title="Your trophy case" cardNudge={medalCardNudge} />
@@ -766,6 +785,7 @@ export function DashboardClient({ firstName, orgName = 'this site', timezone, ne
         </h1>
         {streakText && <StreakLine text={streakText} />}
         {birthdayToday && <BirthdayBanner firstName={firstName} orgName={orgName} storageKey={`fd-birthday:${orgName}`} />}
+        {kudosPrompt && <KudosPromptLine prompt={kudosPrompt} />}
       </div>
 
       {/* Order = what a player needs first: to-dos, then the next game/session

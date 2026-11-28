@@ -170,6 +170,10 @@ export function NotificationBell({ initialNotifications, dropUp = false, tabBar 
             // roster" but only carried team_url, so the bell row had nothing to tap.
             const genericHref = (n.data?.href as string | undefined) ?? (n.data?.team_url as string | undefined)
             const genericLabel = (n.data?.link_label as string | undefined) ?? (n.data?.href ? 'View →' : n.data?.team_url ? 'Go to team →' : 'View →')
+            // An optional second link (data.href2 + link_label2), e.g. a result
+            // alert's "Give kudos" beside "See your result card".
+            const secondHref = n.data?.href2 as string | undefined
+            const secondLabel = (n.data?.link_label2 as string | undefined) ?? 'View →'
             const requestId = n.data?.request_id as string | undefined
             const isJoinRequest = n.type === 'join_request' && requestId
             const isActioning = actioningId === n.id
@@ -219,17 +223,32 @@ export function NotificationBell({ initialNotifications, dropUp = false, tabBar 
                         View Invite →
                       </Link>
                     ) : genericHref ? (
-                      <Link
-                        href={genericHref}
-                        onClick={() => {
-                          markNotificationRead(n.id)
-                          setNotifications((prev) => prev.filter((x) => x.id !== n.id))
-                          close()
-                        }}
-                        className="inline-flex items-center min-h-10 text-sm font-semibold text-brand-ink"
-                      >
-                        {genericLabel}
-                      </Link>
+                      <span className="flex items-center gap-4">
+                        {secondHref && (
+                          <Link
+                            href={secondHref}
+                            onClick={() => {
+                              markNotificationRead(n.id)
+                              setNotifications((prev) => prev.filter((x) => x.id !== n.id))
+                              close()
+                            }}
+                            className="inline-flex items-center min-h-10 text-sm font-semibold text-brand-ink"
+                          >
+                            {secondLabel}
+                          </Link>
+                        )}
+                        <Link
+                          href={genericHref}
+                          onClick={() => {
+                            markNotificationRead(n.id)
+                            setNotifications((prev) => prev.filter((x) => x.id !== n.id))
+                            close()
+                          }}
+                          className="inline-flex items-center min-h-10 text-sm font-semibold text-brand-ink"
+                        >
+                          {genericLabel}
+                        </Link>
+                      </span>
                     ) : null}
                   </div>
                 )}
