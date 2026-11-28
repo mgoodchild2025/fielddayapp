@@ -17,7 +17,8 @@ import { BackLink } from '@/components/ui/back-link'
 import { ResultCardShare } from '@/components/games/result-card-share'
 import { RivalryCard } from '@/components/games/rivalry-card'
 import { KudosPanel, type KudosPlayer } from '@/components/games/kudos-panel'
-import { kudosOpen } from '@/lib/kudos'
+import { kudosOpen, type KudosNightGame } from '@/lib/kudos'
+import { orgNight } from '@/lib/game-result'
 import { displayName } from '@/lib/team-cards'
 import { loadRivalry } from '@/lib/rivalry-load'
 import { isRivalry } from '@/lib/rivalry'
@@ -251,6 +252,32 @@ export default async function GameMatchupPage({
           .or(`from_user_id.eq.${user.id},to_user_id.eq.${user.id}`),
       ]).catch(() => null)
     : Promise.resolve(null)
+  // The team's other games tonight (already started), so the Kudos card can
+  // switch between them — tournament nights are several games.
+  const nightGamesPromise = kudosIsOpen && myTeamId && rawGame.scheduled_at
+    ? (async () => {
+        const at = Date.parse(rawGame.scheduled_at!)
+        const { data: rows } = await db.from('games')
+          .select('id, scheduled_at, status, home_team_id, away_team_id, home:teams!games_home_team_id_fkey(name), away:teams!games_away_team_id_fkey(name)')
+          .eq('organization_id', org.id)
+          .or(`home_team_id.eq.${myTeamId},away_team_id.eq.${myTeamId}`)
+          .gte('scheduled_at', new Date(at - 16 * 3600_000).toISOString())
+          .lte('scheduled_at', new Date(at + 16 * 3600_000).toISOString())
+          .not('status', 'in', '(cancelled,postponed)')
+        const night = orgNight(rawGame.scheduled_at!, timezone)
+        const games = (rows ?? []).filter((g) => g.scheduled_at && g.home_team_id && g.away_team_id
+          && orgNight(g.scheduled_at, timezone) === night && kudosOpen(g.scheduled_at, g.status, nowMs))
+        if (games.length < 2) return []
+        const { data: mine } = await db.from('kudos').select('game_id')
+          .eq('organization_id', org.id).eq('from_user_id', user.id).in('game_id', games.map((g) => g.id))
+        const done = new Set((mine ?? []).map((k) => k.game_id))
+        return games.map((g): KudosNightGame => {
+          const raw = (g.home_team_id === myTeamId ? g.away : g.home) as unknown
+          const opp = (Array.isArray(raw) ? raw[0] : raw) as { name?: string } | null
+          return { gameId: g.id, opponent: opp?.name ?? 'Opponent', at: g.scheduled_at!, done: done.has(g.id) }
+        }).sort((a, b) => a.at.localeCompare(b.at))
+      })().catch(() => [] as KudosNightGame[])
+    : Promise.resolve([] as KudosNightGame[])
 
   // ── Head-to-head data (same league, both teams must exist) ───────────────
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -545,7 +572,7 @@ export default async function GameMatchupPage({
         </div>
 
         {kudosView && (
-          <KudosPanel gameId={gameId} open={kudosIsOpen && !isCancelled && !isPostponed} teams={kudosView.teams} given={kudosView.given} received={kudosView.received} />
+          <KudosPanel gameId={gameId} nightGames={await nightGamesPromise} open={kudosIsOpen && !isCancelled && !isPostponed} teams={kudosView.teams} given={kudosView.given} received={kudosView.received} />
         )}
 
         {rivalry && rivalA && rivalB && (
