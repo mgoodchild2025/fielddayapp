@@ -30,6 +30,7 @@ import { getMyScorekeeperEvents } from '@/lib/scorekeeper-events'
 import { canAccess } from '@/lib/features'
 import type { Metadata } from 'next'
 import { formatDollars } from '@/lib/money'
+import { kudosOpen } from '@/lib/kudos'
 
 export const metadata: Metadata = { title: 'Home' }
 
@@ -325,7 +326,7 @@ export default async function DashboardPage() {
       // Recent past games with scores
 
       db.from('games').select(`
-        id, scheduled_at, home_team_id, away_team_id, is_exhibition,
+        id, scheduled_at, status, home_team_id, away_team_id, is_exhibition,
         home_team:teams!games_home_team_id_fkey(id, name),
         away_team:teams!games_away_team_id_fkey(id, name),
         game_results(home_score, away_score, status)
@@ -612,6 +613,30 @@ export default async function DashboardPage() {
     location: (s.location_override ?? null) as string | null,
   }))
 
+  // ── "Give kudos" prompt: the latest game of the player's that's still open
+  // for kudos (kickoff → 3 days), until they've given at least one for it.
+  let kudosPrompt: { gameId: string; when: string; opponent: string } | null = null
+  {
+    const nowMs = Date.parse(now)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const g = (recentGamesRaw as any[]).find((x) =>
+      x.home_team_id && x.away_team_id && kudosOpen(x.scheduled_at, x.status ?? null, nowMs))
+    if (g) {
+      const { data: given } = await db.from('kudos').select('id')
+        .eq('organization_id', org.id).eq('game_id', g.id).eq('from_user_id', user.id).limit(1)
+      if (!given || given.length === 0) {
+        const day = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d)
+        const gameDay = day(new Date(g.scheduled_at))
+        const when = gameDay === day(new Date(nowMs)) ? "tonight's game"
+          : gameDay === day(new Date(nowMs - 24 * 60 * 60 * 1000)) ? "last night's game"
+          : `${new Intl.DateTimeFormat('en-CA', { timeZone: timezone, weekday: 'long' }).format(new Date(g.scheduled_at))}'s game`
+        const mineHome = teamIdSet.has(g.home_team_id)
+        const opp = mineHome ? g.away_team : g.home_team
+        kudosPrompt = { gameId: g.id, when, opponent: (Array.isArray(opp) ? opp[0] : opp)?.name ?? 'the other team' }
+      }
+    }
+  }
+
   // The game hero shows games only now.
   // The streak line asks "you in for Friday?" only for a game later THIS week.
   const streakNextDay = nextGameItem && weekOf(nextGameItem.scheduledAt, timezone) === weekOf(now, timezone)
@@ -834,6 +859,7 @@ export default async function DashboardPage() {
           streak={await streakPromise}
           streakNextDay={streakNextDay}
           birthdayToday={birthdayToday}
+          kudosPrompt={kudosPrompt}
           callOffs={callOffs}
           nextSessions={nextSessionItems}
           sameDayGames={sameDayGames}
