@@ -139,7 +139,8 @@ export function MobileBottomNavClient({ signedIn, area = 'site' }: { signedIn: b
       // hides the top nav's bell + hamburger while it's on the page.
       data-mobile-tab-bar=""
       className="fd-bar-light md:hidden print:hidden fixed bottom-0 inset-x-0 z-50"
-      style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+      // view-transition-name: stays on top while pages fade (globals.css)
+      style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)', viewTransitionName: 'fd-tab-bar' }}
       aria-label="Mobile navigation"
     >
       <div className="flex items-end">{items}</div>
