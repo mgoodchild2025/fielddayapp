@@ -10,6 +10,10 @@ export const KUDOS_KINDS = [
   { kind: 'teammate', emoji: '🙌', label: 'Great teammate' },
   { kind: 'clutch', emoji: '🧊', label: 'Clutch' },
   { kind: 'leader', emoji: '📣', label: 'Leader' },
+  { kind: 'mic_drop', emoji: '🎤', label: 'Mic drop' },
+  { kind: 'mind_games', emoji: '🧠', label: 'Psychological warfare' },
+  { kind: 'rent_free', emoji: '🏠', label: 'Rent free' },
+  { kind: 'red_card_risk', emoji: '🟥', label: 'Red card risk' },
 ] as const
 
 export type KudosKind = (typeof KUDOS_KINDS)[number]['kind']

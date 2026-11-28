@@ -4,6 +4,7 @@ import { isKudosKind, kudosOpen, summarizeKudos, kudosAlert } from './kudos'
 describe('kudos', () => {
   it('only the fixed kinds', () => {
     expect(isKudosKind('hustle')).toBe(true)
+    expect(isKudosKind('red_card_risk')).toBe(true)
     expect(isKudosKind('<b>rude</b>')).toBe(false)
   })
   it('open from the start of the game for 3 days, never for cancelled games', () => {
