@@ -558,3 +558,44 @@ body { --fd-toast-bottom: 32px; }
     }
   }
 }
+
+/* ── Page transitions ──────────────────────────────────────────────────────
+   PageTransition (components/layout/page-transition.tsx) gives the page
+   leaving `fd-page-out` and the page arriving `fd-page-in`: the old page
+   fades out fast, the new one fades in and rises 6px. The org nav and the
+   tab bar are named and never animate, so only the content changes.
+   Unlayered on purpose. */
+::view-transition {
+  /* Taps during the fade reach the new page instead of being swallowed. */
+  pointer-events: none;
+}
+::view-transition-old(.fd-page-out) {
+  animation: 120ms ease-in both fd-vt-fade-out;
+}
+::view-transition-new(.fd-page-in) {
+  animation:
+    200ms var(--ease-snap, cubic-bezier(0.2, 0.9, 0.1, 1)) 40ms both fd-vt-fade-in,
+    260ms var(--ease-snap, cubic-bezier(0.2, 0.9, 0.1, 1)) both fd-vt-rise;
+}
+::view-transition-group(fd-org-nav),
+::view-transition-group(fd-tab-bar) {
+  animation: none;
+  z-index: 100;
+}
+::view-transition-old(fd-org-nav),
+::view-transition-old(fd-tab-bar) {
+  display: none;
+}
+::view-transition-new(fd-org-nav),
+::view-transition-new(fd-tab-bar) {
+  animation: none;
+}
+@keyframes fd-vt-fade-out { to { opacity: 0; } }
+@keyframes fd-vt-fade-in { from { opacity: 0; } }
+@keyframes fd-vt-rise { from { translate: 0 6px; } }
+@media (prefers-reduced-motion: reduce) {
+  /* Fade only: no movement. */
+  ::view-transition-new(.fd-page-in) {
+    animation: 160ms ease-out both fd-vt-fade-in;
+  }
+}

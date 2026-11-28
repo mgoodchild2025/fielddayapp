@@ -118,7 +118,8 @@ export async function OrgNav({ org, logoUrl }: OrgNavProps) {
       )}
     <nav
       className="fd-bar-brand sticky top-0 z-40 border-b border-white/10"
-      style={{ color: 'white' }}
+      // view-transition-name: holds still while pages fade (globals.css)
+      style={{ color: 'white', viewTransitionName: 'fd-org-nav' }}
     >
       <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
 
