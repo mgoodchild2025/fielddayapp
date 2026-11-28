@@ -322,7 +322,7 @@ export default async function GameMatchupPage({
   const hasH2hHistory = homeWins + awayWins + draws > 0
   const rivalryRaw = await rivalryPromise
   const kudosData = await kudosPromise
-  let kudosView: { teams: { name: string; mine: boolean; players: KudosPlayer[] }[]; given: Record<string, string>; received: string[] } | null = null
+  let kudosView: { teams: { name: string; mine: boolean; players: KudosPlayer[] }[]; given: Record<string, string>; received: { kind: string; from: string }[] } | null = null
   if (kudosData) {
     const [{ data: roster }, { data: kudosRows }] = kudosData
     const playersOf = (teamId: string): KudosPlayer[] => (roster ?? [])
@@ -330,13 +330,21 @@ export default async function GameMatchupPage({
       .map((m) => ({ userId: m.user_id!, name: displayName((Array.isArray(m.profile) ? m.profile[0] : m.profile as { full_name?: string | null } | null)?.full_name, 'short') }))
       .sort((a, b) => a.name.localeCompare(b.name))
     const otherId = myTeamId === homeTeamId ? awayTeamId! : homeTeamId!
+    // Who gave the viewer each kudos — names from profiles (the roster above
+    // is only loaded while giving is open; received kudos show for good).
+    const receivedRows = (kudosRows ?? []).filter((k) => k.to_user_id === user.id)
+    const giverIds = [...new Set(receivedRows.map((k) => k.from_user_id))]
+    const { data: givers } = giverIds.length > 0
+      ? await db.from('profiles').select('id, full_name').in('id', giverIds)
+      : { data: [] as { id: string; full_name: string | null }[] }
+    const giverName = new Map((givers ?? []).map((p) => [p.id, displayName(p.full_name, 'short')]))
     kudosView = {
       teams: [
         { name: (myTeamId === homeTeamId ? homeTeam : awayTeam)?.name ?? 'Your team', mine: true, players: playersOf(myTeamId!) },
         { name: (myTeamId === homeTeamId ? awayTeam : homeTeam)?.name ?? 'Opponents', mine: false, players: playersOf(otherId) },
       ],
       given: Object.fromEntries((kudosRows ?? []).filter((k) => k.from_user_id === user.id).map((k) => [k.to_user_id, k.kind])),
-      received: (kudosRows ?? []).filter((k) => k.to_user_id === user.id).map((k) => k.kind),
+      received: receivedRows.map((k) => ({ kind: k.kind, from: giverName.get(k.from_user_id) ?? 'A player' })),
     }
   }
   const rivalry = rivalryRaw && isRivalry(rivalryRaw) ? rivalryRaw : null

@@ -45,6 +45,26 @@ export function summarizeKudos(kinds: string[]): { kind: string; emoji: string; 
     .map(([kind, count]) => ({ kind, count, ...kudosMeta(kind) }))
 }
 
+/** "Sam L.", "Sam L. and Jo P.", "Sam L., Jo P. and Ana R." */
+export function joinNames(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? ''
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+}
+
+/**
+ * The viewer's received kudos for one game, grouped by kind with who gave
+ * each: [{ emoji: '🧊', label: 'Clutch', from: ['Jo P.', 'Sam L.'] }, …] —
+ * most-given kind first (ties in list order), names alphabetical.
+ */
+export function groupReceivedKudos(rows: { kind: string; from: string }[]): { kind: string; emoji: string; label: string; from: string[] }[] {
+  const byKind = new Map<string, string[]>()
+  for (const r of rows) byKind.set(r.kind, [...(byKind.get(r.kind) ?? []), r.from])
+  return summarizeKudos(rows.map((r) => r.kind)).map((k) => ({
+    kind: k.kind, emoji: k.emoji, label: k.label,
+    from: [...(byKind.get(k.kind) ?? [])].sort((a, b) => a.localeCompare(b)),
+  }))
+}
+
 /** The receiver's alert: "Sam L. gave you kudos: 💥 Great play". */
 export function kudosAlert(giverShortName: string, kind: string, opponent: boolean): { title: string; body: string } {
   const m = kudosMeta(kind)

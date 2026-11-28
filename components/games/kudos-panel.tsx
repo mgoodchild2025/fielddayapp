@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { giveKudos } from '@/actions/kudos'
 import { safeAction } from '@/lib/action-errors'
 import { announce } from '@/lib/announce'
-import { KUDOS_KINDS, kudosMeta, nextKudosGame, summarizeKudos, type KudosNightGame } from '@/lib/kudos'
+import { KUDOS_KINDS, groupReceivedKudos, joinNames, kudosMeta, nextKudosGame, type KudosNightGame } from '@/lib/kudos'
 
 export interface KudosPlayer { userId: string; name: string }
 
@@ -24,13 +24,13 @@ export function KudosPanel({ gameId, open, teams, given: initialGiven, received,
   teams: { name: string; mine: boolean; players: KudosPlayer[] }[]
   /** toUserId → kind the viewer already gave in this game. */
   given: Record<string, string>
-  /** Kinds the viewer received in this game. */
-  received: string[]
+  /** Kudos the viewer received in this game, with who gave each. */
+  received: { kind: string; from: string }[]
 }) {
   const [given, setGiven] = useState(initialGiven)
   const [picking, setPicking] = useState<KudosPlayer | null>(null)
   const [pending, start] = useTransition()
-  const summary = summarizeKudos(received)
+  const summary = groupReceivedKudos(received)
   const sentCount = Object.keys(given).length
   // This game counts as done as soon as the viewer sends one here.
   const night = nightGames.map((g) => (g.gameId === gameId ? { ...g, done: g.done || sentCount > 0 } : g))
@@ -65,10 +65,18 @@ export function KudosPanel({ gameId, open, teams, given: initialGiven, received,
       <h2 id="kudos-heading" className="text-xs font-semibold uppercase tracking-wide text-gray-500">Kudos 👏</h2>
 
       {summary.length > 0 && (
-        <p className="mt-2 text-sm text-gray-800">
-          <span className="font-semibold">You got kudos this game: </span>
-          {summary.map((k) => `${k.emoji} ${k.label}${k.count > 1 ? ` ×${k.count}` : ''}`).join(' · ')}
-        </p>
+        <div className="mt-2 text-sm text-gray-800">
+          <p className="font-semibold">You got kudos this game</p>
+          <ul className="mt-1 space-y-1">
+            {summary.map((k) => (
+              <li key={k.kind}>
+                <span aria-hidden>{k.emoji} </span>
+                <span className="font-medium">{k.label}</span>
+                <span className="text-gray-600"> from {joinNames(k.from)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {open && night.length > 1 && (
