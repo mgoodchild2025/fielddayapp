@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isKudosKind, kudosOpen, summarizeKudos, kudosAlert, nextKudosGame } from './kudos'
+import { isKudosKind, kudosOpen, summarizeKudos, kudosAlert, nextKudosGame, joinNames, groupReceivedKudos } from './kudos'
 
 describe('kudos', () => {
   it('only the fixed kinds', () => {
@@ -31,5 +31,21 @@ describe('nextKudosGame', () => {
     expect(nextKudosGame(night, 'a')?.gameId).toBe('b')
     expect(nextKudosGame(night, 'c')?.gameId).toBe('a')
     expect(nextKudosGame([g('a', '1', true), g('b', '2'), g('c', '3', true)], 'b')).toBeNull()
+  })
+})
+
+describe('who gave kudos', () => {
+  it('joins names', () => {
+    expect(joinNames(['A'])).toBe('A')
+    expect(joinNames(['A', 'B'])).toBe('A and B')
+    expect(joinNames(['A', 'B', 'C'])).toBe('A, B and C')
+  })
+  it('groups by kind, most first, names sorted', () => {
+    expect(groupReceivedKudos([
+      { kind: 'hustle', from: 'Sam L.' }, { kind: 'clutch', from: 'Jo P.' }, { kind: 'clutch', from: 'Ana R.' },
+    ])).toEqual([
+      { kind: 'clutch', emoji: '🧊', label: 'Clutch', from: ['Ana R.', 'Jo P.'] },
+      { kind: 'hustle', emoji: '🏃', label: 'Hustle', from: ['Sam L.'] },
+    ])
   })
 })
