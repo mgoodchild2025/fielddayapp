@@ -10,6 +10,7 @@ import { formatGameTime } from '@/lib/format-time'
 import { createNotifications } from '@/lib/notify'
 import { pushConfigured } from '@/lib/push'
 import { decideReminderChannels } from '@/lib/reminder-channels'
+import { loadRsvpTarget, rsvpColumn, type RsvpTarget } from '@/lib/rsvp-target'
 import {
   rsvpAlertFor, rsvpRecipients, activeOrganizerIds, rsvpMessage,
   TEAM_MANAGER_ROLES, type RsvpAlert, type RsvpStatus,
@@ -37,46 +38,46 @@ export async function upsertRsvp(gameId: string, teamId: string, status: 'in' | 
   // The caller may only RSVP for a team they actually play on, for a game that
   // team is actually in. Without this any signed-in user could write an RSVP
   // against any team — corrupting that team's attendance count and firing a
-  // real SMS to its captain.
-  const [{ data: game }, { data: membership }, { data: previousRsvp }] = await Promise.all([
-    db.from('games')
-      .select('home_team_id, away_team_id, league_id')
-      .eq('id', gameId)
-      .eq('organization_id', org.id)
-      .maybeSingle(),
+  // real SMS to its captain. The id is a regular game OR a playoff match
+  // (lib/rsvp-target.ts, migration 212).
+  const [target, { data: membership }] = await Promise.all([
+    loadRsvpTarget(db, org.id, gameId),
     db.from('team_members')
       .select('id')
       .eq('team_id', teamId)
       .eq('user_id', user.id)
       .eq('status', 'active')
       .maybeSingle(),
-    // The previous answer decides whether this is news: a change back to "in"
-    // after saying "out" must reach the people who were told they were out.
-    db.from('game_rsvps')
-      .select('status')
-      .eq('game_id', gameId)
-      .eq('user_id', user.id)
-      .maybeSingle(),
   ])
 
-  if (!game) return { error: 'Game not found' }
-  if (game.home_team_id !== teamId && game.away_team_id !== teamId) {
+  if (!target) return { error: 'Game not found' }
+  if (target.homeTeamId !== teamId && target.awayTeamId !== teamId) {
     return { error: 'That team is not playing in this game' }
   }
   if (!membership) return { error: 'You are not on that team' }
+
+  const column = rsvpColumn(target.kind)
+  // The previous answer decides whether this is news: a change back to "in"
+  // after saying "out" must reach the people who were told they were out.
+  const { data: previousRsvp } = await db.from('game_rsvps')
+    .select('status')
+    .eq(column, gameId)
+    .eq('user_id', user.id)
+    .maybeSingle()
 
   const { error } = await db
     .from('game_rsvps')
     .upsert(
       {
         organization_id: org.id,
-        game_id: gameId,
+        game_id: target.kind === 'game' ? gameId : null,
+        bracket_match_id: target.kind === 'match' ? gameId : null,
         user_id: user.id,
         team_id: teamId,
         status,
         updated_at: new Date().toISOString(),
       },
-      { onConflict: 'game_id,user_id' }
+      { onConflict: `${column},user_id` }
     )
 
   if (error) return { error: error.message }
@@ -86,7 +87,7 @@ export async function upsertRsvp(gameId: string, teamId: string, status: 'in' | 
   const alert = rsvpAlertFor((previousRsvp?.status ?? null) as RsvpStatus | null, status)
   if (alert) {
     notifyRsvpChange({
-      orgId: org.id, orgName: org.name, gameId, leagueId: game.league_id as string,
+      orgId: org.id, orgName: org.name, target,
       teamId, userId: user.id, alert, db,
     }).catch(() => {})
   }
@@ -105,24 +106,21 @@ export async function upsertRsvp(gameId: string, teamId: string, status: 'in' | 
  * manager with phone alerts on is not buzzed twice for one change.
  */
 async function notifyRsvpChange({
-  orgId, orgName, gameId, leagueId, teamId, userId, alert, db,
+  orgId, orgName, target, teamId, userId, alert, db,
 }: {
   orgId: string
   orgName: string
-  gameId: string
-  leagueId: string
+  target: RsvpTarget
   teamId: string
   userId: string
   alert: RsvpAlert
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   db: any
 }) {
-  const [gameRes, profileRes, managerRes, organizerRes, adminRes, brandingRes] = await Promise.all([
-    db.from('games').select(`
-      id, scheduled_at, court,
-      home_team:teams!games_home_team_id_fkey(id, name),
-      away_team:teams!games_away_team_id_fkey(id, name)
-    `).eq('id', gameId).single(),
+  const { id: gameId, leagueId } = target
+  const teamIds = [target.homeTeamId, target.awayTeamId].filter((t): t is string => !!t)
+  const [teamsRes, profileRes, managerRes, organizerRes, adminRes, brandingRes] = await Promise.all([
+    db.from('teams').select('id, name').in('id', teamIds),
 
     db.from('profiles').select('full_name').eq('id', userId).single(),
 
@@ -147,8 +145,8 @@ async function notifyRsvpChange({
     db.from('org_branding').select('timezone').eq('organization_id', orgId).single(),
   ])
 
-  const game = gameRes.data
-  if (!game) return
+  const nameOf = new Map(((teamsRes.data ?? []) as { id: string; name: string }[]).map((t) => [t.id, t.name]))
+  if (!target.scheduledAt) return
 
   type ManagerProfile = { phone?: string | null; sms_opted_in?: boolean | null; push_reminders_enabled?: boolean | null; sms_also_when_push?: boolean | null }
   const managers = (managerRes.data ?? []) as { user_id: string; profiles: ManagerProfile | ManagerProfile[] | null }[]
@@ -164,15 +162,14 @@ async function notifyRsvpChange({
     orgAdminIds: admins.filter((a) => a.role === 'org_admin').map((a) => a.user_id),
   })
 
-  const homeTeam = Array.isArray(game.home_team) ? game.home_team[0] : game.home_team
-  const awayTeam = Array.isArray(game.away_team) ? game.away_team[0] : game.away_team
-  const onHome = homeTeam?.id === teamId
-  const { date, time } = formatGameTime(game.scheduled_at, brandingRes.data?.timezone ?? 'America/Toronto')
+  const onHome = target.homeTeamId === teamId
+  const opponentId = onHome ? target.awayTeamId : target.homeTeamId
+  const { date, time } = formatGameTime(target.scheduledAt, brandingRes.data?.timezone ?? 'America/Toronto')
   const { title, body } = rsvpMessage(alert, {
     playerName: profileRes.data?.full_name ?? 'A player',
-    teamName: onHome ? homeTeam?.name : awayTeam?.name,
-    opponent: onHome ? awayTeam?.name : homeTeam?.name,
-    date, time, court: game.court,
+    teamName: nameOf.get(teamId),
+    opponent: opponentId ? nameOf.get(opponentId) : undefined,
+    date, time, court: target.court,
   })
 
   if (recipients.length > 0) {
@@ -266,7 +263,8 @@ export async function getGameAttendanceDetails(gameId: string, teamId: string): 
     db
       .from('game_rsvps')
       .select('user_id, status')
-      .eq('game_id', gameId)
+      // A regular game or a playoff match (ids never collide — both UUIDs).
+      .or(`game_id.eq.${gameId},bracket_match_id.eq.${gameId}`)
       .eq('team_id', teamId),
   ])
 

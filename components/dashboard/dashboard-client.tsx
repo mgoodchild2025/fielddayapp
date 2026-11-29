@@ -381,26 +381,20 @@ function GameHero({
         )}
       </div>
 
-      {/* RSVP footer — bracket games are read-only */}
-      {item.isPlayoff ? (
-        <div className="px-5 py-2.5 bg-gray-50 border-t border-gray-100 text-center">
-          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">Playoff game</span>
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 py-3 bg-gray-50 border-t border-gray-100">
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-1.5 text-xs text-gray-500">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-              {rsvpIn} in
-            </div>
-            <div className="flex items-center gap-1.5 text-xs text-gray-500">
-              <span className="w-2 h-2 rounded-full bg-red-400 shrink-0" />
-              {rsvpOut} out
-            </div>
+      {/* RSVP footer — playoff matches too (their RSVPs: migration 212) */}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 py-3 bg-gray-50 border-t border-gray-100">
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1.5 text-xs text-gray-500">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+            {rsvpIn} in
           </div>
-          <RsvpChoice value={myRsvp} onChange={onRsvp} size="md" />
+          <div className="flex items-center gap-1.5 text-xs text-gray-500">
+            <span className="w-2 h-2 rounded-full bg-red-400 shrink-0" />
+            {rsvpOut} out
+          </div>
         </div>
-      )}
+        <RsvpChoice value={myRsvp} onChange={onRsvp} size="md" />
+      </div>
     </div>
   )
 }
@@ -465,26 +459,17 @@ function SameDayGameRow({
           <p className="text-xs text-gray-500">
             {formatTime(item.scheduledAt, timezone)}{item.court ? ` · ${item.court}` : ''}
             {item.isExhibition && <ExhibitionBadge isExhibition className="ml-1.5 align-middle" />}
-            {item.isPlayoff ? (
-              item.playoffLabel ? <><span className="text-gray-300"> · </span>{item.playoffLabel}</> : null
-            ) : (
-              <>
-                <span className="text-gray-300"> · </span>
-                <span className="text-emerald-600">{rsvpIn} in</span>
-                <span className="text-gray-300"> / </span>
-                <span className="text-red-400">{rsvpOut} out</span>
-              </>
-            )}
+            {item.isPlayoff && item.playoffLabel && <><span className="text-gray-300"> · </span>{item.playoffLabel}</>}
+            <span className="text-gray-300"> · </span>
+            <span className="text-emerald-600">{rsvpIn} in</span>
+            <span className="text-gray-300"> / </span>
+            <span className="text-red-400">{rsvpOut} out</span>
           </p>
         </div>
       </div>
-      {item.isPlayoff ? (
-        <span className="shrink-0 text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">Playoff</span>
-      ) : (
-        <div className="shrink-0">
-          <RsvpChoice value={myRsvp} onChange={onRsvp} />
-        </div>
-      )}
+      <div className="shrink-0">
+        <RsvpChoice value={myRsvp} onChange={onRsvp} />
+      </div>
     </div>
   )
 }
@@ -707,7 +692,7 @@ export function DashboardClient({ firstName, orgName = 'this site', timezone, ne
   function handleHeroRsvp(status: 'in' | 'out') {
     if (!nextItem || nextItem.kind !== 'game') return
     handleRsvp(nextItem.id, nextItem.teamId, status)
-    for (const g of sameDayGames) if (!g.isPlayoff) rsvpSameDayGame(g, status)
+    for (const g of sameDayGames) rsvpSameDayGame(g, status)
   }
 
   // ── Empty state (no active teams AND no upcoming sessions) ────────────────

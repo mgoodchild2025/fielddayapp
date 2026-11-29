@@ -229,16 +229,16 @@ export function MyGamesClient({
             <p className="text-xs text-red-700 mt-0.5">{(g as { cancellation_reason?: string | null }).cancellation_reason}</p>
           )}
 
-          {/* RSVP + attendance — only for non-cancelled, non-playoff games
-              (playoff bracket games are read-only). */}
-          {!isCancelled && !g.isPlayoff && (attendance || myTeamId) && (
+          {/* RSVP + attendance — playoff matches too (migration 212); subs
+              stay regular-games only. */}
+          {!isCancelled && (attendance || myTeamId) && (
             <div className="relative z-10 mt-2 flex items-center gap-3 flex-wrap">
               {attendance && captainTeamIdForGame && (
                 <GameAttendancePanel
                   gameId={g.id}
                   teamId={captainTeamIdForGame}
                   initialCounts={attendance}
-                  isCaptain={true}
+                  isCaptain={!g.isPlayoff}
                   gameSubs={captainSubInfo?.subs ?? []}
                 />
               )}
