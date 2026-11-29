@@ -1,5 +1,6 @@
 import { escapeHtml } from '@/lib/html-escape'
 
+import { sendEmailsBatched, retryDelayMs, type SendResult } from '@/lib/email-send'
 const RESEND_API_KEY = process.env.RESEND_API_KEY
 const EMAIL_FROM = process.env.EMAIL_FROM ?? 'Fieldday <hello@fielddayapp.ca>'
 // Reply-To MUST match the From address. A noreply From with a different Reply-To
@@ -69,46 +70,53 @@ interface SendEmailOptions {
 export async function sendEmail(opts: SendEmailOptions): Promise<void> {
   if (!RESEND_API_KEY) return // no-op when not configured
 
-  try {
-    await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${RESEND_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from: EMAIL_FROM,
-        to: opts.to,
-        reply_to: EMAIL_REPLY_TO,
-        subject: opts.subject,
-        html: opts.html,
+  const body = JSON.stringify({
+    from: EMAIL_FROM,
+    to: opts.to,
+    reply_to: EMAIL_REPLY_TO,
+    subject: opts.subject,
+    html: opts.html,
+    headers: {
+      'List-Unsubscribe': `<mailto:${UNSUBSCRIBE_MAILTO}?subject=Unsubscribe>`,
+    },
+  })
+  // Loops of single sends (cron reminders) can brush Resend's 10/second
+  // limit: a 429 waits (Retry-After, else backoff) and tries again.
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    try {
+      const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
         headers: {
-          'List-Unsubscribe': `<mailto:${UNSUBSCRIBE_MAILTO}?subject=Unsubscribe>`,
+          Authorization: `Bearer ${RESEND_API_KEY}`,
+          'Content-Type': 'application/json',
         },
-      }),
-    })
-  } catch {
-    // Email failures are non-fatal — invite still exists in the DB
+        body,
+      })
+      if (res.status !== 429 || attempt === 4) {
+        if (!res.ok) console.error(`[sendEmail] ${res.status} sending "${opts.subject}"`)
+        return
+      }
+      await new Promise((r) => setTimeout(r, retryDelayMs(res.headers.get('retry-after'), attempt)))
+    } catch {
+      // Email failures are non-fatal — invite still exists in the DB
+      return
+    }
   }
 }
 
 /**
- * Send multiple emails while staying under Resend's 5 req/sec rate limit.
- * Chunks into groups of 5, with a 220ms pause between chunks.
+ * Send many emails under Resend's rate limit: up to 100 separate emails per
+ * request, paced, retried on "too many requests" (lib/email-send.ts). The old
+ * 5-at-a-time loop still went over 10 requests a second, and refused emails
+ * were dropped silently.
  */
-export async function sendEmailBatch(emails: SendEmailOptions[]): Promise<void> {
-  if (!RESEND_API_KEY || emails.length === 0) return
-
-  const CHUNK = 5
-  const DELAY = 220 // ms — safely under 5/sec with headroom
-
-  for (let i = 0; i < emails.length; i += CHUNK) {
-    const chunk = emails.slice(i, i + CHUNK)
-    await Promise.allSettled(chunk.map(sendEmail))
-    if (i + CHUNK < emails.length) {
-      await new Promise(resolve => setTimeout(resolve, DELAY))
-    }
-  }
+export async function sendEmailBatch(emails: SendEmailOptions[]): Promise<SendResult> {
+  if (!RESEND_API_KEY || emails.length === 0) return { sent: 0, failed: [] }
+  return sendEmailsBatched(emails, {
+    from: EMAIL_FROM,
+    replyTo: EMAIL_REPLY_TO,
+    headers: { 'List-Unsubscribe': `<mailto:${UNSUBSCRIBE_MAILTO}?subject=Unsubscribe>` },
+  })
 }
 
 export function buildJoinRequestEmail({

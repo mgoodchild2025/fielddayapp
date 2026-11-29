@@ -1,5 +1,6 @@
 import { createServiceRoleClient } from '@/lib/supabase/service'
-import { getResend, FROM_EMAIL } from '@/lib/resend'
+import { FROM_EMAIL, EMAIL_HEADERS } from '@/lib/resend'
+import { sendEmailsBatched, type OutgoingEmail } from '@/lib/email-send'
 import { sendSms, toE164 } from '@/lib/twilio'
 import { canAccess } from '@/lib/features'
 import { getMarketingConsentBatch, getMarketingOptInUserIds } from '@/lib/marketing-consent'
@@ -197,7 +198,6 @@ export async function deliverAnnouncement(
 
   // ── 4. Email ──────────────────────────────────────────────────────────────
   if (sendEmail) {
-    const resend = getResend()
     const renderHtml = (unsubLink: string | null) => `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:24px">
       <h2 style="font-size:20px;font-weight:bold">${escapeHtml(data.title)}</h2>
       <div style="white-space:pre-wrap;line-height:1.6">${escapeHtml(data.body)}</div>
@@ -218,49 +218,30 @@ export async function deliverAnnouncement(
     const emailRecipients = recipients.filter(
       (r) => r.email && (!isCommercial || emailConsent!.has(r.id) || exemptUserIds.has(r.id))
     )
-    if (emailRecipients.length > 0) {
-      if (isCommercial) {
-        // Personalised unsubscribe link per recipient → must send individually
-        await Promise.allSettled(
-          emailRecipients.map((r) =>
-            resend.emails.send({
-              from: FROM_EMAIL,
-              to: r.email!,
-              subject: data.title,
-              html: renderHtml(unsubscribeUrl(origin, orgId, r.id, 'marketing_email')),
-            })
-          )
-        )
-      } else {
-        const emails = emailRecipients.map((r) => r.email!) as string[]
-        const BATCH_SIZE = 50
-        const html = renderHtml(null)
-        for (let i = 0; i < emails.length; i += BATCH_SIZE) {
-          await resend.emails.send({
-            from: FROM_EMAIL,
-            to: emails.slice(i, i + BATCH_SIZE),
-            subject: data.title,
-            html,
-          })
-        }
-      }
-      emailSentAny = true
-    }
-
+    // One email per person — never several people on one To line (they'd see
+    // each other's addresses) — sent through the paced batch sender so a big
+    // send never trips Resend's rate limit (it used to fire every email at once).
+    const outgoing: OutgoingEmail[] = emailRecipients.map((r) => ({
+      to: r.email!,
+      subject: data.title,
+      // Commercial messages carry each person's own unsubscribe link.
+      html: renderHtml(isCommercial ? unsubscribeUrl(origin, orgId, r.id, 'marketing_email') : null),
+    }))
     // Raw event-interest recipients (no account) — explicit per-event opt-in, so
     // always sent with their own interest-unsubscribe link.
-    if (rawEmails.size > 0) {
-      await Promise.allSettled(
-        [...rawEmails].map(([email, meta]) =>
-          resend.emails.send({
-            from: FROM_EMAIL,
-            to: email,
-            subject: data.title,
-            html: renderHtml(meta.interestId ? interestUnsubscribeUrl(origin, meta.interestId) : null),
-          })
-        )
-      )
-      emailSentAny = true
+    for (const [email, meta] of rawEmails) {
+      outgoing.push({
+        to: email,
+        subject: data.title,
+        html: renderHtml(meta.interestId ? interestUnsubscribeUrl(origin, meta.interestId) : null),
+      })
+    }
+    if (outgoing.length > 0) {
+      const result = await sendEmailsBatched(outgoing, { from: FROM_EMAIL, headers: EMAIL_HEADERS })
+      emailSentAny = result.sent > 0
+      if (result.failed.length > 0) {
+        console.error(`[deliverAnnouncement] ${announcementId}: ${result.failed.length} of ${outgoing.length} emails failed`)
+      }
     }
 
     if (emailSentAny) {
