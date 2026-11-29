@@ -8,6 +8,7 @@ import { createServiceRoleClient } from '@/lib/supabase/service'
 import { EXPENSE_CATEGORIES, type ExpenseCategory, OVERHEAD_CATEGORIES, type OverheadCategory, OVERHEAD_PERIODS, type OverheadPeriod, BUDGET_COST_TYPES, type BudgetCostType, REVENUE_CATEGORIES, type RevenueCategory, ATTACHMENT_LABELS } from '@/lib/finance-constants'
 import { rollingFinanceWindow, DEFAULT_WINDOW_MONTHS } from '@/lib/finance-window'
 import { invalidateOrgCache } from '@/lib/org-cache'
+import { summarizeSessionCosts, monthLabel, hoursLabel, orgDay, type PaidMonth, type SessionCostSummary } from '@/lib/session-costs'
 
 // ── Auth helper ──────────────────────────────────────────────────────────────
 
@@ -399,10 +400,13 @@ export async function addEventExpensePerSession(input: {
   if (!league) return { error: 'Event not found.' }
 
 
-  const { data: sessions } = await db
-    .from('event_sessions').select('id, scheduled_at')
-    .eq('league_id', input.leagueId).eq('organization_id', org.id)
+  const [{ data: sessions }, { data: branding }] = await Promise.all([
+    db.from('event_sessions').select('id, scheduled_at')
+      .eq('league_id', input.leagueId).eq('organization_id', org.id),
+    db.from('org_branding').select('timezone').eq('organization_id', org.id).maybeSingle(),
+  ])
   if (!sessions || sessions.length === 0) return { error: 'This event has no sessions yet.' }
+  const timeZone = branding?.timezone ?? 'America/Toronto'
 
   const rows = sessions.map((s: { id: string; scheduled_at: string }) => ({
     organization_id: org.id,
@@ -412,8 +416,9 @@ export async function addEventExpensePerSession(input: {
     description: input.description.trim(),
     amount_cents: Math.round(input.amountCents),
     vendor: input.vendor?.trim() || null,
-    // Date the cost to the session it covers.
-    incurred_on: s.scheduled_at ? s.scheduled_at.slice(0, 10) : null,
+    // Date the cost to the session it covers — the org's calendar day (the
+    // UTC date put an evening session on the next day).
+    incurred_on: s.scheduled_at ? orgDay(s.scheduled_at, timeZone) : null,
     created_by: auth.userId,
   }))
 
@@ -654,6 +659,8 @@ export type EventPnl = {
   expenseCents: number
   /** This event's share of org overhead (facility rental, etc.). */
   allocatedOverheadCents: number
+  /** Session costs for sessions held in months not yet marked paid. */
+  sessionCostsOwedCents: number
   /** Total revenue = registrations + event merch + other income. */
   revenueCents: number
   /** Total costs = logged expenses + merch COGS. */
@@ -749,15 +756,21 @@ export async function getEventPnl(leagueId: string, orgId: string): Promise<Even
   const expenseRows = (expenses ?? []) as { amount_cents: number }[]
   const expenseCents = expenseRows.reduce((s, e) => s + (e.amount_cents ?? 0), 0)
 
+  // Session costs (court rental by the hour…): sessions that have happened in
+  // months not yet marked paid are owed — a real cost of the event so far.
+  // Paid months are already among the expenses above; upcoming sessions never count.
+  const sessionCostsOwedCents = (await loadSessionCosts(db, orgId, leagueId))
+    .reduce((s, c) => s + c.summary.owedCents, 0)
+
   // Revenue is gross; refunds subtract on their own line.
   const revenueCents = registrationRevenueCents + merchRevenueCents + otherRevenueCents - refundedCents
-  const costCents = expenseCents + merchCogsCents + allocatedOverheadCents
+  const costCents = expenseCents + sessionCostsOwedCents + merchCogsCents + allocatedOverheadCents
   const profitCents = revenueCents - costCents
   const marginPct = revenueCents > 0 ? profitCents / revenueCents : null
 
   return {
     registrationRevenueCents, refundedCents, merchRevenueCents, otherRevenueCents, merchCogsCents,
-    allocatedOverheadCents,
+    allocatedOverheadCents, sessionCostsOwedCents,
     expenseCents, revenueCents, costCents, profitCents, marginPct,
     expenseCount: expenseRows.length,
   }
@@ -1664,4 +1677,194 @@ export async function deleteEventRevenue(revenueId: string, leagueId: string): P
 
   revalidatePath(`/admin/events/${leagueId}/finances`)
   return { error: null }
+}
+
+// ── Session costs (court rental by the hour, …) ──────────────────────────────
+// A rate per session actually run (migration 215). Pure rules in
+// lib/session-costs.ts. A month becomes an ordinary event expense when it's
+// marked paid (session_cost_id + cost_month), so reports stay cash-basis.
+
+export type SessionCostView = {
+  id: string
+  category: ExpenseCategory
+  description: string
+  vendor: string | null
+  rateCents: number
+  unit: 'hour' | 'session'
+  summary: SessionCostSummary
+}
+
+type SessionCostRow = { id: string; category: ExpenseCategory; description: string; vendor: string | null; rate_cents: number; rate_unit: 'hour' | 'session' }
+
+/** Every session cost of an event with its month-by-month summary. Not exported: callers guard. */
+async function loadSessionCosts(db: ReturnType<typeof createServiceRoleClient>, orgId: string, leagueId: string): Promise<SessionCostView[]> {
+  const { data: rules } = await db.from('event_session_costs' as never)
+    .select('id, category, description, vendor, rate_cents, rate_unit')
+    .eq('organization_id', orgId).eq('league_id', leagueId)
+    .order('created_at', { ascending: true })
+  const costRows = (rules ?? []) as SessionCostRow[]
+  if (costRows.length === 0) return []
+
+  const [{ data: sessions }, { data: paidRows }, { data: branding }] = await Promise.all([
+    db.from('event_sessions').select('scheduled_at, duration_minutes, status')
+      .eq('organization_id', orgId).eq('league_id', leagueId),
+    db.from('event_expenses').select('id, amount_cents, incurred_on, session_cost_id, cost_month' as never)
+      .eq('organization_id', orgId).eq('league_id', leagueId)
+      .in('session_cost_id' as never, costRows.map((r) => r.id) as never),
+    db.from('org_branding').select('timezone').eq('organization_id', orgId).maybeSingle(),
+  ])
+  const timeZone = branding?.timezone ?? 'America/Toronto'
+  const costSessions = ((sessions ?? []) as { scheduled_at: string; duration_minutes: number | null; status: string | null }[])
+    .filter((s) => !!s.scheduled_at)
+    .map((s) => ({ scheduledAt: s.scheduled_at, durationMinutes: s.duration_minutes ?? 90, cancelled: s.status === 'cancelled' }))
+  const nowMs = Date.now()
+
+  return costRows.map((r) => {
+    const paid = new Map<string, PaidMonth>()
+    for (const p of ((paidRows ?? []) as unknown as { id: string; amount_cents: number; incurred_on: string | null; session_cost_id: string | null; cost_month: string | null }[])) {
+      if (p.session_cost_id === r.id && p.cost_month) paid.set(p.cost_month, { expenseId: p.id, amountCents: p.amount_cents, paidOn: p.incurred_on })
+    }
+    return {
+      id: r.id, category: r.category, description: r.description, vendor: r.vendor,
+      rateCents: r.rate_cents, unit: r.rate_unit,
+      summary: summarizeSessionCosts({ rateCents: r.rate_cents, unit: r.rate_unit }, costSessions, { timeZone, nowMs, paid }),
+    }
+  })
+}
+
+export async function getEventSessionCosts(leagueId: string): Promise<SessionCostView[]> {
+  const orgId = await guardFinanceRead({ leagueId })
+  return loadSessionCosts(createServiceRoleClient(), orgId, leagueId)
+}
+
+async function eventInOrg(db: ReturnType<typeof createServiceRoleClient>, orgId: string, leagueId: string): Promise<boolean> {
+  const { data } = await db.from('leagues').select('id').eq('id', leagueId).eq('organization_id', orgId).maybeSingle()
+  return !!data
+}
+
+function vetSessionCost(input: { category: string; description: string; vendor?: string; rateCents: number; unit: string }): string | null {
+  if (!input.description.trim() || input.description.trim().length > 120) return 'Give it a name (up to 120 characters).'
+  if (!EXPENSE_CATEGORIES.includes(input.category as ExpenseCategory)) return 'Invalid category.'
+  if (!Number.isFinite(input.rateCents) || input.rateCents < 0 || input.rateCents > 10_000_000) return 'Enter a valid rate.'
+  if (input.unit !== 'hour' && input.unit !== 'session') return 'Invalid unit.'
+  if ((input.vendor ?? '').length > 120) return 'Vendor name is too long.'
+  return null
+}
+
+export async function saveEventSessionCost(input: {
+  id?: string
+  leagueId: string
+  category: ExpenseCategory
+  description: string
+  vendor?: string
+  rateCents: number
+  unit: 'hour' | 'session'
+}): Promise<{ error: string | null }> {
+  const org = await getCurrentOrg(await headers())
+  const auth = await requireFinanceAdmin(org.id)
+  if ('error' in auth) return { error: auth.error }
+  const invalid = vetSessionCost(input)
+  if (invalid) return { error: invalid }
+
+  const db = createServiceRoleClient()
+  if (!(await eventInOrg(db, org.id, input.leagueId))) return { error: 'Event not found.' }
+  const fields = {
+    category: input.category,
+    description: input.description.trim(),
+    vendor: input.vendor?.trim() || null,
+    rate_cents: Math.round(input.rateCents),
+    rate_unit: input.unit,
+  }
+  const table = db.from('event_session_costs' as never)
+  const { error } = input.id
+    ? await table.update(fields as never).eq('id', input.id).eq('organization_id', org.id).eq('league_id', input.leagueId)
+    : await table.insert({ ...fields, organization_id: org.id, league_id: input.leagueId, created_by: auth.userId } as never)
+  if (error) return { error: error.message }
+  revalidatePath(`/admin/events/${input.leagueId}/finances`)
+  return { error: null }
+}
+
+/** Removes a session cost. Months already marked paid stay as ordinary expenses. */
+export async function deleteEventSessionCost(id: string, leagueId: string): Promise<{ error: string | null }> {
+  const org = await getCurrentOrg(await headers())
+  const auth = await requireFinanceAdmin(org.id)
+  if ('error' in auth) return { error: auth.error }
+  const db = createServiceRoleClient()
+  const { error } = await db.from('event_session_costs' as never).delete()
+    .eq('id', id).eq('organization_id', org.id).eq('league_id', leagueId)
+  if (error) return { error: error.message }
+  revalidatePath(`/admin/events/${leagueId}/finances`)
+  return { error: null }
+}
+
+/**
+ * Mark one month of a session cost paid: records an event expense for what
+ * was actually paid (the invoice can differ from the estimate), dated the day
+ * it was paid. Undo = delete that expense from the expense list.
+ */
+export async function markSessionCostMonthPaid(input: {
+  costId: string
+  leagueId: string
+  month: string
+  amountCents: number
+  taxCents?: number
+  paidOn: string
+}): Promise<{ error: string | null }> {
+  const org = await getCurrentOrg(await headers())
+  const auth = await requireFinanceAdmin(org.id)
+  if ('error' in auth) return { error: auth.error }
+  if (!/^\d{4}-\d{2}$/.test(input.month)) return { error: 'Invalid month.' }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.paidOn)) return { error: 'Enter the date you paid.' }
+  if (!Number.isFinite(input.amountCents) || input.amountCents < 0) return { error: 'Enter a valid amount.' }
+  const tax = Math.round(input.taxCents ?? 0)
+  if (tax < 0 || tax > input.amountCents) return { error: 'Tax can’t be more than the amount.' }
+
+  const db = createServiceRoleClient()
+  const views = await loadSessionCosts(db, org.id, input.leagueId)
+  const cost = views.find((v) => v.id === input.costId)
+  if (!cost) return { error: 'Session cost not found.' }
+  const month = cost.summary.months.find((m) => m.month === input.month)
+  if (month?.paid) return { error: 'That month is already marked paid.' }
+
+  const { error } = await db.from('event_expenses').insert({
+    organization_id: org.id,
+    league_id: input.leagueId,
+    category: cost.category,
+    description: `${cost.description} — ${monthLabel(input.month)}`,
+    amount_cents: Math.round(input.amountCents),
+    tax_cents: tax,
+    vendor: cost.vendor,
+    incurred_on: input.paidOn,
+    notes: month ? `${month.held} session${month.held === 1 ? '' : 's'} · ${hoursLabel(month.heldMinutes)}` : null,
+    created_by: auth.userId,
+    session_cost_id: cost.id,
+    cost_month: input.month,
+  } as never)
+  if (error) return { error: error.message.includes('duplicate') ? 'That month is already marked paid.' : error.message }
+  revalidatePath(`/admin/events/${input.leagueId}/finances`)
+  return { error: null }
+}
+
+/**
+ * Remove expenses that were logged one per session (the old "Every session"
+ * shortcut) — session costs replace them. Only per-session rows of this event
+ * that aren't a paid session-cost month; attachments go first.
+ */
+export async function deletePerSessionExpenses(leagueId: string, expenseIds: string[]): Promise<{ error: string | null; count?: number }> {
+  const org = await getCurrentOrg(await headers())
+  const auth = await requireFinanceAdmin(org.id)
+  if ('error' in auth) return { error: auth.error }
+  if (!Array.isArray(expenseIds) || expenseIds.length === 0 || expenseIds.length > 500) return { error: 'Nothing to remove.' }
+
+  const db = createServiceRoleClient()
+  const { data: rows } = await db.from('event_expenses').select('id, session_id, session_cost_id' as never)
+    .eq('organization_id', org.id).eq('league_id', leagueId).in('id', expenseIds)
+  const ids = ((rows ?? []) as unknown as { id: string; session_id: string | null; session_cost_id: string | null }[])
+    .filter((r) => r.session_id && !r.session_cost_id).map((r) => r.id)
+  if (ids.length === 0) return { error: 'Nothing to remove.' }
+  for (const id of ids) await deleteAttachmentsOf(db, org.id, 'event', id)
+  const { error } = await db.from('event_expenses').delete().eq('organization_id', org.id).in('id', ids)
+  if (error) return { error: error.message }
+  revalidatePath(`/admin/events/${leagueId}/finances`)
+  return { error: null, count: ids.length }
 }

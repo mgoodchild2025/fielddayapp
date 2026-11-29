@@ -148,7 +148,7 @@ export function EventExpensesManager({
       )}
       {sessionScope === ALL_SESSIONS ? (
         <>
-          <p className="text-xs text-gray-500">Amount is charged <strong>per session</strong> — one entry is added for each of the {sessions.length} sessions.</p>
+          <p className="text-xs text-gray-500">Amount is charged <strong>per session</strong> — one entry is added for each of the {sessions.length} sessions, including ones that haven&apos;t happened. For a cost you pay only for sessions you run (court rental by the hour), use <strong>Session costs</strong> above instead.</p>
           <FormField label="Vendor (optional)">
             <input value={vendor} onChange={(e) => setVendor(e.target.value)} className="w-full min-h-10 border rounded-md px-2.5 text-sm bg-white" />
           </FormField>
