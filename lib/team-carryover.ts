@@ -107,17 +107,19 @@ async function describe(db: Db, rows: TeamRow[]): Promise<PastTeam[]> {
 /** Teams this player captained or coached in the org's other events — newest of each name. */
 export async function loadCaptainPastTeams(db: Db, orgId: string, userId: string, excludeLeagueId: string): Promise<PastTeam[]> {
   try {
-    const { data } = await db.from('team_members')
-      .select('teams!inner(id, name, color, logo_url, created_at, league_id, organization_id, leagues(name, season_start_date))')
+    const { data, error } = await db.from('team_members')
+      .select('teams!team_members_team_id_fkey!inner(id, name, color, logo_url, created_at, league_id, organization_id, leagues!teams_league_id_fkey(name, season_start_date))')
       .eq('user_id', userId)
       .in('role', ['captain', 'coach'])
       .in('status', ['active', 'inactive'])
       .eq('teams.organization_id', orgId)
       .neq('teams.league_id', excludeLeagueId)
       .limit(100)
+    if (error) throw new Error(error.message)
     const rows = (data ?? []).map((r) => one(r.teams as unknown as TeamRow | TeamRow[])).filter((t): t is TeamRow => !!t)
     return newestPerName(await describe(db, rows)).slice(0, 6)
-  } catch {
+  } catch (err) {
+    console.error('[loadCaptainPastTeams]', err)
     return []
   }
 }
@@ -125,15 +127,17 @@ export async function loadCaptainPastTeams(db: Db, orgId: string, userId: string
 /** Every team in the org's other events, newest first — for the admin's "Copy from a past team". */
 export async function loadOrgPastTeams(db: Db, orgId: string, excludeLeagueId: string): Promise<PastTeam[]> {
   try {
-    const { data } = await db.from('teams')
-      .select('id, name, color, logo_url, created_at, league_id, leagues(name, season_start_date)')
+    const { data, error } = await db.from('teams')
+      .select('id, name, color, logo_url, created_at, league_id, leagues!teams_league_id_fkey(name, season_start_date)')
       .eq('organization_id', orgId)
       .neq('league_id', excludeLeagueId)
       .order('created_at', { ascending: false })
       .limit(200)
+    if (error) throw new Error(error.message)
     const teams = await describe(db, (data ?? []) as TeamRow[])
     return teams.sort((a, b) => b.playedAt.localeCompare(a.playedAt) || a.name.localeCompare(b.name))
-  } catch {
+  } catch (err) {
+    console.error('[loadOrgPastTeams]', err)
     return []
   }
 }
@@ -150,13 +154,13 @@ export async function carryOverTeam(db: Db, opts: { orgId: string; fromTeamId: s
   const { orgId, fromTeamId, toTeamId } = opts
   try {
     const [{ data: from }, { data: members }, { count: planned }] = await Promise.all([
-      db.from('teams').select('name, logo_url, leagues(name)').eq('id', fromTeamId).eq('organization_id', orgId).maybeSingle(),
+      db.from('teams').select('name, logo_url, leagues!teams_league_id_fkey(name)').eq('id', fromTeamId).eq('organization_id', orgId).maybeSingle(),
       db.from('team_members')
         .select('user_id, role, profiles!team_members_user_id_fkey(full_name, email)')
         .eq('team_id', fromTeamId).in('status', ['active', 'inactive']),
       db.from('roster_notes').select('id', { count: 'exact', head: true }).eq('team_id', toTeamId),
     ])
-    if (!from) return
+    if (!from) { console.error('[carryOverTeam] source team not found', fromTeamId); return }
 
     // Logo: a copy of the file, so changing either team's logo later never
     // changes the other's. A logo from elsewhere is reused as is.
