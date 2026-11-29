@@ -72,7 +72,7 @@ export async function createTeam(input: z.infer<typeof createTeamSchema>) {
   if (parsed.data.fromTeamId) {
     const db = createServiceRoleClient()
     const { data: led } = await db.from('team_members')
-      .select('teams!inner(id, color, league_id, organization_id)')
+      .select('teams!team_members_team_id_fkey!inner(id, color, league_id, organization_id)')
       .eq('team_id', parsed.data.fromTeamId)
       .eq('user_id', user.id)
       .in('role', ['captain', 'coach'])
