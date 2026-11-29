@@ -12,6 +12,7 @@ import { calendarSubscribeUrls, ensureCalendarToken } from '@/lib/calendar-feed'
 import { convertToWebP } from '@/lib/image-utils'
 import { createNotifications } from '@/lib/notify'
 import { escapeHtml } from '@/lib/html-escape'
+import { carryOverTeam } from '@/lib/team-carryover'
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -30,6 +31,8 @@ const createTeamSchema = z.object({
   leagueId: z.string().uuid(),
   name: z.string().min(2),
   color: z.string().optional(),
+  /** "Bring back a past team": a team the caller captained/coached in another event. */
+  fromTeamId: z.string().uuid().optional(),
 })
 
 export async function createTeam(input: z.infer<typeof createTeamSchema>) {
@@ -63,19 +66,44 @@ export async function createTeam(input: z.infer<typeof createTeamSchema>) {
     }
   }
 
+  // Bringing back a past team: only one the caller captained or coached here,
+  // in another event. Its colour comes along unless one was chosen.
+  let fromTeam: { id: string; color: string | null } | null = null
+  if (parsed.data.fromTeamId) {
+    const db = createServiceRoleClient()
+    const { data: led } = await db.from('team_members')
+      .select('teams!inner(id, color, league_id, organization_id)')
+      .eq('team_id', parsed.data.fromTeamId)
+      .eq('user_id', user.id)
+      .in('role', ['captain', 'coach'])
+      .in('status', ['active', 'inactive'])
+      .eq('teams.organization_id', org.id)
+      .limit(1)
+    const t = led?.[0]?.teams as unknown as { id: string; color: string | null; league_id: string } | null
+    if (!t || t.league_id === parsed.data.leagueId) return { data: null, error: 'You can only bring back a team you captained or coached.' }
+    fromTeam = { id: t.id, color: t.color }
+  }
+
   const { data: team, error } = await supabase
     .from('teams')
     .insert({
       organization_id: org.id,
       league_id: parsed.data.leagueId,
       name: parsed.data.name,
-      color: parsed.data.color ?? null,
+      color: parsed.data.color ?? fromTeam?.color ?? null,
       team_code: generateTeamCode(),
     })
     .select('id, team_code')
     .single()
 
   if (error) return { data: null, error: error.message }
+
+  // Logo + last time's players onto the roster plan (as returning players).
+  if (fromTeam) {
+    await carryOverTeam(createServiceRoleClient(), {
+      orgId: org.id, fromTeamId: fromTeam.id, toTeamId: team.id, createdBy: user.id, skipUserIds: [user.id],
+    })
+  }
 
   // Add creator as captain
   await supabase.from('team_members').insert({
@@ -165,6 +193,8 @@ const adminCreateTeamSchema = z.object({
   captainUserId: z.string().uuid().optional(),
   /** Slot label to map (e.g. "Team 3") — replaces null-team games with this team */
   slotLabel: z.string().optional(),
+  /** "Copy from a past team": a team in another of this org's events. */
+  fromTeamId: z.string().uuid().optional(),
 })
 
 export async function adminCreateTeam(input: z.infer<typeof adminCreateTeamSchema>) {
@@ -189,19 +219,35 @@ export async function adminCreateTeam(input: z.infer<typeof adminCreateTeamSchem
   if (!league) return { data: null, error: 'Event not found' }
   if (parsed.data.captainUserId && !captainMember) return { data: null, error: 'That captain is not a member of this organization.' }
 
+  let fromTeam: { id: string; color: string | null } | null = null
+  if (parsed.data.fromTeamId) {
+    const { data: t } = await db.from('teams').select('id, color, league_id')
+      .eq('id', parsed.data.fromTeamId).eq('organization_id', org.id).maybeSingle()
+    if (!t || t.league_id === parsed.data.leagueId) return { data: null, error: 'Past team not found' }
+    fromTeam = { id: t.id, color: t.color }
+  }
+
   const { data: team, error } = await db
     .from('teams')
     .insert({
       organization_id: org.id,
       league_id: parsed.data.leagueId,
       name: parsed.data.name,
-      color: parsed.data.color ?? null,
+      color: parsed.data.color ?? fromTeam?.color ?? null,
       team_code: generateTeamCode(),
     })
     .select('id, team_code')
     .single()
 
   if (error) return { data: null, error: error.message }
+
+  // Logo + last time's players onto the roster plan (as returning players).
+  if (fromTeam) {
+    await carryOverTeam(db, {
+      orgId: org.id, fromTeamId: fromTeam.id, toTeamId: team.id, createdBy: auth.userId as string,
+      skipUserIds: parsed.data.captainUserId ? [parsed.data.captainUserId] : [],
+    })
+  }
 
   // Map template slot → real team (update matching games)
   if (parsed.data.slotLabel) {

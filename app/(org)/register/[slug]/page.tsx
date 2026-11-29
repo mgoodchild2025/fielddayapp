@@ -24,6 +24,7 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { CalendarX } from 'lucide-react'
 import type { OrgContext } from '@/lib/tenant'
 import type { Metadata } from 'next'
+import { loadCaptainPastTeams } from '@/lib/team-carryover'
 
 export const metadata: Metadata = { title: 'Register' }
 
@@ -582,6 +583,12 @@ export default async function RegisterLeaguePage({
   const myTeamMember = Array.isArray(myTeamMembers) ? myTeamMembers[0] : myTeamMembers
   const myTeamRole = myTeamMember?.role ?? null
 
+  // "Bring back a team": teams this player captained or coached in other events,
+  // offered on the create-your-team step (only when they don't have one here yet).
+  const pastTeams = isPerTeamLeague && !myTeamId
+    ? await loadCaptainPastTeams(db, org.id, user.id, league.id)
+    : []
+
   const captainTeamId = myTeamRole === 'captain' ? myTeamId : null
   const captainTeamName = myTeamRole === 'captain' ? myTeamName : null
   // Already on a team as a non-captain (e.g. accepted a team invite)
@@ -703,6 +710,7 @@ export default async function RegisterLeaguePage({
       earlyBirdDeadline={earlyBirdDeadline}
       captainTeamId={captainTeamId}
       captainTeamName={captainTeamName}
+      pastTeams={pastTeams}
       teamAlreadyPaid={teamAlreadyPaid}
       playerTeamId={playerTeamId}
       playerTeamName={playerTeamName}

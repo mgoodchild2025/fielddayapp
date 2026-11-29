@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { adminCreateTeam } from '@/actions/teams'
 import { toast } from 'sonner'
 import { safeAction } from '@/lib/action-errors'
+import type { PastTeam } from '@/lib/team-carryover'
 
 const schema = z.object({
   name: z.string().min(2, 'Name required'),
@@ -34,16 +35,31 @@ interface Props {
   slotLabels?: string[]
   /** Called after a team is created (the phone sheet closes itself). */
   onCreated?: () => void
+  /** Teams from the org's other events — "Copy from a past team". */
+  pastTeams?: PastTeam[]
 }
 
-export function AdminCreateTeamForm({ leagueId, registeredPlayers = [], slotLabels = [], onCreated }: Props) {
+export function AdminCreateTeamForm({ leagueId, registeredPlayers = [], slotLabels = [], onCreated, pastTeams = [] }: Props) {
+  const [fromTeamId, setFromTeamId] = useState('')
+  const fromTeam = pastTeams.find((t) => t.id === fromTeamId) ?? null
+  // Last time's captain, offered even if they haven't registered for this event yet.
+  const pastCaptain = fromTeam?.captainUserId && !registeredPlayers.some((p) => p.userId === fromTeam.captainUserId)
+    ? { userId: fromTeam.captainUserId, name: fromTeam.captainName ?? 'Last captain' }
+    : null
+  // Past teams grouped by event (newest event first), for the picker's optgroups.
+  const pastByEvent: [string, PastTeam[]][] = []
+  for (const t of pastTeams) {
+    const group = pastByEvent.find(([e]) => e === t.eventName)
+    if (group) group[1].push(t)
+    else pastByEvent.push([t.eventName, [t]])
+  }
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [selectedColor, setSelectedColor] = useState<string>('')
   const [captainUserId, setCaptainUserId] = useState<string>('')
   const [slotLabel, setSlotLabel] = useState<string>('')
 
-  const { register, handleSubmit, reset, formState: { errors } } = useForm<FormData>({
+  const { register, handleSubmit, reset, setValue, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema),
   })
 
@@ -56,6 +72,7 @@ export function AdminCreateTeamForm({ leagueId, registeredPlayers = [], slotLabe
       color: selectedColor || undefined,
       captainUserId: captainUserId || undefined,
       slotLabel: slotLabel || undefined,
+      fromTeamId: fromTeamId || undefined,
     }))
     if (result.error) {
       setError(result.error)
@@ -65,6 +82,7 @@ export function AdminCreateTeamForm({ leagueId, registeredPlayers = [], slotLabe
       setSelectedColor('')
       setCaptainUserId('')
       setSlotLabel('')
+      setFromTeamId('')
       onCreated?.()
     }
     setLoading(false)
@@ -77,6 +95,42 @@ export function AdminCreateTeamForm({ leagueId, registeredPlayers = [], slotLabe
       {error && <p role="alert" className="text-red-600 text-xs mb-3">{error}</p>}
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-3">
+        {pastTeams.length > 0 && (
+          <div>
+            <label htmlFor={`copy-team-${leagueId}`} className="block text-xs font-medium text-gray-600 mb-1">
+              Copy from a past team <span className="text-gray-500 font-normal">(optional)</span>
+            </label>
+            <select
+              id={`copy-team-${leagueId}`}
+              value={fromTeamId}
+              onChange={(e) => {
+                const t = pastTeams.find((p) => p.id === e.target.value) ?? null
+                setFromTeamId(t?.id ?? '')
+                if (t) {
+                  setValue('name', t.name, { shouldValidate: true })
+                  setSelectedColor(t.color ?? '')
+                  if (t.captainUserId) setCaptainUserId(t.captainUserId)
+                }
+              }}
+              className="w-full border rounded px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-offset-0"
+            >
+              <option value="">— New team —</option>
+              {pastByEvent.map(([event, teams]) => (
+                <optgroup key={event} label={event}>
+                  {teams.map((t) => (
+                    <option key={t.id} value={t.id}>{t.name}{t.playerCount > 0 ? ` · ${t.playerCount} players` : ''}</option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+            {fromTeam && (
+              <p className="fd-fade-in text-xs text-gray-500 mt-1">
+                Same name, colour and logo. {fromTeam.playerCount > 0 ? `Its ${fromTeam.playerCount} players go on the roster plan as returning players, ready to invite.` : ''}
+              </p>
+            )}
+          </div>
+        )}
+
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">Team Name</label>
           <input aria-label="Team Name"
@@ -159,7 +213,7 @@ export function AdminCreateTeamForm({ leagueId, registeredPlayers = [], slotLabe
           </div>
         )}
 
-        {registeredPlayers.length > 0 && (
+        {(registeredPlayers.length > 0 || pastCaptain) && (
           <div>
             <label className="block text-xs font-medium text-gray-600 mb-1">
               Captain <span className="text-gray-400 font-normal">(optional)</span>
@@ -170,6 +224,9 @@ export function AdminCreateTeamForm({ leagueId, registeredPlayers = [], slotLabe
               className="w-full border rounded px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-offset-0"
             >
               <option value="">Assign later</option>
+              {pastCaptain && (
+                <option value={pastCaptain.userId}>{pastCaptain.name} · captain last time</option>
+              )}
               {registeredPlayers.map((p) => (
                 <option key={p.userId} value={p.userId}>
                   {p.name}{p.email ? ` · ${p.email}` : ''}
