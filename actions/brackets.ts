@@ -32,6 +32,7 @@ import {
   sameRoundConflict,
 } from '@/lib/bracket'
 import { getLeagueConfirmedResults } from '@/lib/league-results'
+import { foldSeedingStandings, seedingSortSettings, type SeedingScope } from '@/lib/seeding-standings'
 import { orderByPoolPlace, separateFirstRoundPools, rankPlaceGroup } from '@/lib/pool-places'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -53,67 +54,18 @@ async function computeStandings(
   db: ReturnType<typeof createServiceRoleClient>,
   leagueId: string,
   orgId: string,
-  gameFilter: 'all' | 'pool_only' | 'regular_only' = 'regular_only'
+  gameFilter: SeedingScope = 'regular_only'
 ): Promise<{ standings: TeamStanding[]; ptsMethod: import('@/lib/bracket').StandingsSortMethod; sport: string | null; volleyballMode: 'match_based' | 'set_based' }> {
-  const [{ data: teams }, { data: results }, { data: leagueRow }] = await Promise.all([
-
+  const [{ data: teams }, results, { data: leagueRow }] = await Promise.all([
     db.from('teams').select('id, name, division_id, pool_id').eq('league_id', leagueId).eq('organization_id', orgId).eq('status', 'active'),
-    getLeagueConfirmedResults(db, orgId, leagueId).then((data) => ({ data })),
-
+    getLeagueConfirmedResults(db, orgId, leagueId),
     db.from('leagues').select('sport, standings_pts_method, volleyball_standings_mode').eq('id', leagueId).maybeSingle(),
   ])
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const ptsMethod: import('@/lib/bracket').StandingsSortMethod = (leagueRow as any)?.standings_pts_method ?? 'wins'
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const sport: string | null = (leagueRow as any)?.sport ?? null
-  const isVolleyball = sport === 'volleyball' || sport === 'beach_volleyball'
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const volleyballMode: 'match_based' | 'set_based' = isVolleyball ? ((leagueRow as any)?.volleyball_standings_mode ?? 'match_based') : 'match_based'
-
-  const record: Record<string, TeamStanding> = {}
-  for (const t of teams ?? []) {
-    record[t.id] = {
-      teamId: t.id,
-      teamName: t.name,
-      divisionId: t.division_id,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      poolId: (t as any).pool_id ?? null,
-      wins: 0, losses: 0, ties: 0,
-      pointsFor: 0, pointsAgainst: 0,
-      setWins: 0, setLosses: 0,
-    }
-  }
-
-  for (const r of results ?? []) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const game = Array.isArray(r.game) ? r.game[0] : r.game as any
-    if (!game || game.status !== 'completed' || game.league_id !== leagueId) continue
-    if (gameFilter === 'pool_only' && !game.pool_id) continue
-    if (gameFilter === 'regular_only' && game.pool_id) continue
-    const ht = game.home_team_id as string
-    const at = game.away_team_id as string
-    if (!record[ht] || !record[at]) continue
-    const hs = r.home_score ?? 0
-    const as_ = r.away_score ?? 0
-    if (hs > as_) { record[ht].wins++; record[at].losses++ }
-    else if (as_ > hs) { record[at].wins++; record[ht].losses++ }
-    else { record[ht].ties++; record[at].ties++ }
-    // For volleyball: accumulate set-level points; for other sports: match scores
-    if (isVolleyball && Array.isArray(r.sets)) {
-      for (const s of r.sets as { home: number; away: number }[]) {
-        record[ht].pointsFor += s.home; record[ht].pointsAgainst += s.away
-        record[at].pointsFor += s.away; record[at].pointsAgainst += s.home
-        if (s.home > s.away) { record[ht].setWins!++; record[at].setLosses!++ }
-        else if (s.away > s.home) { record[at].setWins!++; record[ht].setLosses!++ }
-      }
-    } else {
-      record[ht].pointsFor += hs; record[ht].pointsAgainst += as_
-      record[at].pointsFor += as_; record[at].pointsAgainst += hs
-    }
-  }
-
-  return { standings: Object.values(record), ptsMethod, sport, volleyballMode }
+  const sport: string | null = leagueRow?.sport ?? null
+  // Same fold and tiebreak settings as the public standings tab and the
+  // bracket page's roster preview (lib/seeding-standings.ts).
+  const standings = foldSeedingStandings(teams ?? [], results, { leagueId, sport, scope: gameFilter })
+  return { standings, sport, ...seedingSortSettings(leagueRow) }
 }
 
 // ── createBracket ─────────────────────────────────────────────────────────────

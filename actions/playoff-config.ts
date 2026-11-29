@@ -13,14 +13,12 @@ import {
   generateInflowBracketSpec,
   validateInflowBracket,
   nextPowerOf2,
-  type TeamStanding,
   type BracketMatchSpec,
   type InflowSlotRef,
 } from '@/lib/bracket'
 import { wireLeagueTierInflows, sourceLoserCount, clearInboundRoutes } from '@/lib/tier-inflows'
 import { isLosersOnlyTier } from '@/lib/playoff-templates'
 import { EMPTY_ROSTER, type PlayoffRoster } from '@/lib/playoff-roster'
-import { getLeagueConfirmedResults } from '@/lib/league-results'
 
 // ── Auth helper ───────────────────────────────────────────────────────────────
 
@@ -29,40 +27,6 @@ async function getOrgAndRequireAdmin() {
   const org = await getCurrentOrg(headersList)
   await requireOrgMember(org, ['org_admin', 'league_admin'])
   return org
-}
-
-// ── Standings helper (duplicated from brackets.ts to avoid circular import) ──
-
-async function computeStandings(
-  db: ReturnType<typeof createServiceRoleClient>,
-  leagueId: string,
-  orgId: string
-): Promise<TeamStanding[]> {
-  const [{ data: teams }, { data: results }] = await Promise.all([
-
-    db.from('teams').select('id, name, division_id, pool_id').eq('league_id', leagueId).eq('organization_id', orgId).eq('status', 'active'),
-    getLeagueConfirmedResults(db, orgId, leagueId).then((data) => ({ data })),
-  ])
-
-  const record: Record<string, TeamStanding> = {}
-  for (const t of teams ?? []) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    record[t.id] = { teamId: t.id, teamName: t.name, divisionId: t.division_id, poolId: (t as any).pool_id ?? null, wins: 0, losses: 0, ties: 0, pointsFor: 0, pointsAgainst: 0 }
-  }
-  for (const r of results ?? []) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const game = Array.isArray(r.game) ? r.game[0] : r.game as any
-    if (!game || game.status !== 'completed' || game.league_id !== leagueId) continue
-    const ht = game.home_team_id as string; const at = game.away_team_id as string
-    if (!record[ht] || !record[at]) continue
-    const hs = r.home_score ?? 0; const as_ = r.away_score ?? 0
-    record[ht].pointsFor += hs; record[ht].pointsAgainst += as_
-    record[at].pointsFor += as_; record[at].pointsAgainst += hs
-    if (hs > as_) { record[ht].wins++; record[at].losses++ }
-    else if (as_ > hs) { record[at].wins++; record[ht].losses++ }
-    else { record[ht].ties++; record[at].ties++ }
-  }
-  return Object.values(record)
 }
 
 // ── Bracket creation + wiring (internal — bypasses duplicate-per-league check) ─
