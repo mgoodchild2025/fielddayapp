@@ -147,7 +147,10 @@ export function sortMatchBased<T extends TeamStat>(teams: T[], method: PtsMethod
     if (ptsDiff !== 0) return ptsDiff
     const ratioDiff = setRatio(b) - setRatio(a)
     if (ratioDiff !== 0) return ratioDiff
-    return (b.pointsFor - b.pointsAgainst) - (a.pointsFor - a.pointsAgainst)
+    const pd = (b.pointsFor - b.pointsAgainst) - (a.pointsFor - a.pointsAgainst)
+    // Dead level: by name, so every surface (and seedFromStandings) agrees
+    // instead of following whatever order the database returned the teams in.
+    return pd !== 0 ? pd : a.name.localeCompare(b.name)
   })
 }
 
@@ -156,7 +159,8 @@ export function sortSetBased<T extends TeamStat>(teams: T[]): T[] {
     if (b.setWins !== a.setWins) return b.setWins - a.setWins
     const sdDiff = (b.setWins - b.setLosses) - (a.setWins - a.setLosses)
     if (sdDiff !== 0) return sdDiff
-    return (b.pointsFor - b.pointsAgainst) - (a.pointsFor - a.pointsAgainst)
+    const pd = (b.pointsFor - b.pointsAgainst) - (a.pointsFor - a.pointsAgainst)
+    return pd !== 0 ? pd : a.name.localeCompare(b.name)
   })
 }
 

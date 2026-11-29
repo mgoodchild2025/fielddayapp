@@ -797,7 +797,8 @@ export function seedFromStandings(
       if (swDiff !== 0) return swDiff
       const sdDiff = ((b.setWins ?? 0) - (b.setLosses ?? 0)) - ((a.setWins ?? 0) - (a.setLosses ?? 0))
       if (sdDiff !== 0) return sdDiff
-      return (b.pointsFor - b.pointsAgainst) - (a.pointsFor - a.pointsAgainst)
+      const pd = (b.pointsFor - b.pointsAgainst) - (a.pointsFor - a.pointsAgainst)
+      return pd !== 0 ? pd : a.teamName.localeCompare(b.teamName)
     }
     // Standard match-based: rank by match wins → standings pts method → set ratio → point diff
     // (matches sortMatchBased() on the public standings page)
@@ -806,7 +807,9 @@ export function seedFromStandings(
     if (ptsDiff !== 0) return ptsDiff
     const ratioDiff = setRatio(b) - setRatio(a)
     if (ratioDiff !== 0) return ratioDiff
-    return (b.pointsFor - b.pointsAgainst) - (a.pointsFor - a.pointsAgainst)
+    const pd = (b.pointsFor - b.pointsAgainst) - (a.pointsFor - a.pointsAgainst)
+    // Dead level: by name, the same final tiebreak as the standings tab.
+    return pd !== 0 ? pd : a.teamName.localeCompare(b.teamName)
   })
   return sorted.slice(0, bracketSize).map((t, i) => ({ ...t, seed: i + 1 }))
 }

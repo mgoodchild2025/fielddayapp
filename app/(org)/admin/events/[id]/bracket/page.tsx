@@ -8,11 +8,12 @@ import { canAccess } from '@/lib/features'
 import { PlayoffConfigWizard } from '@/components/bracket/playoff-config-wizard'
 import { AdminMedalsPanel, type AdminMedalRow } from '@/components/medals/admin-medals-panel'
 import { DelayScheduleControl } from '@/components/schedule/delay-schedule-control'
-import { recommendBracket, seedFromStandings, seedFromDivisionStandings, seedFromPoolStandings, type TeamStanding } from '@/lib/bracket'
+import { recommendBracket, seedFromStandings, seedFromDivisionStandings, seedFromPoolStandings } from '@/lib/bracket'
 import type { BracketData, BracketMatchData, TeamRef } from '@/components/bracket/bracket-view'
 import type { ExistingConfig } from '@/components/bracket/playoff-config-wizard'
 import type { PoolSeedingMethod } from '@/actions/playoff-config'
 import { getLeagueConfirmedResults } from '@/lib/league-results'
+import { foldSeedingStandings, seedingSortSettings } from '@/lib/seeding-standings'
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = { title: 'Bracket' }
@@ -30,7 +31,7 @@ export default async function AdminBracketPage({ params }: { params: Promise<{ i
   // ── Load context ────────────────────────────────────────────────────────────
   const [{ data: league }, { data: divisions }, { data: poolsData }, { data: teams }, { data: results }, { count: unsettledCount }, { data: branding }] = await Promise.all([
 
-    db.from('leagues').select('id, name, event_type, status, sport').eq('id', leagueId).eq('organization_id', org.id).single(),
+    db.from('leagues').select('id, name, event_type, status, sport, standings_pts_method, volleyball_standings_mode').eq('id', leagueId).eq('organization_id', org.id).single(),
     db.from('divisions').select('id, name').eq('league_id', leagueId).eq('organization_id', org.id),
 
     db.from('pools').select('id, name, sort_order').eq('league_id', leagueId).eq('organization_id', org.id).order('sort_order'),
@@ -52,31 +53,15 @@ export default async function AdminBracketPage({ params }: { params: Promise<{ i
   const timezone: string = (branding as { timezone?: string | null } | null)?.timezone ?? 'America/Toronto'
 
   // ── Build standings ─────────────────────────────────────────────────────────
-  const record: Record<string, TeamStanding> = {}
-  const poolRecord: Record<string, TeamStanding> = {}
-  for (const t of teams ?? []) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const poolId = (t as any).pool_id ?? null
-    record[t.id] = { teamId: t.id, teamName: t.name, divisionId: t.division_id, poolId, wins: 0, losses: 0, ties: 0, pointsFor: 0, pointsAgainst: 0 }
-    if (poolId) poolRecord[t.id] = { teamId: t.id, teamName: t.name, divisionId: t.division_id, poolId, wins: 0, losses: 0, ties: 0, pointsFor: 0, pointsAgainst: 0 }
-  }
-  for (const r of results ?? []) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const game = Array.isArray(r.game) ? r.game[0] : r.game as any
-    if (!game || game.status !== 'completed' || game.league_id !== leagueId) continue
-    const ht = game.home_team_id as string; const at = game.away_team_id as string
-    const isPoolGame = !!game.pool_id
-    const target = isPoolGame ? poolRecord : record
-    if (!target[ht] || !target[at]) continue
-    const hs = r.home_score ?? 0; const as_ = r.away_score ?? 0
-    target[ht].pointsFor += hs; target[ht].pointsAgainst += as_
-    target[at].pointsFor += as_; target[at].pointsAgainst += hs
-    if (hs > as_) { target[ht].wins++; target[at].losses++ }
-    else if (as_ > hs) { target[at].wins++; target[ht].losses++ }
-    else { target[ht].ties++; target[at].ties++ }
-  }
-  const allStandings = Object.values(record)
-  const allPoolStandings = Object.values(poolRecord)
+  // The same fold and tiebreak settings seedBracket and the public standings
+  // tab use (lib/seeding-standings.ts), so the playoff roster lists teams in
+  // the order the bracket will actually be seeded.
+  const leagueSport: string | null = league?.sport ?? null
+  const { ptsMethod, volleyballMode } = seedingSortSettings(league)
+  const allStandings = foldSeedingStandings(teams ?? [], results ?? [], { leagueId, sport: leagueSport, scope: 'all' })
+  const allPoolStandings = foldSeedingStandings(
+    (teams ?? []).filter((t) => t.pool_id), results ?? [], { leagueId, sport: leagueSport, scope: 'pool_only' },
+  )
 
   const divisionCount = (divisions ?? []).length
   const poolList = ((poolsData ?? []) as { id: string; name: string; sort_order: number }[])
@@ -101,7 +86,7 @@ export default async function AdminBracketPage({ params }: { params: Promise<{ i
           })),
           (teams ?? []).length
         )
-      : seedFromStandings(allStandings, (teams ?? []).length)
+      : seedFromStandings(allStandings, (teams ?? []).length, ptsMethod, volleyballMode)
 
   const recommendation = recommendBracket({
     teamCount: (teams ?? []).length,
@@ -118,7 +103,7 @@ export default async function AdminBracketPage({ params }: { params: Promise<{ i
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const teamNameMap = new Map<string, string>((teams ?? []).map((t: any) => [t.id, t.name]))
   // Team identity for bracket logos
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   
   const teamMetaMap = new Map<string, { logoUrl: string | null; color: string | null }>(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (teams ?? []).map((t: any) => [t.id, { logoUrl: t.logo_url ?? null, color: t.color ?? null }])
