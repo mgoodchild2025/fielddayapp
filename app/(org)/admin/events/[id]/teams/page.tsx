@@ -7,6 +7,7 @@ import { getAdminScope } from '@/lib/admin-scope'
 import { getPositionsForSport } from '@/actions/positions'
 import { AdminCreateTeamForm } from '@/components/teams/admin-create-team-form'
 import { CreateTeamSheetButton } from '@/components/teams/create-team-sheet'
+import { loadOrgPastTeams } from '@/lib/team-carryover'
 import { AdminTeamCard } from '@/components/teams/admin-team-card'
 import type { ActiveMember, PendingInvite } from '@/components/teams/roster-manager'
 import type { RosterNote } from '@/actions/roster-notes'
@@ -193,6 +194,9 @@ export default async function TeamsPage({ params }: { params: Promise<{ id: stri
       .map((r) => [r.user_id, r.status])
   )
 
+  // "Copy from a past team" in the Create Team form: teams from the org's other events.
+  const pastTeams = await loadOrgPastTeams(db, org.id, id)
+
   // Players registered but not yet on any team — for AdminCreateTeamForm
   const assignedUserIds = new Set((assignedMembers ?? []).map((m) => m.user_id).filter(Boolean))
   const unassignedPlayers = (registrations ?? [])
@@ -245,7 +249,7 @@ export default async function TeamsPage({ params }: { params: Promise<{ id: stri
       <div className="md:col-span-2 space-y-2">
         {isOrgAdmin && (
           <div className="md:hidden flex justify-end">
-            <CreateTeamSheetButton leagueId={id} registeredPlayers={unassignedPlayers} slotLabels={slotLabels} />
+            <CreateTeamSheetButton leagueId={id} registeredPlayers={unassignedPlayers} slotLabels={slotLabels} pastTeams={pastTeams} />
           </div>
         )}
         {typedTeams.length > 0 ? (
@@ -359,7 +363,7 @@ export default async function TeamsPage({ params }: { params: Promise<{ id: stri
       {isOrgAdmin && (
         <div className="space-y-4">
           <div className="max-md:hidden">
-            <AdminCreateTeamForm leagueId={id} registeredPlayers={unassignedPlayers} slotLabels={slotLabels} />
+            <AdminCreateTeamForm leagueId={id} registeredPlayers={unassignedPlayers} slotLabels={slotLabels} pastTeams={pastTeams} />
           </div>
           {slotLabels.length > 0 && (
             <AssignSlotsCard

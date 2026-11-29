@@ -9,6 +9,7 @@ import { Step2Waiver } from './step2-waiver'
 import { Step3Payment } from './step3-payment'
 import { StepAddons } from './step-addons'
 import { StepCaptainTeam } from './step-captain-team'
+import type { PastTeam } from '@/lib/team-carryover'
 import { StepTeamJoin } from './step-team-join'
 import type { TeamOption } from './step-team-join'
 import type { MerchItemForStep, MerchSelection } from './step-addons'
@@ -52,6 +53,8 @@ interface Props {
   /** Per-team events: the team's fee is already settled — don't bill the captain again. */
   teamAlreadyPaid?: boolean
   captainTeamName?: string | null
+  /** Teams the player captained/coached in other events — "Bring back a team". */
+  pastTeams?: PastTeam[]
   /** Set when user is already on a team as a non-captain (e.g. accepted a team invite) */
   playerTeamId?: string | null
   playerTeamName?: string | null
@@ -114,6 +117,7 @@ export function RegistrationFlow({
   captainTeamId = null,
   teamAlreadyPaid = false,
   captainTeamName = null,
+  pastTeams = [],
   playerTeamId = null,
   playerTeamName = null,
   teamsAtCapacity = false,
@@ -619,6 +623,7 @@ export function RegistrationFlow({
             leagueId={league.id}
             captainTeamId={newCaptainTeamId}
             captainTeamName={newCaptainTeamName}
+            pastTeams={pastTeams}
           />
         )}
 

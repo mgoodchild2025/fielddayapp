@@ -4,18 +4,24 @@ import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createTeam } from '@/actions/teams'
+import { TeamAvatar } from '@/components/ui/team-avatar'
+import type { PastTeam } from '@/lib/team-carryover'
 
 interface Props {
   leagueId: string
   captainTeamId: string | null
   captainTeamName: string | null
+  /** Teams this player captained or coached in other events: "Bring back a team". */
+  pastTeams?: PastTeam[]
   /** The flow's header carries the labelled Back; only render one here when asked. */
   onBack?: () => void
 }
 
-export function StepCaptainTeam({ leagueId, captainTeamId, captainTeamName, onBack }: Props) {
+export function StepCaptainTeam({ leagueId, captainTeamId, captainTeamName, pastTeams = [], onBack }: Props) {
   const router = useRouter()
   const [teamName, setTeamName] = useState('')
+  // The past team being brought back (null = a brand-new team).
+  const [fromTeam, setFromTeam] = useState<PastTeam | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // Synchronous guard: Enter + a tap (or two Enters) inside one render both saw
@@ -63,7 +69,7 @@ export function StepCaptainTeam({ leagueId, captainTeamId, captainTeamName, onBa
     setError(null)
     let result: Awaited<ReturnType<typeof createTeam>>
     try {
-      result = await createTeam({ leagueId, name })
+      result = await createTeam({ leagueId, name, fromTeamId: fromTeam?.id })
     } catch {
       result = { error: "Couldn't reach the server — check your connection and try again.", data: null } as Awaited<ReturnType<typeof createTeam>>
     }
@@ -85,9 +91,58 @@ export function StepCaptainTeam({ leagueId, captainTeamId, captainTeamName, onBa
         <div>
           <h2 className="font-semibold text-lg">Create your team</h2>
           <p className="text-sm text-gray-500 mt-0.5">
-            Give your team a name. You&apos;ll be able to invite players and pay from your team page.
+            {pastTeams.length > 0
+              ? 'Bring back a team you’ve led before, or start a new one. You’ll invite players and pay from your team page.'
+              : 'Give your team a name. You’ll be able to invite players and pay from your team page.'}
           </p>
         </div>
+
+        {pastTeams.length > 0 && (
+          <div role="radiogroup" aria-label="Bring back a team" className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Bring back a team</p>
+            {pastTeams.map((t) => {
+              const picked = fromTeam?.id === t.id
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={picked}
+                  onClick={() => { setFromTeam(t); setTeamName(t.name); setError(null) }}
+                  className={`press flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-left min-h-14 ${
+                    picked ? 'border-brand-primary ring-2 ring-brand-primary/30 bg-white' : 'border-gray-200 hover:bg-gray-50'
+                  }`}
+                >
+                  <TeamAvatar logoUrl={t.logoUrl} color={t.color} name={t.name} size="md" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold text-gray-900">{t.name}</span>
+                    <span className="block truncate text-xs text-gray-500">
+                      {t.eventName}{t.playerCount > 1 ? ` · ${t.playerCount} players` : ''}
+                    </span>
+                  </span>
+                  {picked && <span aria-hidden className="fd-check-pop text-brand-ink font-bold">✓</span>}
+                </button>
+              )
+            })}
+            <button
+              type="button"
+              role="radio"
+              aria-checked={!fromTeam}
+              onClick={() => { setFromTeam(null); setTeamName('') }}
+              className={`press flex w-full items-center gap-3 rounded-lg border border-dashed px-3 py-2.5 text-left min-h-12 text-sm font-medium ${
+                !fromTeam ? 'border-brand-primary text-gray-900' : 'border-gray-300 text-gray-600 hover:bg-gray-50'
+              }`}
+            >
+              + Start a new team
+            </button>
+            {fromTeam && (
+              <p className="fd-fade-in text-xs text-gray-600">
+                Same name, colour and logo.
+                {fromTeam.playerCount > 1 && ' Last time’s players go on your roster plan so you can invite them in one tap. Nobody is added until they register.'}
+              </p>
+            )}
+          </div>
+        )}
 
         {error && (
           <div role="alert" className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded text-sm">{error}</div>
@@ -103,7 +158,7 @@ export function StepCaptainTeam({ leagueId, captainTeamId, captainTeamName, onBa
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleCreate() } }}
             placeholder="e.g. The Spikers"
             className="w-full border rounded-md px-3 py-2 text-base"
-            autoFocus
+            autoFocus={pastTeams.length === 0}
           />
         </div>
 
@@ -114,7 +169,7 @@ export function StepCaptainTeam({ leagueId, captainTeamId, captainTeamName, onBa
           className="w-full py-3 rounded-md font-semibold text-white disabled:opacity-60"
           style={{ backgroundColor: 'var(--brand-primary)' }}
         >
-          {loading ? 'Creating team…' : 'Create team & continue →'}
+          {loading ? 'Creating team…' : fromTeam ? `Bring back ${teamName.trim() || fromTeam.name} →` : 'Create team & continue →'}
         </button>
       </div>
 
