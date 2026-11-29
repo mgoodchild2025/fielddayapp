@@ -132,7 +132,7 @@ export async function searchPastPlayers(teamId: string, query: string): Promise<
       .not('user_id', 'is', null)
       .ilike('profiles.full_name', likePattern(q))
       .order('created_at', { ascending: false })
-      .limit(80),
+      .limit(300),
     db.from('team_members').select('user_id').eq('team_id', teamId).in('status', ['active', 'pending']),
     db.from('roster_notes').select('user_id').eq('team_id', teamId).eq('organization_id', org.id).not('user_id', 'is', null),
   ])
@@ -147,7 +147,7 @@ export async function searchPastPlayers(teamId: string, query: string): Promise<
     created_at: r.created_at ?? '',
     name: one(r.profiles as { full_name: string | null } | { full_name: string | null }[] | null)?.full_name ?? null,
     eventName: one(r.leagues as { name: string } | { name: string }[] | null)?.name ?? null,
-  })), exclude)
+  })), exclude, 8, q)
   return { players, error: null }
 }
 
