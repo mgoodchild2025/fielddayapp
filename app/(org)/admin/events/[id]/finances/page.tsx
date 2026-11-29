@@ -5,7 +5,9 @@ import { getCurrentOrg } from '@/lib/tenant'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { canAccess } from '@/lib/features'
 import { UpgradePrompt } from '@/components/ui/upgrade-prompt'
-import { getEventPnl, getEventExpenses, getEventBudget, getEventRevenue, getEventRevenueBySession } from '@/actions/finances'
+import { getEventPnl, getEventExpenses, getEventBudget, getEventRevenue, getEventRevenueBySession, getEventSessionCosts } from '@/actions/finances'
+import { SessionCostsManager, type LegacyPerSession } from '@/components/finances/session-costs-manager'
+import { orgDay } from '@/lib/session-costs'
 import { EventExpensesManager } from '@/components/finances/event-expenses-manager'
 import { EventRevenueManager } from '@/components/finances/event-revenue-manager'
 import { BudgetPlanner } from '@/components/finances/budget-planner'
@@ -38,7 +40,7 @@ export default async function EventFinancesPage({ params }: { params: Promise<{ 
   if (!league) notFound()
   const isSessionBased = league.event_type === 'drop_in' || league.event_type === 'pickup'
 
-  const [pnl, expenses, revenue, taxRates, budget, { data: rawSessions }, { data: branding }, sessionRevenue] = await Promise.all([
+  const [pnl, expenses, revenue, taxRates, budget, { data: rawSessions }, { data: branding }, sessionRevenue, sessionCosts] = await Promise.all([
     getEventPnl(id, org.id),
     getEventExpenses(id),
     getEventRevenue(id),
@@ -51,6 +53,7 @@ export default async function EventFinancesPage({ params }: { params: Promise<{ 
     db.from('org_branding').select('timezone').eq('organization_id', org.id).maybeSingle(),
 
     isSessionBased ? getEventRevenueBySession(id, org.id) : Promise.resolve([]),
+    getEventSessionCosts(id),
   ])
   // Combined active sales-tax rate — the expense form's one-tap "Calc X%" helper.
   const defaultTaxPct = taxRates.reduce((sum, r) => sum + (r.percentage > 0 ? r.percentage : 0), 0)
@@ -62,6 +65,18 @@ export default async function EventFinancesPage({ params }: { params: Promise<{ 
       month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: timezone,
     }),
   }))
+
+  // Expenses logged one per session (the old "Every session" shortcut),
+  // grouped by name — session costs replace them.
+  const legacyMap = new Map<string, LegacyPerSession>()
+  for (const e of expenses) {
+    if (!e.session_id) continue
+    const l = legacyMap.get(e.description) ?? { description: e.description, ids: [], totalCents: 0 }
+    l.ids.push(e.id); l.totalCents += e.amount_cents
+    legacyMap.set(e.description, l)
+  }
+  const legacyPerSession = [...legacyMap.values()].filter((l) => l.ids.length >= 2)
+  const todayInOrg = orgDay(new Date().toISOString(), timezone)
 
   // Per-session revenue rows in session order; league-level payments
   // (season passes / team fees) last.
@@ -86,6 +101,9 @@ export default async function EventFinancesPage({ params }: { params: Promise<{ 
           {pnl.otherRevenueCents > 0 && <Row label="Other income" value={money(pnl.otherRevenueCents)} />}
           <Row label="Total revenue" value={money(pnl.revenueCents)} strong />
           <Row label="Expenses" value={`− ${money(pnl.expenseCents)}`} muted />
+          {pnl.sessionCostsOwedCents > 0 && (
+            <Row label="Session costs owed (not yet paid)" value={`− ${money(pnl.sessionCostsOwedCents)}`} muted />
+          )}
           {pnl.allocatedOverheadCents > 0 && (
             <Row label="Shared overhead (allocated)" value={`− ${money(pnl.allocatedOverheadCents)}`} muted />
           )}
@@ -132,6 +150,17 @@ export default async function EventFinancesPage({ params }: { params: Promise<{ 
 
       {/* ── Other income ledger ──────────────────────────────────────────── */}
       <EventRevenueManager leagueId={id} initialRevenue={revenue} />
+
+      {/* ── Session costs (court rental by the hour…) ─────────────────────── */}
+      {(isSessionBased || sessionCosts.length > 0 || sessions.length > 0) && (
+        <SessionCostsManager
+          leagueId={id}
+          costs={sessionCosts}
+          legacy={legacyPerSession}
+          defaultTaxPct={defaultTaxPct}
+          today={todayInOrg}
+        />
+      )}
 
       {/* ── Expenses ledger ──────────────────────────────────────────────── */}
       <EventExpensesManager leagueId={id} initialExpenses={expenses} sessions={sessions} defaultTaxPct={defaultTaxPct} />
