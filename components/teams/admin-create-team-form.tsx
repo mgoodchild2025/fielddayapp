@@ -118,14 +118,14 @@ export function AdminCreateTeamForm({ leagueId, registeredPlayers = [], slotLabe
               {pastByEvent.map(([event, teams]) => (
                 <optgroup key={event} label={event}>
                   {teams.map((t) => (
-                    <option key={t.id} value={t.id}>{t.name}{t.playerCount > 0 ? ` · ${t.playerCount} players` : ''}</option>
+                    <option key={t.id} value={t.id}>{t.name} · {t.playerCount === 1 ? '1 player' : `${t.playerCount} players`}</option>
                   ))}
                 </optgroup>
               ))}
             </select>
             {fromTeam && (
               <p className="fd-fade-in text-xs text-gray-500 mt-1">
-                Same name, colour and logo. {fromTeam.playerCount > 0 ? `Its ${fromTeam.playerCount} players go on the roster plan as returning players, ready to invite.` : ''}
+                Same name, colour and logo. {fromTeam.playerCount === 1 ? 'Its player goes on the roster plan as a returning player, ready to invite.' : `Its ${fromTeam.playerCount} players go on the roster plan as returning players, ready to invite.`}
               </p>
             )}
           </div>

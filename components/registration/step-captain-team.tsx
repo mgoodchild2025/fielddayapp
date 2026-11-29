@@ -117,7 +117,7 @@ export function StepCaptainTeam({ leagueId, captainTeamId, captainTeamName, past
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold text-gray-900">{t.name}</span>
                     <span className="block truncate text-xs text-gray-500">
-                      {t.eventName}{t.playerCount > 1 ? ` · ${t.playerCount} players` : ''}
+                      {t.eventName} · {t.playerCount === 1 ? '1 player' : `${t.playerCount} players`}
                     </span>
                   </span>
                   {picked && <span aria-hidden className="fd-check-pop text-brand-ink font-bold">✓</span>}
