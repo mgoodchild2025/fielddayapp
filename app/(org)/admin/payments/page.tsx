@@ -105,6 +105,18 @@ export default async function AdminPaymentsPage({ searchParams }: { searchParams
       const l = Array.isArray(r.league) ? r.league[0] : r.league
       if (l?.payment_mode === 'per_team' && (l?.price_cents ?? 0) > 0) perTeamLeagues.set(l.id, l)
     }
+    // Filtering by a code: team fees carrying it are found from the payments
+    // themselves (the registration rows above are only the code's players).
+    if (codeId) {
+      const { data: codeTeamPays } = await supabase
+        .from('payments')
+        .select('league:leagues!payments_league_id_fkey(id, name, price_cents, drop_in_price_cents, currency, payment_mode)')
+        .eq('organization_id', org.id).eq('payment_type', 'team').eq('discount_code_id', codeId)
+      for (const p of codeTeamPays ?? []) {
+        const l = Array.isArray(p.league) ? p.league[0] : p.league
+        if (l) perTeamLeagues.set(l.id, l as TeamLedgerRow['league'])
+      }
+    }
     if (perTeamLeagues.size > 0) {
       const { data: teams } = await supabase
         .from('teams').select('id, league_id, name, created_at')
@@ -115,7 +127,7 @@ export default async function AdminPaymentsPage({ searchParams }: { searchParams
       if (teamIds.length > 0) {
         const { data: teamPays } = await supabase
           .from('payments')
-          .select('id, team_id, amount_cents, tax_cents, refunded_cents, currency, status, payment_method, paid_at, notes')
+          .select('id, team_id, amount_cents, tax_cents, refunded_cents, currency, status, payment_method, paid_at, notes, discount_cents, discount_code_id, discount_code:discount_codes(code)')
           .eq('organization_id', org.id).eq('payment_type', 'team').in('team_id', teamIds)
           .order('created_at', { ascending: false })
         // Prefer a paid row per team; otherwise keep the newest (pending/failed).
@@ -137,7 +149,11 @@ export default async function AdminPaymentsPage({ searchParams }: { searchParams
           teamId: t.id,
           teamName: t.name,
           league,
-          payment: pmt ? { ...pmt, discountCode: null, discountCents: 0 } : null,
+          payment: pmt ? {
+            ...pmt,
+            discountCode: (Array.isArray(pmt.discount_code) ? pmt.discount_code[0] : pmt.discount_code)?.code ?? null,
+            discountCents: pmt.discount_cents ?? 0,
+          } : null,
         })
       }
     }
@@ -202,8 +218,10 @@ export default async function AdminPaymentsPage({ searchParams }: { searchParams
     }
   })
 
-  // Team fees never carry a code, so a code filter shows player payments only.
-  const ledger = [...registrations, ...(codeId ? [] : teamRows)]
+  // A code filter keeps only the team fees that carry the code.
+  const ledger = [...registrations, ...(codeId
+    ? teamRows.filter((t) => (t.payment as { discount_code_id?: string | null } | null)?.discount_code_id === codeId)
+    : teamRows)]
     .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
 
   return (

@@ -21,4 +21,8 @@ describe('discount uses', () => {
       ['jo', 'Event', 5000, 'Free'],
     ])
   })
+  it('a team fee is named by the team', () => {
+    const [u] = shapeDiscountUses([{ id: 't1', status: 'pending', amount_cents: 40000, discount_cents: 5000, created_at: '2026-11-25', paid_at: null, league: { name: 'Winter' }, player: { full_name: 'Matt G', email: 'm@x.com' }, registration: null, team: { name: 'Pancakes' } }], [])
+    expect([u.name, u.status]).toEqual(['Pancakes · team fee', 'Owes'])
+  })
 })
