@@ -29,6 +29,7 @@ import { TeamAvatar } from '@/components/ui/team-avatar'
 import { CalendarSubscribeButton } from '@/components/teams/calendar-subscribe-button'
 import { RosterNotesSection } from '@/components/teams/roster-notes-section'
 import { getRosterNotes } from '@/actions/roster-notes'
+import { maskEmail } from '@/lib/past-players'
 import { TeamTutorial } from '@/components/teams/team-tutorial'
 import Link from 'next/link'
 import { CalendarDays, BarChart3 } from 'lucide-react'
@@ -273,8 +274,12 @@ export default async function TeamDetailPage({
       })
       .filter((e): e is string => Boolean(e))
   )
-  const filteredRosterNotes = rosterNotes.filter(
-    (note) => !note.email || !activeMemberEmails.has(note.email.toLowerCase())
+  const activeMemberIds = new Set(activeMembers.map((m) => m.user_id).filter((u): u is string => !!u))
+  const filteredRosterNotes = rosterNotes.filter((note) =>
+    // A linked entry (picked from past players) matches by account; a captain
+    // only holds its masked email.
+    note.userId ? !activeMemberIds.has(note.userId)
+    : !note.email || !activeMemberEmails.has(note.email.toLowerCase())
   )
 
   // For managers: fetch registration + waiver status for all active members
@@ -304,6 +309,22 @@ export default async function TeamDetailPage({
         })(),
       ])
     : [{ data: [] }, { data: [] }, { data: null }, { data: [] }]
+
+  // Captains never see a player's full email when they invited them by name
+  // (roster plan type-ahead): a pending invite to someone with an account is
+  // shown to non-admins as "Name (s•••@gmail.com)".
+  const inviteLabel = new Map<string, string>()
+  if (isManager && !isOrgAdmin) {
+    const emails = [...new Set(((pendingInvitesResult as { data: Array<{ invited_email: string }> | null }).data ?? [])
+      .map((i) => i.invited_email?.toLowerCase()).filter((e): e is string => !!e))]
+    if (emails.length > 0) {
+      const { data: invitees } = await db.from('profiles').select('email, full_name').in('email', emails)
+      for (const p of invitees ?? []) {
+        if (!p.email) continue
+        inviteLabel.set(p.email.toLowerCase(), `${p.full_name?.trim() || 'Player'} (${maskEmail(p.email)})`)
+      }
+    }
+  }
 
   const regsByUser = Object.fromEntries(
     ((registrationsResult as { data: Array<{ user_id: string; status: string }> | null }).data ?? []).map((r) => [r.user_id, r.status])
@@ -494,7 +515,7 @@ export default async function TeamDetailPage({
             initialInvites={(((pendingInvitesResult as { data: Array<{ id: string; token: string; invited_email: string; role: string; created_at: string; expires_at: string; invited_by: string }> | null }).data) ?? []).map((inv) => ({
               id: inv.id,
               token: inv.token,
-              invitedEmail: inv.invited_email,
+              invitedEmail: inviteLabel.get(inv.invited_email?.toLowerCase() ?? '') ?? inv.invited_email,
               role: inv.role,
               invitedAt: inv.created_at,
               expiresAt: inv.expires_at,
