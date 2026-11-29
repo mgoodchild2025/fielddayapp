@@ -6,6 +6,7 @@ import { PaymentsTable } from '@/components/admin/payments-table'
 import { getOrgTaxRates, ratesForScope } from '@/lib/tax'
 import { pickLedgerPayment } from '@/lib/payment-ledger'
 import type { Metadata } from 'next'
+import Link from 'next/link'
 
 export const metadata: Metadata = { title: 'Payments' }
 
@@ -36,8 +37,8 @@ type RegistrationRow = {
 
 const STATUS_FILTERS = ['all', 'paid', 'unpaid', 'free', 'refunded', 'failed']
 
-export default async function AdminPaymentsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
-  const { status } = await searchParams
+export default async function AdminPaymentsPage({ searchParams }: { searchParams: Promise<{ status?: string; code?: string }> }) {
+  const { status, code: codeParam } = await searchParams
   const initialStatus = status && STATUS_FILTERS.includes(status) ? status : 'all'
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
@@ -55,6 +56,20 @@ export default async function AdminPaymentsPage({ searchParams }: { searchParams
     .eq('organization_id', org.id)
     .order('created_at', { ascending: false })
     .limit(500)
+
+  // ?code=<discount id> (from a code's "Used by"): only the registrations
+  // whose payments carry that code.
+  const codeId = codeParam && /^[0-9a-f-]{36}$/i.test(codeParam) ? codeParam : null
+  let codeName: string | null = null
+  if (codeId) {
+    const [{ data: codeRow }, { data: codePays }] = await Promise.all([
+      supabase.from('discount_codes').select('code').eq('id', codeId).eq('organization_id', org.id).maybeSingle(),
+      supabase.from('payments').select('registration_id').eq('organization_id', org.id).eq('discount_code_id', codeId).not('registration_id', 'is', null).limit(1000),
+    ])
+    codeName = codeRow?.code ?? null
+    const ids = [...new Set((codePays ?? []).map((p) => p.registration_id as string))]
+    query = query.in('id', ids.length > 0 ? ids : ['00000000-0000-0000-0000-000000000000'])
+  }
 
   if (!scope.isOrgAdmin && scope.assignedLeagueIds !== null) {
     if (scope.assignedLeagueIds.length === 0) {
@@ -187,12 +202,19 @@ export default async function AdminPaymentsPage({ searchParams }: { searchParams
     }
   })
 
-  const ledger = [...registrations, ...teamRows]
+  // Team fees never carry a code, so a code filter shows player payments only.
+  const ledger = [...registrations, ...(codeId ? [] : teamRows)]
     .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
 
   return (
     <div>
       <h1 className="text-2xl font-bold mb-6">Payments</h1>
+      {codeId && (
+        <p className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900">
+          <span>🏷 Showing payments that used <span className="font-mono font-semibold">{codeName ?? 'this code'}</span></span>
+          <Link href="/admin/payments" className="font-semibold underline">Show all payments</Link>
+        </p>
+      )}
       <PaymentsTable rows={ledger} isOrgAdmin={scope.isOrgAdmin} taxRates={taxRates} initialStatus={initialStatus} timeZone={await getOrgTimezone(org.id)} />
     </div>
   )

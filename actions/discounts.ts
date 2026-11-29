@@ -8,6 +8,8 @@ import { getCurrentOrg, getOrgTimezone } from '@/lib/tenant'
 import { parseLocalToUtc } from '@/lib/format-time'
 import { assertOrgAdmin } from '@/lib/auth'
 import { createRateLimiter } from '@/lib/rate-limit'
+import { loadDiscountUses } from '@/lib/discount-uses'
+import { formatDollars } from '@/lib/money'
 
 // Checking a code is open to guests; this bounds how fast codes can be guessed.
 const codeGuessLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 30 })
@@ -170,5 +172,47 @@ export async function validateDiscountCode(
       type: data.type as 'percent' | 'fixed',
       value: data.value,
     },
+  }
+}
+
+// ── Used by ──────────────────────────────────────────────────────────────────
+
+export interface DiscountUseView {
+  key: string
+  name: string
+  where: string
+  when: string
+  saved: string
+  status: string
+}
+
+/** Who used a code: each registration payment and shop checkout carrying it (admins only). */
+export async function getDiscountUses(discountId: string): Promise<{ uses: DiscountUseView[]; error: string | null }> {
+  if (!z.string().uuid().safeParse(discountId).success) return { uses: [], error: 'Invalid input' }
+  const headersList = await headers()
+  const org = await getCurrentOrg(headersList)
+  const auth = await assertOrgAdmin(org)
+  if (auth.error) return { uses: [], error: auth.error }
+
+  const db = createServiceRoleClient()
+  const { data: code } = await db.from('discount_codes').select('id').eq('id', discountId).eq('organization_id', org.id).maybeSingle()
+  if (!code) return { uses: [], error: 'Code not found' }
+
+  try {
+    const [uses, tz] = await Promise.all([loadDiscountUses(db, org.id, discountId), getOrgTimezone(org.id)])
+    return {
+      error: null,
+      uses: uses.map((u) => ({
+        key: u.key,
+        name: u.name,
+        where: u.where,
+        when: u.at ? new Date(u.at).toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: 'numeric', timeZone: tz }) : '',
+        saved: formatDollars(u.savedCents),
+        status: u.status,
+      })),
+    }
+  } catch (err) {
+    console.error('[getDiscountUses]', err)
+    return { uses: [], error: 'Couldn’t load who used this code.' }
   }
 }
