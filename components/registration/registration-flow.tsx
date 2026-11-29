@@ -55,6 +55,8 @@ interface Props {
   captainTeamName?: string | null
   /** Teams the player captained/coached in other events — "Bring back a team". */
   pastTeams?: PastTeam[]
+  /** The organizer set this player to play free (org_free_players). */
+  freePlay?: boolean
   /** Set when user is already on a team as a non-captain (e.g. accepted a team invite) */
   playerTeamId?: string | null
   playerTeamName?: string | null
@@ -118,6 +120,7 @@ export function RegistrationFlow({
   teamAlreadyPaid = false,
   captainTeamName = null,
   pastTeams = [],
+  freePlay = false,
   playerTeamId = null,
   playerTeamName = null,
   teamsAtCapacity = false,
@@ -135,12 +138,17 @@ export function RegistrationFlow({
   const router = useRouter()
 
   const earlyBirdActive = !isDropIn && earlyBirdPriceCents != null && earlyBirdDeadline != null && new Date() < new Date(earlyBirdDeadline)
-  const effectivePriceCents = isDropIn
-    ? (dropInPriceCents ?? 0)
-    : seasonPassQuote
-      ? seasonPassQuote.priceCents
-      : (earlyBirdActive ? earlyBirdPriceCents! : league.price_cents)
   const isPerTeam = (league as unknown as { payment_mode?: string }).payment_mode === 'per_team'
+  // A free-play player's own registration costs nothing (the server agrees:
+  // registrationBasePriceCents). A team fee is the team's, so it still shows.
+  const playsFree = freePlay && !isPerTeam
+  const effectivePriceCents = playsFree
+    ? 0
+    : isDropIn
+      ? (dropInPriceCents ?? 0)
+      : seasonPassQuote
+        ? seasonPassQuote.priceCents
+        : (earlyBirdActive ? earlyBirdPriceCents! : league.price_cents)
 
   // Per-league method choice. When acceptedMethods is set, the unified Step3Payment
   // handles all methods (card + offline). Otherwise fall back to the legacy split
@@ -474,6 +482,12 @@ export function RegistrationFlow({
             </>
           )}
         </div>
+
+        {playsFree && (
+          <p className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900">
+            🎟 <span className="font-semibold">You play free here.</span> No payment needed.
+          </p>
+        )}
 
         {/* Each step eases in as it arrives (fd-step-in) instead of swapping abruptly. */}
         <div key={step} className="fd-step-in">

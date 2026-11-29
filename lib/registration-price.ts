@@ -1,4 +1,5 @@
 import { getSeasonPassQuote } from '@/lib/season-pass'
+import { isFreePlayer } from '@/lib/free-play'
 import type { createServiceRoleClient } from '@/lib/supabase/service'
 
 type Db = ReturnType<typeof createServiceRoleClient>
@@ -20,6 +21,7 @@ export interface PriceableLeague {
  *  - drop-in session → drop_in_price_cents (falls back to price_cents)
  *  - early bird (before the deadline, not drop-ins) → early_bird_price_cents
  *  - season pass on a drop-in event with proration → the prorated quote
+ *  - the registrant is a free-play player in this org (`userId`) → 0
  */
 export async function registrationBasePriceCents(
   db: Db,
@@ -27,8 +29,13 @@ export async function registrationBasePriceCents(
   leagueId: string,
   league: PriceableLeague,
   registrationType: string | null | undefined,
-): Promise<{ priceCents: number; isDropIn: boolean; earlyBirdActive: boolean; passQuoteLabel: string | null }> {
+  /** The registrant: a free-play player's own registration costs nothing. */
+  userId?: string | null,
+): Promise<{ priceCents: number; isDropIn: boolean; earlyBirdActive: boolean; passQuoteLabel: string | null; freePlay: boolean }> {
   const isDropIn = registrationType === 'drop_in'
+  if (userId && await isFreePlayer(db, orgId, userId)) {
+    return { priceCents: 0, isDropIn, earlyBirdActive: false, passQuoteLabel: null, freePlay: true }
+  }
   const earlyBirdActive = !isDropIn && league.early_bird_price_cents != null && league.early_bird_deadline != null && new Date() < new Date(league.early_bird_deadline)
   let priceCents: number = isDropIn
     ? (league.drop_in_price_cents ?? league.price_cents ?? 0)
@@ -44,7 +51,7 @@ export async function registrationBasePriceCents(
     priceCents = quote.priceCents
     if (quote.prorated) passQuoteLabel = `Season pass — ${quote.remainingSessions} remaining session${quote.remainingSessions !== 1 ? 's' : ''}`
   }
-  return { priceCents, isDropIn, earlyBirdActive, passQuoteLabel }
+  return { priceCents, isDropIn, earlyBirdActive, passQuoteLabel, freePlay: false }
 }
 
 /**

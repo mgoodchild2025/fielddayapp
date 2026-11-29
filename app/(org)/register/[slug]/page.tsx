@@ -25,6 +25,7 @@ import { CalendarX } from 'lucide-react'
 import type { OrgContext } from '@/lib/tenant'
 import type { Metadata } from 'next'
 import { loadCaptainPastTeams } from '@/lib/team-carryover'
+import { isFreePlayer } from '@/lib/free-play'
 
 export const metadata: Metadata = { title: 'Register' }
 
@@ -589,6 +590,9 @@ export default async function RegisterLeaguePage({
     ? await loadCaptainPastTeams(db, org.id, user.id, league.id)
     : []
 
+  // Free-play players (staff, comped) register without paying (their own fee only).
+  const freePlay = await isFreePlayer(db, org.id, user.id)
+
   const captainTeamId = myTeamRole === 'captain' ? myTeamId : null
   const captainTeamName = myTeamRole === 'captain' ? myTeamName : null
   // Already on a team as a non-captain (e.g. accepted a team invite)
@@ -644,7 +648,7 @@ export default async function RegisterLeaguePage({
     // (showPaymentStep / showManualPaymentStep are both `!isPerTeam`); without
     // this the resume logic parked a per-team captain on a payment step that
     // renders nothing and never activated their registration.
-    const individualOwes = effectivePrice > 0 && !isPerTeamLeague
+    const individualOwes = effectivePrice > 0 && !isPerTeamLeague && !freePlay
     const needsPayment = individualOwes && hasOnlinePayments && !paymentComplete && !reserved
     // Manual payment: price set but no Stripe — player must see payment instructions
     // before we activate them.
@@ -711,6 +715,7 @@ export default async function RegisterLeaguePage({
       captainTeamId={captainTeamId}
       captainTeamName={captainTeamName}
       pastTeams={pastTeams}
+      freePlay={freePlay}
       teamAlreadyPaid={teamAlreadyPaid}
       playerTeamId={playerTeamId}
       playerTeamName={playerTeamName}

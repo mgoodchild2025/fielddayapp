@@ -7,6 +7,7 @@ import { getOrgTaxRates, ratesForScope } from '@/lib/tax'
 import { pickLedgerPayment } from '@/lib/payment-ledger'
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { isFreePlayPayment } from '@/lib/free-play'
 
 export const metadata: Metadata = { title: 'Payments' }
 
@@ -181,7 +182,7 @@ export default async function AdminPaymentsPage({ searchParams }: { searchParams
       : (league?.price_cents ?? 0)
     const isFree = effectivePrice === 0
     let paymentStatus: string
-    if (isFree) paymentStatus = 'free'
+    if (isFree || isFreePlayPayment(payment)) paymentStatus = 'free'
     else if (payment?.status === 'paid' || payment?.status === 'manual') paymentStatus = 'paid'
     else if (payment?.status === 'pending') paymentStatus = 'pending'
     else if (payment?.status === 'failed') paymentStatus = 'failed'

@@ -284,7 +284,7 @@ export async function POST(request: NextRequest) {
   }
 
   // One server-side price for card and offline payers (lib/registration-price.ts).
-  const base = await registrationBasePriceCents(db, orgId, leagueId, league, registration?.registration_type)
+  const base = await registrationBasePriceCents(db, orgId, leagueId, league, registration?.registration_type, registration?.user_id)
   const isDropIn = base.isDropIn
   let priceCents: number = base.priceCents
   const passQuoteLabel = base.passQuoteLabel

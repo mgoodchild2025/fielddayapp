@@ -18,6 +18,7 @@ import { eventStatusTone } from '@/components/ui/status-chip'
 import { SubmitButton } from '@/components/ui/submit-button'
 import type { Metadata } from 'next'
 import { formatDollars } from '@/lib/money'
+import { FreePlayCard } from '@/components/admin/free-play-card'
 
 export const metadata: Metadata = { title: 'Player' }
 
@@ -66,6 +67,9 @@ export default async function PlayerManagementPage({
   await requireOrgMember(org, ['org_admin', 'league_admin'])
   // Dates print in the ORG's timezone (the server renders in UTC).
   const timeZone = await getOrgTimezone(org.id)
+  const { data: freePlayRow } = await createServiceRoleClient()
+    .from('org_free_players' as never)
+    .select('note').eq('organization_id', org.id).eq('user_id', userId).maybeSingle()
   const supabase = createServiceRoleClient()
   const scope = await getAdminScope(org.id)
   const isOrgAdmin = scope.isOrgAdmin
@@ -570,6 +574,13 @@ export default async function PlayerManagementPage({
 
         {/* Right — sidebar */}
         <div className="space-y-6">
+          <FreePlayCard
+            userId={userId}
+            name={profile.full_name ?? 'This player'}
+            initialOn={!!freePlayRow}
+            initialNote={(freePlayRow as { note?: string | null } | null)?.note ?? null}
+            canEdit={isOrgAdmin}
+          />
           <div className="bg-white rounded-lg border p-6">
             <h2 className="text-base font-semibold mb-4">Send Notification</h2>
             <SendNotificationForm
