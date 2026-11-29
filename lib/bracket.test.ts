@@ -368,6 +368,31 @@ describe('generateInflowBracketSpec', () => {
     expectNoSlotCollisions(spec)
   })
 
+  it('a losers-only tier of 4 drop-downs gets its 3rd place match when asked', () => {
+    // The entry round is the semis: both semi losers go to the 3rd place match.
+    const spec = generateInflowBracketSpec({ directSeeds: 0, inflowCount: 4, byeSeeds: 0, thirdPlaceGame: true })
+    expect(spec.thirdPlaceMatch).toMatchObject({ roundNumber: 1, matchNumber: 2 })
+    const semis = spec.matches.filter((m) => m.roundNumber === 2)
+    expect(semis.map((m) => [m.loserToRoundNumber, m.loserToMatchNumber, m.loserToSlot])).toEqual([[1, 2, 1], [1, 2, 2]])
+    // The final's loser is the runner-up and never routes anywhere.
+    expect(spec.matches.find((m) => m.roundNumber === 1)?.loserToRoundNumber).toBeNull()
+    expectAllReferencesResolve(spec)
+    expectNoSlotCollisions(spec)
+  })
+
+  it('a drop-down tier whose entry round is the semis (2 seeds + 2 drop-downs) gets 3rd place too', () => {
+    const spec = generateInflowBracketSpec({ directSeeds: 2, inflowCount: 2, byeSeeds: 0, thirdPlaceGame: true })
+    expect(spec.rounds).toEqual([2, 1])
+    expect(spec.thirdPlaceMatch).not.toBeNull()
+    expect(spec.matches.filter((m) => m.loserToMatchNumber === 2)).toHaveLength(2)
+  })
+
+  it('no 3rd place when only one entry match feeds the final (3 teams)', () => {
+    const spec = generateInflowBracketSpec({ directSeeds: 1, inflowCount: 2, byeSeeds: 1, thirdPlaceGame: true })
+    expect(spec.thirdPlaceMatch).toBeNull()
+    expect(spec.matches.every((m) => m.loserToRoundNumber === null)).toBe(true)
+  })
+
   it('builds a losers-only bracket from 8 drop-downs (quarters, semis, final)', () => {
     const spec = generateInflowBracketSpec({ directSeeds: 0, inflowCount: 8, byeSeeds: 0 })
     expect(spec.rounds).toEqual([4, 2, 1])
