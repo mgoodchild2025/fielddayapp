@@ -1,5 +1,6 @@
 'use server'
 
+import { isFreePlayer, FREE_PLAY_NOTE } from '@/lib/free-play'
 import { revalidatePath } from 'next/cache'
 import { headers } from 'next/headers'
 import { z } from 'zod'
@@ -457,7 +458,7 @@ async function mayActivateWithoutAdmin(
   if (!league) return false
   if (league.payment_mode === 'per_team') return true
 
-  const base = await registrationBasePriceCents(db, orgId, league.id, league, reg.registration_type)
+  const base = await registrationBasePriceCents(db, orgId, league.id, league, reg.registration_type, reg.user_id)
   if (base.priceCents <= 0) return true
 
   const { data: payments } = await db
@@ -481,6 +482,36 @@ async function mayActivateWithoutAdmin(
   // Same test the register page uses for hasOnlinePayments.
   const online = !!pay?.stripe_secret_key && (pay.registration_payment_mode ?? 'stripe') !== 'manual'
   return !online
+}
+
+/**
+ * A free-play player's registration on a paid event gets a $0 'manual'
+ * payment noted "Free play", so the ledger shows Free play instead of Unpaid.
+ * Only when nothing is recorded yet; never for per-team events (the team pays).
+ */
+async function recordFreePlayPayment(
+  db: ReturnType<typeof createServiceRoleClient>,
+  orgId: string,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  reg: any,
+): Promise<void> {
+  try {
+    const league = Array.isArray(reg.leagues) ? reg.leagues[0] : reg.leagues
+    if (!league || league.payment_mode === 'per_team' || !reg.user_id) return
+    if (!(await isFreePlayer(db, orgId, reg.user_id))) return
+    const normal = await registrationBasePriceCents(db, orgId, league.id, league, reg.registration_type)
+    if (normal.priceCents <= 0) return
+    const { data: existing } = await db.from('payments').select('id')
+      .eq('organization_id', orgId).eq('registration_id', reg.id).limit(1)
+    if (existing && existing.length > 0) return
+    await db.from('payments').insert({
+      organization_id: orgId, registration_id: reg.id, user_id: reg.user_id, league_id: league.id,
+      payment_type: 'player', amount_cents: 0, tax_cents: 0, currency: 'cad',
+      status: 'manual', payment_method: 'other', notes: FREE_PLAY_NOTE, paid_at: new Date().toISOString(),
+    })
+  } catch (err) {
+    console.error('[recordFreePlayPayment]', err)
+  }
 }
 
 export async function activateRegistration(registrationId: string) {
@@ -518,6 +549,8 @@ export async function activateRegistration(registrationId: string) {
     .eq('id', registrationId)
 
   if (error) return { data: null, error: error.message }
+
+  await recordFreePlayPayment(db2, org.id, reg)
 
   const profile = Array.isArray(reg.profiles) ? reg.profiles[0] : reg.profiles
   const league = Array.isArray(reg.leagues) ? reg.leagues[0] : reg.leagues

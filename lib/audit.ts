@@ -24,6 +24,8 @@ export const AUDIT_ACTIONS = {
   SUBSCRIPTION_HIBERNATED:   'subscription.hibernated',
   SUBSCRIPTION_RESUMED:      'subscription.resumed',
   PAYMENT_MANUAL_RECORDED:   'payment.manual_recorded',
+  PLAYER_FREE_PLAY_ON:       'player.free_play_on',
+  PLAYER_FREE_PLAY_OFF:      'player.free_play_off',
   ACCOUNT_CLOSURE_REQUESTED: 'account.closure_requested',
 
   // ── Tier 2: operational integrity (dispute resolution) ─────────────────────
@@ -120,6 +122,8 @@ export function auditActionLabel(action: string): string {
     'subscription.hibernated':   'Subscription hibernated',
     'subscription.resumed':      'Subscription resumed',
     'payment.manual_recorded':   'Manual payment recorded',
+    'player.free_play_on':       'Plays free turned on',
+    'player.free_play_off':      'Plays free turned off',
     'account.closure_requested': 'Account closure requested',
     // Tier 2
     'score.overridden':      'Score saved',

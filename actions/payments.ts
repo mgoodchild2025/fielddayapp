@@ -75,7 +75,7 @@ export async function selectOfflinePayment(
   // client used to send discountedAmountCents and it was trusted (a player
   // could record $0.01 owed). The code is re-validated; any amount the client
   // sends is ignored.
-  const base = await registrationBasePriceCents(db, org.id, league.id, league, reg.registration_type)
+  const base = await registrationBasePriceCents(db, org.id, league.id, league, reg.registration_type, reg.user_id)
   // The newest payment row for this registration: what gets reused below, and
   // whether it already carries (and counted) the code being applied.
   const { data: existing } = await db
