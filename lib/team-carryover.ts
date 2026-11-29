@@ -134,7 +134,8 @@ export async function loadOrgPastTeams(db: Db, orgId: string, excludeLeagueId: s
       .order('created_at', { ascending: false })
       .limit(200)
     if (error) throw new Error(error.message)
-    const teams = await describe(db, (data ?? []) as TeamRow[])
+    // Placeholder teams nobody played on ("Team 1", "A") aren't worth copying.
+    const teams = (await describe(db, (data ?? []) as TeamRow[])).filter((t) => t.playerCount > 0)
     return teams.sort((a, b) => b.playedAt.localeCompare(a.playedAt) || a.name.localeCompare(b.name))
   } catch (err) {
     console.error('[loadOrgPastTeams]', err)
