@@ -211,14 +211,16 @@ export default async function TeamsPage({ params }: { params: Promise<{ id: stri
   if (leagueTeamIds.length > 0) {
     const { data: allNotes } = await db
       .from('roster_notes' as never)
-      .select('id, team_id, name, email, note, created_at')
+      .select('id, team_id, name, email, note, invite_role, created_at, user_id')
       .eq('organization_id', org.id)
       .in('team_id', leagueTeamIds as never)
       .order('created_at', { ascending: true })
       .returns<(RosterNote & { team_id: string })[]>()
-    for (const note of (allNotes ?? []) as (RosterNote & { team_id: string })[]) {
+    for (const raw of (allNotes ?? []) as (RosterNote & { team_id: string; user_id: string | null })[]) {
+      // Admins see linked players' full emails (captains get them masked).
+      const { user_id, ...note } = raw
       if (!rosterNotesByTeam.has(note.team_id)) rosterNotesByTeam.set(note.team_id, [])
-      rosterNotesByTeam.get(note.team_id)!.push(note)
+      rosterNotesByTeam.get(note.team_id)!.push({ ...note, linked: !!user_id, userId: user_id })
     }
   }
 

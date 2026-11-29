@@ -1,8 +1,10 @@
 'use client'
 
 import { useState, useTransition, useRef, useEffect } from 'react'
-import { addRosterNote, updateRosterNote, deleteRosterNote, type RosterNote } from '@/actions/roster-notes'
-import { sendTeamInvite } from '@/actions/invitations'
+import { addRosterNote, updateRosterNote, deleteRosterNote, inviteRosterNote, searchPastPlayers, type RosterNote } from '@/actions/roster-notes'
+import type { PastPlayer } from '@/lib/past-players'
+import { safeAction } from '@/lib/action-errors'
+import { announce } from '@/lib/announce'
 import { undoableRemove } from '@/components/ui/use-undoable-remove'
 
 interface Props {
@@ -30,27 +32,75 @@ function EditRow({
   onCancel: () => void
 }) {
   const [name, setName] = useState(note.name ?? '')
-  const [email, setEmail] = useState(note.email ?? '')
+  // A linked entry's email is the player's account email: a captain only ever
+  // holds it masked, so the field is replaced by "linked" and never sent.
+  const [email, setEmail] = useState(note.linked ? '' : (note.email ?? ''))
   const [noteText, setNoteText] = useState(note.note ?? '')
   const [role, setRole] = useState<InviteRole>((note.invite_role as InviteRole | undefined) ?? 'player')
+  const [linked, setLinked] = useState<{ userId: string; lastEvent: string | null } | null>(
+    note.linked && note.userId ? { userId: note.userId, lastEvent: null } : null,
+  )
+  const [matches, setMatches] = useState<PastPlayer[]>([])
+  const [searched, setSearched] = useState('')
+  const [active, setActive] = useState(-1)
   const [error, setError] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
   const nameRef = useRef<HTMLInputElement>(null)
+  const searchSeq = useRef(0)
+  const listId = `past-players-${note.id ?? 'new'}`
 
   useEffect(() => { nameRef.current?.focus() }, [])
 
+  // Type-ahead: players who registered for an earlier event here.
+  useEffect(() => {
+    const q = name.trim()
+    if (linked || q.length < 2) return
+    const seq = ++searchSeq.current
+    const t = setTimeout(async () => {
+      let players: PastPlayer[] = []
+      try { players = (await searchPastPlayers(teamId, q)).players } catch { players = [] }
+      if (seq !== searchSeq.current) return // a newer keystroke won
+      setMatches(players)
+      setSearched(q)
+      setActive(-1)
+    }, 200)
+    return () => clearTimeout(t)
+  }, [name, linked, teamId])
+
+  const open = !linked && matches.length > 0 && name.trim().length >= 2
+
+  function pick(p: PastPlayer) {
+    searchSeq.current++
+    setName(p.name)
+    setLinked({ userId: p.userId, lastEvent: p.lastEvent })
+    setMatches([])
+    setActive(-1)
+    announce(`${p.name} picked. Invites will go to their account email.`)
+  }
+
+  function unlink() {
+    setLinked(null)
+    setEmail('')
+    nameRef.current?.focus()
+  }
+
   function handleSave() {
     if (!name.trim()) { setError('Name is required'); return }
-    if (email.trim() && !isValidEmail(email.trim())) { setError('Enter a valid email or leave it blank'); return }
+    if (!linked && email.trim() && !isValidEmail(email.trim())) { setError('Enter a valid email or leave it blank'); return }
+
+    // The link to send: a new pick, an unlink (null), or unchanged (left out).
+    const userId: string | null | undefined =
+      linked ? (linked.userId === note.userId ? undefined : linked.userId)
+      : note.linked ? null : undefined
 
     setError(null)
     startTransition(async () => {
       if (note.id) {
-        const result = await updateRosterNote({ id: note.id, teamId, name, email, note: noteText, invite_role: role })
+        const result = await safeAction(updateRosterNote({ id: note.id, teamId, name, email: linked ? undefined : email, note: noteText, invite_role: role, userId }))
         if (result.error) { setError(result.error); return }
-        onSave({ id: note.id, name: name.trim(), email: email.trim() || null, note: noteText.trim() || null, invite_role: role, created_at: note.created_at ?? new Date().toISOString() })
+        if (result.data) onSave(result.data)
       } else {
-        const result = await addRosterNote({ teamId, name, email, note: noteText, invite_role: role })
+        const result = await safeAction(addRosterNote({ teamId, name, email: linked ? undefined : email, note: noteText, invite_role: role, userId: linked?.userId }))
         if (result.error) { setError(result.error); return }
         if (result.data) onSave(result.data)
       }
@@ -62,39 +112,95 @@ function EditRow({
     if (e.key === 'Escape') onCancel()
   }
 
+  function handleNameKeyDown(e: React.KeyboardEvent) {
+    if (open) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(a + 1, matches.length - 1)); return }
+      if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(a - 1, -1)); return }
+      if (e.key === 'Enter' && active >= 0) { e.preventDefault(); pick(matches[active]); return }
+      if (e.key === 'Escape') { e.preventDefault(); setMatches([]); return }
+    }
+    handleKeyDown(e)
+  }
+
   const inputClass = 'w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-offset-0 bg-white'
   const ringStyle = { '--tw-ring-color': 'var(--brand-primary)' } as React.CSSProperties
+  const noMatch = !linked && !open && searched.length >= 2 && searched === name.trim()
 
   return (
     <div className="border border-dashed border-gray-300 rounded-lg p-3 bg-gray-50 space-y-2.5">
       <div>
-        <label className="block text-xs text-gray-500 mb-1">Name <span className="text-red-400">*</span></label>
-        <input aria-label="Name"
+        <label htmlFor={`${listId}-name`} className="block text-xs text-gray-500 mb-1">Name <span className="text-red-400">*</span></label>
+        <input
+          id={`${listId}-name`}
           ref={nameRef}
           type="text"
+          role="combobox"
+          aria-expanded={open}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
+          autoComplete="off"
           value={name}
-          onChange={(e) => setName(e.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder="Full name"
+          onChange={(e) => {
+            setName(e.target.value)
+            if (linked) setLinked(null) // a different name is a different person
+            if (e.target.value.trim().length < 2) { setMatches([]); setSearched('') }
+          }}
+          onKeyDown={handleNameKeyDown}
+          placeholder="Start typing a name"
           maxLength={120}
           className={inputClass}
           style={ringStyle}
         />
+        {open && (
+          <ul id={listId} role="listbox" aria-label="Players who've registered before" className="fd-fade-in mt-1 rounded-lg border bg-white shadow-sm overflow-hidden">
+            {matches.map((p, i) => (
+              <li
+                key={p.userId}
+                id={`${listId}-${i}`}
+                role="option"
+                aria-selected={i === active}
+                // mousedown, not click: the input keeps focus.
+                onMouseDown={(e) => { e.preventDefault(); pick(p) }}
+                className={`press flex min-h-11 cursor-pointer flex-col justify-center px-3 py-1.5 ${i === active ? 'bg-gray-100' : 'hover:bg-gray-50'}`}
+              >
+                <span className="text-sm font-medium text-gray-900">{p.name}</span>
+                {p.lastEvent && <span className="text-xs text-gray-500">Played {p.lastEvent}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+        {noMatch && (
+          <p className="mt-1 text-xs text-gray-500">No one by that name has registered here before. Add them as new.</p>
+        )}
       </div>
-      <div>
-        <label className="block text-xs text-gray-500 mb-1">
-          Email <span className="text-gray-500 font-normal">(optional — enables Invite)</span>
-        </label>
-        <input aria-label="Email (optional — enables Invite)"
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder="player@example.com"
-          className={inputClass}
-          style={ringStyle}
-        />
-      </div>
+      {linked ? (
+        <div className="fd-fade-in flex items-start justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2">
+          <p className="text-xs text-emerald-900">
+            <span className="font-semibold">✓ Returning player</span>
+            {linked.lastEvent ? ` · played ${linked.lastEvent}` : ''}
+            <span className="block text-emerald-800">Invites go to the email on their account.</span>
+          </p>
+          <button type="button" onClick={unlink} className="press shrink-0 min-h-10 px-2 text-xs font-semibold text-emerald-900 underline">
+            Not them
+          </button>
+        </div>
+      ) : (
+        <div>
+          <label className="block text-xs text-gray-500 mb-1">
+            Email <span className="text-gray-500 font-normal">(optional — enables Invite)</span>
+          </label>
+          <input aria-label="Email (optional — enables Invite)"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder="player@example.com"
+            className={inputClass}
+            style={ringStyle}
+          />
+        </div>
+      )}
       <div>
         <label className="block text-xs text-gray-500 mb-1">Note <span className="text-gray-500 font-normal">(optional)</span></label>
         <input aria-label="Note (optional)"
@@ -177,7 +283,8 @@ function NoteRow({
   function handleRoleChange(role: InviteRole) {
     setInviteRole(role)
     startRoleTransition(async () => {
-      await updateRosterNote({ id: note.id, teamId, name: note.name, email: note.email ?? undefined, note: note.note ?? undefined, invite_role: role })
+      // A linked entry's email stays server-side (a captain holds it masked).
+      await safeAction(updateRosterNote({ id: note.id, teamId, name: note.name, email: note.linked ? undefined : note.email ?? undefined, note: note.note ?? undefined, invite_role: role }))
     })
   }
 
@@ -195,7 +302,8 @@ function NoteRow({
     if (!note.email) return
     setInviteError(null)
     startInvite(async () => {
-      const result = await sendTeamInvite({ teamId, email: note.email!, role: inviteRole })
+      // The address is read on the server (linked players' emails never reach captains).
+      const result = await safeAction(inviteRosterNote({ noteId: note.id, teamId, role: inviteRole }))
       if (result.error) {
         setInviteError(result.error)
       } else {
@@ -231,6 +339,11 @@ function NoteRow({
             <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-500 uppercase tracking-wide">
               Unregistered
             </span>
+            {note.linked && (
+              <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 uppercase tracking-wide">
+                Returning
+              </span>
+            )}
           </div>
           {note.email && !inviteSuccess && (
             <p className="text-xs text-gray-500 mt-0.5">{note.email}</p>
