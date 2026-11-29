@@ -7,6 +7,7 @@ import { Footer } from '@/components/layout/footer'
 import { DashboardClient } from '@/components/dashboard/dashboard-client'
 import { sortStandings, isVolleyballSport, computePts, accumulateGameResult, emptyTeamStat, hasStandingPosition, type TeamStatTotals, type PtsMethod, type VolleyballMode, countsForStandings } from '@/lib/standings'
 import { fetchPlayerPlayoffGameRows } from '@/lib/playoff-games'
+import { rsvpTargetId } from '@/lib/rsvp-target'
 import { getPlayerMedals } from '@/lib/medal-queries'
 import { getPlayerCareer } from '@/lib/career'
 import { loadAttendanceStreak } from '@/lib/attendance-streak-load'
@@ -462,17 +463,28 @@ export default async function DashboardPage() {
     for (const g of [firstGame, ...sameDayRaw]) {
       myTeamByGame.set(g.id, teamIdSet.has(g.home_team_id) ? g.home_team_id : g.away_team_id)
     }
-    const { data: rsvpRows } = await db.from('game_rsvps')
-      .select('game_id, team_id, user_id, status')
-      .in('game_id', [...myTeamByGame.keys()])
+    // Playoff matches keep their RSVPs in bracket_match_id (migration 212).
+    const shown = [firstGame, ...sameDayRaw]
+    const gameIds = shown.filter((g) => !g.isPlayoff).map((g) => g.id as string)
+    const matchIds = shown.filter((g) => g.isPlayoff).map((g) => g.id as string)
+    const [{ data: gameRsvps }, { data: matchRsvps }] = await Promise.all([
+      gameIds.length > 0
+        ? db.from('game_rsvps').select('game_id, bracket_match_id, team_id, user_id, status').in('game_id', gameIds)
+        : Promise.resolve({ data: [] }),
+      matchIds.length > 0
+        ? db.from('game_rsvps').select('game_id, bracket_match_id, team_id, user_id, status').in('bracket_match_id', matchIds)
+        : Promise.resolve({ data: [] }),
+    ])
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    for (const r of (rsvpRows ?? []) as any[]) {
-      if (r.user_id === user.id) myRsvpMap.set(r.game_id, r.status)
-      if (r.team_id !== myTeamByGame.get(r.game_id)) continue  // only the player's team
-      const c = rsvpCounts.get(r.game_id) ?? { in: 0, out: 0 }
+    for (const r of [...(gameRsvps ?? []), ...(matchRsvps ?? [])] as any[]) {
+      const id = rsvpTargetId(r)
+      if (!id) continue
+      if (r.user_id === user.id) myRsvpMap.set(id, r.status)
+      if (r.team_id !== myTeamByGame.get(id)) continue  // only the player's team
+      const c = rsvpCounts.get(id) ?? { in: 0, out: 0 }
       if (r.status === 'in') c.in++
       else if (r.status === 'out') c.out++
-      rsvpCounts.set(r.game_id, c)
+      rsvpCounts.set(id, c)
     }
   }
 

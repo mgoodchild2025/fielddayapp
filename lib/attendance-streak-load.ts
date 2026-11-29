@@ -22,8 +22,9 @@ export async function loadAttendanceStreak(db: Db, orgId: string, userId: string
     const [{ data: mem }, { data: outs }, { data: mySessions }] = await Promise.all([
       db.from('team_members').select('team_id')
         .eq('organization_id', orgId).eq('user_id', userId).in('status', ['active', 'inactive']),
+      // Regular games only: playoff-match RSVPs (bracket_match_id) have no game_id.
       db.from('game_rsvps').select('game_id')
-        .eq('organization_id', orgId).eq('user_id', userId).eq('status', 'out')
+        .eq('organization_id', orgId).eq('user_id', userId).eq('status', 'out').not('game_id', 'is', null)
         .gte('created_at', new Date(nowMs - LOOKBACK_MS - 60 * 24 * 60 * 60 * 1000).toISOString())
         .limit(1000),
       db.from('session_registrations')

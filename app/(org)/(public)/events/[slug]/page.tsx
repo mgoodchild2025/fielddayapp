@@ -68,6 +68,7 @@ import { isCloudinaryConfigured, cloudinaryApiKey, CLOUD_NAME } from '@/lib/clou
 import { getEnrollmentForRegistration } from '@/lib/payment-plans'
 import { PlayerInstallmentSchedule } from '@/components/payments/player-installment-schedule'
 import { getLeagueConfirmedResults } from '@/lib/league-results'
+import { rsvpTargetId } from '@/lib/rsvp-target'
 import type { Metadata } from 'next'
 import { formatDollars } from '@/lib/money'
 import { safeHttpUrl } from '@/lib/safe-url'
@@ -359,7 +360,7 @@ function DateGroup({
                 </div>
               </div>
 
-              {!game.isPlayoff && attendance && captainTeamIdForGame && (
+              {attendance && captainTeamIdForGame && (
                 <GameAttendancePanel
                   gameId={game.id}
                   teamId={captainTeamIdForGame}
@@ -367,7 +368,7 @@ function DateGroup({
                 />
               )}
 
-              {!game.isPlayoff && showRsvp && (
+              {showRsvp && (
                 <GameRsvpButton
                   gameId={game.id}
                   teamId={myTeamIdForGame!}
@@ -1221,28 +1222,41 @@ export default async function EventDetailPage({
     )
 
     if (user && games.length > 0) {
-      const gameIds = games.map((g) => g.id)
       const captainTeamIdArray = [...captainTeamIds]
 
       // The viewer's RSVPs, plus — for teams they captain — roster sizes and
       // team-wide RSVPs for the attendance counts. One round trip.
-      const [{ data: rsvpData }, { data: teamMemberRows }, { data: teamRsvpRows }] = await Promise.all([
-        db
-          .from('game_rsvps')
-          .select('game_id, status')
-          .eq('user_id', user.id)
-          .in('game_id', gameIds),
+      // Playoff rows are bracket matches: their RSVPs live in bracket_match_id
+      // (migration 212), so each RSVP read runs once per column.
+      const regularIds = games.filter((g) => !g.isPlayoff).map((g) => g.id)
+      const matchIds = games.filter((g) => g.isPlayoff).map((g) => g.id)
+      const noRows = Promise.resolve({ data: null })
+      const [{ data: myGameRsvps }, { data: myMatchRsvps }, { data: teamMemberRows }, { data: teamGameRsvps }, { data: teamMatchRsvps }] = await Promise.all([
+        regularIds.length > 0
+          ? db.from('game_rsvps').select('game_id, bracket_match_id, status').eq('user_id', user.id).in('game_id', regularIds)
+          : noRows,
+        matchIds.length > 0
+          ? db.from('game_rsvps').select('game_id, bracket_match_id, status').eq('user_id', user.id).in('bracket_match_id', matchIds)
+          : noRows,
 
         captainTeamIdArray.length > 0
           ? db.from('team_members').select('team_id').in('team_id', captainTeamIdArray).eq('status', 'active')
-          : Promise.resolve({ data: null }),
+          : noRows,
 
-        captainTeamIdArray.length > 0
-          ? db.from('game_rsvps').select('game_id, team_id, status').in('team_id', captainTeamIdArray).in('game_id', gameIds)
-          : Promise.resolve({ data: null }),
+        captainTeamIdArray.length > 0 && regularIds.length > 0
+          ? db.from('game_rsvps').select('game_id, bracket_match_id, team_id, status').in('team_id', captainTeamIdArray).in('game_id', regularIds)
+          : noRows,
+        captainTeamIdArray.length > 0 && matchIds.length > 0
+          ? db.from('game_rsvps').select('game_id, bracket_match_id, team_id, status').in('team_id', captainTeamIdArray).in('bracket_match_id', matchIds)
+          : noRows,
       ])
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      for (const r of (rsvpData ?? []) as any[]) myRsvps.set(r.game_id, r.status as 'in' | 'out')
+      const teamRsvpRows = [...(teamGameRsvps ?? []), ...(teamMatchRsvps ?? [])].map((r: any) => ({ ...r, game_id: rsvpTargetId(r) }))
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      for (const r of [...(myGameRsvps ?? []), ...(myMatchRsvps ?? [])] as any[]) {
+        const id = rsvpTargetId(r)
+        if (id) myRsvps.set(id, r.status as 'in' | 'out')
+      }
 
       // ── Captain attendance counts ──────────────────────────────────────────
       if (captainTeamIds.size > 0) {

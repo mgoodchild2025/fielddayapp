@@ -1866,8 +1866,9 @@ export type Database = {
       }
       game_rsvps: {
         Row: {
+          bracket_match_id: string | null
           created_at: string | null
-          game_id: string
+          game_id: string | null
           id: string
           note: string | null
           organization_id: string
@@ -1877,8 +1878,9 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          bracket_match_id?: string | null
           created_at?: string | null
-          game_id: string
+          game_id?: string | null
           id?: string
           note?: string | null
           organization_id: string
@@ -1888,8 +1890,9 @@ export type Database = {
           user_id: string
         }
         Update: {
+          bracket_match_id?: string | null
           created_at?: string | null
-          game_id?: string
+          game_id?: string | null
           id?: string
           note?: string | null
           organization_id?: string
@@ -1899,6 +1902,13 @@ export type Database = {
           user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "game_rsvps_bracket_match_id_fkey"
+            columns: ["bracket_match_id"]
+            isOneToOne: false
+            referencedRelation: "bracket_matches"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "game_rsvps_game_id_fkey"
             columns: ["game_id"]

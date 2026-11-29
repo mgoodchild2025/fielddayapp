@@ -271,6 +271,40 @@ export default async function SchedulePage() {
   }).filter(Boolean) as string[])]
   const playoffRows = await fetchPlayerPlayoffGameRows(db, org.id, myLeagueIds, [...myTeamIds])
 
+  // Playoff matches take In/Out too: their RSVPs live in bracket_match_id
+  // (migration 212). The player's own answer, plus counts for teams they captain.
+  const playoffIds = playoffRows.filter((p) => p.scheduled_at >= nowIso).map((p) => p.id)
+  if (playoffIds.length > 0) {
+    const [{ data: myMatchRsvps }, { data: teamMatchRsvps }, { data: rosterRows }] = await Promise.all([
+      db.from('game_rsvps').select('bracket_match_id, status').eq('user_id', user.id).in('bracket_match_id', playoffIds),
+      captainTeamIds.length > 0
+        ? db.from('game_rsvps').select('bracket_match_id, team_id, status').in('team_id', captainTeamIds).in('bracket_match_id', playoffIds)
+        : Promise.resolve({ data: [] as { bracket_match_id: string | null; team_id: string; status: string }[] }),
+      captainTeamIds.length > 0
+        ? db.from('team_members').select('team_id').in('team_id', captainTeamIds).eq('status', 'active')
+        : Promise.resolve({ data: [] as { team_id: string }[] }),
+    ])
+    for (const r of myMatchRsvps ?? []) {
+      if (r.bracket_match_id) myRsvps.push({ gameId: r.bracket_match_id, status: r.status as 'in' | 'out' })
+    }
+    const captainSet = new Set(captainTeamIds)
+    const sizeOf = new Map<string, number>()
+    for (const m of rosterRows ?? []) sizeOf.set(m.team_id, (sizeOf.get(m.team_id) ?? 0) + 1)
+    for (const p of playoffRows) {
+      if (!playoffIds.includes(p.id)) continue
+      const teamId = p.home_team_id && captainSet.has(p.home_team_id) ? p.home_team_id
+        : p.away_team_id && captainSet.has(p.away_team_id) ? p.away_team_id : null
+      if (!teamId) continue
+      const rows = (teamMatchRsvps ?? []).filter((r) => r.bracket_match_id === p.id && r.team_id === teamId)
+      captainAttendance.push({
+        gameId: p.id,
+        in: rows.filter((r) => r.status === 'in').length,
+        out: rows.filter((r) => r.status === 'out').length,
+        total: sizeOf.get(teamId) ?? 0,
+      })
+    }
+  }
+
   const allItems: { _type: 'game' | 'session'; scheduled_at: string; data: any }[] = [
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     ...relevantGames.map((g: any) => ({ _type: 'game' as const, scheduled_at: g.scheduled_at, data: g })),

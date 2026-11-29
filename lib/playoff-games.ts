@@ -87,9 +87,9 @@ interface TeamMini { id: string; name: string; color: string | null; logo_url: s
 
 /**
  * A player's playoff bracket match, shaped like a `games` row so it can be
- * merged into the dashboard and My Games lists. Read-only (bracket-managed):
- * these ids are bracket_match ids, not games ids, so callers must not offer
- * RSVP / subs / score entry on them.
+ * merged into the dashboard and My Games lists. These ids are bracket_match
+ * ids, not games ids: RSVPs work (game_rsvps.bracket_match_id, migration 212,
+ * via upsertRsvp), but never offer subs or captain score entry on them.
  */
 export interface PlayerPlayoffRow {
   id: string
