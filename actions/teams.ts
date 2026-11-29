@@ -989,18 +989,20 @@ export async function sendTeamMessage(input: z.infer<typeof sendTeamMessageSchem
     if (sendEmailChannel) {
       const emails = (profiles ?? []).map((p: { email?: string }) => p.email).filter(Boolean) as string[]
       if (emails.length > 0) {
-        const { getResend, FROM_EMAIL: FROM } = await import('@/lib/resend')
-        const resend = getResend()
+        const { FROM_EMAIL: FROM, EMAIL_HEADERS } = await import('@/lib/resend')
+        const { sendEmailsBatched } = await import('@/lib/email-send')
         const orgLabel = (orgBranding as { org_name?: string } | null)?.org_name ?? org.name ?? 'Fieldday'
         const html = `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:24px">
           <p style="font-size:12px;color:#888;margin-bottom:4px">${escapeHtml(orgLabel)} · ${escapeHtml(teamName)}</p>
           <h2 style="font-size:20px;font-weight:bold;margin-top:0">${escapeHtml(parsed.data.subject)}</h2>
           <div style="white-space:pre-wrap;line-height:1.6;color:#333">${escapeHtml(parsed.data.body)}</div>
         </div>`
-        const BATCH = 50
-        for (let i = 0; i < emails.length; i += BATCH) {
-          await resend.emails.send({ from: FROM, to: emails.slice(i, i + BATCH), subject: parsed.data.subject, html })
-        }
+        // One email per teammate (a shared To line showed everyone's address),
+        // paced under Resend's rate limit.
+        await sendEmailsBatched(
+          emails.map((to) => ({ to, subject: parsed.data.subject, html })),
+          { from: FROM, headers: EMAIL_HEADERS },
+        )
       }
     }
 
