@@ -494,6 +494,13 @@ export function generateInflowBracketSpec(
   const byePlacements = mainSlotOrder.slice(0, byeSeeds)
   const winnerPlacements = mainSlotOrder.slice(byeSeeds, byeSeeds + entryMatches)
 
+  // When the entry round IS the semi-finals (two entry matches feeding the
+  // final, no byes — e.g. a losers-only tier of four Gold quarter-final
+  // losers), its losers play for 3rd. Without this the tier's "3rd place"
+  // setting was silently dropped.
+  const entryIsSemis = mainFirstRound === 1 && entryMatches === 2
+  const entryThirdPlace = thirdPlaceGame && entryIsSemis
+
   // ── Entry-round matches ────────────────────────────────────────────────────
   for (let m = 1; m <= entryMatches; m++) {
     const s1 = entrySlots[(m - 1) * 2]
@@ -508,9 +515,9 @@ export function generateInflowBracketSpec(
       winnerToRoundNumber: mainFirstRound,
       winnerToMatchNumber: target.matchNumber,
       winnerToSlot: target.slot,
-      loserToRoundNumber: null,
-      loserToMatchNumber: null,
-      loserToSlot: null,
+      loserToRoundNumber: entryThirdPlace ? 1 : null,
+      loserToMatchNumber: entryThirdPlace ? 2 : null,
+      loserToSlot: entryThirdPlace ? (m === 1 ? 1 : 2) : null,
       team1InflowIndex: s1.inflowIndex,
       team2InflowIndex: s2.inflowIndex,
     })
@@ -541,7 +548,7 @@ export function generateInflowBracketSpec(
     }
   }
 
-  const thirdPlaceMatch: BracketMatchSpec | null = thirdPlaceGame && mainFirstRound > 1
+  const thirdPlaceMatch: BracketMatchSpec | null = thirdPlaceGame && (mainFirstRound > 1 || entryIsSemis)
     ? {
         roundNumber: 1, matchNumber: 2, team1Seed: null, team2Seed: null, isBye: false,
         winnerToRoundNumber: null, winnerToMatchNumber: null, winnerToSlot: null,
