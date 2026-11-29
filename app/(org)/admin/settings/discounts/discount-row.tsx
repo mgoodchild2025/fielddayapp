@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation'
 import { undoableRemove } from '@/components/ui/use-undoable-remove'
 import { safeAction } from '@/lib/action-errors'
 import { toast } from 'sonner'
+import { DiscountUsesButton } from './discount-uses-button'
 
 interface DiscountCode {
   id: string
@@ -51,7 +52,7 @@ export function DiscountRow({ code, timeZone = 'America/Toronto' }: { code: Disc
         <span className="ml-1.5 text-xs text-gray-400">· {scopeLabel}</span>
       </td>
       <td data-label="Uses" className="px-4 py-3 text-sm text-gray-600 max-sm:p-0 max-sm:flex max-sm:items-center max-sm:gap-1.5 max-sm:before:content-[attr(data-label)] max-sm:before:text-xs max-sm:before:text-gray-500">
-        {code.use_count}{code.max_uses ? ` / ${code.max_uses}` : ''}
+        <DiscountUsesButton discountId={code.id} code={code.code} label={`${code.use_count}${code.max_uses ? ` / ${code.max_uses}` : ''}`} />
       </td>
       <td data-label="Expires" className="px-4 py-3 text-sm text-gray-500 max-sm:p-0 max-sm:flex max-sm:items-center max-sm:gap-1.5 max-sm:before:content-[attr(data-label)] max-sm:before:text-xs max-sm:before:text-gray-500">
         {code.expires_at ? new Date(code.expires_at).toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: 'numeric', timeZone }) : '—'}

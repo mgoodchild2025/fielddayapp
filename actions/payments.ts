@@ -401,7 +401,90 @@ const adminUpdatePaymentSchema = z.object({
   notes: z.string().optional(),
   /** How much was returned when status is 'refunded' (defaults to the full amount). */
   refundAmountCents: z.number().int().min(0).optional(),
+  /**
+   * A discount code to apply: the server prices the registration with it
+   * (discount, then tax — the same as checkout), ignoring amountCents, records
+   * the code on the payment and counts its use the first time. null takes a
+   * code off (the typed amount stands); left out = unchanged.
+   */
+  discountId: z.string().uuid().nullable().optional(),
 })
+
+const REG_PRICE_COLUMNS = 'id, price_cents, drop_in_price_cents, early_bird_price_cents, early_bird_deadline, event_type, season_pass_prorate'
+
+/** A registration's total with a code applied (discount, then tax), or null if the code can't apply. */
+async function priceWithCode(
+  db: ReturnType<typeof createServiceRoleClient>,
+  orgId: string,
+  reg: { league_id: string | null; registration_type: string | null },
+  discountId: string,
+  alreadyCounted: boolean,
+): Promise<{ totalCents: number; taxCents: number; discountCents: number } | null> {
+  if (!reg.league_id) return null
+  const { data: league } = await db.from('leagues').select(REG_PRICE_COLUMNS).eq('id', reg.league_id).eq('organization_id', orgId).maybeSingle()
+  if (!league) return null
+  const base = await registrationBasePriceCents(db, orgId, league.id, league, reg.registration_type)
+  const discounted = await applyDiscountCode(db, orgId, discountId, base.priceCents, base.isDropIn ? 'dropins' : 'leagues', {
+    leagueId: league.id, alreadyCounted,
+  })
+  if (!discounted.discount) return null
+  const tax = computeTax(discounted.priceCents, ratesForScope(await getOrgTaxRates(db, orgId), 'registrations'))
+  return { totalCents: tax.totalCents, taxCents: tax.taxCents, discountCents: discounted.discount.cents }
+}
+
+/**
+ * The codes an admin can apply to one registration's payment (payment
+ * editor's "Discount code"), each with the total it would make. Active,
+ * unexpired, for this event (or every event) and this kind of registration;
+ * a used-up code is offered only if this registration already holds it.
+ */
+export async function getRegistrationDiscountOptions(registrationId: string): Promise<{
+  options: { id: string; code: string; label: string; totalCents: number }[]
+  currentId: string | null
+  error: string | null
+}> {
+  if (!z.string().uuid().safeParse(registrationId).success) return { options: [], currentId: null, error: 'Invalid input' }
+  const headersList = await headers()
+  const org = await getCurrentOrg(headersList)
+  const auth = await assertPaymentAdmin(org)
+  if (auth.error) return { options: [], currentId: null, error: auth.error }
+
+  const db = createServiceRoleClient()
+  const { data: reg } = await db.from('registrations')
+    .select('id, league_id, registration_type')
+    .eq('id', registrationId).eq('organization_id', org.id).maybeSingle()
+  if (!reg?.league_id) return { options: [], currentId: null, error: null }
+
+  const [{ data: codes }, { data: latest }] = await Promise.all([
+    db.from('discount_codes')
+      .select('id, code, type, value, max_uses, use_count, expires_at, applies_to, league_id')
+      .eq('organization_id', org.id).eq('active', true)
+      .order('code'),
+    db.from('payments').select('discount_code_id')
+      .eq('registration_id', reg.id).eq('organization_id', org.id)
+      .order('created_at', { ascending: false }).limit(1).maybeSingle(),
+  ])
+  const currentId = latest?.discount_code_id ?? null
+  const now = Date.now()
+  const candidates = (codes ?? []).filter((c) =>
+    (!c.league_id || c.league_id === reg.league_id) &&
+    c.applies_to !== 'shop' &&
+    (!c.expires_at || Date.parse(c.expires_at) > now) &&
+    (c.id === currentId || !c.max_uses || c.use_count < c.max_uses))
+
+  const options: { id: string; code: string; label: string; totalCents: number }[] = []
+  for (const c of candidates) {
+    const priced = await priceWithCode(db, org.id, reg, c.id, true)
+    if (!priced) continue // wrong kind of registration (leagues vs drop-ins)
+    options.push({
+      id: c.id,
+      code: c.code,
+      label: c.type === 'percent' ? `${c.value}% off` : `$${Number(c.value).toFixed(2)} off`,
+      totalCents: priced.totalCents,
+    })
+  }
+  return { options, currentId, error: null }
+}
 
 /**
  * Org-admin edit (or create) of a single registration's payment. Works on
@@ -422,19 +505,43 @@ export async function adminUpdateRegistrationPayment(input: z.infer<typeof admin
   const db = createServiceRoleClient()
   const { data: reg } = await db
     .from('registrations')
-    .select('id, user_id, league_id')
+    .select('id, user_id, league_id, registration_type')
     .eq('id', parsed.data.registrationId)
     .eq('organization_id', org.id)
     .maybeSingle()
   if (!reg) return { error: 'Registration not found' }
 
+  const { data: existing } = await db
+    .from('payments')
+    .select('id, discount_code_id')
+    .eq('registration_id', parsed.data.registrationId)
+    .eq('organization_id', org.id)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+
+  // A discount code prices the payment on the server (never the typed amount).
+  let amountCents = parsed.data.amountCents
+  let discountFields: { discount_code_id: string | null; discount_cents: number; tax_cents?: number } | null = null
+  let newlyAppliedCode: string | null = null
+  if (parsed.data.discountId) {
+    const held = existing?.discount_code_id === parsed.data.discountId
+    const priced = await priceWithCode(db, org.id, reg, parsed.data.discountId, held)
+    if (!priced) return { error: 'That code can’t be used here — it may have expired, be used up, or be for another event.' }
+    amountCents = priced.totalCents
+    discountFields = { discount_code_id: parsed.data.discountId, discount_cents: priced.discountCents, tax_cents: priced.taxCents }
+    if (!held) newlyAppliedCode = parsed.data.discountId
+  } else if (parsed.data.discountId === null) {
+    discountFields = { discount_code_id: null, discount_cents: 0 }
+  }
+
   const isPaid = parsed.data.status === 'paid'
   const isRefund = parsed.data.status === 'refunded'
   const refundCents = isRefund
-    ? Math.min(parsed.data.refundAmountCents ?? parsed.data.amountCents, parsed.data.amountCents)
+    ? Math.min(parsed.data.refundAmountCents ?? amountCents, amountCents)
     : 0
   const fields = {
-    amount_cents: parsed.data.amountCents,
+    amount_cents: amountCents,
     status: parsed.data.status,
     payment_method: parsed.data.method,
     notes: parsed.data.notes?.trim() || null,
@@ -442,17 +549,8 @@ export async function adminUpdateRegistrationPayment(input: z.infer<typeof admin
     // Refunds land in the period they're issued; any other status clears them.
     refunded_cents: refundCents,
     refunded_at: isRefund ? new Date().toISOString() : null,
+    ...(discountFields ?? {}),
   }
-
-
-  const { data: existing } = await db
-    .from('payments')
-    .select('id')
-    .eq('registration_id', parsed.data.registrationId)
-    .eq('organization_id', org.id)
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle()
 
   if (existing) {
 
@@ -472,6 +570,9 @@ export async function adminUpdateRegistrationPayment(input: z.infer<typeof admin
     if (error) return { error: error.message }
   }
 
+  // Count the code's use once, when it is first attached to this payment.
+  if (newlyAppliedCode) await countDiscountUse(db, newlyAppliedCode)
+
   // Mark active when paid; don't touch the registration otherwise.
   if (isPaid) {
     await db.from('registrations').update({ status: 'active' }).eq('id', parsed.data.registrationId)
@@ -486,10 +587,11 @@ export async function adminUpdateRegistrationPayment(input: z.infer<typeof admin
     targetType: 'registration',
     targetId: parsed.data.registrationId,
     metadata: {
-      amount_cents: parsed.data.amountCents,
+      amount_cents: amountCents,
       status: parsed.data.status,
       method: parsed.data.method,
       edited: true,
+      ...(parsed.data.discountId !== undefined ? { discount_code_id: parsed.data.discountId } : {}),
     },
   })
 

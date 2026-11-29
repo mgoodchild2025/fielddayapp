@@ -1,10 +1,11 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useEffect, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Pencil, X } from 'lucide-react'
 import { toast } from 'sonner'
-import { adminUpdateRegistrationPayment, adminUpdateTeamPayment } from '@/actions/payments'
+import { adminUpdateRegistrationPayment, adminUpdateTeamPayment, getRegistrationDiscountOptions } from '@/actions/payments'
+import { safeAction } from '@/lib/action-errors'
 import { Overlay } from '@/components/ui/overlay'
 
 type Status = 'paid' | 'pending' | 'refunded'
@@ -110,6 +111,31 @@ function PaymentFields(props: Props & { onDone: () => void }) {
   const [error, setError] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
 
+  // Discount codes (player payments only): the server prices the payment with
+  // the picked code and counts its use — the amount shown is its preview.
+  const isPlayer = 'registrationId' in props
+  const registrationId = isPlayer ? props.registrationId : null
+  const [codes, setCodes] = useState<{ id: string; code: string; label: string; totalCents: number }[]>([])
+  const [currentCode, setCurrentCode] = useState<string | null>(null)
+  const [codeId, setCodeId] = useState<string>('')
+  useEffect(() => {
+    if (!registrationId) return
+    let live = true
+    safeAction(getRegistrationDiscountOptions(registrationId)).then((res) => {
+      if (!live || res.error) return
+      setCodes(res.options ?? [])
+      setCurrentCode(res.currentId ?? null)
+      setCodeId(res.currentId ?? '')
+    })
+    return () => { live = false }
+  }, [registrationId])
+
+  function pickCode(id: string) {
+    setCodeId(id)
+    const option = codes.find((c) => c.id === id)
+    if (option) setAmount((option.totalCents / 100).toFixed(2))
+  }
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
@@ -123,9 +149,13 @@ function PaymentFields(props: Props & { onDone: () => void }) {
     }
     startTransition(async () => {
       const fields = { amountCents: cents, status, method, notes: notes || undefined, refundAmountCents: refundCents }
+      // Only send a code change: picking one prices the payment on the server;
+      // clearing one takes it off (the typed amount stands).
+      const picked = codeId || null
+      const discountId = picked !== currentCode ? picked : undefined
       const res = 'teamId' in props
         ? await adminUpdateTeamPayment({ teamId: props.teamId, leagueId: props.leagueId, ...fields })
-        : await adminUpdateRegistrationPayment({ registrationId: props.registrationId, ...fields })
+        : await adminUpdateRegistrationPayment({ registrationId: props.registrationId, ...fields, discountId })
       if (res.error) { setError(res.error); return }
       // The sheet closes, so say it somewhere that stays on screen.
       toast.success(payerName ? `Payment saved · ${payerName}` : 'Payment saved')
@@ -147,10 +177,27 @@ function PaymentFields(props: Props & { onDone: () => void }) {
         <label className="text-xs font-medium text-gray-600">Amount
           <span className="relative mt-1 block">
             <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-500">$</span>
-            <input type="number" inputMode="decimal" step="0.01" min="0" value={amount} onChange={(e) => setAmount(e.target.value)} className={`${FIELD} pl-6`} />
+            <input type="number" inputMode="decimal" step="0.01" min="0" value={amount} onChange={(e) => setAmount(e.target.value)}
+              readOnly={!!codeId} aria-describedby={codeId ? 'payment-code-note' : undefined}
+              className={`${FIELD} pl-6 ${codeId ? 'bg-gray-50 text-gray-700' : ''}`} />
           </span>
         </label>
       </div>
+      {codes.length > 0 && (
+        <label className="block text-xs font-medium text-gray-600">Discount code
+          <select value={codeId} onChange={(e) => pickCode(e.target.value)} className={`mt-1 ${FIELD}`}>
+            <option value="">None</option>
+            {codes.map((c) => (
+              <option key={c.id} value={c.id}>{c.code} · {c.label} → ${(c.totalCents / 100).toFixed(2)}</option>
+            ))}
+          </select>
+          {codeId && (
+            <span id="payment-code-note" className="fd-fade-in mt-1 block font-normal text-gray-500">
+              The amount comes from the code (tax included) and the code&apos;s use is counted.
+            </span>
+          )}
+        </label>
+      )}
       {status === 'refunded' && (
         <label className="block text-xs font-medium text-gray-600">Refund amount
           <span className="relative mt-1 block">
