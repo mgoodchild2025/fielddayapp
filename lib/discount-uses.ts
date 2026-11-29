@@ -32,6 +32,8 @@ export interface PaymentUseRow {
   league: { name: string } | { name: string }[] | null
   player: { full_name: string | null; email: string | null } | { full_name: string | null; email: string | null }[] | null
   registration: { guest_name: string | null } | { guest_name: string | null }[] | null
+  /** Team fees (per-team events) carry the team, not a player registration. */
+  team?: { name: string } | { name: string }[] | null
 }
 
 export interface OrderUseRow {
@@ -55,10 +57,13 @@ export function shapeDiscountUses(payments: PaymentUseRow[], orders: OrderUseRow
   const uses: DiscountUse[] = []
   for (const p of payments) {
     const player = one(p.player)
+    const team = one(p.team ?? null)
     uses.push({
       key: `p:${p.id}`,
       kind: 'registration',
-      name: player?.full_name?.trim() || one(p.registration)?.guest_name?.trim() || player?.email?.split('@')[0] || 'Player',
+      name: team?.name
+        ? `${team.name} · team fee`
+        : player?.full_name?.trim() || one(p.registration)?.guest_name?.trim() || player?.email?.split('@')[0] || 'Player',
       where: one(p.league)?.name ?? 'Event',
       at: p.paid_at ?? p.created_at ?? '',
       savedCents: p.discount_cents ?? 0,
@@ -88,7 +93,7 @@ export function shapeDiscountUses(payments: PaymentUseRow[], orders: OrderUseRow
 export async function loadDiscountUses(db: Db, orgId: string, discountId: string): Promise<DiscountUse[]> {
   const [{ data: payments, error: pErr }, { data: orders, error: oErr }] = await Promise.all([
     db.from('payments')
-      .select('id, status, amount_cents, discount_cents, created_at, paid_at, league:leagues!payments_league_id_fkey(name), player:profiles!payments_user_id_fkey(full_name, email), registration:registrations!payments_registration_id_fkey(guest_name)')
+      .select('id, status, amount_cents, discount_cents, created_at, paid_at, league:leagues!payments_league_id_fkey(name), player:profiles!payments_user_id_fkey(full_name, email), registration:registrations!payments_registration_id_fkey(guest_name), team:teams!payments_team_id_fkey(name)')
       .eq('organization_id', orgId).eq('discount_code_id', discountId)
       .order('created_at', { ascending: false }).limit(500),
     db.from('merchandise_orders')
