@@ -131,6 +131,12 @@ The native Fieldday Scoreboard (iPhone + Apple Watch, `ios/`) is live: `SCOREBOA
 ### Discovery (deliberate placement — don't re-add elsewhere)
 Menu-only in the app: mobile drawer (`mobile-nav.tsx`) + desktop nav user menu (`nav-user-menu.tsx`). NOT on the org top nav, org footer, or player dashboard (removed on request). Marketing: apex footer link + `ScoreboardPromo` section on the marketing page (free tool = lead magnet; the integrated version is the upsell).
 
+## Rally Point (3D volleyball game)
+`fielddayapp.ca/rally-point` serves a standalone three.js game from `public/rally-point/` (`index.html` + `models/`, 6.7 MB of glTF-as-JSON, skin/hair textures and animation clips). It is NOT part of the Next app: no React, no org, no session.
+- **Routing**: `next.config.mjs` rewrites `/rally-point` → `/rally-point/index.html`; the page's `<base href="/rally-point/">` makes its relative `models/…` fetches resolve (Next 308s `/rally-point/` to `/rally-point`, so the base tag is what keeps paths right). `proxy.ts`'s matcher skips `rally-point` — no Supabase auth round trip per model file. `/games` is org-only on the apex, which is why it isn't `/games/…`.
+- **CSP**: its paths get the site CSP plus `https://cdn.jsdelivr.net` in `script-src` — three.js **0.160** loads from there via an import map. Don't switch it to the app's own `three` (0.180): the game's kit/shoe/ball shaders patch three's shader chunks through `onBeforeCompile`, which changed between versions. Models cache for a day.
+- **Two copies of one page**: the game is also a Claude artifact. The hosted file = the artifact file plus `<!doctype html>`, `<html lang>`, the `<base>` tag and the title/description/theme-color metas at the top. When the game changes, update both (strip those additions for the artifact). Branding on it: KABOOM (the user's club, logos supplied by them); ORVEX/VANTRA/KADO/tidewell are made-up sponsors.
+
 ## Playoffs & brackets
 Admin → Events → [Event] → Bracket renders `PlayoffConfigWizard` (`components/bracket/playoff-config-wizard.tsx`). Lifecycle per tier bracket: **scaffold** (placeholder labels, no teams) → **seed** (teams assigned from standings) → **publish** (`status='active'`, visible to players). Publishing before seeding is allowed; unpublish keeps seeding.
 
