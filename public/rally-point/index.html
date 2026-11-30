@@ -3232,7 +3232,7 @@ function planDecoys(team, a) {
   for (const pl of team.players) {
     pl.decoy = null;
     if (pl === a.player || !isFront(pl) || roleOf(pl) === 'S' || isHuman(pl) || pl.jumpT0 >= 0 || pl.dive || pl === lastActor) continue;
-    if (Math.random() < 0.15) continue; // now and then someone stays home
+    if (Math.random() < 0.06) continue; // now and then someone stays home
     const mid = roleOf(pl) === 'MB';
     const take = new V3(clamp(mid ? (a.P.x > 0.8 ? -0.6 : 0.6) + rand(-0.3, 0.3) : Math.sign(pl.pos.x || 1) * rand(2.6, 3.6), -3.7, 3.7), 0, s * rand(0.85, 1.1));
     if (hdist(take, a.appr.take) < 1.4) continue; // don't run into the real hitter's lane
@@ -3984,7 +3984,8 @@ function addHandBottle(inner, bones, tpl) {
 // ------------------------------------------------------------------ player movement & animation
 function phaseOf(team) {
   if (state === 'serve' || serveInFlight) return team.idx === servingTeam ? 'defense' : 'receive';
-  return lastTeam === team.idx && state === 'rally' ? 'attack' : 'defense';
+  // attacking until our ball is over the net; then everyone (decoys and hitter included) gets back into defence
+  return lastTeam === team.idx && state === 'rally' && ball.pos.z * team.side > -0.3 ? 'attack' : 'defense';
 }
 // Perimeter defence against a set attack: blockers at the net, the off-blocker drops to the 3 m line for tips,
 // the back row takes line, deep middle and cross-court.
