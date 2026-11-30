@@ -1350,13 +1350,13 @@ const KIT_GLSL = `
   bool bra = fem && uBeach > 0.5;
   float topBottom = bra ? sp2Y + 0.005 : fem ? pelvisY - 0.012 : pelvisY + 0.03;
   float d = neckY - y;
-  bool tank = !fem && uBeach > 0.5; // on the sand the men wear tank tops: a lower scoop neck and deep armholes
-  float neckLine = tank ? neckY - 0.075 + 0.1 * pow(min(ax / 0.1, 1.0), 2.0) : neckY - 0.03 + (fem ? 0.11 : 0.05) * pow(min(ax / 0.1, 1.0), 2.0); // a round crew opening rising to the shoulders
+  bool tank = !fem && uBeach > 0.5; // on the sand the men wear muscle shirts: sleeveless, wide over the shoulders, a low crew neck
+  float neckLine = tank ? neckY - 0.045 + 0.07 * pow(min(ax / 0.1, 1.0), 2.0) : neckY - 0.03 + (fem ? 0.11 : 0.05) * pow(min(ax / 0.1, 1.0), 2.0); // a round crew opening rising to the shoulders
   bool body = y > topBottom && y < neckLine && ax < shX + 0.005;
   if (bra && body && y > neckY - 0.1 && abs(ax - 0.085) > 0.024) body = false; // above the cups: just the straps
   bool capSleeve = fem && uBeach < 0.5 && ax >= shX + 0.005 && ax < shX + 0.105 && d < 0.17 && d > -0.03;
   if (body || capSleeve) {
-    bool skin = !fem && (tank ? ax > shX - 0.08 - max(0.0, 0.2 - d) * 0.3 && d < 0.22 : ax > shX - 0.035 - max(0.0, 0.12 - d) * 0.25 && d < 0.13); // armholes
+    bool skin = !fem && (tank ? ax > shX + 0.005 - max(0.0, 0.2 - d) * 0.22 && d < 0.2 : ax > shX - 0.035 - max(0.0, 0.12 - d) * 0.25 && d < 0.13); // armholes
     if (!skin) {
       kc = uJersey; on = 1.0; jersey = true;
       if (uGear.w > 0.5 && y < topBottom + 0.016) kc = uTrim; // hem piping
@@ -1435,7 +1435,7 @@ function kitMaterial(base, team, sex, tone, lm, gear = null) {
   mat.color.setRGB(...TONES[tone][1]);
   mat.roughness = 0.55; mat.metalness = 0;
   // the base model is sculpted like a bodybuilder; soften the muscle relief (men most), keep the skin detail
-  if (mat.normalScale) mat.normalScale.multiplyScalar(team.mode ? 0.2 : sex === 'M' ? 0.42 : 0.8);
+  if (mat.normalScale) mat.normalScale.multiplyScalar(team.mode ? 0.2 : sex === 'M' ? 0.28 : 0.8);
   // kit colours: a team can wear something other than its on-screen colour (the home side plays in KABOOM black and orange)
   const jersey = new THREE.Color(team.kitJersey ?? team.color), shorts = new THREE.Color(team.kitShorts ?? team.dark);
   const trim = new THREE.Color(team.kitTrim ?? team.kitShorts ?? team.dark);
@@ -2015,8 +2015,8 @@ function loadTex(u) {
 }
 // Athletic, not bodybuilder: pull each vertex toward its bone's axis by a per-bone factor
 // (skin weights blend the factors), so arms, shoulders, neck and chest lose bulk but keep shape and rig.
-const SLIM_M = { clavicle_l: 0.8, clavicle_r: 0.8, upperarm_l: 0.77, upperarm_r: 0.77, lowerarm_l: 0.88, lowerarm_r: 0.88,
-  thigh_l: 0.9, thigh_r: 0.9, calf_l: 0.92, calf_r: 0.92, spine_03: 0.86, spine_02: 0.9, spine_01: 0.95, neck_01: 0.8, pelvis: 0.97 };
+const SLIM_M = { clavicle_l: 0.72, clavicle_r: 0.72, upperarm_l: 0.7, upperarm_r: 0.7, lowerarm_l: 0.84, lowerarm_r: 0.84,
+  thigh_l: 0.87, thigh_r: 0.87, calf_l: 0.9, calf_r: 0.9, spine_03: 0.8, spine_02: 0.86, spine_01: 0.93, neck_01: 0.74, pelvis: 0.96 };
 const SEG_CHILD = { clavicle: 'upperarm', upperarm: 'lowerarm', lowerarm: 'hand', thigh: 'calf', calf: 'foot' };
 function slimBody(root, factors) {
   root.updateMatrixWorld(true);
