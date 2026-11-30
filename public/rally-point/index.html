@@ -1198,7 +1198,7 @@ const kitOf = (t) => KITS.find((k) => k.id === (teamSet(t)?.kit || DEFAULT_TEAM[
 function nameOf(team, i) { return teamSet(team)?.players?.[i]?.name || (isEllie(team, i) ? 'ELLIE' : NAMES[team.idx][i]); }
 function numOf(team, i) { const n = teamSet(team)?.players?.[i]?.num; return Number.isInteger(n) ? n : NUMBERS[team.idx][i]; }
 // the kit colours each player's material is built from (applied before the players are made, and again on Done)
-function applyTeamKits() { for (const t of teams) { const k = kitOf(t); t.kitJersey = k.j; t.kitShorts = k.s; t.kitTrim = k.t; } }
+function applyTeamKits() { for (const t of teams) { const k = kitOf(t); t.kitJersey = k.j; t.kitShorts = k.s; t.kitTrim = k.t; t.kitFlag = FLAGS[k.id] ? k.id : null; } }
 // a lathe from [radius, y] pairs listed bottom to top
 function lathe(pts, segs = 18) {
   const g = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(Math.max(0.001, r), y)), segs);
@@ -1493,6 +1493,32 @@ const BLANK_TEX = new THREE.DataTexture(new Uint8Array(4), 1, 1); BLANK_TEX.need
 const KIT_MARK = canvasTex(64, 64, (g) => drawMark(g, 'vantra', 32, 32, 52, '#ffffff'));
 const KABOOM_KIT_MARK = canvasTex(128, 128, (g) => drawMark(g, 'kaboom', 64, 64, 112, '#ffffff'));
 const KABOOM_KIT_MARK_DARK = canvasTex(128, 128, (g) => drawMark(g, 'kaboom', 64, 64, 112, '#141518')); // on a white jersey
+// country kits wear their flag where the kit maker's mark goes (chest and shorts): a 3:2 flag in the middle of a
+// square, transparent above and below, with a faint dark edge so it reads on a jersey of the same colour
+const MAPLE = [[0, -1], [0.12, -0.75], [0.3, -0.82], [0.24, -0.42], [0.5, -0.62], [0.44, -0.45], [0.72, -0.5], [0.62, -0.28], [0.76, -0.2], [0.42, 0.08], [0.48, 0.26],
+  [0.06, 0.2], [0.06, 0.55], [-0.06, 0.55], [-0.06, 0.2], [-0.48, 0.26], [-0.42, 0.08], [-0.76, -0.2], [-0.62, -0.28], [-0.72, -0.5], [-0.44, -0.45], [-0.5, -0.62],
+  [-0.24, -0.42], [-0.3, -0.82], [-0.12, -0.75]];
+const FLAGS = {
+  brazil: (g, x, y, w, h) => { g.fillStyle = '#009c3b'; g.fillRect(x, y, w, h); g.fillStyle = '#ffdf00'; g.beginPath(); g.moveTo(x + w * 0.08, y + h / 2); g.lineTo(x + w / 2, y + h * 0.1); g.lineTo(x + w * 0.92, y + h / 2); g.lineTo(x + w / 2, y + h * 0.9); g.fill();
+    g.fillStyle = '#002776'; g.beginPath(); g.arc(x + w / 2, y + h / 2, h * 0.27, 0, Math.PI * 2); g.fill(); g.strokeStyle = '#ffffff'; g.lineWidth = h * 0.05; g.beginPath(); g.arc(x + w / 2, y + h * 0.95, h * 0.5, -Math.PI * 0.68, -Math.PI * 0.32); g.stroke(); },
+  canada: (g, x, y, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(x, y, w, h); g.fillStyle = '#d52b1e'; g.fillRect(x, y, w / 4, h); g.fillRect(x + w * 0.75, y, w / 4, h);
+    g.beginPath(); MAPLE.forEach(([px, py], i) => g[i ? 'lineTo' : 'moveTo'](x + w / 2 + px * h * 0.4, y + h * 0.48 + py * h * 0.4)); g.fill(); },
+  usa: (g, x, y, w, h) => { for (let k = 0; k < 13; k++) { g.fillStyle = k % 2 ? '#ffffff' : '#b22234'; g.fillRect(x, y + (k * h) / 13, w, h / 13 + 0.5); }
+    g.fillStyle = '#3c3b6e'; g.fillRect(x, y, w * 0.4, (h * 7) / 13); g.fillStyle = '#ffffff';
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 5; c++) { g.beginPath(); g.arc(x + w * 0.05 + c * w * 0.075, y + h * 0.07 + r * h * 0.12, h * 0.022, 0, Math.PI * 2); g.fill(); } },
+  italy: (g, x, y, w, h) => ['#009246', '#ffffff', '#ce2b37'].forEach((c, k) => { g.fillStyle = c; g.fillRect(x + (k * w) / 3, y, w / 3 + 0.5, h); }),
+  france: (g, x, y, w, h) => ['#002395', '#ffffff', '#ed2939'].forEach((c, k) => { g.fillStyle = c; g.fillRect(x + (k * w) / 3, y, w / 3 + 0.5, h); }),
+  netherlands: (g, x, y, w, h) => ['#ae1c28', '#ffffff', '#21468b'].forEach((c, k) => { g.fillStyle = c; g.fillRect(x, y + (k * h) / 3, w, h / 3 + 0.5); }),
+  serbia: (g, x, y, w, h) => ['#c6363c', '#0c4076', '#ffffff'].forEach((c, k) => { g.fillStyle = c; g.fillRect(x, y + (k * h) / 3, w, h / 3 + 0.5); }),
+  argentina: (g, x, y, w, h) => { ['#74acdf', '#ffffff', '#74acdf'].forEach((c, k) => { g.fillStyle = c; g.fillRect(x, y + (k * h) / 3, w, h / 3 + 0.5); });
+    g.fillStyle = '#f6b40e'; g.beginPath(); g.arc(x + w / 2, y + h / 2, h * 0.11, 0, Math.PI * 2); g.fill(); },
+  poland: (g, x, y, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(x, y, w, h / 2); g.fillStyle = '#dc143c'; g.fillRect(x, y + h / 2, w, h / 2); },
+  japan: (g, x, y, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(x, y, w, h); g.fillStyle = '#bc002d'; g.beginPath(); g.arc(x + w / 2, y + h / 2, h * 0.3, 0, Math.PI * 2); g.fill(); },
+};
+const FLAG_TEX = {};
+const flagTex = (id) => FLAG_TEX[id] || (FLAG_TEX[id] = canvasTex(128, 128, (g) => {
+  FLAGS[id](g, 6, 24, 116, 77); g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 2; g.strokeRect(6, 24, 116, 77);
+}));
 // a jersey number: white figures with a dark edge (green channel = fill, alpha = coverage), drawn once per player
 function numberTexture(n) {
   const c = document.createElement('canvas'); c.width = 160; c.height = 128;
@@ -1532,7 +1558,7 @@ function kitMaterial(base, team, sex, tone, lm, gear = null) {
     uLm1: { value: new THREE.Vector4(lm.pelvisY, lm.thighY, lm.kneeY, lm.footY) }, uLm2: { value: new THREE.Vector4(lm.neckY, lm.sp2Y, lm.shX, sex === 'F' ? 1 : 0) },
     uMode: { value: team.mode || 0 },
     uLm3: { value: new THREE.Vector4(lm.wristX, lm.zMid, lm.shZ, 0) },
-    uNum: { value: gear?.numTex || BLANK_TEX }, uMark: { value: team.idx === 0 ? (lum > 0.55 ? KABOOM_KIT_MARK_DARK : KABOOM_KIT_MARK) : KIT_MARK }, uName: { value: gear?.nameTex || BLANK_TEX }, uGear: { value: new THREE.Vector4(gear?.sleeve || 0, gear?.tape || 0, gear?.tights || 0, team.kitTrim != null ? 1 : 0) }, uGear2: { value: new THREE.Vector4(gear?.fingers || 0, gear?.tattoo || 0, gear?.tattooSide || 0, 0) }, uBeach: KIT_BEACH,
+    uNum: { value: gear?.numTex || BLANK_TEX }, uMark: { value: team.kitFlag ? flagTex(team.kitFlag) : team.idx === 0 ? (lum > 0.55 ? KABOOM_KIT_MARK_DARK : KABOOM_KIT_MARK) : KIT_MARK }, uName: { value: gear?.nameTex || BLANK_TEX }, uGear: { value: new THREE.Vector4(gear?.sleeve || 0, gear?.tape || 0, gear?.tights || 0, team.kitTrim != null ? 1 : 0) }, uGear2: { value: new THREE.Vector4(gear?.fingers || 0, gear?.tattoo || 0, gear?.tattooSide || 0, 0) }, uBeach: KIT_BEACH,
     uSleeve: { value: new THREE.Color(gear?.sleeveCol ?? 0) }, uTape: { value: new THREE.Color(gear?.tapeCol ?? 0) }, uTight: { value: new THREE.Color(gear?.tightCol ?? 0) } };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uni);
@@ -3619,6 +3645,7 @@ function resolveContact(team, a, q) {
     const kind = an === 'set' || an === 'jumpSet' ? 'set' : an === 'tip' ? 'tip' : an === 'swing' || an === 'roll' ? (an === 'roll' ? 'tip' : 'spike') : 'bump';
     const k = kind === 'bump' ? clamp(0.45 + (a.inSpeed || 8) / 24, 0.5, 1.2) : kind === 'spike' ? pw * (q === 'perfect' ? 1.1 : 1) : 1;
     sfxContact(kind, k, from);
+    if (BEACH && kind === 'spike' && k >= 0.85 && Math.random() < 0.8) sfxGrunt(pl, from, k); // a big swing on the sand: a grunt
     // the crowd gasps at a big dig, and goes "ooh-aah" when someone lays out for it
     if (a.type === 'pass' && (a.inSpeed || 0) > 14.5 && q !== 'shank') crowdReact(a.dive || a.pancake ? 'oohaah' : 'ooh', clamp(((a.inSpeed || 0) - 12) / 8, 0.45, 1));
     else if (kind === 'spike') crowdEx = Math.min(1, crowdEx + 0.12 * k);
@@ -3949,6 +3976,7 @@ function performServe(p, aimX, type = 'standing', from = null) {
   lastActor = server;
   setAnim(server, type === 'float' ? 'floatHit' : type === 'jump' ? 'swing' : 'serve');
   sfxContact(type === 'float' ? 'float' : 'serve', type === 'jump' ? 1.1 : perfect ? 0.95 : 0.7, ball.pos);
+  if (BEACH && type === 'jump' && server) sfxGrunt(server, ball.pos, 1);
   if (isHuman(server)) {
     if (perfect) feedback(type === 'jump' ? 'Perfect jump serve' : type === 'float' ? 'Nasty float' : 'Perfect serve', 'c-gold');
     if (p >= cfg.zone[0] && p <= cfg.zone[1]) tipSeen.serve++;
@@ -5072,6 +5100,7 @@ $('#teamsMenu').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e
 // A gym: everything goes through a short hall reverb and is placed left/right and near/far from the camera.
 // Contacts are shaped by what touched the ball (forearms thump, fingers pat, a spike cracks); shoes squeak on hard
 // plants and cuts; a crowd bed breathes with the rally and the fans ooh, aah, groan and cheer.
+let surfBed = null;
 let actx = null, master = null, noise = null, reverb = null, crowdBed = null, crowdEx = 0, lastOoh = -9, lastSqueakAt = -9;
 function audioSetup(ctx) {
   actx = ctx;
@@ -5098,6 +5127,14 @@ function audioSetup(ctx) {
   const roar = actx.createGain(); roar.gain.value = 0.0001;
   loop(1.03).connect(roarF).connect(roar); roar.connect(master); const rs = actx.createGain(); rs.gain.value = 0.3; roar.connect(rs).connect(reverb);
   crowdBed = { murmur, roar };
+  // the sea behind the beach court: a low rumble of surf and the hiss of the wash, swelling with each wave (audioTick)
+  const surfLow = actx.createGain(); surfLow.gain.value = 0.0001;
+  const sLp = actx.createBiquadFilter(); sLp.type = 'lowpass'; sLp.frequency.value = 480; sLp.Q.value = 0.3;
+  loop(0.55).connect(sLp).connect(surfLow).connect(master);
+  const surfHiss = actx.createGain(); surfHiss.gain.value = 0.0001;
+  const sBp = actx.createBiquadFilter(); sBp.type = 'bandpass'; sBp.frequency.value = 2400; sBp.Q.value = 0.4;
+  loop(0.9).connect(sBp).connect(surfHiss).connect(master);
+  surfBed = { low: surfLow, hiss: surfHiss };
   // iPhones park the context ("interrupted") whenever the device speaks (the DJ's announcements) and leave it there;
   // nudge it back as soon as it stops running, and keep nudging from audioTick while it stays down
   actx.onstatechange = () => { if (actx.state !== 'running') setTimeout(audioRevive, 250); };
@@ -5197,12 +5234,16 @@ function sfxBounce(v = 1, pos = null) { // ball on the hardwood (a soft thud int
 function sfxLand(pos, v = 1) { // two feet back on the floor after a jump
   if (!audible()) return;
   const t = actx.currentTime, o = outAt(pos, 0.3);
+  if (BEACH) { // into sand: a soft, deep whump and a little scuff of grains
+    tone(o, t, { f0: 70, f1: 38, glide: 0.07, peak: 0.16 * v, d: 0.07 }); burst(o, t, { type: 'lowpass', f: 480, q: 0.5, peak: 0.12 * v, d: 0.1 });
+    burst(o, t + 0.02, { f: 1900, q: 0.6, peak: 0.03 * v, d: 0.08 }); return;
+  }
   tone(o, t, { f0: 95, f1: 48, glide: 0.07, peak: 0.24 * v, d: 0.08 });
   burst(o, t + 0.018, { type: 'lowpass', f: 700, q: 0.6, peak: 0.08 * v, d: 0.04 });
 }
 // a court-shoe squeak: rubber stick-slip, a bright chirp that bends up and back with a fast buzz in it
 function sfxSqueak(pos, v = 1) {
-  if (!audible() || actx.currentTime - lastSqueakAt < 0.05) return;
+  if (BEACH || !audible() || actx.currentTime - lastSqueakAt < 0.05) return; // bare feet in sand don't squeak
   lastSqueakAt = actx.currentTime;
   const t = actx.currentTime, dur = rand(0.06, 0.16), f0 = rand(950, 1500), o = outAt(pos, 0.35);
   const osc = actx.createOscillator(); osc.type = 'sawtooth';
@@ -5214,6 +5255,22 @@ function sfxSqueak(pos, v = 1) {
   const g = actx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.34 * v, t + 0.008); g.gain.setValueAtTime(0.34 * v, t + dur * 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   osc.connect(am).connect(bp).connect(hp).connect(g).connect(o);
   osc.start(t); lfo.start(t); osc.stop(t + dur + 0.02); lfo.stop(t + dur + 0.02);
+}
+// a player's grunt on a hard swing: a short voiced 'huh' (a sawtooth through two vowel formants, falling in pitch)
+// with a breath of air on top; pitched for the player
+function sfxGrunt(pl, pos, k = 1) {
+  if (!audible() || !pl) return;
+  const t = actx.currentTime + 0.01, F = genderOf(pl.idx) === 'F', o = outAt(pos || pl.pos, 0.3);
+  const f0 = (F ? 250 : 125) * (0.9 + ((pl.idx * 37 + pl.team.idx * 11) % 20) / 100), dur = 0.16 + Math.random() * 0.06;
+  const osc = actx.createOscillator(); osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(f0 * 1.08, t); osc.frequency.exponentialRampToValueAtTime(f0 * 0.72, t + dur);
+  const g = actx.createGain(); env(g, t, 0.012, 0.22 * clamp(k, 0.7, 1.1), dur);
+  for (const [f, q, a] of [[F ? 720 : 600, 6, 1], [F ? 1350 : 1100, 8, 0.6]]) {
+    const bp = actx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = q;
+    const ga = actx.createGain(); ga.gain.value = a; osc.connect(bp).connect(ga).connect(g);
+  }
+  g.connect(o); osc.start(t); osc.stop(t + dur + 0.05);
+  burst(o, t, { f: 1600, q: 0.8, peak: 0.05, a: 0.01, d: dur * 0.8 });
 }
 function sfxNet(pos = null) { // the net taking the ball: a dull whump and the cable rattling
   if (!audible()) return;
@@ -5366,6 +5423,11 @@ function audioTick(dt) {
   const t = actx.currentTime;
   crowdBed.murmur.gain.setTargetAtTime(on ? (state === 'serve' ? 0.028 : 0.05) : 0.0001, t, 0.3);
   crowdBed.roar.gain.setTargetAtTime(on ? 0.0001 + 0.16 * Math.pow(crowdEx, 1.4) : 0.0001, t, 0.15);
+  if (surfBed) { // a wave every 8 or 9 seconds: it builds, breaks, and the wash hisses out
+    const w = performance.now() / 1000, ph = (w % 8.6) / 8.6, wave = Math.pow(Math.sin(Math.PI * Math.min(1, ph * 1.4)), 2), sea = on && BEACH;
+    surfBed.low.gain.setTargetAtTime(sea ? 0.035 + 0.07 * wave : 0.0001, t, 0.25);
+    surfBed.hiss.gain.setTargetAtTime(sea ? 0.006 + 0.04 * Math.pow(wave, 3) : 0.0001, t, 0.3);
+  }
   musicTick();
 }
 // shoes: hard plants, cuts and first steps squeak; checked per player each physics step
