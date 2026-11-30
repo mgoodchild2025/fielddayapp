@@ -1198,7 +1198,7 @@ const kitOf = (t) => KITS.find((k) => k.id === (teamSet(t)?.kit || DEFAULT_TEAM[
 function nameOf(team, i) { return teamSet(team)?.players?.[i]?.name || (isEllie(team, i) ? 'ELLIE' : NAMES[team.idx][i]); }
 function numOf(team, i) { const n = teamSet(team)?.players?.[i]?.num; return Number.isInteger(n) ? n : NUMBERS[team.idx][i]; }
 // the kit colours each player's material is built from (applied before the players are made, and again on Done)
-function applyTeamKits() { for (const t of teams) { const k = kitOf(t); t.kitJersey = k.j; t.kitShorts = k.s; t.kitTrim = k.t; } }
+function applyTeamKits() { for (const t of teams) { const k = kitOf(t); t.kitJersey = k.j; t.kitShorts = k.s; t.kitTrim = k.t; t.kitFlag = FLAGS[k.id] ? k.id : null; } }
 // a lathe from [radius, y] pairs listed bottom to top
 function lathe(pts, segs = 18) {
   const g = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(Math.max(0.001, r), y)), segs);
@@ -1493,6 +1493,32 @@ const BLANK_TEX = new THREE.DataTexture(new Uint8Array(4), 1, 1); BLANK_TEX.need
 const KIT_MARK = canvasTex(64, 64, (g) => drawMark(g, 'vantra', 32, 32, 52, '#ffffff'));
 const KABOOM_KIT_MARK = canvasTex(128, 128, (g) => drawMark(g, 'kaboom', 64, 64, 112, '#ffffff'));
 const KABOOM_KIT_MARK_DARK = canvasTex(128, 128, (g) => drawMark(g, 'kaboom', 64, 64, 112, '#141518')); // on a white jersey
+// country kits wear their flag where the kit maker's mark goes (chest and shorts): a 3:2 flag in the middle of a
+// square, transparent above and below, with a faint dark edge so it reads on a jersey of the same colour
+const MAPLE = [[0, -1], [0.12, -0.75], [0.3, -0.82], [0.24, -0.42], [0.5, -0.62], [0.44, -0.45], [0.72, -0.5], [0.62, -0.28], [0.76, -0.2], [0.42, 0.08], [0.48, 0.26],
+  [0.06, 0.2], [0.06, 0.55], [-0.06, 0.55], [-0.06, 0.2], [-0.48, 0.26], [-0.42, 0.08], [-0.76, -0.2], [-0.62, -0.28], [-0.72, -0.5], [-0.44, -0.45], [-0.5, -0.62],
+  [-0.24, -0.42], [-0.3, -0.82], [-0.12, -0.75]];
+const FLAGS = {
+  brazil: (g, x, y, w, h) => { g.fillStyle = '#009c3b'; g.fillRect(x, y, w, h); g.fillStyle = '#ffdf00'; g.beginPath(); g.moveTo(x + w * 0.08, y + h / 2); g.lineTo(x + w / 2, y + h * 0.1); g.lineTo(x + w * 0.92, y + h / 2); g.lineTo(x + w / 2, y + h * 0.9); g.fill();
+    g.fillStyle = '#002776'; g.beginPath(); g.arc(x + w / 2, y + h / 2, h * 0.27, 0, Math.PI * 2); g.fill(); g.strokeStyle = '#ffffff'; g.lineWidth = h * 0.05; g.beginPath(); g.arc(x + w / 2, y + h * 0.95, h * 0.5, -Math.PI * 0.68, -Math.PI * 0.32); g.stroke(); },
+  canada: (g, x, y, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(x, y, w, h); g.fillStyle = '#d52b1e'; g.fillRect(x, y, w / 4, h); g.fillRect(x + w * 0.75, y, w / 4, h);
+    g.beginPath(); MAPLE.forEach(([px, py], i) => g[i ? 'lineTo' : 'moveTo'](x + w / 2 + px * h * 0.4, y + h * 0.48 + py * h * 0.4)); g.fill(); },
+  usa: (g, x, y, w, h) => { for (let k = 0; k < 13; k++) { g.fillStyle = k % 2 ? '#ffffff' : '#b22234'; g.fillRect(x, y + (k * h) / 13, w, h / 13 + 0.5); }
+    g.fillStyle = '#3c3b6e'; g.fillRect(x, y, w * 0.4, (h * 7) / 13); g.fillStyle = '#ffffff';
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 5; c++) { g.beginPath(); g.arc(x + w * 0.05 + c * w * 0.075, y + h * 0.07 + r * h * 0.12, h * 0.022, 0, Math.PI * 2); g.fill(); } },
+  italy: (g, x, y, w, h) => ['#009246', '#ffffff', '#ce2b37'].forEach((c, k) => { g.fillStyle = c; g.fillRect(x + (k * w) / 3, y, w / 3 + 0.5, h); }),
+  france: (g, x, y, w, h) => ['#002395', '#ffffff', '#ed2939'].forEach((c, k) => { g.fillStyle = c; g.fillRect(x + (k * w) / 3, y, w / 3 + 0.5, h); }),
+  netherlands: (g, x, y, w, h) => ['#ae1c28', '#ffffff', '#21468b'].forEach((c, k) => { g.fillStyle = c; g.fillRect(x, y + (k * h) / 3, w, h / 3 + 0.5); }),
+  serbia: (g, x, y, w, h) => ['#c6363c', '#0c4076', '#ffffff'].forEach((c, k) => { g.fillStyle = c; g.fillRect(x, y + (k * h) / 3, w, h / 3 + 0.5); }),
+  argentina: (g, x, y, w, h) => { ['#74acdf', '#ffffff', '#74acdf'].forEach((c, k) => { g.fillStyle = c; g.fillRect(x, y + (k * h) / 3, w, h / 3 + 0.5); });
+    g.fillStyle = '#f6b40e'; g.beginPath(); g.arc(x + w / 2, y + h / 2, h * 0.11, 0, Math.PI * 2); g.fill(); },
+  poland: (g, x, y, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(x, y, w, h / 2); g.fillStyle = '#dc143c'; g.fillRect(x, y + h / 2, w, h / 2); },
+  japan: (g, x, y, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(x, y, w, h); g.fillStyle = '#bc002d'; g.beginPath(); g.arc(x + w / 2, y + h / 2, h * 0.3, 0, Math.PI * 2); g.fill(); },
+};
+const FLAG_TEX = {};
+const flagTex = (id) => FLAG_TEX[id] || (FLAG_TEX[id] = canvasTex(128, 128, (g) => {
+  FLAGS[id](g, 6, 24, 116, 77); g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 2; g.strokeRect(6, 24, 116, 77);
+}));
 // a jersey number: white figures with a dark edge (green channel = fill, alpha = coverage), drawn once per player
 function numberTexture(n) {
   const c = document.createElement('canvas'); c.width = 160; c.height = 128;
@@ -1532,7 +1558,7 @@ function kitMaterial(base, team, sex, tone, lm, gear = null) {
     uLm1: { value: new THREE.Vector4(lm.pelvisY, lm.thighY, lm.kneeY, lm.footY) }, uLm2: { value: new THREE.Vector4(lm.neckY, lm.sp2Y, lm.shX, sex === 'F' ? 1 : 0) },
     uMode: { value: team.mode || 0 },
     uLm3: { value: new THREE.Vector4(lm.wristX, lm.zMid, lm.shZ, 0) },
-    uNum: { value: gear?.numTex || BLANK_TEX }, uMark: { value: team.idx === 0 ? (lum > 0.55 ? KABOOM_KIT_MARK_DARK : KABOOM_KIT_MARK) : KIT_MARK }, uName: { value: gear?.nameTex || BLANK_TEX }, uGear: { value: new THREE.Vector4(gear?.sleeve || 0, gear?.tape || 0, gear?.tights || 0, team.kitTrim != null ? 1 : 0) }, uGear2: { value: new THREE.Vector4(gear?.fingers || 0, gear?.tattoo || 0, gear?.tattooSide || 0, 0) }, uBeach: KIT_BEACH,
+    uNum: { value: gear?.numTex || BLANK_TEX }, uMark: { value: team.kitFlag ? flagTex(team.kitFlag) : team.idx === 0 ? (lum > 0.55 ? KABOOM_KIT_MARK_DARK : KABOOM_KIT_MARK) : KIT_MARK }, uName: { value: gear?.nameTex || BLANK_TEX }, uGear: { value: new THREE.Vector4(gear?.sleeve || 0, gear?.tape || 0, gear?.tights || 0, team.kitTrim != null ? 1 : 0) }, uGear2: { value: new THREE.Vector4(gear?.fingers || 0, gear?.tattoo || 0, gear?.tattooSide || 0, 0) }, uBeach: KIT_BEACH,
     uSleeve: { value: new THREE.Color(gear?.sleeveCol ?? 0) }, uTape: { value: new THREE.Color(gear?.tapeCol ?? 0) }, uTight: { value: new THREE.Color(gear?.tightCol ?? 0) } };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uni);
