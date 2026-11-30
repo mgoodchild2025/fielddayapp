@@ -225,6 +225,18 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
   min-height: 54px; padding: 0 22px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,.05);
   font-family: var(--display); font-weight: 700; font-size: 20px; letter-spacing: .08em; text-transform: uppercase;
 }
+.tin { min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: rgba(255,255,255,.06); color: var(--fg);
+  font: 600 16px var(--body); text-transform: uppercase; letter-spacing: .04em; min-width: 0; box-sizing: border-box; }
+.tin:focus-visible { outline: 2px solid var(--home); outline-offset: 1px; }
+.kits { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 6px; }
+.kits button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 8px 4px; border-radius: 8px; border: 1px solid var(--line);
+  background: rgba(255,255,255,.04); font-size: 13px; font-weight: 600; min-height: 74px; }
+.kits button[aria-pressed="true"] { border-color: var(--fg); background: rgba(255,255,255,.16); box-shadow: inset 0 0 0 1px var(--fg); }
+.shirt { width: 34px; height: 32px; clip-path: polygon(24% 0, 38% 0, 50% 10%, 62% 0, 76% 0, 100% 20%, 88% 38%, 78% 32%, 78% 100%, 22% 100%, 22% 32%, 12% 38%, 0 20%); }
+.roster { display: flex; flex-direction: column; gap: 6px; }
+.prow { display: grid; grid-template-columns: 58px 1fr 48px; gap: 6px; align-items: center; }
+.prow .num { text-align: center; padding: 0 4px; }
+.tag-beach { font-family: var(--display); font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--home); }
 .howto { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 14px; line-height: 1.4; color: var(--muted); }
 .howto dt { font-family: var(--display); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--fg); }
 .howto dd { margin: 0; }
@@ -318,7 +330,7 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
       <button class="toggle" id="replayToggle" role="switch" data-key="replays"><i></i>Replays of great plays</button>
       <button class="toggle" id="soundToggle" role="switch" data-key="sound"><i></i>Sound</button>
     </div>
-    <div class="actions"><button class="play" id="playBtn">Play match</button><button class="ghost" id="installBtn" hidden>Install app</button></div>
+    <div class="actions"><button class="play" id="playBtn">Play match</button><button class="ghost" id="teamsBtn">Teams</button><button class="ghost" id="installBtn" hidden>Install app</button></div>
     <p class="install-hint" id="installHint" hidden>On iPhone or iPad: tap <b>Share</b> <span aria-hidden="true">⎋</span> in Safari, then <b>Add to Home Screen</b>. It opens full screen and works offline.</p>
     <dl class="howto">
       <dt>Bump / set</dt><dd>Press Action as the shrinking ring meets the ball's landing circle.</dd>
@@ -328,6 +340,18 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
       <dt>Dig</dt><dd>Your player dives for balls just out of reach. You still have to press on time.</dd>
       <dt>Serve</dt><dd>Pick Standing (safe), Float (knuckles and dips late) or Jump serve (three-step approach, high toss, fastest but riskiest). Hold Action and release in the green; gold is perfect.</dd>
     </dl>
+  </div>
+</div>
+
+<div id="teamsMenu" class="overlay" hidden>
+  <div class="panel">
+    <div class="kicker">Customise</div>
+    <h2>Teams</h2>
+    <div class="seg" role="group" aria-label="Which team" id="teamTabs"><button type="button" data-t="0">Your team</button><button type="button" data-t="1">Opponent</button></div>
+    <div class="opt"><label for="teamNameIn">Team name</label><input id="teamNameIn" class="tin" maxlength="14" autocomplete="off" spellcheck="false"></div>
+    <div class="opt"><span class="lbl" id="kitLbl">Uniform</span><div class="kits" id="kitGrid" role="group" aria-labelledby="kitLbl"></div></div>
+    <div class="opt"><span class="lbl">Players · number and name</span><div class="roster" id="rosterRows"></div></div>
+    <div class="actions"><button class="play" id="teamsDone" type="button">Done</button><button class="ghost" id="teamsReset" type="button">Reset team</button></div>
   </div>
 </div>
 
@@ -384,7 +408,7 @@ let BEACH = false; // settings.court === 'beach', applied between rallies by app
 let INDOOR_ONLY = [], COURT_EDGE = [], beachVenue = null, indoorEnv = null, beachEnv = null; // filled once the arena is built
 // the beach's sea breeze: a clock in seconds for the palm sway (SWAY_GLSL) and the way it blows (off the sea, far end)
 const WIND = { value: 0 }, WIND_DIR = { value: new THREE.Vector3(0.35, 0, 1).normalize() };
-let BEACH_SEATS = [[], []], BM = null, NAME_SIGNS = []; // the chairs players sit in between sets; the ball's mark in the sand
+let BEACH_SEATS = [[], []], BM = null, NAME_SIGNS = [], BEACH_TAPE_MAT = null; // the chairs players sit in between sets; the ball's mark in the sand
 const DJ_SPOT = { x: 4.2, z: -12.35 }; // where the beach DJ stands, behind the far end line
 // aSway = (how much of the tree's lean this vertex takes, how far along a frond it is, the tree's phase, the frond's)
 const SWAY_GLSL = `
@@ -1141,6 +1165,40 @@ const genderOf = (i) => (settings.squad === 'men' ? 'M' : settings.squad === 'wo
 // Ellie: your team's number 4 (the woman in your beach pair), fair-skinned with dark brown hair; her first name on her back
 const isEllie = (team, i) => team.idx === 0 && i === 1 && genderOf(i) === 'F';
 const ELLIE_HAIR = 0x2a1a10;
+// ---- team set-up (the Teams screen): team names, uniforms, player names and numbers, saved on this device
+// j = jersey, s = shorts, t = trim (null: no piping, the shorts colour edges the kit)
+const KITS = [
+  { id: 'kaboom', name: 'KABOOM', j: 0x141518, s: 0x141518, t: 0xffa800 },
+  { id: 'royal', name: 'Royal blue', j: 0x2f6fe0, s: 0x0d1f4a, t: null },
+  { id: 'brazil', name: 'Brazil', j: 0xffd400, s: 0x1a3a9c, t: 0x0f9d58 },
+  { id: 'canada', name: 'Canada', j: 0xd52b1e, s: 0x15171c, t: 0xffffff },
+  { id: 'usa', name: 'USA', j: 0x13265c, s: 0x13265c, t: 0xc8102e },
+  { id: 'italy', name: 'Italy', j: 0x1f6fd1, s: 0xffffff, t: 0xffffff },
+  { id: 'japan', name: 'Japan', j: 0xf4f5f7, s: 0xbc002d, t: 0xbc002d },
+  { id: 'netherlands', name: 'Netherlands', j: 0xff6f00, s: 0x1a2a6c, t: 0xffffff },
+  { id: 'poland', name: 'Poland', j: 0xf4f5f7, s: 0xdc143c, t: 0xdc143c },
+  { id: 'france', name: 'France', j: 0x1d3a8a, s: 0x1d3a8a, t: 0xe4002b },
+  { id: 'serbia', name: 'Serbia', j: 0xc6363c, s: 0x0c4076, t: 0xffffff },
+  { id: 'argentina', name: 'Argentina', j: 0x75aadb, s: 0x15171c, t: 0xffffff },
+  { id: 'white', name: 'White', j: 0xf2f4f7, s: 0x1a1c22, t: 0x1a1c22 },
+  { id: 'crimson', name: 'Crimson', j: 0xb3122e, s: 0x2a0a10, t: 0xffffff },
+  { id: 'forest', name: 'Forest', j: 0x1f6b3a, s: 0x0f2e1b, t: 0xf2d16b },
+  { id: 'sunset', name: 'Sunset', j: 0xff7a59, s: 0x3b1f4a, t: 0xffd166 },
+  { id: 'purple', name: 'Purple', j: 0x6a3fb5, s: 0x24124d, t: 0xffffff },
+  { id: 'teal', name: 'Teal', j: 0x13a3a3, s: 0x0b3b3b, t: 0xffffff },
+  { id: 'pink', name: 'Pink', j: 0xf05a9b, s: 0x2a1020, t: 0xffffff },
+];
+const DEFAULT_TEAM = [{ name: 'KABOOM', kit: 'kaboom' }, { name: 'RIPTIDE', kit: 'royal' }];
+let TEAMSET = store.get('rallypoint-teams', null); // { teams: [{ name, kit, players: [{ name, num }] }, …] }
+const teamSet = (t) => TEAMSET?.teams?.[t.idx ?? t];
+const teamName = (t) => teamSet(t)?.name || DEFAULT_TEAM[t.idx ?? t].name;
+const spokenName = (n) => n.split(/(\s+|-)/).map((w) => w.charAt(0) + w.slice(1).toLowerCase()).join('');
+const teamCode = (t) => (teamName(t).replace(/[^\p{L}\p{N}]/gu, '').slice(0, 3) || ['YOU', 'CPU'][t.idx ?? t]).toUpperCase();
+const kitOf = (t) => KITS.find((k) => k.id === (teamSet(t)?.kit || DEFAULT_TEAM[t.idx ?? t].kit)) || KITS[0];
+function nameOf(team, i) { return teamSet(team)?.players?.[i]?.name || (isEllie(team, i) ? 'ELLIE' : NAMES[team.idx][i]); }
+function numOf(team, i) { const n = teamSet(team)?.players?.[i]?.num; return Number.isInteger(n) ? n : NUMBERS[team.idx][i]; }
+// the kit colours each player's material is built from (applied before the players are made, and again on Done)
+function applyTeamKits() { for (const t of teams) { const k = kitOf(t); t.kitJersey = k.j; t.kitShorts = k.s; t.kitTrim = k.t; } }
 // a lathe from [radius, y] pairs listed bottom to top
 function lathe(pts, segs = 18) {
   const g = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(Math.max(0.001, r), y)), segs);
@@ -1401,6 +1459,32 @@ const KIT_GLSL = `
     float f = ax - wristX - (fem ? 0.088 : 0.128);
     if ((f > 0.006 && f < 0.03) || (f > 0.044 && f < 0.06)) { kc = vec3(0.93, 0.93, 0.9); on = 1.0; }
   }
+  // tattoos, on bare skin only (uGear2.y: 1 armband, 2 upper-arm sleeve, 3 calf piece, 4 wrist script; uGear2.z: the side).
+  // The bind pose holds the arms out along x, so a distance out along the arm (ax) rings it all the way round.
+  if (on < 0.5 && uGear2.y > 0.5 && sideOn(uGear2.z, vBind.x)) {
+    float ink = 0.0, tk = uGear2.y, a = ax - shX;
+    if (tk < 1.5) {
+      if ((a > 0.112 && a < 0.121) || (a > 0.158 && a < 0.165)) ink = 1.0;
+      else if (a > 0.121 && a < 0.158) { float zz = fract((vBind.y + vBind.z) * 26.0); ink = step(abs(zz - (a - 0.121) / 0.037), 0.14); }
+    } else if (tk < 2.5) {
+      if (a > 0.035 && a < 0.25) {
+        float f = sin(ax * 95.0 + 2.5 * sin(vBind.y * 70.0 + vBind.z * 40.0)) * sin(vBind.y * 55.0 - vBind.z * 65.0 + 3.0 * sin(ax * 40.0));
+        ink = smoothstep(0.3, 0.4, f); if (a < 0.045 || a > 0.24) ink = 1.0;
+      }
+    } else if (tk < 3.5) {
+      if (ax < 0.35 && y > footY + 0.2 && y < kneeY - 0.11 && vBind.z < zMid + 0.02) {
+        float f = sin(y * 85.0 + 3.0 * sin(vBind.x * 90.0)) * sin(vBind.z * 110.0 + 2.0 * sin(y * 40.0));
+        ink = smoothstep(0.28, 0.4, f);
+      }
+    } else {
+      float w = wristX - ax;
+      if (w > 0.055 && w < 0.09) { // a line of script round the wrist: strokes broken into letters
+        float line = step(abs(fract((vBind.y - vBind.z) * 34.0) - 0.5), 0.1);
+        ink = line * step(0.1, sin(ax * 420.0) * sin(ax * 133.0 + 1.3) + 0.3);
+      }
+    }
+    if (ink > 0.0) { kc = vec3(0.05, 0.07, 0.11); on = ink * 0.82; }
+  }
   diffuseColor.rgb = mix(diffuseColor.rgb, kc, on);
   kitOn = on;
 `;
@@ -1448,7 +1532,7 @@ function kitMaterial(base, team, sex, tone, lm, gear = null) {
     uLm1: { value: new THREE.Vector4(lm.pelvisY, lm.thighY, lm.kneeY, lm.footY) }, uLm2: { value: new THREE.Vector4(lm.neckY, lm.sp2Y, lm.shX, sex === 'F' ? 1 : 0) },
     uMode: { value: team.mode || 0 },
     uLm3: { value: new THREE.Vector4(lm.wristX, lm.zMid, lm.shZ, 0) },
-    uNum: { value: gear?.numTex || BLANK_TEX }, uMark: { value: team.idx === 0 ? (lum > 0.55 ? KABOOM_KIT_MARK_DARK : KABOOM_KIT_MARK) : KIT_MARK }, uName: { value: gear?.nameTex || BLANK_TEX }, uGear: { value: new THREE.Vector4(gear?.sleeve || 0, gear?.tape || 0, gear?.tights || 0, team.kitTrim != null ? 1 : 0) }, uGear2: { value: new THREE.Vector4(gear?.fingers || 0, 0, 0, 0) }, uBeach: KIT_BEACH,
+    uNum: { value: gear?.numTex || BLANK_TEX }, uMark: { value: team.idx === 0 ? (lum > 0.55 ? KABOOM_KIT_MARK_DARK : KABOOM_KIT_MARK) : KIT_MARK }, uName: { value: gear?.nameTex || BLANK_TEX }, uGear: { value: new THREE.Vector4(gear?.sleeve || 0, gear?.tape || 0, gear?.tights || 0, team.kitTrim != null ? 1 : 0) }, uGear2: { value: new THREE.Vector4(gear?.fingers || 0, gear?.tattoo || 0, gear?.tattooSide || 0, 0) }, uBeach: KIT_BEACH,
     uSleeve: { value: new THREE.Color(gear?.sleeveCol ?? 0) }, uTape: { value: new THREE.Color(gear?.tapeCol ?? 0) }, uTight: { value: new THREE.Color(gear?.tightCol ?? 0) } };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uni);
@@ -1634,7 +1718,7 @@ function playerGear(team, i) {
   const SHOES = [[0xf4f5f7, 0x1b1e26, kc], [0x17181c, 0x0b0b0c, kc], [kc, 0x1b1e26, 0xf4f5f7],
     [0xd4f53c, 0x1b1e26, 0x17181c], [0xf4f5f7, 0x8a5a2b, 0xe63946], [0x2347c9, 0x111318, 0xf4f5f7]];
   return {
-    numTex: numberTexture(NUMBERS[team.idx][i]), nameTex: nameTexture(isEllie(team, i) ? 'ELLIE' : NAMES[team.idx][i]),
+    numTex: numberTexture(numOf(team, i)), nameTex: nameTexture(nameOf(team, i)),
     shoe: SHOES[(i * 5 + team.idx * 2) % SHOES.length],
     sleeve: [-1, 0, 0, 2, 0, 1, 0, 0, -1, 0, 0, 0][h], sleeveCol: [0x16171b, 0xf2f3f5, team.dark][(i + team.idx) % 3],
     tape: [0, 0, -1, 0, 0, 0, 1, 0, 0, -1, 0, 0][h], tapeCol: [0x16171b, 0x2a5bd7, 0xe8508a, 0xd9b48f][(i * 3 + team.idx) % 4],
@@ -1642,8 +1726,30 @@ function playerGear(team, i) {
     tights: [0, 1, 0, 0, -1, 0, 0, 1, 0, 0, -1, 0][h], tightCol: [0x111216, 0xf2f3f5, team.kitTrim ?? team.dark][(i * 2 + team.idx) % 3],
     // athletic tape round the fingers: the middles (the blockers) on both hands, the odd opposite or bench player on one
     fingers: i % 6 === 1 || i % 6 === 4 ? 2 : [0, 0, -1, 0, 0, 1][(i * 5 + team.idx * 3) % 6],
+    // ink on bare skin (1 armband, 2 upper-arm sleeve, 3 calf piece, 4 wrist script) and on which side
+    tattoo: [1, 0, 0, 3, 0, 2, 0, 0, 4, 0, 3, 0][(i * 5 + team.idx * 7 + 2) % 12], tattooSide: (i + team.idx) % 2 ? 1 : -1,
+    // piercings: bit 1 earrings (studs or hoops), bit 2 a nose stud
+    pierce: [1, 0, 0, 2, 0, 0, 3, 0, 0, 1, 0, 0][(i * 7 + team.idx * 5) % 12],
   };
 }
+// piercings, on the Head bone (placed from the model's eyes in the bind pose): bit 1 earrings, bit 2 a nose stud
+const PIERCE_MATS = [new THREE.MeshStandardMaterial({ color: 0xd9dde3, roughness: 0.2, metalness: 1 }), new THREE.MeshStandardMaterial({ color: 0xe8c069, roughness: 0.25, metalness: 1 })];
+function addPiercings(inner, bones, bits, k) {
+  if (!bits) return null;
+  inner.updateMatrixWorld(true);
+  let eyes = null; inner.traverse((o) => { if (o.isMesh && /eye/i.test(o.material?.name || '') && !eyes) { o.geometry.computeBoundingBox(); eyes = o.geometry.boundingBox; } });
+  if (!eyes) return null;
+  const g = new THREE.Group(), mat = PIERCE_MATS[k % 2], ey = (eyes.min.y + eyes.max.y) / 2, fz = eyes.max.z, hw = (eyes.max.x - eyes.min.x) / 2;
+  if (bits & 1) for (const sx of [-1, 1]) {
+    const ear = new V3(sx * (hw + PIERCE.ear[0]), ey + PIERCE.ear[1], fz + PIERCE.ear[2]);
+    if (k % 3 === 0) { const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.009, 0.0018, 6, 16), mat); hoop.position.copy(ear).y -= 0.008; hoop.rotation.y = Math.PI / 2; g.add(hoop); }
+    else { const stud = new THREE.Mesh(new THREE.SphereGeometry(0.004, 8, 6), mat); stud.position.copy(ear); g.add(stud); }
+  }
+  if (bits & 2) { const stud = new THREE.Mesh(new THREE.SphereGeometry(0.0035, 8, 6), mat); stud.position.set(PIERCE.nose[0], ey + PIERCE.nose[1], fz + PIERCE.nose[2]); g.add(stud); }
+  inner.add(g); g.updateMatrixWorld(true); bones.Head.attach(g);
+  return g;
+}
+const PIERCE = { ear: [0.028, -0.03, -0.085], nose: [0.014, -0.045, 0.012] }; // offsets from the eyes: ear lobes, the side of the nose
 function makeModelPlayer(team, i) {
   const sex = genderOf(i), tpl = MODELS[sex], M = sex === 'M';
   const inner = SkeletonUtils.clone(tpl.scene);
@@ -1678,6 +1784,7 @@ function makeModelPlayer(team, i) {
   const shoes = addShoes(inner, bones, gear.shoe[0], gear.shoe[1], gear.shoe[2]);
   const shades = addSunglasses(inner, bones, i * 2 + team.idx * 3); // worn on the sand
   const bottle = addHandBottle(inner, bones, tpl);
+  addPiercings(inner, bones, gear.pierce, i + team.idx);
   g.scale.setScalar(M ? 1.0 + ((i * 37 + team.idx * 11) % 5) / 100 : 0.97 + ((i * 37 + team.idx * 11) % 4) / 100);
   scene.add(g);
   return { g, rig: { inner, bones, tpl, shoes, shades, bottle, anim: makeMixer(inner, sex) } };
@@ -2298,7 +2405,7 @@ const venue = {};
     g.fillStyle = '#05070d'; g.fillRect(0, 0, 512, 256);
     g.fillStyle = '#ffa800'; g.fillRect(0, 0, 256, 18); g.fillStyle = '#3d8bff'; g.fillRect(256, 0, 256, 18);
     g.font = '800 46px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.fillStyle = '#c9d1e3';
-    g.fillText('YOU', 128, 70); g.fillText('CPU', 384, 70);
+    for (const [t, x] of [[0, 128], [1, 384]]) { const n = teamName(t); let fs = 46; g.font = `800 ${fs}px "Barlow Condensed", "Arial Narrow", sans-serif`; while (g.measureText(n).width > 236 && fs > 24) { fs -= 4; g.font = `800 ${fs}px "Barlow Condensed", "Arial Narrow", sans-serif`; } g.fillText(n, x, 70); }
     g.font = '800 130px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillStyle = '#ffffff';
     g.fillText(String(h), 128, 200); g.fillText(String(a), 384, 200);
     g.font = '700 26px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillStyle = '#ffcf3a'; g.fillText(setLabel.toUpperCase(), 256, 244);
@@ -2986,6 +3093,7 @@ const teams = [
   { idx: 0, side: 1, color: 0xffa800, dark: 0x141518, kitJersey: 0x141518, kitShorts: 0x141518, kitTrim: 0xffa800, players: [], spot: [0, 1, 2, 3, 4, 5], score: 0, sets: 0, active: null, blockPlan: null },
   { idx: 1, side: -1, color: 0x2f6fe0, dark: 0x0d1f4a, players: [], spot: [0, 1, 2, 3, 4, 5], score: 0, sets: 0, active: null, blockPlan: null },
 ];
+applyTeamKits(); // the saved uniforms, before anyone is dressed
 for (const team of teams) for (let i = 0; i < 6; i++) {
   team.players.push({ team, idx: i, pos: new V3(), vel: new V3(), yaw: team.side > 0 ? Math.PI : 0, jumpT0: -1, jumpY: 0,
     runPhase: Math.random() * 6, anim: { type: 'idle', t0: 0 }, mesh: makePlayer(team, i) });
@@ -3989,7 +4097,7 @@ function updateNameSigns() {
     g.fillStyle = sg.ti ? '#0d1f4a' : '#141518'; g.fillRect(0, 0, w, h);
     g.fillStyle = c; g.fillRect(0, 0, 92, h); g.fillRect(0, h - 10, w, 10);
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = sg.ti ? '#ffffff' : '#141518';
-    g.font = '800 64px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillText(String(NUMBERS[sg.ti][pl.idx]), 46, h / 2);
+    g.font = '800 64px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillText(String(numOf(teams[sg.ti], pl.idx)), 46, h / 2);
     const name = playerName(pl); g.fillStyle = '#ffffff';
     let fs = 62; g.font = `800 ${fs}px "Barlow Condensed", "Arial Narrow", sans-serif`;
     while (g.measureText(name).width > w - 112 && fs > 30) { fs -= 4; g.font = `800 ${fs}px "Barlow Condensed", "Arial Narrow", sans-serif`; }
@@ -4002,8 +4110,8 @@ function updateNameSigns() {
 // A tap skips it.
 const INTRO_FLY = 4.6, INTRO_EACH = 3.9;
 let introT0 = 0, introList = [], introPhase = -1;
-const playerName = (pl) => (isEllie(pl.team, pl.idx) ? 'ELLIE' : NAMES[pl.team.idx][pl.idx]);
-const spoken = (n) => n.charAt(0) + n.slice(1).toLowerCase();
+const playerName = (pl) => nameOf(pl.team, pl.idx);
+const spoken = spokenName;
 function startIntro() {
   updateNameSigns();
   state = 'intro'; introT0 = now; introPhase = -1;
@@ -4034,9 +4142,9 @@ function updateIntro() {
     introPhase = ph;
     if (ph < 0) djSay("Welcome to the beach! Let's meet the players!", true);
     else {
-      const pl = introList[ph], name = playerName(pl), num = NUMBERS[pl.team.idx][pl.idx], ours = pl.team.idx === 0;
-      callout(`#${num} ${name}`, ours ? 'c-home' : 'c-away', ours ? 'KABOOM' : 'Visitors');
-      djSay(`${ph === 0 ? 'For the visitors,' : ph === 2 ? 'And for Kaboom,' : 'And'} number ${num}, ${spoken(name)}!`, true);
+      const pl = introList[ph], name = playerName(pl), num = numOf(pl.team, pl.idx), ours = pl.team.idx === 0;
+      callout(`#${num} ${name}`, ours ? 'c-home' : 'c-away', teamName(pl.team));
+      djSay(`${ph === 0 ? `For ${spokenName(teamName(away))},` : ph === 2 ? `And for ${spokenName(teamName(home))},` : 'And'} number ${num}, ${spoken(name)}!`, true);
       setAnim(pl, 'introPose'); pl.cel = ['point', 'double', 'raise', 'pump'][ph % 4]; pl.celPh = 0;
     }
   }
@@ -4684,6 +4792,7 @@ function actionUp() {
 function servePower() { const t = ((now - chargeT0) / 1.15) % 2; return t < 1 ? t : 2 - t; }
 
 addEventListener('keydown', (e) => {
+  if (e.target instanceof HTMLInputElement) return; // typing a name on the Teams screen
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) && !demo && !paused && state !== 'over') e.preventDefault();
   if (e.repeat) return;
   if (state === 'replay' && (e.code === 'Escape' || e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); endReplay(); return; }
@@ -4698,6 +4807,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Space' || e.code === 'KeyJ' || e.code === 'KeyK') { e.preventDefault(); actionDown(); }
 });
 addEventListener('keyup', (e) => {
+  if (e.target instanceof HTMLInputElement) return;
   keys.delete(e.code);
   if (e.code === 'Space' || e.code === 'KeyJ' || e.code === 'KeyK') actionUp();
 });
@@ -4756,6 +4866,11 @@ function updateScorebug() {
   }
   const m = MATCH[settings.match];
   $('#homeSets').textContent = home.sets; $('#awaySets').textContent = away.sets;
+  for (const t of teams) { // team codes and kit colours from the Teams screen
+    const row = $(t.idx ? '#scorebug .away' : '#scorebug .home'), k = kitOf(t);
+    row.querySelector('.sb-code').textContent = teamCode(t);
+    row.querySelector('.sb-flag').style.background = `linear-gradient(115deg, ${'#' + k.j.toString(16).padStart(6, '0')} 0 55%, ${'#' + (k.t ?? k.s).toString(16).padStart(6, '0')} 55% 100%)`;
+  }
   venue.drawCube?.(home.score, away.score, m.sets > 1 ? `Set ${setNo}` : 'Rally Point');
   const target = m.sets === 3 && setNo === 3 ? 15 : m.points;
   $('#setLabel').textContent = `${m.sets > 1 ? `Set ${setNo} · to ${target}` : `First to ${target}`} · ${BEACH ? 'Beach' : `Rot ${rotationNo(home)}`}`;
@@ -4826,13 +4941,13 @@ syncServeUi();
 
 // ------------------------------------------------------------------ menus
 function syncControls() {
-  document.querySelectorAll('.seg').forEach((seg) => {
+  document.querySelectorAll('.seg[data-key]').forEach((seg) => {
     const key = seg.dataset.key;
     seg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(settings[key] === b.dataset.val)));
   });
   document.querySelectorAll('.toggle').forEach((t) => t.setAttribute('aria-checked', String(!!settings[t.dataset.key])));
 }
-document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => {
+document.querySelectorAll('.seg[data-key] button').forEach((b) => b.addEventListener('click', () => {
   const key = b.parentElement.dataset.key, changed = settings[key] !== b.dataset.val;
   settings[key] = b.dataset.val; store.set('rallypoint-settings', settings); syncControls();
   if (key === 'squad' && changed) rebuildPlayers();
@@ -4902,6 +5017,57 @@ $('#resumeBtn').addEventListener('click', () => pause(false));
 $('#quitBtn').addEventListener('click', showMenu);
 $('#pauseBtn').addEventListener('click', () => pause(true));
 
+// ---- the Teams screen: a draft of both teams, committed (players rebuilt in their new kits) on Done
+let teamTab = 0, teamDraft = null;
+const hexCss = (n) => '#' + n.toString(16).padStart(6, '0');
+const cleanName = (v) => v.toUpperCase().replace(/[^\p{L}\p{N} '.-]/gu, '').slice(0, 12);
+const defaultsFor = (t) => ({ name: DEFAULT_TEAM[t].name, kit: DEFAULT_TEAM[t].kit,
+  players: teams[t].roster.map((pl, i) => ({ name: isEllie(teams[t], i) ? 'ELLIE' : NAMES[t][i], num: NUMBERS[t][i] })) });
+function openTeams() {
+  teamDraft = [0, 1].map((t) => ({ name: teamName(t), kit: kitOf(t).id, players: teams[t].roster.map((pl, i) => ({ name: nameOf(teams[t], i), num: numOf(teams[t], i) })) }));
+  teamTab = 0; $('#menu').hidden = true; $('#teamsMenu').hidden = false; renderTeams(); $('#teamTabs button').focus();
+}
+function renderTeams() {
+  const d = teamDraft[teamTab];
+  $('#teamTabs').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.t === teamTab)));
+  $('#teamNameIn').value = d.name;
+  const grid = $('#kitGrid'); grid.replaceChildren();
+  for (const k of KITS) {
+    const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', String(k.id === d.kit));
+    const sh = document.createElement('span'); sh.className = 'shirt'; sh.setAttribute('aria-hidden', 'true');
+    const tr = hexCss(k.t ?? k.s);
+    sh.style.background = `linear-gradient(180deg, ${hexCss(k.j)} 0 64%, ${tr} 64% 72%, ${hexCss(k.s)} 72% 100%)`;
+    b.append(sh, k.name); b.addEventListener('click', () => { d.kit = k.id; renderTeams(); });
+    grid.append(b);
+  }
+  const rows = $('#rosterRows'); rows.replaceChildren();
+  d.players.forEach((p, i) => {
+    const row = document.createElement('div'); row.className = 'prow';
+    const num = document.createElement('input'); num.className = 'tin num'; num.inputMode = 'numeric'; num.maxLength = 2; num.value = p.num;
+    num.setAttribute('aria-label', `Player ${i + 1} number`); num.autocomplete = 'off';
+    num.addEventListener('input', () => { num.value = num.value.replace(/\D/g, '').slice(0, 2); p.num = num.value === '' ? null : +num.value; });
+    const nm = document.createElement('input'); nm.className = 'tin'; nm.maxLength = 12; nm.value = p.name; nm.spellcheck = false; nm.autocomplete = 'off';
+    nm.setAttribute('aria-label', `Player ${i + 1} name`);
+    nm.addEventListener('input', () => { const v = cleanName(nm.value); if (v !== nm.value) nm.value = v; p.name = v; });
+    const tag = document.createElement('span'); tag.className = 'tag-beach'; tag.textContent = i < 2 ? 'Beach' : '';
+    row.append(num, nm, tag); rows.append(row);
+  });
+}
+function closeTeams(save) {
+  if (save) {
+    TEAMSET = { teams: teamDraft.map((d, t) => ({ name: d.name.trim() || DEFAULT_TEAM[t].name, kit: d.kit,
+      players: d.players.map((p, i) => ({ name: p.name.trim() || defaultsFor(t).players[i].name, num: Number.isInteger(p.num) ? p.num : NUMBERS[t][i] })) })) };
+    store.set('rallypoint-teams', TEAMSET);
+    applyTeamKits(); rebuildPlayers(); if (BEACH) updateNameSigns(); updateScorebug();
+  }
+  $('#teamsMenu').hidden = true; $('#menu').hidden = false; $('#teamsBtn').focus();
+}
+$('#teamsBtn').addEventListener('click', openTeams);
+$('#teamTabs').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { teamTab = +b.dataset.t; renderTeams(); }));
+$('#teamNameIn').addEventListener('input', (e) => { const v = e.target.value.toUpperCase().replace(/[^\p{L}\p{N} '.&-]/gu, '').slice(0, 14); if (v !== e.target.value) e.target.value = v; teamDraft[teamTab].name = v; });
+$('#teamsDone').addEventListener('click', () => closeTeams(true));
+$('#teamsReset').addEventListener('click', () => { teamDraft[teamTab] = defaultsFor(teamTab); renderTeams(); });
+$('#teamsMenu').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeTeams(false); } });
 // ------------------------------------------------------------------ sound (synthesised, starts on first tap)
 // A gym: everything goes through a short hall reverb and is placed left/right and near/far from the camera.
 // Contacts are shaped by what touched the ball (forearms thump, fingers pat, a spike cracks); shoes squeak on hard
@@ -4932,6 +5098,14 @@ function audioSetup(ctx) {
   const roar = actx.createGain(); roar.gain.value = 0.0001;
   loop(1.03).connect(roarF).connect(roar); roar.connect(master); const rs = actx.createGain(); rs.gain.value = 0.3; roar.connect(rs).connect(reverb);
   crowdBed = { murmur, roar };
+  // iPhones park the context ("interrupted") whenever the device speaks (the DJ's announcements) and leave it there;
+  // nudge it back as soon as it stops running, and keep nudging from audioTick while it stays down
+  actx.onstatechange = () => { if (actx.state !== 'running') setTimeout(audioRevive, 250); };
+}
+let reviveAt = 0;
+function audioRevive() {
+  if (!actx || actx.state === 'running' || actx.state === 'closed' || document.hidden || !settings.sound) return;
+  try { actx.resume().catch(() => {}); } catch {}
 }
 // iPhones: Web Audio is silenced by the ring/silent switch unless the page's audio session is "playback", and Safari
 // parks the context ("suspended" / "interrupted") until a tap brings it back. So: set the session type (iOS 17+), on
@@ -5175,7 +5349,7 @@ function djSay(text, force = false) {
   try {
     const u = new SpeechSynthesisUtterance(text); u.rate = 1.1; u.pitch = 0.9; u.volume = 1;
     const v = djVoice(); if (v) u.voice = v;
-    u.onstart = () => { speaking = true; }; u.onend = u.onerror = () => { speaking = false; };
+    u.onstart = () => { speaking = true; }; u.onend = u.onerror = () => { speaking = false; audioRevive(); setTimeout(audioRevive, 350); }; // the phone's speech parks the game's sound
     speechSynthesis.cancel(); speechSynthesis.speak(u); micAt = w;
   } catch {}
 }
@@ -5184,6 +5358,7 @@ function djUnlock() { if (djUnlock.done || !('speechSynthesis' in window)) retur
 // every frame: the bed follows the play. Quiet for the serve, building through a long rally, buzzing after a point.
 function audioTick(dt) {
   if (!crowdBed || !actx) return;
+  if (actx.state !== 'running' && !paused && performance.now() - reviveAt > 700) { reviveAt = performance.now(); audioRevive(); }
   const on = audible() && !paused;
   const rally = state === 'rally' ? clamp(0.18 + 0.075 * highlight.crossings + (ball.v0.length() > 15 ? 0.12 : 0), 0, 0.85) : 0;
   const target = !on ? 0 : state === 'serve' ? 0.05 : state === 'rally' ? rally : state === 'dead' ? 0.35 : 0.15;
@@ -5529,6 +5704,16 @@ freezeStatics();
   COURT_EDGE = scene.children.filter((o) => o.userData.courtEdge);
   indoorEnv = scene.environment;
   const B = beachVenue = new THREE.Group(); B.visible = false; scene.add(B);
+  // the net's top tape on the sand carries the KABOOM logo along its length (indoors keeps the plain tape)
+  {
+    const kab = SPONSORS.find((b) => b.kind === 'kaboom');
+    const tex = canvasTex(420, 42, (g, w, h) => {
+      g.fillStyle = '#f4f6fb'; g.fillRect(0, 0, w, h);
+      const lh = 28, lw = drawLockup(g, kab, 0, 0, lh, { tag: false, draw: false });
+      drawLockup(g, kab, (w - lw) / 2, h / 2, lh, { mark: '#111318', text: '#111318', tag: false });
+    }, [14, 1]);
+    BEACH_TAPE_MAT = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 });
+  }
   const add = (m, cast = false, recv = true) => { m.castShadow = cast; m.receiveShadow = recv; B.add(m); return m; };
   // sky dome (vertex-coloured gradient) and a matching image-based light with a bright sun in it
   const skyGeo = new THREE.SphereGeometry(185, 32, 16), sc = [];
@@ -5755,7 +5940,14 @@ freezeStatics();
   for (const [ti, s, hex] of [[0, 1, 0xffa800], [1, -1, 0x2f6fe0]]) {
     const x = 7.2, z = 3.2 * s;
     const pole = add(new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.6, 6), frame)); pole.position.set(x, 1.3, z);
-    const shade = add(new THREE.Mesh(new THREE.ConeGeometry(1.6, 0.45, 12, 1, true), canvasMat(hex)), true); shade.position.set(x, 2.55, z);
+    // the canopy in the team colour with small KABOOM logos round its lower edge (v = 0 at the rim, canvas bottom)
+    const kab = SPONSORS.find((b) => b.kind === 'kaboom');
+    const canopyTex = canvasTex(1024, 170, (g, w, h) => {
+      g.fillStyle = '#' + hex.toString(16).padStart(6, '0'); g.fillRect(0, 0, w, h);
+      const lh = 22, lw = drawLockup(g, kab, 0, 0, lh, { tag: false, draw: false });
+      for (let k = 0; k < 4; k++) drawLockup(g, kab, (k + 0.5) * w / 4 - lw / 2, h - 34, lh, { mark: '#ffffff', text: '#ffffff', tag: false });
+    });
+    const shade = add(new THREE.Mesh(new THREE.ConeGeometry(1.6, 0.45, 24, 1, true), new THREE.MeshStandardMaterial({ map: canopyTex, roughness: 0.8, side: THREE.DoubleSide })), true); shade.position.set(x, 2.55, z);
     for (const dz of [-0.47, 0.47]) BEACH_SEATS[ti].push(chair(x + 0.05, z + dz * s, -Math.PI / 2, hex)); // nearer the net first
     cooler(x + 0.82, z, -Math.PI / 2, ti ? 0x2f6fe0 : 0xe8542f);
     // a name board on two stakes behind each chair, facing the court (names drawn by updateNameSigns)
@@ -5940,6 +6132,7 @@ function courtVisibility() {
   for (const bp of benchPeople) bp.mesh.g.visible = !BEACH;
   for (const o of officials) if (o.mesh.rig.beachGear) o.mesh.rig.beachGear.visible = BEACH;
   for (const o of officials) if (o.role === 'dj') o.mesh.g.visible = BEACH;
+  if (BEACH_TAPE_MAT) tape.material = BEACH ? BEACH_TAPE_MAT : tapeMat;
   for (const o of COURT_EDGE) o.position.x = Math.sign(o.position.x) * HALF_W;
   floorMirror.visible = gfx.mirror && !BEACH;
 }
