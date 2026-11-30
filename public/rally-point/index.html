@@ -1459,6 +1459,32 @@ const KIT_GLSL = `
     float f = ax - wristX - (fem ? 0.088 : 0.128);
     if ((f > 0.006 && f < 0.03) || (f > 0.044 && f < 0.06)) { kc = vec3(0.93, 0.93, 0.9); on = 1.0; }
   }
+  // tattoos, on bare skin only (uGear2.y: 1 armband, 2 upper-arm sleeve, 3 calf piece, 4 wrist script; uGear2.z: the side).
+  // The bind pose holds the arms out along x, so a distance out along the arm (ax) rings it all the way round.
+  if (on < 0.5 && uGear2.y > 0.5 && sideOn(uGear2.z, vBind.x)) {
+    float ink = 0.0, tk = uGear2.y, a = ax - shX;
+    if (tk < 1.5) {
+      if ((a > 0.112 && a < 0.121) || (a > 0.158 && a < 0.165)) ink = 1.0;
+      else if (a > 0.121 && a < 0.158) { float zz = fract((vBind.y + vBind.z) * 26.0); ink = step(abs(zz - (a - 0.121) / 0.037), 0.14); }
+    } else if (tk < 2.5) {
+      if (a > 0.035 && a < 0.25) {
+        float f = sin(ax * 95.0 + 2.5 * sin(vBind.y * 70.0 + vBind.z * 40.0)) * sin(vBind.y * 55.0 - vBind.z * 65.0 + 3.0 * sin(ax * 40.0));
+        ink = smoothstep(0.3, 0.4, f); if (a < 0.045 || a > 0.24) ink = 1.0;
+      }
+    } else if (tk < 3.5) {
+      if (ax < 0.35 && y > footY + 0.2 && y < kneeY - 0.11 && vBind.z < zMid + 0.02) {
+        float f = sin(y * 85.0 + 3.0 * sin(vBind.x * 90.0)) * sin(vBind.z * 110.0 + 2.0 * sin(y * 40.0));
+        ink = smoothstep(0.28, 0.4, f);
+      }
+    } else {
+      float w = wristX - ax;
+      if (w > 0.055 && w < 0.09) { // a line of script round the wrist: strokes broken into letters
+        float line = step(abs(fract((vBind.y - vBind.z) * 34.0) - 0.5), 0.1);
+        ink = line * step(0.1, sin(ax * 420.0) * sin(ax * 133.0 + 1.3) + 0.3);
+      }
+    }
+    if (ink > 0.0) { kc = vec3(0.05, 0.07, 0.11); on = ink * 0.82; }
+  }
   diffuseColor.rgb = mix(diffuseColor.rgb, kc, on);
   kitOn = on;
 `;
@@ -1506,7 +1532,7 @@ function kitMaterial(base, team, sex, tone, lm, gear = null) {
     uLm1: { value: new THREE.Vector4(lm.pelvisY, lm.thighY, lm.kneeY, lm.footY) }, uLm2: { value: new THREE.Vector4(lm.neckY, lm.sp2Y, lm.shX, sex === 'F' ? 1 : 0) },
     uMode: { value: team.mode || 0 },
     uLm3: { value: new THREE.Vector4(lm.wristX, lm.zMid, lm.shZ, 0) },
-    uNum: { value: gear?.numTex || BLANK_TEX }, uMark: { value: team.idx === 0 ? (lum > 0.55 ? KABOOM_KIT_MARK_DARK : KABOOM_KIT_MARK) : KIT_MARK }, uName: { value: gear?.nameTex || BLANK_TEX }, uGear: { value: new THREE.Vector4(gear?.sleeve || 0, gear?.tape || 0, gear?.tights || 0, team.kitTrim != null ? 1 : 0) }, uGear2: { value: new THREE.Vector4(gear?.fingers || 0, 0, 0, 0) }, uBeach: KIT_BEACH,
+    uNum: { value: gear?.numTex || BLANK_TEX }, uMark: { value: team.idx === 0 ? (lum > 0.55 ? KABOOM_KIT_MARK_DARK : KABOOM_KIT_MARK) : KIT_MARK }, uName: { value: gear?.nameTex || BLANK_TEX }, uGear: { value: new THREE.Vector4(gear?.sleeve || 0, gear?.tape || 0, gear?.tights || 0, team.kitTrim != null ? 1 : 0) }, uGear2: { value: new THREE.Vector4(gear?.fingers || 0, gear?.tattoo || 0, gear?.tattooSide || 0, 0) }, uBeach: KIT_BEACH,
     uSleeve: { value: new THREE.Color(gear?.sleeveCol ?? 0) }, uTape: { value: new THREE.Color(gear?.tapeCol ?? 0) }, uTight: { value: new THREE.Color(gear?.tightCol ?? 0) } };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uni);
@@ -1700,8 +1726,30 @@ function playerGear(team, i) {
     tights: [0, 1, 0, 0, -1, 0, 0, 1, 0, 0, -1, 0][h], tightCol: [0x111216, 0xf2f3f5, team.kitTrim ?? team.dark][(i * 2 + team.idx) % 3],
     // athletic tape round the fingers: the middles (the blockers) on both hands, the odd opposite or bench player on one
     fingers: i % 6 === 1 || i % 6 === 4 ? 2 : [0, 0, -1, 0, 0, 1][(i * 5 + team.idx * 3) % 6],
+    // ink on bare skin (1 armband, 2 upper-arm sleeve, 3 calf piece, 4 wrist script) and on which side
+    tattoo: [1, 0, 0, 3, 0, 2, 0, 0, 4, 0, 3, 0][(i * 5 + team.idx * 7 + 2) % 12], tattooSide: (i + team.idx) % 2 ? 1 : -1,
+    // piercings: bit 1 earrings (studs or hoops), bit 2 a nose stud
+    pierce: [1, 0, 0, 2, 0, 0, 3, 0, 0, 1, 0, 0][(i * 7 + team.idx * 5) % 12],
   };
 }
+// piercings, on the Head bone (placed from the model's eyes in the bind pose): bit 1 earrings, bit 2 a nose stud
+const PIERCE_MATS = [new THREE.MeshStandardMaterial({ color: 0xd9dde3, roughness: 0.2, metalness: 1 }), new THREE.MeshStandardMaterial({ color: 0xe8c069, roughness: 0.25, metalness: 1 })];
+function addPiercings(inner, bones, bits, k) {
+  if (!bits) return null;
+  inner.updateMatrixWorld(true);
+  let eyes = null; inner.traverse((o) => { if (o.isMesh && /eye/i.test(o.material?.name || '') && !eyes) { o.geometry.computeBoundingBox(); eyes = o.geometry.boundingBox; } });
+  if (!eyes) return null;
+  const g = new THREE.Group(), mat = PIERCE_MATS[k % 2], ey = (eyes.min.y + eyes.max.y) / 2, fz = eyes.max.z, hw = (eyes.max.x - eyes.min.x) / 2;
+  if (bits & 1) for (const sx of [-1, 1]) {
+    const ear = new V3(sx * (hw + PIERCE.ear[0]), ey + PIERCE.ear[1], fz + PIERCE.ear[2]);
+    if (k % 3 === 0) { const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.009, 0.0018, 6, 16), mat); hoop.position.copy(ear).y -= 0.008; hoop.rotation.y = Math.PI / 2; g.add(hoop); }
+    else { const stud = new THREE.Mesh(new THREE.SphereGeometry(0.004, 8, 6), mat); stud.position.copy(ear); g.add(stud); }
+  }
+  if (bits & 2) { const stud = new THREE.Mesh(new THREE.SphereGeometry(0.0035, 8, 6), mat); stud.position.set(PIERCE.nose[0], ey + PIERCE.nose[1], fz + PIERCE.nose[2]); g.add(stud); }
+  inner.add(g); g.updateMatrixWorld(true); bones.Head.attach(g);
+  return g;
+}
+const PIERCE = { ear: [0.028, -0.03, -0.085], nose: [0.014, -0.045, 0.012] }; // offsets from the eyes: ear lobes, the side of the nose
 function makeModelPlayer(team, i) {
   const sex = genderOf(i), tpl = MODELS[sex], M = sex === 'M';
   const inner = SkeletonUtils.clone(tpl.scene);
@@ -1736,6 +1784,7 @@ function makeModelPlayer(team, i) {
   const shoes = addShoes(inner, bones, gear.shoe[0], gear.shoe[1], gear.shoe[2]);
   const shades = addSunglasses(inner, bones, i * 2 + team.idx * 3); // worn on the sand
   const bottle = addHandBottle(inner, bones, tpl);
+  addPiercings(inner, bones, gear.pierce, i + team.idx);
   g.scale.setScalar(M ? 1.0 + ((i * 37 + team.idx * 11) % 5) / 100 : 0.97 + ((i * 37 + team.idx * 11) % 4) / 100);
   scene.add(g);
   return { g, rig: { inner, bones, tpl, shoes, shades, bottle, anim: makeMixer(inner, sex) } };
