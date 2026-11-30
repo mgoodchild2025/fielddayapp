@@ -179,13 +179,15 @@ body.touch #keysHint { display: none; }
 #actionBtn.idle { opacity: .55; }
 
 .overlay {
-  position: fixed; inset: 0; display: flex; align-items: center; overflow-y: auto; touch-action: pan-y;
+  position: fixed; inset: 0; display: flex; align-items: flex-start; overflow-y: auto; touch-action: pan-y;
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
   padding-block: calc(24px + env(safe-area-inset-top, 0px)) calc(24px + env(safe-area-inset-bottom, 0px));
   background: linear-gradient(90deg, rgba(7,11,24,.94) 0%, rgba(7,11,24,.78) 42%, rgba(7,11,24,.08) 78%);
   box-sizing: border-box;
 }
-.panel { width: 100%; max-width: 440px; margin-left: clamp(0px, 5vw, 64px); display: flex; flex-direction: column; gap: 18px; }
+/* centred with auto margins, not align-items: a menu taller than the screen then starts at the top and scrolls, instead of
+   overflowing upward where scrolling can't reach (that hid the 'Rally' of the title on phones) */
+.panel { width: 100%; max-width: 440px; margin-left: clamp(0px, 5vw, 64px); margin-block: auto; display: flex; flex-direction: column; gap: 18px; }
 .kicker { font-family: var(--display); font-weight: 700; letter-spacing: .22em; font-size: 13px; color: var(--home); text-transform: uppercase; }
 h1 {
   margin: 0; font-family: var(--display); font-weight: 800; font-style: italic; text-transform: uppercase;
