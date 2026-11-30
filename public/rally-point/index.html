@@ -1138,6 +1138,9 @@ const std = (color, roughness) => new THREE.MeshStandardMaterial({ color, roughn
 // coed rotation order alternates: OPP M, MB F, OH M, OH F, MB M, setter F
 const MIXED = ['M', 'F', 'M', 'F', 'M', 'F', 'F', 'M', 'F', 'M', 'F', 'F']; // starters, the bench, then the libero
 const genderOf = (i) => (settings.squad === 'men' ? 'M' : settings.squad === 'women' ? 'F' : MIXED[i]);
+// Ellie: your team's number 4 (the woman in your beach pair), fair-skinned with dark brown hair; her first name on her back
+const isEllie = (team, i) => team.idx === 0 && i === 1 && genderOf(i) === 'F';
+const ELLIE_HAIR = 0x2a1a10;
 // a lathe from [radius, y] pairs listed bottom to top
 function lathe(pts, segs = 18) {
   const g = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(Math.max(0.001, r), y)), segs);
@@ -1631,7 +1634,7 @@ function playerGear(team, i) {
   const SHOES = [[0xf4f5f7, 0x1b1e26, kc], [0x17181c, 0x0b0b0c, kc], [kc, 0x1b1e26, 0xf4f5f7],
     [0xd4f53c, 0x1b1e26, 0x17181c], [0xf4f5f7, 0x8a5a2b, 0xe63946], [0x2347c9, 0x111318, 0xf4f5f7]];
   return {
-    numTex: numberTexture(NUMBERS[team.idx][i]), nameTex: nameTexture(NAMES[team.idx][i]),
+    numTex: numberTexture(NUMBERS[team.idx][i]), nameTex: nameTexture(isEllie(team, i) ? 'ELLIE' : NAMES[team.idx][i]),
     shoe: SHOES[(i * 5 + team.idx * 2) % SHOES.length],
     sleeve: [-1, 0, 0, 2, 0, 1, 0, 0, -1, 0, 0, 0][h], sleeveCol: [0x16171b, 0xf2f3f5, team.dark][(i + team.idx) % 3],
     tape: [0, 0, -1, 0, 0, 0, 1, 0, 0, -1, 0, 0][h], tapeCol: [0x16171b, 0x2a5bd7, 0xe8508a, 0xd9b48f][(i * 3 + team.idx) % 4],
@@ -1649,8 +1652,8 @@ function makeModelPlayer(team, i) {
   inner.traverse((o) => { if (o.isBone) bones[o.name] = o; });
   const baseTone = (i * 2 + team.idx * 3) % BASE_TONES;
   const gear = playerGear(team, i);
-  const hairCol = hairColourFor(team, i, M, baseTone);
-  const tone = HAIR_BLOND.includes(hairCol) ? FAIR_TONE : baseTone; // blonds are fair-skinned
+  const ellie = isEllie(team, i), hairCol = ellie ? ELLIE_HAIR : hairColourFor(team, i, M, baseTone);
+  const tone = ellie || HAIR_BLOND.includes(hairCol) ? FAIR_TONE : baseTone; // blonds (and Ellie) are fair-skinned
   let bodyMesh = null;
   inner.traverse((o) => {
     if (!o.isSkinnedMesh) return;
