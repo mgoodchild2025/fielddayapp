@@ -45,6 +45,13 @@ const securityHeaders = [
   },
 ]
 
+// Rally Point (the 3D volleyball game in public/rally-point/) loads three.js 0.160 from jsDelivr as ES modules,
+// pinned to that version (its shaders hook three's internals, so the app's own three can't stand in). Its pages
+// get the site CSP plus that one script origin; nothing else is loosened.
+const rallyPointCsp = securityHeaders
+  .find((h) => h.key === 'Content-Security-Policy')
+  .value.replace("script-src 'self'", "script-src 'self' https://cdn.jsdelivr.net")
+
 const nextConfig = {
   // Raise the server action body size limit to match the 10 MB document upload cap.
   // Next.js default is 1 MB — files over that are rejected before the action runs,
@@ -77,7 +84,16 @@ const nextConfig = {
         source: '/:path*',
         headers: securityHeaders,
       },
+      // Later entries win for the same header key: the game's pages swap in their CSP,
+      // and its models (6.7 MB, they change only when the game does) cache for a day.
+      { source: '/rally-point', headers: [{ key: 'Content-Security-Policy', value: rallyPointCsp }] },
+      { source: '/rally-point/:path*', headers: [{ key: 'Content-Security-Policy', value: rallyPointCsp }] },
+      { source: '/rally-point/models/:file*', headers: [{ key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' }] },
     ]
+  },
+  async rewrites() {
+    // fielddayapp.ca/rally-point serves the game page (public/ files are only served by their full path)
+    return [{ source: '/rally-point', destination: '/rally-point/index.html' }]
   },
 }
 
