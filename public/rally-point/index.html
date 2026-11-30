@@ -408,7 +408,7 @@ let BEACH = false; // settings.court === 'beach', applied between rallies by app
 let INDOOR_ONLY = [], COURT_EDGE = [], beachVenue = null, indoorEnv = null, beachEnv = null; // filled once the arena is built
 // the beach's sea breeze: a clock in seconds for the palm sway (SWAY_GLSL) and the way it blows (off the sea, far end)
 const WIND = { value: 0 }, WIND_DIR = { value: new THREE.Vector3(0.35, 0, 1).normalize() };
-let BEACH_SEATS = [[], []], BM = null, NAME_SIGNS = []; // the chairs players sit in between sets; the ball's mark in the sand
+let BEACH_SEATS = [[], []], BM = null, NAME_SIGNS = [], BEACH_TAPE_MAT = null; // the chairs players sit in between sets; the ball's mark in the sand
 const DJ_SPOT = { x: 4.2, z: -12.35 }; // where the beach DJ stands, behind the far end line
 // aSway = (how much of the tree's lean this vertex takes, how far along a frond it is, the tree's phase, the frond's)
 const SWAY_GLSL = `
@@ -5704,6 +5704,16 @@ freezeStatics();
   COURT_EDGE = scene.children.filter((o) => o.userData.courtEdge);
   indoorEnv = scene.environment;
   const B = beachVenue = new THREE.Group(); B.visible = false; scene.add(B);
+  // the net's top tape on the sand carries the KABOOM logo along its length (indoors keeps the plain tape)
+  {
+    const kab = SPONSORS.find((b) => b.kind === 'kaboom');
+    const tex = canvasTex(420, 42, (g, w, h) => {
+      g.fillStyle = '#f4f6fb'; g.fillRect(0, 0, w, h);
+      const lh = 28, lw = drawLockup(g, kab, 0, 0, lh, { tag: false, draw: false });
+      drawLockup(g, kab, (w - lw) / 2, h / 2, lh, { mark: '#111318', text: '#111318', tag: false });
+    }, [14, 1]);
+    BEACH_TAPE_MAT = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 });
+  }
   const add = (m, cast = false, recv = true) => { m.castShadow = cast; m.receiveShadow = recv; B.add(m); return m; };
   // sky dome (vertex-coloured gradient) and a matching image-based light with a bright sun in it
   const skyGeo = new THREE.SphereGeometry(185, 32, 16), sc = [];
@@ -5930,7 +5940,14 @@ freezeStatics();
   for (const [ti, s, hex] of [[0, 1, 0xffa800], [1, -1, 0x2f6fe0]]) {
     const x = 7.2, z = 3.2 * s;
     const pole = add(new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.6, 6), frame)); pole.position.set(x, 1.3, z);
-    const shade = add(new THREE.Mesh(new THREE.ConeGeometry(1.6, 0.45, 12, 1, true), canvasMat(hex)), true); shade.position.set(x, 2.55, z);
+    // the canopy in the team colour with small KABOOM logos round its lower edge (v = 0 at the rim, canvas bottom)
+    const kab = SPONSORS.find((b) => b.kind === 'kaboom');
+    const canopyTex = canvasTex(1024, 170, (g, w, h) => {
+      g.fillStyle = '#' + hex.toString(16).padStart(6, '0'); g.fillRect(0, 0, w, h);
+      const lh = 22, lw = drawLockup(g, kab, 0, 0, lh, { tag: false, draw: false });
+      for (let k = 0; k < 4; k++) drawLockup(g, kab, (k + 0.5) * w / 4 - lw / 2, h - 34, lh, { mark: '#ffffff', text: '#ffffff', tag: false });
+    });
+    const shade = add(new THREE.Mesh(new THREE.ConeGeometry(1.6, 0.45, 24, 1, true), new THREE.MeshStandardMaterial({ map: canopyTex, roughness: 0.8, side: THREE.DoubleSide })), true); shade.position.set(x, 2.55, z);
     for (const dz of [-0.47, 0.47]) BEACH_SEATS[ti].push(chair(x + 0.05, z + dz * s, -Math.PI / 2, hex)); // nearer the net first
     cooler(x + 0.82, z, -Math.PI / 2, ti ? 0x2f6fe0 : 0xe8542f);
     // a name board on two stakes behind each chair, facing the court (names drawn by updateNameSigns)
@@ -6115,6 +6132,7 @@ function courtVisibility() {
   for (const bp of benchPeople) bp.mesh.g.visible = !BEACH;
   for (const o of officials) if (o.mesh.rig.beachGear) o.mesh.rig.beachGear.visible = BEACH;
   for (const o of officials) if (o.role === 'dj') o.mesh.g.visible = BEACH;
+  if (BEACH_TAPE_MAT) tape.material = BEACH ? BEACH_TAPE_MAT : tapeMat;
   for (const o of COURT_EDGE) o.position.x = Math.sign(o.position.x) * HALF_W;
   floorMirror.visible = gfx.mirror && !BEACH;
 }
