@@ -587,6 +587,7 @@ export function MarketingFooter() {
         <Link href="/about" className="hover:text-gray-600 transition-colors">About</Link>
         <Link href="/contact" className="hover:text-gray-600 transition-colors">Contact</Link>
         <Link href="/scoreboard" className="hover:text-gray-600 transition-colors">Free scoreboard</Link>
+        <a href="/rally-point" className="hover:text-gray-600 transition-colors">Volleyball game</a>
         <Link href="/canada" className="hover:text-gray-600 transition-colors">Built for Canada</Link>
         <Link href="/leagues/volleyball" className="hover:text-gray-600 transition-colors">Volleyball leagues</Link>
         <Link href="/leagues/soccer" className="hover:text-gray-600 transition-colors">Soccer leagues</Link>
@@ -806,6 +807,40 @@ function ScoreboardPromo() {
   )
 }
 
+// ── Rally Point ───────────────────────────────────────────────────────────────
+// The free 3D volleyball game at /rally-point (a static page, see CLAUDE.md), a
+// short strip under the scoreboard promo. Plain <a>: it isn't a Next route.
+
+function RallyPointPromo() {
+  return (
+    <section className="bg-slate-900 text-white px-6 py-12 border-t border-white/5">
+      <div className="max-w-5xl mx-auto flex flex-col sm:flex-row items-center gap-6 sm:gap-8 text-center sm:text-left">
+        <Image
+          src="/rally-point/icons/icon-192.png"
+          alt=""
+          width={88}
+          height={88}
+          className="shrink-0 rounded-2xl shadow-lg shadow-black/40"
+        />
+        <div className="flex-1">
+          <p className="text-xs font-semibold uppercase tracking-widest text-emerald-400 mb-2">Free game · plays in your browser</p>
+          <h2 className="text-2xl font-extrabold tracking-tight mb-2">Rally Point: 3D volleyball</h2>
+          <p className="text-slate-300 leading-relaxed max-w-xl">
+            Between matches? Bump, set and spike on timing against the computer in a full arena.
+            No download, no account, and it installs to your home screen to play offline.
+          </p>
+        </div>
+        <a
+          href="/rally-point"
+          className="shrink-0 inline-block px-7 py-3 bg-white/10 hover:bg-white/15 border border-white/15 text-white font-semibold rounded-xl transition-colors"
+        >
+          Play Rally Point →
+        </a>
+      </div>
+    </section>
+  )
+}
+
 // ── FAQ ───────────────────────────────────────────────────────────────────────
 // One source of truth: rendered on the page and emitted as FAQPage JSON-LD.
 
@@ -961,6 +996,7 @@ export function MarketingPage() {
       <SportsRow />
       <SeeItInAction />
       <ScoreboardPromo />
+      <RallyPointPromo />
       <Pricing />
       <FeatureMatrix />
       <Faq />
