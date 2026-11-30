@@ -286,6 +286,11 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
         <button id="match-quick" data-val="quick">Quick<small>1 set to 11</small></button><button id="match-standard" data-val="standard">Standard<small>Best of 3, to 15</small></button><button id="match-full" data-val="full">Full<small>Best of 3, to 25</small></button>
       </div>
     </div>
+    <div class="opt"><span class="lbl" id="gfxLbl">Graphics</span>
+      <div class="seg" role="group" aria-labelledby="gfxLbl" data-key="gfx">
+        <button id="gfx-auto" data-val="auto">Auto<small>adjusts itself</small></button><button id="gfx-high" data-val="high">High</button><button id="gfx-medium" data-val="medium">Medium</button><button id="gfx-low" data-val="low">Low<small>older devices</small></button>
+      </div>
+    </div>
     <div class="toggles">
       <button class="toggle" id="assistToggle" role="switch" data-key="assist"><i></i>Auto-move to the ball</button>
       <button class="toggle" id="zoomToggle" role="switch" data-key="zoom"><i></i>Zoom in on spikes &amp; blocks</button>
@@ -308,6 +313,11 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
   <div class="panel">
     <div class="kicker">Timeout</div>
     <h2>Paused</h2>
+    <div class="opt"><span class="lbl" id="gfx2Lbl">Graphics</span>
+      <div class="seg" role="group" aria-labelledby="gfx2Lbl" data-key="gfx">
+        <button id="gfx2-auto" data-val="auto">Auto<small>adjusts itself</small></button><button id="gfx2-high" data-val="high">High</button><button id="gfx2-medium" data-val="medium">Medium</button><button id="gfx2-low" data-val="low">Low<small>older devices</small></button>
+      </div>
+    </div>
     <div class="toggles">
       <button class="toggle" id="assistToggle2" role="switch" data-key="assist"><i></i>Auto-move to the ball</button>
       <button class="toggle" id="zoomToggle2" role="switch" data-key="zoom"><i></i>Zoom in on spikes &amp; blocks</button>
@@ -378,7 +388,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
-const settings = Object.assign({ diff: 'normal', match: 'quick', squad: 'mixed', assist: true, sound: true, zoom: true, replays: true, serveType: 'float' }, store.get('rallypoint-settings', {}));
+const settings = Object.assign({ gfx: 'auto', diff: 'normal', match: 'quick', squad: 'mixed', assist: true, sound: true, zoom: true, replays: true, serveType: 'float' }, store.get('rallypoint-settings', {}));
 const hot = window.claude?.hot;
 if (hot?.data?.settings) Object.assign(settings, hot.data.settings);
 hot?.snapshot?.(() => ({ settings }));
@@ -388,7 +398,7 @@ hot?.snapshot?.(() => ({ settings }));
 const QUALITY = (matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 700) ? 'balanced' : 'high';
 const HIGH = QUALITY === 'high';
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, HIGH ? 2 : 1.5));
+renderer.setPixelRatio(Math.min(devicePixelRatio, HIGH ? 1.5 : 1.25));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -398,7 +408,7 @@ $('#game').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x05070d);
 scene.fog = new THREE.Fog(0x05070d, 38, 95);
-const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 200);
+const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 200); camera.layers.enable(1); // layer 1 = the crowd
 camera.position.set(0, 8, 18);
 
 // Image-based lighting from a little "arena" of ceiling light panels, so skin, floor and ball pick up real reflections.
@@ -509,24 +519,23 @@ function noiseTex(size, base, amp, repeat) {
 
 // ------------------------------------------------------------------ floor: sport vinyl court with glossy reflections
 const grain = noiseTex(256, 128, 46, [40, 40]); grain.colorSpace = THREE.NoColorSpace;
-const floorMat = (color, rough) => new THREE.MeshPhysicalMaterial({ color, roughness: rough, roughnessMap: grain, clearcoat: 0.4, clearcoatRoughness: 0.42, envMapIntensity: 0.7,
-  transparent: HIGH, opacity: HIGH ? 0.92 : 1 });
+const FLOOR_MATS = [];
+const floorMat = (color, rough) => { const m = new THREE.MeshPhysicalMaterial({ color, roughness: rough, roughnessMap: grain, clearcoat: 0.4, clearcoatRoughness: 0.42, envMapIntensity: 0.7,
+  transparent: HIGH, opacity: HIGH ? 0.92 : 1 }); m.userData.seeThrough = 0.92; FLOOR_MATS.push(m); return m; };
 function flat(w, d, mat, y) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
   m.rotation.x = -Math.PI / 2; m.position.y = y; m.receiveShadow = true; scene.add(m); return m;
 }
-if (HIGH) {
-  // a mirror under a slightly see-through floor = soft reflections of players, net and lights
-  const mirror = new Reflector(new THREE.PlaneGeometry(34, 44), { clipBias: 0.003, textureWidth: innerWidth * 0.5, textureHeight: innerHeight * 0.5, color: 0x2c2f36 });
-  mirror.rotation.x = -Math.PI / 2; mirror.position.y = -0.002; scene.add(mirror);
-}
+// a mirror under a slightly see-through floor = soft reflections of players, net and lights (high graphics only)
+const floorMirror = new Reflector(new THREE.PlaneGeometry(34, 44), { clipBias: 0.003, textureWidth: Math.min(innerWidth, 1600) * 0.5, textureHeight: Math.min(innerHeight, 1000) * 0.5, color: 0x2c2f36 });
+floorMirror.rotation.x = -Math.PI / 2; floorMirror.position.y = -0.002; floorMirror.visible = HIGH; scene.add(floorMirror);
 flat(34, 44, floorMat(0x123d72, 0.48), 0);
 const courtMat = floorMat(0xb8501f, 0.42);
 flat(9, 18, courtMat, 0.002);
 // dark surround outside the free zone
 const outer = new THREE.Mesh(new THREE.PlaneGeometry(140, 140), new THREE.MeshStandardMaterial({ color: 0x0c0f16, roughness: 0.9 }));
 outer.rotation.x = -Math.PI / 2; outer.position.y = -0.01; outer.receiveShadow = true; scene.add(outer);
-const lineMat = new THREE.MeshStandardMaterial({ color: 0xf6f7fa, roughness: 0.4, transparent: HIGH, opacity: HIGH ? 0.95 : 1 });
+const lineMat = new THREE.MeshStandardMaterial({ color: 0xf6f7fa, roughness: 0.4, transparent: HIGH, opacity: HIGH ? 0.95 : 1 }); lineMat.userData.seeThrough = 0.95; FLOOR_MATS.push(lineMat);
 function line(x, z, w, d) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), lineMat);
   m.rotation.x = -Math.PI / 2; m.position.set(x, 0.004, z); m.receiveShadow = true; scene.add(m);
@@ -647,15 +656,15 @@ const seats = new THREE.InstancedMesh(mergeGeos([seatGeo, backGeo]), seatMat, cr
 // spectators: body (torso + legs), head, hair and two arms as separate instanced meshes so arms can clap and wave
 function latheGeo(pts, segs = 10) { return new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(Math.max(0.001, r), y)), segs); }
 function spectatorBody() {
-  const torso = latheGeo([[0, 0.56], [0.15, 0.58], [0.16, 0.7], [0.15, 0.86], [0.185, 1.0], [0.2, 1.08], [0.17, 1.14], [0.07, 1.19], [0, 1.2]], 12); torso.scale(1.12, 1, 0.7);
-  const shoulders = new THREE.SphereGeometry(0.075, 8, 6); const sL = shoulders.clone().translate(-0.19, 1.1, 0), sR = shoulders.clone().translate(0.19, 1.1, 0);
+  // a few pixels tall from any camera: a 6-sided lathe with the shoulders built into its profile
+  const torso = latheGeo([[0, 0.56], [0.15, 0.58], [0.15, 0.86], [0.23, 1.06], [0.16, 1.16], [0, 1.2]], 6); torso.scale(1.12, 1, 0.7);
   const neck = new THREE.CylinderGeometry(0.045, 0.05, 0.1, 8); neck.translate(0, 1.23, 0);
-  return mergeGeos([torso, sL, sR]);
+  return torso;
 }
 function spectatorLegs() {
-  const thighL = new THREE.CapsuleGeometry(0.075, 0.34, 3, 8); thighL.rotateX(Math.PI / 2); thighL.translate(-0.09, 0.5, 0.17);
+  const thighL = new THREE.CapsuleGeometry(0.075, 0.34, 1, 4); thighL.rotateX(Math.PI / 2); thighL.translate(-0.09, 0.5, 0.17);
   const thighR = thighL.clone().translate(0.18, 0, 0);
-  const shinL = new THREE.CapsuleGeometry(0.058, 0.36, 3, 8); shinL.translate(-0.09, 0.26, 0.36);
+  const shinL = new THREE.CapsuleGeometry(0.058, 0.36, 1, 4); shinL.translate(-0.09, 0.26, 0.36);
   const shinR = shinL.clone().translate(0.18, 0, 0);
   return mergeGeos([thighL, thighR, shinL, shinR]);
 }
@@ -672,21 +681,21 @@ const faceTex = canvasTex(256, 128, (g, w, h) => {
   g.fillStyle = 'rgba(120,60,50,0.35)'; g.fillRect(cx - 2, h * 0.5, 4, 9);
   g.fillStyle = 'rgba(110,40,40,0.75)'; g.beginPath(); g.ellipse(cx, h * 0.66, 7, 2.2, 0, 0, 7); g.fill();
 });
-const headGeo = new THREE.SphereGeometry(0.105, 16, 12); headGeo.scale(0.9, 1.1, 0.98); headGeo.translate(0, 1.37, 0);
+const headGeo = new THREE.SphereGeometry(0.105, 8, 5); headGeo.scale(0.9, 1.1, 0.98); headGeo.translate(0, 1.37, 0);
 const crowdHeads = new THREE.InstancedMesh(headGeo, new THREE.MeshStandardMaterial({ roughness: 0.6, map: faceTex }), crowdSeats.length);
-const neckGeoC = new THREE.CylinderGeometry(0.045, 0.05, 0.12, 8); neckGeoC.translate(0, 1.24, 0);
+const neckGeoC = new THREE.CylinderGeometry(0.045, 0.05, 0.12, 5, 1, true); neckGeoC.translate(0, 1.24, 0);
 // hair: short crops, longer hair falling to the shoulders, and baseball caps
-const hairShort = new THREE.SphereGeometry(0.112, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5); hairShort.scale(0.94, 1.06, 1.05); hairShort.rotateX(-0.35); hairShort.translate(0, 1.39, -0.01);
-const hairLongBack = new THREE.CylinderGeometry(0.1, 0.12, 0.26, 10, 1, true, Math.PI * 0.55, Math.PI * 0.9); hairLongBack.translate(0, 1.27, -0.005);
+const hairShort = new THREE.SphereGeometry(0.112, 8, 3, 0, Math.PI * 2, 0, Math.PI * 0.5); hairShort.scale(0.94, 1.06, 1.05); hairShort.rotateX(-0.35); hairShort.translate(0, 1.39, -0.01);
+const hairLongBack = new THREE.CylinderGeometry(0.1, 0.12, 0.26, 5, 1, true, Math.PI * 0.55, Math.PI * 0.9); hairLongBack.translate(0, 1.27, -0.005);
 const hairLong = mergeGeos([hairShort.clone(), hairLongBack]);
-const capTop = new THREE.SphereGeometry(0.115, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.42); capTop.translate(0, 1.4, 0);
-const capBill = new THREE.CylinderGeometry(0.075, 0.075, 0.012, 12, 1, false, 0, Math.PI); capBill.scale(1, 1, 1.4); capBill.rotateY(Math.PI / 2); capBill.translate(0, 1.44, 0.07);
+const capTop = new THREE.SphereGeometry(0.115, 8, 3, 0, Math.PI * 2, 0, Math.PI * 0.42); capTop.translate(0, 1.4, 0);
+const capBill = new THREE.CylinderGeometry(0.075, 0.075, 0.012, 5, 1, false, 0, Math.PI); capBill.scale(1, 1, 1.4); capBill.rotateY(Math.PI / 2); capBill.translate(0, 1.44, 0.07);
 const capGeo = mergeGeos([capTop, capBill]);
 const HAIR_KINDS = [hairShort, hairLong, capGeo];
 const crowdHair = HAIR_KINDS.map((g) => new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness: 0.8, side: THREE.DoubleSide }), crowdSeats.length));
 // arms: short sleeves in the shirt colour, bare forearms and hands in skin
-const sleeveGeo = new THREE.CapsuleGeometry(0.052, 0.14, 3, 8); sleeveGeo.translate(0, -0.1, 0);
-const foreGeo = new THREE.CapsuleGeometry(0.04, 0.3, 3, 6); foreGeo.translate(0, -0.4, 0);
+const sleeveGeo = new THREE.CapsuleGeometry(0.052, 0.14, 1, 4); sleeveGeo.translate(0, -0.1, 0);
+const foreGeo = new THREE.CapsuleGeometry(0.04, 0.3, 1, 3); foreGeo.translate(0, -0.4, 0);
 const armMat = new THREE.MeshStandardMaterial({ roughness: 0.8 }), skinMat = new THREE.MeshStandardMaterial({ roughness: 0.65 });
 const crowdArmL = new THREE.InstancedMesh(sleeveGeo, armMat, crowdSeats.length), crowdArmR = new THREE.InstancedMesh(sleeveGeo, armMat, crowdSeats.length);
 const crowdForeL = new THREE.InstancedMesh(foreGeo, skinMat, crowdSeats.length), crowdForeR = new THREE.InstancedMesh(foreGeo, skinMat, crowdSeats.length);
@@ -730,10 +739,17 @@ crowdSeats.forEach((s, i) => {
   crowdShoes.setColorAt(i, tmpColor.setHex(Math.random() < 0.6 ? 0xd8dbe2 : 0x1a1b20).multiplyScalar(0.6));
   s.hair = Math.random() < 0.16 ? 2 : Math.random() < 0.4 ? 1 : 0;
   const hc = s.hair === 2 ? tmpColor.setHex(pal[(Math.random() * pal.length) | 0]).multiplyScalar(0.6) : tmpColor.setHex(CROWD_HAIR[(Math.random() * CROWD_HAIR.length) | 0]).multiplyScalar(0.7);
-  for (const im of crowdHair) im.setColorAt(i, hc);
+  s.hairColor = hc.clone();
   s.look = 0.6 + Math.random() * 0.4; s.lag = Math.random() * 0.35;
+  s.thin = s.sign == null && Math.random() < 0.45; // who stays home on low graphics
 });
 signs.count = signCount;
+{ // hair instances are packed per style, in the order updateCrowd visits filled seats
+  const n = [0, 0, 0];
+  for (const s of crowdSeats) if (s.filled) { s.hairIdx = n[s.hair]++; crowdHair[s.hair].setColorAt(s.hairIdx, s.hairColor); }
+}
+// the crowd lives on layer 1: the main camera sees it, the floor reflection's camera doesn't (10k+ spectator triangles twice over)
+for (const o of [seats, crowdBody, crowdLegs, crowdShoes, crowdNeck, crowdHeads, ...crowdHair, crowdArmL, crowdArmR, crowdForeL, crowdForeR, signs]) o.layers.set(1);
 scene.add(seats, crowdBody, crowdLegs, crowdShoes, crowdNeck, crowdHeads, ...crowdHair, crowdArmL, crowdArmR, crowdForeL, crowdForeR, signs);
 let waveT0 = -99;
 let crowdTick = 0;
@@ -742,6 +758,7 @@ function updateCrowd(t, cheer) {
   const waving = t - waveT0 < 7;
   crowdSeats.forEach((s) => {
     if (!s.filled) return;
+    if (gfx.crowdThin && s.thin) { crowdHair[s.hair].setMatrixAt(s.hairIdx, _zero); return; }
     // standing ovation on big moments; a Mexican wave travels round the far stand now and then
     let up = (s.stand || cheer > 0.7) ? Math.min(1, cheer * 1.3) : 0;
     if (waving) { const ph = (t - waveT0) * 9 - (s.p.x + 20) * 0.45; if (ph > 0 && ph < 3) up = Math.max(up, Math.sin(ph / 3 * Math.PI)); }
@@ -757,7 +774,7 @@ function updateCrowd(t, cheer) {
     _arm.position.set(0, 1.25, 0); _arm.rotation.set(hp, hy, 0, 'YXZ'); _arm.scale.setScalar(1); _arm.updateMatrix();
     _m4.multiplyMatrices(dummy.matrix, _arm.matrix).multiply(_unNeck);
     crowdHeads.setMatrixAt(k, _m4);
-    for (let h = 0; h < crowdHair.length; h++) crowdHair[h].setMatrixAt(k, h === s.hair ? _m4 : _zero);
+    crowdHair[s.hair].setMatrixAt(s.hairIdx, _m4);
     // arms: on the lap, clapping in front, or up and waving
     // upper arm angle, inward angle and elbow bend: resting on the lap, clapping in front, or up and waving
     let ax, az, el, bx = 0;
@@ -777,7 +794,8 @@ function updateCrowd(t, cheer) {
     }
     k++;
   });
-  for (const im of [crowdBody, crowdLegs, crowdShoes, crowdNeck, crowdHeads, ...crowdHair, crowdArmL, crowdArmR, crowdForeL, crowdForeR]) { im.count = k; im.instanceMatrix.needsUpdate = true; }
+  for (const im of [crowdBody, crowdLegs, crowdShoes, crowdNeck, crowdHeads, crowdArmL, crowdArmR, crowdForeL, crowdForeR]) { im.count = k; im.instanceMatrix.needsUpdate = true; }
+  for (const im of crowdHair) { im.count = im.userData.n ??= crowdSeats.filter((q) => q.filled && crowdHair[q.hair] === im).length; im.instanceMatrix.needsUpdate = true; }
   signs.instanceMatrix.needsUpdate = true;
 }
 function mergeGeos(list) {
@@ -921,6 +939,47 @@ const gradePass = new ShaderPass({
 });
 composer.addPass(gradePass);
 composer.addPass(new OutputPass());
+// graphics tiers. The costs, measured: the floor mirror re-renders the scene; pixel ratio 2 is 1.8x the pixels of 1.5;
+// 4x MSAA on a half-float target; bloom's blur chain. Players and the arena stay the same on every tier.
+const GFX = {
+  high: { dpr: 1.5, mirror: true, shadow: 2048, msaa: 4, bloom: true, crowdEvery: 2 },
+  medium: { dpr: 1.25, mirror: false, shadow: 1024, msaa: 2, bloom: true, crowdEvery: 2 },
+  low: { dpr: 1, mirror: false, shadow: 1024, msaa: 0, bloom: false, crowdEvery: 4, crowdThin: true }, // a thinner house: ~55% of seats
+};
+const GFX_ORDER = ['high', 'medium', 'low'];
+let gfx = GFX.high, gfxTier = 'high', gfxScale = 1;
+function gfxStart() {
+  if (settings.gfx && settings.gfx !== 'auto') return [settings.gfx, 1];
+  const learned = store.get('rallypoint-gfx-auto', null); // what Auto settled on last time on this device
+  if (learned && GFX[learned.tier]) return [learned.tier, learned.scale || 1];
+  return [HIGH ? 'high' : 'medium', 1];
+}
+function applyGfx(tier, scale = 1) {
+  gfxTier = tier; gfxScale = scale; gfx = GFX[tier];
+  if (typeof perf !== 'undefined') perf.sum = perf.n = 0; // judge the new tier on its own frames
+  renderer.setPixelRatio(Math.min(devicePixelRatio, gfx.dpr) * scale);
+  floorMirror.visible = gfx.mirror;
+  for (const m of FLOOR_MATS) { const t = gfx.mirror; if (m.transparent !== t) { m.transparent = t; m.opacity = t ? m.userData.seeThrough : 1; m.needsUpdate = true; } }
+  if (sun.shadow.mapSize.x !== gfx.shadow) { sun.shadow.mapSize.set(gfx.shadow, gfx.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+  for (const rt of [composer.renderTarget1, composer.renderTarget2]) if (rt.samples !== gfx.msaa) { rt.samples = gfx.msaa; rt.dispose(); }
+  bloom.enabled = gfx.bloom;
+  if (typeof resize === 'function') resize();
+}
+// Auto: average real frame times over ~1.5 s windows; below ~42 fps, drop a tier (then, on low, render a little smaller)
+const perf = { sum: 0, n: 0, cool: 0 };
+function gfxMonitor(ms) {
+  if ((settings.gfx || 'auto') !== 'auto' || document.hidden || ms > 250 || !modelsReady) { perf.sum = perf.n = 0; return; }
+  perf.sum += ms; perf.n++;
+  if (perf.sum < 1500) return;
+  const avg = perf.sum / perf.n; perf.sum = perf.n = 0;
+  if (performance.now() < perf.cool || avg < 24) return;
+  const i = GFX_ORDER.indexOf(gfxTier);
+  if (i < GFX_ORDER.length - 1) applyGfx(GFX_ORDER[i + 1], 1);
+  else if (gfxScale > 0.65) applyGfx('low', +(gfxScale - 0.1).toFixed(2));
+  else return;
+  perf.cool = performance.now() + 2500;
+  store.set('rallypoint-gfx-auto', { tier: gfxTier, scale: gfxScale });
+}
 const markerMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false });
 const marker = new THREE.Mesh(new THREE.RingGeometry(0.46, 0.56, 48), markerMat);
 marker.rotation.x = -Math.PI / 2; marker.position.y = 0.015; scene.add(marker);
@@ -1293,7 +1352,7 @@ const SHOE_MARK = Object.fromEntries(['vantra', 'kado'].map((kind) => {
 // a lower toe box, tongue and laces, and a stripe down the side. Colours are baked per vertex so one material serves every shoe.
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 function shoeGeometry(L, upperHex, accentHex, soleHex) {
-  const NS = 64, NR = 40, up = new THREE.Color(upperHex), acc = new THREE.Color(accentHex), sole = new THREE.Color(soleHex);
+  const NS = 28, NR = 18, up = new THREE.Color(upperHex), acc = new THREE.Color(accentHex), sole = new THREE.Color(soleHex);
   const dark = new THREE.Color(0x202228), mid = new THREE.Color(upperHex === 0x121318 ? 0x2a2c31 : 0xd4d7dd), gum = new THREE.Color(soleHex).multiplyScalar(0.8);
   const tongue = up.clone().lerp(new THREE.Color(0x9aa0aa), 0.25), lace = up.clone().lerp(new THREE.Color(0xffffff), 0.6);
   const brand = (upperHex * 7 + accentHex * 3) % 2 ? 'kado' : 'vantra';
@@ -1397,7 +1456,7 @@ function addShoes(inner, bones, color, sole, accent = color) {
       new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })]);
     const mat = SHOE_MAT.get(mk);
     const upper = new THREE.Mesh(ug, mat[0]), soleM = new THREE.Mesh(sg, mat[1]);
-    upper.castShadow = soleM.castShadow = true; shoe.add(upper, soleM);
+    shoe.add(upper, soleM); // no shoe shadows: a few pixels under a foot, and 4 extra draw calls per player
     shoe.position.set(lerp(fp.x, lp.x, 0.5), 0, heel + L / 2);
     // the sole's contact points (heel, ball, toe) for keeping the feet on the floor
     shoe.userData.pts = [new V3(0, 0, -L / 2 + 0.02), new V3(0.03, 0, L * 0.2), new V3(-0.03, 0, L * 0.2), new V3(0, 0.012, L / 2 - 0.015)];
@@ -4296,6 +4355,7 @@ document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('clic
   const key = b.parentElement.dataset.key, changed = settings[key] !== b.dataset.val;
   settings[key] = b.dataset.val; store.set('rallypoint-settings', settings); syncControls();
   if (key === 'squad' && changed) rebuildPlayers();
+  if (key === 'gfx' && changed) applyGfx(...gfxStart());
 }));
 document.querySelectorAll('.toggle').forEach((t) => t.addEventListener('click', () => {
   settings[t.dataset.key] = !settings[t.dataset.key]; store.set('rallypoint-settings', settings); syncControls();
@@ -4578,7 +4638,7 @@ function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false); composer.setSize(w, h); bloom.resolution.set(w / 2, h / 2); camera.aspect = w / h; camera.updateProjectionMatrix();
 }
-addEventListener('resize', resize); resize();
+addEventListener('resize', resize); applyGfx(...gfxStart());
 // ---- broadcast director: behind the near-side server, a long lens on the far server, the main camera following
 // the action during rallies, and a close reaction shot of whoever won the point
 const director = { shot: '', fov: 46 };
@@ -4759,7 +4819,7 @@ function updateVisuals(dt) {
   updateNet(); updateBench();
   shake = Math.max(0, shake - dt * 1.8);
   cheer = Math.max(0.12, cheer - dt * 0.45);
-  if ((crowdTick++ & 1) === 0) updateCrowd(performance.now() / 1000, cheer); // 30 times a second is plenty for a crowd
+  if ((crowdTick++ % gfx.crowdEvery) === 0) updateCrowd(performance.now() / 1000, cheer); // 30 times a second is plenty for a crowd (15 on low)
 }
 
 // ------------------------------------------------------------------ main loop
@@ -4810,7 +4870,8 @@ function step(dt) {
 let last = performance.now();
 function frame(t) {
   requestAnimationFrame(frame);
-  let rdt = Math.min(0.05, (t - last) / 1000); last = t;
+  const rawMs = t - last; let rdt = Math.min(0.05, rawMs / 1000); last = t;
+  gfxMonitor(rawMs);
   pollPad();
   timeScale = performance.now() < slowUntil ? 0.35 : lerp(timeScale, 1, 0.2);
   if (state === 'replay') {
@@ -4827,12 +4888,44 @@ function frame(t) {
     now += rdt;
   }
   audioTick(rdt);
-  if (state !== 'replay') updateVisuals(rdt); else { if ((crowdTick++ & 1) === 0) updateCrowd(performance.now() / 1000, cheer); updateNet(); updateBench(); marker.visible = timingRing.visible = selRing.visible = chevron.visible = false; aimDot.material.opacity = 0; tags.forEach((t) => { t.visible = false; }); }
+  if (state !== 'replay') updateVisuals(rdt); else { if ((crowdTick++ % gfx.crowdEvery) === 0) updateCrowd(performance.now() / 1000, cheer); updateNet(); updateBench(); marker.visible = timingRing.visible = selRing.visible = chevron.visible = false; aimDot.material.opacity = 0; tags.forEach((t) => { t.visible = false; }); }
   if (state === 'replay' && replay) replayCamera(); else updateCamera(rdt);
   gradePass.uniforms.uTime.value = (t % 1000) / 1000;
   ledTex.offset.x = (t / 60000) % 1;
   composer.render();
 }
+// One draw call per material for the arena's static furniture: light housings, benches, posts, carts, tables...
+// (310 separate meshes, a third of every frame's draw calls). Anything that moves, bends, toggles or renders itself
+// stays a mesh of its own.
+// materials built separately but identical (most props make their own) share a draw call: compare what they look like
+function matSig(m) {
+  const c = (x) => (x && x.isColor ? x.getHexString() : '');
+  return [m.type, c(m.color), c(m.emissive), m.emissiveIntensity, m.roughness, m.metalness, m.map?.uuid, m.emissiveMap?.uuid, m.normalMap?.uuid, m.roughnessMap?.uuid,
+    m.transparent, m.opacity, m.side, m.toneMapped, m.depthWrite, m.depthTest, m.alphaTest, m.vertexColors, m.envMapIntensity, m.polygonOffset, m.polygonOffsetFactor,
+    m.clearcoat, m.sheen, m.fog, m.blending, m.onBeforeCompile && m.onBeforeCompile.toString().length].join('|');
+}
+function freezeStatics() {
+  const keep = new Set([ballMesh, blob, marker, timingRing, selRing, chevron, aimDot, floorMirror, net, tape]);
+  const groups = new Map();
+  for (const o of scene.children) {
+    if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || keep.has(o) || !o.visible || o.children.length || Array.isArray(o.material)) continue;
+    if (o.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender || o.geometry.attributes.color || o.geometry.morphAttributes.position) continue; // (box/cylinder groups don't matter with one material)
+    const key = [matSig(o.material), o.castShadow, o.receiveShadow, o.renderOrder, o.layers.mask, Object.keys(o.geometry.attributes).sort().join()].join('|');
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(o);
+  }
+  let merged = 0;
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const geos = list.map((o) => { o.updateMatrixWorld(true); return o.geometry.clone().applyMatrix4(o.matrixWorld); });
+    const m = new THREE.Mesh(mergeGeos(geos), list[0].material);
+    m.castShadow = list[0].castShadow; m.receiveShadow = list[0].receiveShadow; m.renderOrder = list[0].renderOrder; m.layers.mask = list[0].layers.mask;
+    for (const o of list) scene.remove(o);
+    scene.add(m); merged += list.length - 1;
+  }
+  return merged;
+}
+freezeStatics();
 $('#loading').remove();
 loadModels().catch((err) => console.warn('Character models unavailable; using simple players.', err));
 showMenu();
