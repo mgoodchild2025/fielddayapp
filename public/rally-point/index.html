@@ -2,7 +2,19 @@
 <html lang="en">
 <!-- Rally Point: a 3D arcade volleyball game, served at fielddayapp.ca/rally-point (rewrite in next.config.mjs).
      The same page is published as a Claude artifact; this copy adds the doctype, lang and the <base> below so the
-     relative models/... paths resolve under /rally-point/. three.js comes pinned from jsDelivr (CSP allows it on these paths only). -->
+     relative models/... paths resolve under /rally-point/. three.js comes pinned from jsDelivr (CSP allows it on these paths only).
+     Everything from here down to the <base> tag is hosted-only too: it makes the page an installable app (PWA). -->
+<link rel="manifest" href="/rally-point/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/rally-point/icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/rally-point/icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Rally Point">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script>
+  // the offline/fast-start worker (public/rally-point-sw.js); scope '/rally-point' covers this page and its files only
+  if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/rally-point-sw.js', { scope: '/rally-point' }).catch(() => {}));
+</script>
 <base href="/rally-point/">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -186,6 +198,8 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
 .opt > label, .opt > .lbl { font-family: var(--display); font-weight: 700; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
 .seg { display: flex; gap: 4px; background: rgba(255,255,255,.06); padding: 4px; border-radius: 10px; border: 1px solid var(--line); }
 .seg button { flex: 1; min-height: 40px; border: 0; border-radius: 7px; background: transparent; font-weight: 600; font-size: 15px; padding: 4px 6px; }
+.install-hint { margin: 10px 0 0; font-size: 14px; color: var(--muted); line-height: 1.45; }
+.install-hint b { color: var(--fg); }
 .seg button small { display: block; font-size: 11px; font-weight: 500; color: var(--muted); }
 .seg button[aria-pressed="true"] { background: var(--fg); color: var(--ink); }
 .seg button[aria-pressed="true"] small { color: #4a5470; }
@@ -297,7 +311,8 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
       <button class="toggle" id="replayToggle" role="switch" data-key="replays"><i></i>Replays of great plays</button>
       <button class="toggle" id="soundToggle" role="switch" data-key="sound"><i></i>Sound</button>
     </div>
-    <div class="actions"><button class="play" id="playBtn">Play match</button></div>
+    <div class="actions"><button class="play" id="playBtn">Play match</button><button class="ghost" id="installBtn" hidden>Install app</button></div>
+    <p class="install-hint" id="installHint" hidden>On iPhone or iPad: tap <b>Share</b> <span aria-hidden="true">⎋</span> in Safari, then <b>Add to Home Screen</b>. It opens full screen and works offline.</p>
     <dl class="howto">
       <dt>Bump / set</dt><dd>Press Action as the shrinking ring meets the ball's landing circle.</dd>
       <dt>Set aim</dt><dd>You run a 5-1. When you set, steer toward any of your five hitters (or press 1–5): outside, quick, right side, pipe or a back-row attack. The gold tag gets the ball.</dd>
@@ -631,7 +646,9 @@ const REF_STAND = new V3(-6.15, 0, 0);
 // ------------------------------------------------------------------ arena bowl: seats, seated crowd, LED boards, light rig
 const crowdSeats = [];
 const standMat = new THREE.MeshStandardMaterial({ color: 0x10131c, roughness: 0.9 });
-function stand(axis, sign, start, len, rows, c0 = 0) {
+const STAND_SPECS = [];
+function stand(axis, sign, start, len, rows, c0 = 0, aisles = [], voms = []) {
+  STAND_SPECS.push({ axis, sign, start, len, rows, c0, aisles, voms });
   for (let r = 0; r < rows; r++) {
     const out = start + r * 0.95, hgt = 0.6 + r * 0.42;
     const geo = axis === 'x' ? new THREE.BoxGeometry(0.95, hgt, len) : new THREE.BoxGeometry(len, hgt, 0.95);
@@ -640,6 +657,8 @@ function stand(axis, sign, start, len, rows, c0 = 0) {
     m.receiveShadow = true; scene.add(m);
     for (let s = c0 - len / 2 + 0.35; s < c0 + len / 2 - 0.3; s += 0.55) {
       if (axis === 'x' && Math.abs(Math.abs(s) - 15.2) < 0.7 && r < 4) continue; // aisle down to the corner tunnels
+      if (aisles.some((a) => Math.abs(s - a) < 0.55)) continue;                          // stairs up through the section
+      if (r >= 5 && r <= 8 && voms.some((a) => Math.abs(s - a) < 1.45)) continue;        // an entry tunnel into the stand
       const filled = Math.random() > 0.08;
       const p = axis === 'x' ? new V3(sign * out, hgt, s) : new V3(s, hgt, sign * out);
       crowdSeats.push({ p, filled, yaw: axis === 'x' ? (sign > 0 ? -Math.PI / 2 : Math.PI / 2) : (sign > 0 ? Math.PI : 0), ph: Math.random() * 6.28, fan: Math.random(), stand: Math.random() < 0.12 });
@@ -647,7 +666,81 @@ function stand(axis, sign, start, len, rows, c0 = 0) {
   }
 }
 // the side stands run the full length of the bowl, so their seating carries round into all four corners
-stand('x', -1, 11.0, 58, 14, 1.5); stand('x', 1, 11.0, 58, 14, 1.5); stand('z', -1, 14.5, 22, 14); stand('z', 1, 19.0, 22, 11);
+const SIDE_AISLES = [-17.7, -8.1, 1.5, 11.1, 20.7], SIDE_VOMS = [-12.9, 6.3], END_AISLES = [-5.5, 5.5];
+stand('x', -1, 11.0, 58, 14, 1.5, SIDE_AISLES, SIDE_VOMS); stand('x', 1, 11.0, 58, 14, 1.5, SIDE_AISLES, SIDE_VOMS);
+stand('z', -1, 14.5, 22, 14, 0, END_AISLES); stand('z', 1, 19.0, 22, 11, 0, END_AISLES);
+// ---- the stands' furniture: steps and handrails up every aisle (lit step edges), entry tunnels with EXIT signs,
+// a glass rail along the front row with section numbers below it. All static: freezeStatics merges it into a few draw calls.
+{
+  const stepMat = new THREE.MeshStandardMaterial({ color: 0x1c212b, roughness: 0.85 });
+  const noseMat = new THREE.MeshStandardMaterial({ color: 0x3a3320, emissive: 0xd9a92e, emissiveIntensity: 0.55, roughness: 0.6 });
+  const steel = new THREE.MeshStandardMaterial({ color: 0x9aa3b0, roughness: 0.35, metalness: 0.8 });
+  const concrete = new THREE.MeshStandardMaterial({ color: 0x1a1d24, roughness: 0.95 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0xa9c4dc, transparent: true, opacity: 0.14, roughness: 0.05, metalness: 0.3, depthWrite: false, side: THREE.DoubleSide });
+  const portalTex = canvasTex(64, 128, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#020204'); gr.addColorStop(0.7, '#07080c'); gr.addColorStop(1, '#2a2218'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+  const portalMat = new THREE.MeshBasicMaterial({ map: portalTex });
+  const exitTex = canvasTex(128, 48, (g, w, h) => { g.fillStyle = '#063d1c'; g.fillRect(0, 0, w, h); g.font = '800 34px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#5dff9a'; g.fillText('EXIT', w / 2, h / 2 + 2); });
+  const exitMat = new THREE.MeshBasicMaterial({ map: exitTex, toneMapped: false });
+  // section numbers: one atlas, each plate picks its cell through its UVs, so every plate shares one material
+  const SECTIONS = 24, secTex = canvasTex(1024, 64, (g, w, h) => {
+    for (let k = 0; k < SECTIONS; k++) { const x = k * w / SECTIONS; g.fillStyle = '#0c1220'; g.fillRect(x, 0, w / SECTIONS, h); g.fillStyle = '#e8edf6';
+      g.font = '700 30px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(101 + k), x + w / SECTIONS / 2, h / 2 + 2); }
+  });
+  const secMat = new THREE.MeshBasicMaterial({ map: secTex });
+  let secNo = 0;
+  const box = (sp, dOut, h, dS, out, y, sAt, mat) => {
+    const m = new THREE.Mesh(sp.axis === 'x' ? new THREE.BoxGeometry(dOut, h, dS) : new THREE.BoxGeometry(dS, h, dOut), mat);
+    if (sp.axis === 'x') m.position.set(sp.sign * out, y, sAt); else m.position.set(sAt, y, sp.sign * out);
+    scene.add(m); return m;
+  };
+  const P = (sp, out, y, sAt) => (sp.axis === 'x' ? new V3(sp.sign * out, y, sAt) : new V3(sAt, y, sp.sign * out));
+  const rod = (a, b, r, mat) => { const d = b.clone().sub(a), m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), 6), mat);
+    m.position.copy(a).add(b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(new V3(0, 1, 0), d.normalize()); scene.add(m); return m; };
+  const facing = (sp) => (sp.axis === 'x' ? (sp.sign > 0 ? -Math.PI / 2 : Math.PI / 2) : (sp.sign > 0 ? Math.PI : 0)); // a plane facing the court
+  const plane = (sp, w, h, out, y, sAt, mat) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.copy(P(sp, out, y, sAt)); m.rotation.y = facing(sp); scene.add(m); return m; };
+  const outOf = (sp, r) => sp.start + r * 0.95, hgtOf = (r) => 0.6 + r * 0.42;
+  for (const sp of STAND_SPECS) {
+    // aisles: a half step in each row, lit nosings on every edge, a centre handrail on posts
+    for (const a of sp.aisles) {
+      for (let r = 0; r < sp.rows - 1; r++) {
+        const out = outOf(sp, r), h = hgtOf(r);
+        box(sp, 0.47, h + 0.21, 1.0, out + 0.24, (h + 0.21) / 2, a, stepMat);
+        box(sp, 0.035, 0.018, 1.0, out - 0.46, h + 0.009, a, noseMat);
+        box(sp, 0.035, 0.018, 1.0, out + 0.02, h + 0.219, a, noseMat);
+        if (r % 2 === 0) rod(P(sp, out, h, a), P(sp, out, h + 0.92, a), 0.018, steel);
+      }
+      const r1 = sp.rows - 2;
+      rod(P(sp, outOf(sp, 0), hgtOf(0) + 0.92, a), P(sp, outOf(sp, r1), hgtOf(r1) + 0.92, a), 0.022, steel);
+    }
+    // entry tunnels: a dark mouth across rows 5-8, concrete cheeks and lintel, a rail for the row above, a glowing EXIT
+    for (const a of sp.voms) {
+      const o5 = outOf(sp, 5), o9 = outOf(sp, 9), base = hgtOf(4), top = hgtOf(9);
+      plane(sp, 2.7, top - base, o5 - 0.49, (base + top) / 2, a, portalMat);
+      for (const ds of [-1.4, 1.4]) box(sp, o9 - o5 + 0.95, top - base + 0.05, 0.14, (o5 + o9) / 2 - 0.25, (base + top) / 2, a + ds, concrete);
+      box(sp, 0.3, 0.16, 2.94, o5 - 0.36, top + 0.02, a, concrete);
+      rod(P(sp, o9 - 0.42, top + 0.86, a - 1.4), P(sp, o9 - 0.42, top + 0.86, a + 1.4), 0.022, steel);
+      for (const ds of [-1.4, 0, 1.4]) rod(P(sp, o9 - 0.42, top, a + ds), P(sp, o9 - 0.42, top + 0.86, a + ds), 0.016, steel);
+      plane(sp, 0.62, 0.23, o5 - 0.52, top - 0.22, a, exitMat);
+    }
+    // the front rail: glass panels on posts with a steel cap, broken where the corner tunnels come out
+    const o0 = outOf(sp, 0) - 0.47, lo = sp.c0 - sp.len / 2, hi = sp.c0 + sp.len / 2;
+    const cuts = sp.axis === 'x' ? [-15.2, 15.2] : [];
+    let segs = [[lo, hi]];
+    for (const c of cuts) segs = segs.flatMap(([a, b]) => (c - 1.0 > a && c + 1.0 < b ? [[a, c - 1.0], [c + 1.0, b]] : [[a, b]]));
+    for (const [a, b] of segs) {
+      plane(sp, b - a, 0.85, o0, hgtOf(0) + 0.43, (a + b) / 2, glass);
+      rod(P(sp, o0, hgtOf(0) + 0.87, a), P(sp, o0, hgtOf(0) + 0.87, b), 0.025, steel);
+      for (let x = a; x <= b + 0.01; x += 1.9) box(sp, 0.04, 0.88, 0.04, o0, hgtOf(0) + 0.44, Math.min(x, b), steel);
+    }
+    // section numbers on the front wall, one per section between aisles
+    const edges = [lo, ...sp.aisles, hi];
+    for (let k = 0; k < edges.length - 1 && secNo < SECTIONS; k++, secNo++) {
+      const g = new THREE.PlaneGeometry(0.62, 0.3), uv = g.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setX(i, (secNo + uv.getX(i)) / SECTIONS);
+      const m = new THREE.Mesh(g, secMat); m.position.copy(P(sp, o0 - 0.01, 0.34, (edges[k] + edges[k + 1]) / 2)); m.rotation.y = facing(sp); scene.add(m);
+    }
+  }
+}
 // seats
 const seatGeo = new THREE.BoxGeometry(0.46, 0.08, 0.42); seatGeo.translate(0, 0.42, 0);
 const backGeo = new THREE.BoxGeometry(0.46, 0.42, 0.06); backGeo.translate(0, 0.62, -0.2);
@@ -843,6 +936,13 @@ for (const sx of [-1, 1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.1, 
 // ceiling truss with lights (they glow under bloom)
 const trussMat = new THREE.MeshStandardMaterial({ color: 0x20242e, roughness: 0.6, metalness: 0.5 });
 const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff8ea }); lampMat.color.multiplyScalar(1.15);
+// long trusses tying the lighting bars together, and a follow spot on each corner, aimed at the court
+for (const x of [-12, 12]) { const t = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 18.6), trussMat); t.position.set(x, 20, 0); scene.add(t); }
+for (const [x, z] of [[-11.5, -9], [11.5, -9], [-11.5, 9], [11.5, 9]]) {
+  const can = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.26, 0.75, 10), trussMat);
+  can.position.set(x, 19.45, z); can.lookAt(0, 0, 0); can.rotateX(Math.PI / 2); scene.add(can);
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.19, 14), lampMat); lens.position.copy(can.position).add(new V3(-x, -19.45, -z).normalize().multiplyScalar(0.39)); lens.lookAt(0, 0, 0); scene.add(lens);
+}
 for (const z of [-9, -3, 3, 9]) {
   const t = new THREE.Mesh(new THREE.BoxGeometry(24, 0.3, 0.3), trussMat); t.position.set(0, 20, z); scene.add(t);
   for (let i = -5; i <= 5; i++) {
@@ -917,7 +1017,7 @@ blob.rotation.x = -Math.PI / 2; blob.position.y = 0.012; scene.add(blob);
 // ------------------------------------------------------------------ post-processing: MSAA, bloom, depth of field (replays), grade + vignette + letterbox
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { samples: HIGH ? 4 : 2, type: THREE.HalfFloatType }));
 composer.addPass(new RenderPass(scene, camera));
-const bokeh = new BokehPass(scene, camera, { focus: 8, aperture: 0.0016, maxblur: 0.008 });
+const bokeh = new BokehPass(scene, camera, { focus: 8, aperture: 0.0016, maxblur: 0.006 });
 bokeh.enabled = false;
 composer.addPass(bokeh);
 const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), HIGH ? 0.22 : 0.16, 0.5, 0.96);
@@ -1193,7 +1293,7 @@ const KIT_GLSL = `
   if (y < footY + 0.035) { kc = y < 0.022 ? vec3(0.1, 0.11, 0.15) : vec3(0.95, 0.96, 0.98); on = 1.0; }
   else if (y < footY + 0.13) { kc = vec3(0.92, 0.93, 0.95); on = 1.0; }
   else if (abs(y - kneeY) < 0.055) { kc = vec3(0.08, 0.09, 0.12); on = 1.0; }
-  else if (sideOn(uGear.z, vBind.x) && y < shortsBottom + 0.01 && ax < shX - 0.02) { kc = uTight; on = 1.0; } // full-length tights on one leg
+  else if (sideOn(uGear.z, vBind.x) && y < shortsBottom + 0.01 && ax < 0.45) { kc = uTight; on = 1.0; } // a full-length sleeve on one leg (legs stand apart in the bind pose; the hands are far above)
   if (y <= pelvisY + (fem ? 0.005 : 0.03) && y > shortsBottom) { kc = uShorts; on = 1.0; }
   if (y <= pelvisY + (fem ? 0.005 : 0.03) && y > shortsBottom && y < shortsBottom + 0.014 && uGear.w > 0.5) kc = uTrim; // hem piping
   // jersey: crew neck for everyone; women's has cap sleeves and covers the shoulders, men's is sleeveless
@@ -1239,6 +1339,11 @@ const KIT_GLSL = `
   if (on < 0.5 && sideOn(uGear.y, vBind.x) && ax > shX - 0.03 && ax < shX + 0.17 && d > -0.05 && d < 0.18) {
     float zz = vBind.z - shZ;
     if (abs(zz - 0.032) < 0.011 || abs(zz + 0.03) < 0.011 || abs(ax - (shX + 0.15)) < 0.01) { kc = uTape; on = 1.0; }
+  }
+  // finger tape: two white wraps round each finger past the knuckles (bind pose: the hand reaches out along x)
+  if (sideOn(uGear2.x, vBind.x)) {
+    float f = ax - wristX - (fem ? 0.088 : 0.128);
+    if ((f > 0.006 && f < 0.03) || (f > 0.044 && f < 0.06)) { kc = vec3(0.93, 0.93, 0.9); on = 1.0; }
   }
   diffuseColor.rgb = mix(diffuseColor.rgb, kc, on);
   kitOn = on;
@@ -1286,14 +1391,14 @@ function kitMaterial(base, team, sex, tone, lm, gear = null) {
     uLm1: { value: new THREE.Vector4(lm.pelvisY, lm.thighY, lm.kneeY, lm.footY) }, uLm2: { value: new THREE.Vector4(lm.neckY, lm.sp2Y, lm.shX, sex === 'F' ? 1 : 0) },
     uMode: { value: team.mode || 0 },
     uLm3: { value: new THREE.Vector4(lm.wristX, lm.zMid, lm.shZ, 0) },
-    uNum: { value: gear?.numTex || BLANK_TEX }, uMark: { value: team.idx === 0 ? (lum > 0.55 ? KABOOM_KIT_MARK_DARK : KABOOM_KIT_MARK) : KIT_MARK }, uName: { value: gear?.nameTex || BLANK_TEX }, uGear: { value: new THREE.Vector4(gear?.sleeve || 0, gear?.tape || 0, gear?.tights || 0, team.kitTrim != null ? 1 : 0) },
+    uNum: { value: gear?.numTex || BLANK_TEX }, uMark: { value: team.idx === 0 ? (lum > 0.55 ? KABOOM_KIT_MARK_DARK : KABOOM_KIT_MARK) : KIT_MARK }, uName: { value: gear?.nameTex || BLANK_TEX }, uGear: { value: new THREE.Vector4(gear?.sleeve || 0, gear?.tape || 0, gear?.tights || 0, team.kitTrim != null ? 1 : 0) }, uGear2: { value: new THREE.Vector4(gear?.fingers || 0, 0, 0, 0) },
     uSleeve: { value: new THREE.Color(gear?.sleeveCol ?? 0) }, uTape: { value: new THREE.Color(gear?.tapeCol ?? 0) }, uTight: { value: new THREE.Color(gear?.tightCol ?? 0) } };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uni);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBind;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBind;\nuniform vec3 uJersey;\nuniform vec3 uShorts;\nuniform vec4 uLm1;\nuniform vec4 uLm2;\nuniform float uMode;\n'
-      + 'uniform vec4 uLm3;\nuniform sampler2D uNum;\nuniform sampler2D uMark;\nuniform sampler2D uName;\nuniform vec3 uTrim;\nuniform vec3 uNumFill;\nuniform vec4 uGear;\nuniform vec3 uSleeve;\nuniform vec3 uTape;\nuniform vec3 uTight;\n'
+      + 'uniform vec4 uLm3;\nuniform sampler2D uNum;\nuniform sampler2D uMark;\nuniform sampler2D uName;\nuniform vec3 uTrim;\nuniform vec3 uNumFill;\nuniform vec4 uGear;\nuniform vec4 uGear2;\nuniform vec3 uSleeve;\nuniform vec3 uTape;\nuniform vec3 uTight;\n'
       + 'bool sideOn(float s, float x) { return s > 1.5 || (abs(s) > 0.5 && sign(x) == s); }')
       .replace('#include <map_fragment>', `#include <map_fragment>\nfloat kitOn = 0.0;\nif (uMode > 0.5) {${OFFICIAL_GLSL}} else {${KIT_GLSL}}`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, kitOn * 0.85));');
@@ -1476,7 +1581,10 @@ function playerGear(team, i) {
     shoe: SHOES[(i * 5 + team.idx * 2) % SHOES.length],
     sleeve: [-1, 0, 0, 2, 0, 1, 0, 0, -1, 0, 0, 0][h], sleeveCol: [0x16171b, 0xf2f3f5, team.dark][(i + team.idx) % 3],
     tape: [0, 0, -1, 0, 0, 0, 1, 0, 0, -1, 0, 0][h], tapeCol: [0x16171b, 0x2a5bd7, 0xe8508a, 0xd9b48f][(i * 3 + team.idx) % 4],
-    tights: [0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0][h], tightCol: [0x111216, team.dark][(i + team.idx * 3) % 2],
+    // a compression sleeve on one leg: black, white or the kit's trim colour (black alone vanished against a black kit)
+    tights: [0, 1, 0, 0, -1, 0, 0, 1, 0, 0, -1, 0][h], tightCol: [0x111216, 0xf2f3f5, team.kitTrim ?? team.dark][(i * 2 + team.idx) % 3],
+    // athletic tape round the fingers: the middles (the blockers) on both hands, the odd opposite or bench player on one
+    fingers: i % 6 === 1 || i % 6 === 4 ? 2 : [0, 0, -1, 0, 0, 1][(i * 5 + team.idx * 3) % 6],
   };
 }
 function makeModelPlayer(team, i) {
@@ -2118,6 +2226,42 @@ const venue = {};
   for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2, e = new THREE.Mesh(new THREE.BoxGeometry(4.7, 0.14, 0.08), trim); e.position.set(Math.sin(a) * 2.36, -1.36, Math.cos(a) * 2.36); e.rotation.y = a; cube.add(e); } // LED trim round the bottom edge
   for (const [dx, dz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 7, 4), steel); c.position.set(dx, 4.8, dz); cube.add(c); }
   scene.add(cube); venue.drawCube(0, 0, 'Set 1');
+  // line-array speaker clusters hung off each face of the cube, curving down toward the stands they cover
+  const spk = new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.75 }), grille = new THREE.MeshStandardMaterial({ color: 0x0b0c0f, roughness: 0.95 });
+  for (let k = 0; k < 4; k++) {
+    const a = k * Math.PI / 2, arr = new THREE.Group();
+    arr.position.set(Math.sin(a) * 3.35, 15.9, Math.cos(a) * 3.35); arr.rotation.y = a;
+    for (let i = 0; i < 7; i++) {
+      const tilt = i * 0.06, y = -i * 0.3, z = Math.sin(tilt) * 0.3 * i * 0.5;
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.28, 0.55), spk); cab.position.set(0, y, z); cab.rotation.x = tilt; arr.add(cab);
+      const fr = new THREE.Mesh(new THREE.PlaneGeometry(0.98, 0.22), grille); fr.position.set(0, y, z + 0.28); fr.rotation.x = tilt; arr.add(fr);
+    }
+    const hang = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 6.0, 4), steel); hang.position.set(0, 3.1, 0); arr.add(hang);
+    scene.add(arr);
+  }
+  // a cable camera over the court: four lines from the roof corners to a camera pod that drifts across the play
+  {
+    const g = new THREE.Group(); g.name = 'cablecam';
+    const podMat = new THREE.MeshStandardMaterial({ color: 0x1b1e25, roughness: 0.5, metalness: 0.4 });
+    const pod = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.32, 0.5), podMat); pod.add(body);
+    const gimbal = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 8), podMat); gimbal.position.y = -0.26; pod.add(gimbal);
+    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.16, 10), new THREE.MeshStandardMaterial({ color: 0x0a0a0c, roughness: 0.2, metalness: 0.6 }));
+    lens.rotation.x = Math.PI / 2; lens.position.set(0, -0.28, 0.14); pod.add(lens);
+    const tally = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 4), new THREE.MeshBasicMaterial({ color: 0xff2a2a, toneMapped: false })); tally.position.set(0.18, 0.1, 0.25); pod.add(tally);
+    g.add(pod);
+    const cableM = new THREE.MeshBasicMaterial({ color: 0x0e0f12 });
+    const anchors = [[-20, 21, -24], [20, 21, -24], [-20, 21, 26], [20, 21, 26]].map(([x, y, z]) => new V3(x, y, z));
+    const cables = anchors.map(() => { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1, 4), cableM); g.add(c); return c; });
+    scene.add(g);
+    const up = new V3(0, 1, 0), d = new V3();
+    venue.cablecam = (t) => {
+      pod.position.set(Math.sin(t * 0.071) * 3.2, 8.6 + Math.sin(t * 0.13) * 0.5, Math.sin(t * 0.047 + 1) * 5.5);
+      pod.rotation.y = Math.sin(t * 0.09) * 0.6;
+      anchors.forEach((a, i) => { d.copy(a).sub(pod.position); const c = cables[i]; c.position.copy(pod.position).addScaledVector(d, 0.5); c.scale.y = d.length(); c.quaternion.setFromUnitVectors(up, d.normalize()); });
+    };
+    venue.cablecam(0);
+  }
 
   // simple seated figures for people who sit on the floor (photographers), built from the crowd's shapes
   const person = (shirt, skin) => {
@@ -2678,7 +2822,7 @@ function replayCamera() {
   camera.lookAt(replay.look);
   if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
   bokeh.uniforms.focus.value = camera.position.distanceTo(replay.look);
-  bokeh.uniforms.aperture.value = shot === 1 ? 0.0035 : 0.0015;
+  bokeh.uniforms.aperture.value = shot === 1 ? 0.0018 : 0.0009; // gentle: the background softens, the play stays sharp
 }
 function playReel() {
   const next = reel.shift();
@@ -4450,10 +4594,33 @@ function audioSetup(ctx) {
   loop(1.03).connect(roarF).connect(roar); roar.connect(master); const rs = actx.createGain(); rs.gain.value = 0.3; roar.connect(rs).connect(reverb);
   crowdBed = { murmur, roar };
 }
-function audioInit() {
-  if (actx) { if (actx.state === 'suspended') actx.resume(); return; }
-  try { audioSetup(new (window.AudioContext || window.webkitAudioContext)()); } catch { actx = null; }
+// iPhones: Web Audio is silenced by the ring/silent switch unless the page's audio session is "playback", and Safari
+// parks the context ("suspended" / "interrupted") until a tap brings it back. So: set the session type (iOS 17+), on
+// older iOS play a moment of silence through an <audio> element (that switches the category too), push one silent
+// sample through Web Audio inside the tap, and resume the context on every tap.
+function iosAudioSession() {
+  try { if (navigator.audioSession) { navigator.audioSession.type = 'playback'; return; } } catch {}
+  if (iosAudioSession.done) return; iosAudioSession.done = true;
+  try {
+    const n = 2205, b = new ArrayBuffer(44 + n), v = new DataView(b), w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 22050, true); v.setUint32(28, 22050, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true);
+    for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+    const el = new Audio(URL.createObjectURL(new Blob([b], { type: 'audio/wav' }))); el.setAttribute('playsinline', ''); el.play().catch(() => {});
+  } catch {}
 }
+function audioInit() {
+  iosAudioSession();
+  if (actx) { if (actx.state !== 'running') actx.resume().catch(() => {}); return; }
+  try {
+    audioSetup(new (window.AudioContext || window.webkitAudioContext)());
+    const one = actx.createBufferSource(); one.buffer = actx.createBuffer(1, 1, 22050); one.connect(actx.destination); one.start(0); // unlock inside the tap
+    if (actx.state !== 'running') actx.resume().catch(() => {});
+  } catch { actx = null; }
+}
+// any tap or key wakes the sound (Safari wants touchend/click, not just pointerdown); coming back to the tab resumes it
+for (const ev of ['touchend', 'click', 'keydown']) addEventListener(ev, () => audioInit(), { capture: true, passive: true });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && actx && actx.state !== 'running') actx.resume().catch(() => {}); });
 const audible = () => actx && settings.sound && !demo;
 function env(node, t, a, peak, decay) { node.gain.setValueAtTime(0.0001, t); node.gain.exponentialRampToValueAtTime(Math.max(peak, 0.0002), t + a); node.gain.exponentialRampToValueAtTime(0.0001, t + a + decay); }
 // where a sound sits for the camera: louder near, panned by where it is on screen
@@ -4765,6 +4932,7 @@ function updateTags() {
   }
 }
 function updateVisuals(dt) {
+  venue.cablecam?.(performance.now() / 1000);
   updateTags();
   if (state === 'serve' && server) {
     // held still until the toss; a topspin server's toss turns over gently, a float toss doesn't turn at all
@@ -4926,6 +5094,35 @@ function freezeStatics() {
   return merged;
 }
 freezeStatics();
+// The replay depth-of-field reads a depth render of the scene in which every mesh is solid. The net (a see-through
+// texture) and the glass rails came out as walls there, so a shot across the net put the play at the net's depth and
+// blurred it. Hide see-through meshes for that depth render only.
+{
+  const seeThrough = [];
+  scene.traverse((o) => { if (o.isMesh && o.material && !Array.isArray(o.material) && (o.material.alphaTest > 0 || (o.material.transparent && !o.material.depthWrite) || o.material.opacity < 0.5)) seeThrough.push(o); });
+  const render = bokeh.render.bind(bokeh);
+  bokeh.render = (...args) => {
+    const was = seeThrough.map((o) => o.visible); seeThrough.forEach((o) => { o.visible = false; });
+    try { render(...args); } finally { seeThrough.forEach((o, i) => { o.visible = was[i]; }); }
+  };
+}
+// install as an app: only where the page carries a manifest (the hosted site, not the artifact viewer) and not once installed.
+// Chrome/Android hand over their install prompt; iPhones and iPads have none, so the button shows how to add it from Share.
+{
+  const btn = $('#installBtn'), hint = $('#installHint');
+  const installed = !document.fullscreenElement && (matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true);
+  const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let deferred = null;
+  if (document.querySelector('link[rel="manifest"]') && !installed) {
+    addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; btn.hidden = false; });
+    if (iOS) btn.hidden = false;
+    btn.addEventListener('click', async () => {
+      if (deferred) { deferred.prompt(); const r = await deferred.userChoice.catch(() => null); deferred = null; if (r?.outcome === 'accepted') btn.hidden = true; }
+      else hint.hidden = !hint.hidden;
+    });
+    addEventListener('appinstalled', () => { btn.hidden = true; hint.hidden = true; });
+  }
+}
 $('#loading').remove();
 loadModels().catch((err) => console.warn('Character models unavailable; using simple players.', err));
 showMenu();
