@@ -287,6 +287,11 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
     <div class="kicker">Arcade volleyball · 6 on 6 · 5-1 system</div>
     <h1>Rally <span>Point</span></h1>
     <p class="lede">Bump, set and spike on timing. Read the ring, pick your hitter, and put the ball where their defence isn't.</p>
+    <div class="opt"><span class="lbl" id="courtLbl">Court</span>
+      <div class="seg" role="group" aria-labelledby="courtLbl" data-key="court">
+        <button id="court-indoor" data-val="indoor">Indoor<small>6 v 6</small></button><button id="court-beach" data-val="beach">Beach<small>2 v 2 on sand</small></button>
+      </div>
+    </div>
     <div class="opt"><span class="lbl" id="diffLbl">Opponent</span>
       <div class="seg" role="group" aria-labelledby="diffLbl" data-key="diff">
         <button id="diff-easy" data-val="easy">Easy</button><button id="diff-normal" data-val="normal">Normal</button><button id="diff-hard" data-val="hard">Hard</button>
@@ -373,7 +378,22 @@ const V3 = THREE.Vector3;
 const $ = (s) => document.querySelector(s);
 
 // ------------------------------------------------------------------ tuning
-const HALF_W = 4.5, HALF_L = 9, NET_H = 2.43, BALL_R = 0.13, G = 9.0;
+let HALF_W = 4.5, HALF_L = 9; // indoor 9 x 18; beach 8 x 16 (applyCourt)
+const NET_H = 2.43, BALL_R = 0.13, G = 9.0;
+let BEACH = false; // settings.court === 'beach', applied between rallies by applyCourt()
+let INDOOR_ONLY = [], COURT_EDGE = [], beachVenue = null, indoorEnv = null, beachEnv = null; // filled once the arena is built
+// the beach's sea breeze: a clock in seconds for the palm sway (SWAY_GLSL) and the way it blows (off the sea, far end)
+const WIND = { value: 0 }, WIND_DIR = { value: new THREE.Vector3(0.35, 0, 1).normalize() };
+let BEACH_SEATS = [[], []], BM = null; // the chairs players sit in between sets; the ball's mark in the sand
+const DJ_SPOT = { x: 4.2, z: -12.35 }; // where the beach DJ stands, behind the far end line
+// aSway = (how much of the tree's lean this vertex takes, how far along a frond it is, the tree's phase, the frond's)
+const SWAY_GLSL = `
+  float gust = 0.55 + 0.3 * sin(uWind * 0.37 + aSway.z) + 0.15 * sin(uWind * 1.13 + aSway.z * 2.1);
+  transformed += uWindDir * (aSway.x * 0.16 * gust * (1.0 + 0.2 * sin(uWind * 1.7 + aSway.z)));
+  float flap = sin(uWind * 2.4 + aSway.w) * 0.5 + sin(uWind * 5.1 + aSway.w * 1.7 + position.y * 3.0) * 0.2;
+  transformed += (uWindDir * (0.4 * gust + 0.14 * flap) + vec3(0.0, 0.18 * flap - 0.1 * gust, 0.0)) * aSway.y;
+`;
+const CX = () => HALF_W / 4.5, CZ = () => HALF_L / 9; // scale indoor-tuned widths/depths to the court in play
 const REACH = 1.0, DIVE_REACH = 1.55, SPEED = 5.8;
 const H_PASS = 0.85, H_SET = 1.98, H_SPIKE = 3.0, JUMP_SET_H = 0.78, PANCAKE_H = 0.17;
 const JUMP_PEAK = 0.92, JUMP_T = 0.38, GJ = 2 * JUMP_PEAK / (JUMP_T * JUMP_T), VJ = GJ * JUMP_T;
@@ -405,7 +425,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
-const settings = Object.assign({ gfx: 'auto', diff: 'normal', match: 'quick', squad: 'mixed', assist: true, sound: true, zoom: true, replays: true, serveType: 'float' }, store.get('rallypoint-settings', {}));
+const settings = Object.assign({ court: 'indoor', gfx: 'auto', diff: 'normal', match: 'quick', squad: 'mixed', assist: true, sound: true, zoom: true, replays: true, serveType: 'float' }, store.get('rallypoint-settings', {}));
 const hot = window.claude?.hot;
 if (hot?.data?.settings) Object.assign(settings, hot.data.settings);
 hot?.snapshot?.(() => ({ settings }));
@@ -563,6 +583,7 @@ line(0, 0, 9, 0.05); line(0, -3, 9, 0.05); line(0, 3, 9, 0.05);
 for (const sz of [-1, 1]) for (const sx of [-1, 1]) for (let k = 0; k < 5; k++) line(sx * (HALF_W + 0.2 + k * 0.35), sz * 3, 0.15, 0.05); // attack-line dashes
 
 // ------------------------------------------------------------------ net, posts, antennae, referee stand
+const _bothFrom = scene.children.length;
 const netTex = canvasTex(1024, 104, (g, w, h) => {
   g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(8,9,12,0.95)'; g.lineWidth = 1.7;
   for (let x = 0; x <= w; x += 10.3) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
@@ -619,7 +640,7 @@ function updateNet() {
 const tapeMat = new THREE.MeshStandardMaterial({ color: 0xf4f6fb, roughness: 0.55 });
 const tape = new THREE.Mesh(new THREE.BoxGeometry(9.9, 0.07, 0.02, 72, 1, 1), tapeMat); tape.position.set(0, NET_H - 0.035, 0); tape.castShadow = true; scene.add(tape);
 const tape2 = new THREE.Mesh(new THREE.BoxGeometry(9.9, 0.05, 0.015), tapeMat); tape2.position.set(0, NET_H - 0.975, 0); scene.add(tape2);
-for (const sx of [-1, 1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.0, 0.016), tapeMat); b.position.set(sx * HALF_W, NET_H - 0.5, 0); scene.add(b); }
+for (const sx of [-1, 1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.0, 0.016), tapeMat); b.position.set(sx * HALF_W, NET_H - 0.5, 0); b.userData.courtEdge = true; scene.add(b); }
 const postMat = new THREE.MeshPhysicalMaterial({ color: 0xd9dfeb, roughness: 0.25, metalness: 0.8 });
 const padMat = new THREE.MeshStandardMaterial({ color: 0x14325e, roughness: 0.7 });
 const cableMat = new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.5, metalness: 0.4 });
@@ -632,7 +653,7 @@ for (const sx of [-1, 1]) {
 const antTex = canvasTex(8, 64, (g) => { for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#ffffff' : '#e3263c'; g.fillRect(0, i * 8, 8, 8); } });
 for (const sx of [-1, 1]) {
   const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 1.8, 8), new THREE.MeshStandardMaterial({ map: antTex, roughness: 0.4 }));
-  ant.position.set(sx * HALF_W, NET_H - 1 + 0.9, 0); scene.add(ant);
+  ant.position.set(sx * HALF_W, NET_H - 1 + 0.9, 0); ant.userData.courtEdge = true; scene.add(ant);
 }
 // first referee's stand at the left post (as seen from the main camera), second referee stands at the right post
 const REF_STAND = new V3(-6.15, 0, 0);
@@ -645,6 +666,7 @@ const REF_STAND = new V3(-6.15, 0, 0);
   const rail2 = rail.clone(); rail2.position.z = 0.36; scene.add(rail2);
 }
 
+for (const o of scene.children.slice(_bothFrom)) o.userData.both = true; // used on the sand court too
 // ------------------------------------------------------------------ arena bowl: seats, seated crowd, LED boards, light rig
 const crowdSeats = [];
 const standMat = new THREE.MeshStandardMaterial({ color: 0x10131c, roughness: 0.9 });
@@ -815,7 +837,7 @@ const _elb = new THREE.Matrix4(), _elbUp = new THREE.Matrix4().makeTranslation(0
 const SKINS = [0xf1c9a5, 0xd8a47f, 0xb27650, 0x8a5a3b, 0x5e3b25];
 const FAN_HOME = [0x141518, 0xffa800, 0x141518, 0xe9edf5], FAN_AWAY = [0x2f6fe0, 0x2f6fe0, 0xe9edf5, 0x0d1f4a];
 const FAN_MIX = [0x26304f, 0x5b6684, 0x323d63, 0xc43d58, 0x111318, 0x7a2a2a, 0x2c5e8a, 0xe9edf5, 0xffcf3a];
-const CROWD_HAIR = [0x1a1410, 0x2a1a10, 0x5a3a20, 0xb08850, 0x0f0d0c, 0x8a8a8a];
+const CROWD_HAIR = [0x1a1410, 0x2a1a10, 0x5a3a20, 0xb08850, 0x0f0d0c, 0x8a8a8a, 0xe8c983, 0xf2dca6, 0xd6aa66];
 const PANTS = [0x2b3a55, 0x1f2a40, 0x15161a, 0x3a3a3e, 0x7a6a4e, 0x4a5568, 0x2a2f3a];
 let signCount = 0;
 crowdSeats.forEach((s, i) => {
@@ -1060,7 +1082,7 @@ function applyGfx(tier, scale = 1) {
   gfxTier = tier; gfxScale = scale; gfx = GFX[tier];
   if (typeof perf !== 'undefined') perf.sum = perf.n = 0; // judge the new tier on its own frames
   renderer.setPixelRatio(Math.min(devicePixelRatio, gfx.dpr) * scale);
-  floorMirror.visible = gfx.mirror;
+  floorMirror.visible = gfx.mirror && !BEACH;
   for (const m of FLOOR_MATS) { const t = gfx.mirror; if (m.transparent !== t) { m.transparent = t; m.opacity = t ? m.userData.seeThrough : 1; m.needsUpdate = true; } }
   if (sun.shadow.mapSize.x !== gfx.shadow) { sun.shadow.mapSize.set(gfx.shadow, gfx.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
   for (const rt of [composer.renderTarget1, composer.renderTarget2]) if (rt.samples !== gfx.msaa) { rt.samples = gfx.msaa; rt.dispose(); }
@@ -1116,6 +1138,9 @@ const std = (color, roughness) => new THREE.MeshStandardMaterial({ color, roughn
 // coed rotation order alternates: OPP M, MB F, OH M, OH F, MB M, setter F
 const MIXED = ['M', 'F', 'M', 'F', 'M', 'F', 'F', 'M', 'F', 'M', 'F', 'F']; // starters, the bench, then the libero
 const genderOf = (i) => (settings.squad === 'men' ? 'M' : settings.squad === 'women' ? 'F' : MIXED[i]);
+// Ellie: your team's number 4 (the woman in your beach pair), fair-skinned with dark brown hair; her first name on her back
+const isEllie = (team, i) => team.idx === 0 && i === 1 && genderOf(i) === 'F';
+const ELLIE_HAIR = 0x2a1a10;
 // a lathe from [radius, y] pairs listed bottom to top
 function lathe(pts, segs = 18) {
   const g = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(Math.max(0.001, r), y)), segs);
@@ -1239,8 +1264,8 @@ function makePlayer(team, i) {
     shL: arms[0].sh, elL: arms[0].el, shR: arms[1].sh, elR: arms[1].el };
 }
 function rebuildPlayers() {
-  for (const team of teams) for (const pl of team.players) pl.libero = false;
-  for (const team of teams) for (const pl of team.players) {
+  for (const team of teams) for (const pl of team.roster) pl.libero = false;
+  for (const team of teams) for (const pl of team.roster) {
     scene.remove(pl.mesh.g);
     const shared = !!pl.mesh.rig; // model geometry and skin textures are shared with the templates
     pl.mesh.g.traverse((o) => {
@@ -1250,6 +1275,7 @@ function rebuildPlayers() {
     pl.mesh = modelsReady ? makeModelPlayer(team, pl.idx) : makePlayer(team, pl.idx); pl.cur = null;
   }
   if (modelsReady) buildBenches();
+  courtVisibility();
 }
 // ---------------------------------------------------------------- real character models (Quaternius, CC0)
 // The game's pose system (the same joint angles the simple figures use) re-aims each model's skeleton every frame.
@@ -1258,8 +1284,20 @@ const HAIR_FILES = ['hair_long', 'hair_buns', 'hair_buzzedfemale', 'hair_simplep
 const HAIR_STYLE = { M: [['hair_simpleparted'], ['hair_buzzed'], ['hair_buzzed', 'hair_beard'], ['hair_simpleparted', 'hair_beard'], ['hair_buzzed'], ['hair_simpleparted']],
   F: [['hair_long'], ['hair_buns'], ['hair_buzzedfemale'], ['hair_buns'], ['hair_long'], ['hair_buns']] };
 const HAIR_COLS = [0x2a1a10, 0x1a1410, 0x5a3a20, 0xb08850, 0x3a2418, 0x0f0d0c, 0x8a5a30];
+// blonds: platinum, golden, honey, dark blond, strawberry. The colour tints a fairly dark hair texture, so these are
+// lifted (HAIR_BLOND_GAIN) to read as blond rather than brown on screen.
+const HAIR_BLOND = [0xf6e6b8, 0xf0cf86, 0xe3b46a, 0xcfa25e, 0xd99a5c], HAIR_BLOND_GAIN = [1.3, 1.9, 1.9, 1.8, 1.7]; // platinum lifted least, or it clips to white
+// about a third of players are blond (fair-skinned ones); everyone else draws from the darker range
+function hairColourFor(team, i, M, tone) {
+  const fair = TONES[tone][0] === 0, h = (i * 7 + team.idx * 5 + (M ? 1 : 0)) % 10;
+  return fair && h < 3 ? HAIR_BLOND[(i * 3 + team.idx * 2) % HAIR_BLOND.length] : HAIR_COLS[(i * 3 + team.idx + (M ? 0 : 2)) % HAIR_COLS.length];
+}
+const tintHair = (mat, hex) => { mat.color.setHex(hex); const b = HAIR_BLOND.indexOf(hex); if (b >= 0) mat.color.multiplyScalar(HAIR_BLOND_GAIN[b]); };
 // skin tone: which texture (0 light, 1 dark) and a tint
-const TONES = [[0, [1, 1, 1]], [0, [0.96, 0.86, 0.78]], [1, [1.25, 1.12, 1.02]], [1, [1, 1, 1]], [1, [0.8, 0.76, 0.74]], [0, [0.9, 0.76, 0.64]]];
+const TONES = [[0, [1, 1, 1]], [0, [0.96, 0.86, 0.78]], [1, [1.25, 1.12, 1.02]], [1, [1, 1, 1]], [1, [0.8, 0.76, 0.74]], [0, [0.9, 0.76, 0.64]],
+  [0, [1.3, 1.78, 2.35]]]; // the last is fair: the light texture is orange-tan (~205,140,100) and the tint multiplies in linear light,
+  // so green and blue need ~2x to reach a fair peach (~240,200,170); only blond players get it
+const BASE_TONES = 6, FAIR_TONE = 6;
 const RIG_ORDER = ['root', 'pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head',
   'clavicle_l', 'upperarm_l', 'lowerarm_l', 'clavicle_r', 'upperarm_r', 'lowerarm_r',
   'thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r'];
@@ -1269,43 +1307,59 @@ const OFFICIAL_GLSL = `
   if (y < uLm1.w + 0.005) discard; // the foot lives inside the shoe
   float pelvisY = uLm1.x + 0.1, footY = uLm1.w, neckY = uLm2.x, shX = uLm2.z;
   vec3 kc = diffuseColor.rgb; float on = 0.0;
+  // on the beach: shorts to mid-thigh, bare legs, white ankle socks, and a bright polo (teal for the referees,
+  // sun yellow for the line judges, who wear dark shirts indoors)
+  bool bch = uBeach > 0.5;
+  float shortsY = mix(uLm1.y, uLm1.z, 0.45);
+  vec3 polo = !bch ? uJersey : dot(uJersey, vec3(1.0)) > 1.5 ? vec3(0.004, 0.26, 0.31) : vec3(0.88, 0.52, 0.03);
+  if (uMode > 1.5) { // the DJ's Hawaiian shirt: big pale flowers on the colour
+    vec2 q = vBind.xy * 24.0; float f = sin(q.x + 1.6 * sin(q.y * 1.3)) * sin(q.y * 0.9 + 1.4 * sin(q.x * 1.1));
+    polo = mix(uJersey, vec3(0.95, 0.72, 0.15), smoothstep(0.55, 0.72, f)); polo = mix(polo, vec3(0.92, 0.9, 0.85), smoothstep(0.6, 0.78, -f));
+  }
   if (y < footY + 0.035) { kc = vec3(0.03); on = 1.0; }
-  else if (y < pelvisY) { kc = uShorts; on = 1.0; }                       // trousers
+  else if (bch && y < footY + 0.08) { kc = vec3(0.92); on = 1.0; }        // ankle socks
+  else if (y < pelvisY && (!bch || y > shortsY)) { kc = uShorts; on = 1.0; } // trousers (shorts on the sand)
   // a polo shirt: round collar, covers the shoulders, short sleeves to mid upper arm
   float d = neckY - y;
   float neckLine = neckY - 0.02 + 0.1 * pow(min(ax / 0.1, 1.0), 2.0);
   bool body = y >= pelvisY && y < neckLine && ax < shX + 0.01;
   bool sleeve = ax >= shX + 0.01 && ax < shX + 0.25 && d > -0.09 && d < 0.24;
   if (body || sleeve) {
-    kc = uJersey; on = 1.0;
-    if (body && ax < 0.12 && neckLine - y < 0.024) kc = uJersey * 0.82;   // collar band
-    if (sleeve && ax > shX + 0.225) kc = uJersey * 0.82;                    // sleeve hem
+    kc = polo; on = 1.0;
+    if (body && ax < 0.12 && neckLine - y < 0.024) kc = bch ? vec3(0.9) : polo * 0.82; // collar band
+    if (sleeve && ax > shX + 0.225) kc = bch ? vec3(0.9) : polo * 0.82;                // sleeve hem
   }
   diffuseColor.rgb = mix(diffuseColor.rgb, kc, on);
   kitOn = on;
 `;
 const KIT_GLSL = `
   float y = vBind.y, ax = abs(vBind.x);
-  if (y < uLm1.w + 0.005) discard; // the foot lives inside the shoe
+  if (uBeach < 0.5 && y < uLm1.w + 0.005) discard; // the foot lives inside the shoe (bare on sand)
   float pelvisY = uLm1.x + (uLm2.w > 0.5 ? 0.075 : 0.1), thighY = uLm1.y, kneeY = uLm1.z, footY = uLm1.w;
   float neckY = uLm2.x, sp2Y = uLm2.y, shX = uLm2.z; bool fem = uLm2.w > 0.5;
   float wristX = uLm3.x, zMid = uLm3.y, shZ = uLm3.z;
   vec3 kc = diffuseColor.rgb; float on = 0.0; bool jersey = false;
   float shortsBottom = fem ? thighY - 0.1 : mix(thighY, kneeY, 0.42);
-  if (y < footY + 0.035) { kc = y < 0.022 ? vec3(0.1, 0.11, 0.15) : vec3(0.95, 0.96, 0.98); on = 1.0; }
+  if (uBeach > 0.5) {} // barefoot, no socks or knee pads
+  else if (y < footY + 0.035) { kc = y < 0.022 ? vec3(0.1, 0.11, 0.15) : vec3(0.95, 0.96, 0.98); on = 1.0; }
   else if (y < footY + 0.13) { kc = vec3(0.92, 0.93, 0.95); on = 1.0; }
-  else if (abs(y - kneeY) < 0.055) { kc = vec3(0.08, 0.09, 0.12); on = 1.0; }
+  else if (uBeach < 0.5 && abs(y - kneeY) < 0.055) { kc = vec3(0.08, 0.09, 0.12); on = 1.0; }
   else if (sideOn(uGear.z, vBind.x) && y < shortsBottom + 0.01 && ax < 0.45) { kc = uTight; on = 1.0; } // a full-length sleeve on one leg (legs stand apart in the bind pose; the hands are far above)
   if (y <= pelvisY + (fem ? 0.005 : 0.03) && y > shortsBottom) { kc = uShorts; on = 1.0; }
   if (y <= pelvisY + (fem ? 0.005 : 0.03) && y > shortsBottom && y < shortsBottom + 0.014 && uGear.w > 0.5) kc = uTrim; // hem piping
   // jersey: crew neck for everyone; women's has cap sleeves and covers the shoulders, men's is sleeveless
-  float topBottom = fem ? pelvisY - 0.012 : pelvisY + 0.03;
+  // on the beach the women wear a sports bra: it ends under the bust (bare midriff), scoops at the front and
+  // carries on over the shoulders as straps
+  bool bra = fem && uBeach > 0.5;
+  float topBottom = bra ? sp2Y + 0.005 : fem ? pelvisY - 0.012 : pelvisY + 0.03;
   float d = neckY - y;
-  float neckLine = neckY - 0.03 + (fem ? 0.11 : 0.05) * pow(min(ax / 0.1, 1.0), 2.0); // a round crew opening rising to the shoulders
+  bool tank = !fem && uBeach > 0.5; // on the sand the men wear muscle shirts: sleeveless, wide over the shoulders, a low crew neck
+  float neckLine = tank ? neckY - 0.045 + 0.07 * pow(min(ax / 0.1, 1.0), 2.0) : neckY - 0.03 + (fem ? 0.11 : 0.05) * pow(min(ax / 0.1, 1.0), 2.0); // a round crew opening rising to the shoulders
   bool body = y > topBottom && y < neckLine && ax < shX + 0.005;
-  bool capSleeve = fem && ax >= shX + 0.005 && ax < shX + 0.105 && d < 0.17 && d > -0.03;
+  if (bra && body && y > neckY - 0.1 && abs(ax - 0.085) > 0.024) body = false; // above the cups: just the straps
+  bool capSleeve = fem && uBeach < 0.5 && ax >= shX + 0.005 && ax < shX + 0.105 && d < 0.17 && d > -0.03;
   if (body || capSleeve) {
-    bool skin = !fem && ax > shX - 0.035 - max(0.0, 0.12 - d) * 0.25 && d < 0.13; // armholes
+    bool skin = !fem && (tank ? ax > shX + 0.005 - max(0.0, 0.2 - d) * 0.22 && d < 0.2 : ax > shX - 0.035 - max(0.0, 0.12 - d) * 0.25 && d < 0.13); // armholes
     if (!skin) {
       kc = uJersey; on = 1.0; jersey = true;
       if (uGear.w > 0.5 && y < topBottom + 0.016) kc = uTrim; // hem piping
@@ -1315,15 +1369,15 @@ const KIT_GLSL = `
   // numbers, printed on the jersey: big on the back, smaller on the chest
   if (jersey) {
     bool back = vBind.z < zMid;
-    float h = back ? (fem ? 0.17 : 0.21) : (fem ? 0.085 : 0.1), w = h * 1.25;
-    float cy = back ? uLm2.y + (fem ? 0.1 : 0.08) : neckY - (fem ? 0.12 : 0.13);
+    float h = back ? (bra ? 0.115 : fem ? 0.17 : 0.21) : (fem ? 0.085 : 0.1), w = h * 1.25;
+    float cy = back ? uLm2.y + (bra ? 0.075 : fem ? 0.1 : 0.08) : neckY - (fem ? 0.12 : 0.13); // a sports bra: a smaller number, low, with the name above it
     vec2 uv = vec2((back ? -vBind.x : vBind.x) / w + 0.5, (y - cy) / h + 0.5);
-    if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) {
+    if (!(bra && !back) && uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) { // a sports bra has its number on the back only
       vec4 nt = texture2D(uNum, uv);
       kc = mix(kc, mix(uTrim, uNumFill, nt.g), nt.a);
     }
     if (back) { // the name, in an arc-free bar just above the number
-      float nh = fem ? 0.032 : 0.038, nw = nh * 6.67, ny = cy + h * 0.5 + nh * 0.5 + 0.012;
+      float nh = bra ? 0.032 : fem ? 0.032 : 0.038, nw = nh * 6.67, ny = cy + h * 0.5 + nh * 0.5 + 0.012;
       vec2 nu = vec2(-vBind.x / nw + 0.5, (y - ny) / nh + 0.5);
       if (nu.x > 0.0 && nu.x < 1.0 && nu.y > 0.0 && nu.y < 1.0) { vec4 nt = texture2D(uName, nu); kc = mix(kc, mix(uTrim, uNumFill, nt.g), nt.a); }
     }
@@ -1350,6 +1404,7 @@ const KIT_GLSL = `
   diffuseColor.rgb = mix(diffuseColor.rgb, kc, on);
   kitOn = on;
 `;
+const KIT_BEACH = { value: 0 }; // shared by every player's kit material
 const BLANK_TEX = new THREE.DataTexture(new Uint8Array(4), 1, 1); BLANK_TEX.needsUpdate = true;
 const KIT_MARK = canvasTex(64, 64, (g) => drawMark(g, 'vantra', 32, 32, 52, '#ffffff'));
 const KABOOM_KIT_MARK = canvasTex(128, 128, (g) => drawMark(g, 'kaboom', 64, 64, 112, '#ffffff'));
@@ -1383,7 +1438,7 @@ function kitMaterial(base, team, sex, tone, lm, gear = null) {
   mat.color.setRGB(...TONES[tone][1]);
   mat.roughness = 0.55; mat.metalness = 0;
   // the base model is sculpted like a bodybuilder; soften the muscle relief (men most), keep the skin detail
-  if (mat.normalScale) mat.normalScale.multiplyScalar(team.mode ? 0.2 : sex === 'M' ? 0.42 : 0.8);
+  if (mat.normalScale) mat.normalScale.multiplyScalar(team.mode ? 0.2 : sex === 'M' ? 0.28 : 0.8);
   // kit colours: a team can wear something other than its on-screen colour (the home side plays in KABOOM black and orange)
   const jersey = new THREE.Color(team.kitJersey ?? team.color), shorts = new THREE.Color(team.kitShorts ?? team.dark);
   const trim = new THREE.Color(team.kitTrim ?? team.kitShorts ?? team.dark);
@@ -1393,14 +1448,14 @@ function kitMaterial(base, team, sex, tone, lm, gear = null) {
     uLm1: { value: new THREE.Vector4(lm.pelvisY, lm.thighY, lm.kneeY, lm.footY) }, uLm2: { value: new THREE.Vector4(lm.neckY, lm.sp2Y, lm.shX, sex === 'F' ? 1 : 0) },
     uMode: { value: team.mode || 0 },
     uLm3: { value: new THREE.Vector4(lm.wristX, lm.zMid, lm.shZ, 0) },
-    uNum: { value: gear?.numTex || BLANK_TEX }, uMark: { value: team.idx === 0 ? (lum > 0.55 ? KABOOM_KIT_MARK_DARK : KABOOM_KIT_MARK) : KIT_MARK }, uName: { value: gear?.nameTex || BLANK_TEX }, uGear: { value: new THREE.Vector4(gear?.sleeve || 0, gear?.tape || 0, gear?.tights || 0, team.kitTrim != null ? 1 : 0) }, uGear2: { value: new THREE.Vector4(gear?.fingers || 0, 0, 0, 0) },
+    uNum: { value: gear?.numTex || BLANK_TEX }, uMark: { value: team.idx === 0 ? (lum > 0.55 ? KABOOM_KIT_MARK_DARK : KABOOM_KIT_MARK) : KIT_MARK }, uName: { value: gear?.nameTex || BLANK_TEX }, uGear: { value: new THREE.Vector4(gear?.sleeve || 0, gear?.tape || 0, gear?.tights || 0, team.kitTrim != null ? 1 : 0) }, uGear2: { value: new THREE.Vector4(gear?.fingers || 0, 0, 0, 0) }, uBeach: KIT_BEACH,
     uSleeve: { value: new THREE.Color(gear?.sleeveCol ?? 0) }, uTape: { value: new THREE.Color(gear?.tapeCol ?? 0) }, uTight: { value: new THREE.Color(gear?.tightCol ?? 0) } };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uni);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBind;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBind;\nuniform vec3 uJersey;\nuniform vec3 uShorts;\nuniform vec4 uLm1;\nuniform vec4 uLm2;\nuniform float uMode;\n'
-      + 'uniform vec4 uLm3;\nuniform sampler2D uNum;\nuniform sampler2D uMark;\nuniform sampler2D uName;\nuniform vec3 uTrim;\nuniform vec3 uNumFill;\nuniform vec4 uGear;\nuniform vec4 uGear2;\nuniform vec3 uSleeve;\nuniform vec3 uTape;\nuniform vec3 uTight;\n'
+      + 'uniform vec4 uLm3;\nuniform sampler2D uNum;\nuniform sampler2D uMark;\nuniform sampler2D uName;\nuniform vec3 uTrim;\nuniform vec3 uNumFill;\nuniform vec4 uGear;\nuniform vec4 uGear2;\nuniform float uBeach;\nuniform vec3 uSleeve;\nuniform vec3 uTape;\nuniform vec3 uTight;\n'
       + 'bool sideOn(float s, float x) { return s > 1.5 || (abs(s) > 0.5 && sign(x) == s); }')
       .replace('#include <map_fragment>', `#include <map_fragment>\nfloat kitOn = 0.0;\nif (uMode > 0.5) {${OFFICIAL_GLSL}} else {${KIT_GLSL}}`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, kitOn * 0.85));');
@@ -1579,7 +1634,7 @@ function playerGear(team, i) {
   const SHOES = [[0xf4f5f7, 0x1b1e26, kc], [0x17181c, 0x0b0b0c, kc], [kc, 0x1b1e26, 0xf4f5f7],
     [0xd4f53c, 0x1b1e26, 0x17181c], [0xf4f5f7, 0x8a5a2b, 0xe63946], [0x2347c9, 0x111318, 0xf4f5f7]];
   return {
-    numTex: numberTexture(NUMBERS[team.idx][i]), nameTex: nameTexture(NAMES[team.idx][i]),
+    numTex: numberTexture(NUMBERS[team.idx][i]), nameTex: nameTexture(isEllie(team, i) ? 'ELLIE' : NAMES[team.idx][i]),
     shoe: SHOES[(i * 5 + team.idx * 2) % SHOES.length],
     sleeve: [-1, 0, 0, 2, 0, 1, 0, 0, -1, 0, 0, 0][h], sleeveCol: [0x16171b, 0xf2f3f5, team.dark][(i + team.idx) % 3],
     tape: [0, 0, -1, 0, 0, 0, 1, 0, 0, -1, 0, 0][h], tapeCol: [0x16171b, 0x2a5bd7, 0xe8508a, 0xd9b48f][(i * 3 + team.idx) % 4],
@@ -1595,15 +1650,16 @@ function makeModelPlayer(team, i) {
   const g = new THREE.Group(); g.add(inner);
   const bones = {};
   inner.traverse((o) => { if (o.isBone) bones[o.name] = o; });
-  const tone = (i * 2 + team.idx * 3) % TONES.length;
+  const baseTone = (i * 2 + team.idx * 3) % BASE_TONES;
   const gear = playerGear(team, i);
-  const hairCol = HAIR_COLS[(i * 3 + team.idx + (M ? 0 : 2)) % HAIR_COLS.length];
+  const ellie = isEllie(team, i), hairCol = ellie ? ELLIE_HAIR : hairColourFor(team, i, M, baseTone);
+  const tone = ellie || HAIR_BLOND.includes(hairCol) ? FAIR_TONE : baseTone; // blonds (and Ellie) are fair-skinned
   let bodyMesh = null;
   inner.traverse((o) => {
     if (!o.isSkinnedMesh) return;
     o.castShadow = true; o.frustumCulled = false;
     if (/Superhero/i.test(o.material.name)) { o.material = kitMaterial(o.material, team, sex, tone, tpl.lm, gear); bodyMesh = o; }
-    else if (/Hair/i.test(o.material.name)) { o.material = o.material.clone(); o.material.color.setHex(hairCol); }
+    else if (/Hair/i.test(o.material.name)) { o.material = o.material.clone(); tintHair(o.material, hairCol); }
   });
   // hair: skinned to the same skeleton names, so rebind it to this body's bones
   for (const h of HAIR_STYLE[sex][(i + team.idx * 2) % 6]) {
@@ -1614,15 +1670,17 @@ function makeModelPlayer(team, i) {
       const sk = new THREE.Skeleton(o.skeleton.bones.map((b) => bones[b.name] || b), o.skeleton.boneInverses);
       const mesh = o; mesh.removeFromParent();
       mesh.bind(sk, mesh.bindMatrix);
-      mesh.material = mesh.material.clone(); mesh.material.color.setHex(hairCol);
+      mesh.material = mesh.material.clone(); tintHair(mesh.material, hairCol);
       mesh.castShadow = true; mesh.frustumCulled = false;
       (bodyMesh?.parent || inner).add(mesh);
     });
   }
   const shoes = addShoes(inner, bones, gear.shoe[0], gear.shoe[1], gear.shoe[2]);
+  const shades = addSunglasses(inner, bones, i * 2 + team.idx * 3); // worn on the sand
+  const bottle = addHandBottle(inner, bones, tpl);
   g.scale.setScalar(M ? 1.0 + ((i * 37 + team.idx * 11) % 5) / 100 : 0.97 + ((i * 37 + team.idx * 11) % 4) / 100);
   scene.add(g);
-  return { g, rig: { inner, bones, tpl, shoes, anim: makeMixer(inner, sex) } };
+  return { g, rig: { inner, bones, tpl, shoes, shades, bottle, anim: makeMixer(inner, sex) } };
 }
 const _e = new THREE.Euler();
 const qe = (x, y, z) => new THREE.Quaternion().setFromEuler(_e.set(x, y, z));
@@ -1774,7 +1832,8 @@ const setHand = (T, pose, flagFist) => {
 const ACT = { roll: [0.5, 1, 1, 1], tip: [0.45, 1, 1, 1], huddle: [2.4, 1, 0.9, 0.6], pass: [0.55, 1, 1, 0.9], set: [0.5, 1, 1, 0.8], approachRun: [9, 1, 0.6, -1], spikeAir: [9, 1, 1, 1], swing: [0.5, 1, 1, 1],
   block: [0.9, 1, 1, 1], serveReady: [99, 1, 0.5, 0.45], serveToss: [0.9, 1, 1, 0.7], jumpToss: [0.5, 1, 0.8, 0.3], serve: [0.5, 1, 1, 0.7],
   floatHit: [0.6, 1, 1, 0.6], dive: [2.0, 1, 1, 1], celebrate: [1.6, 1, 0.35, 0], dejected: [1.8, 0.5, 0.4, 0],
-  whistle: [0.8, 1, 0.1, 0], signalL: [1.9, 1, 0.1, 0], signalR: [1.9, 1, 0.1, 0], beckonL: [1.4, 1, 0.1, 0], beckonR: [1.4, 1, 0.1, 0], flagUp: [1.7, 1, 0.1, 0], flagDown: [1.7, 1, 0.15, 0] };
+  whistle: [0.8, 1, 0.1, 0], signalL: [1.9, 1, 0.1, 0], signalR: [1.9, 1, 0.1, 0], beckonL: [1.4, 1, 0.1, 0], beckonR: [1.4, 1, 0.1, 0], flagUp: [1.7, 1, 0.1, 0], flagDown: [1.7, 1, 0.15, 0],
+  sit: [1e9, 1, 1, 1], dj: [1e9, 1, 0.7, 0.5] };
 const smooth01 = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 // Clips and technique both bend the knees with their own idea of leg length, so measure where the soles really are
 // and stand the body on the floor whenever the player isn't jumping or diving.
@@ -1788,7 +1847,7 @@ function groundFeet(pl, dt) {
     r.inner.updateMatrixWorld(true);
     let lo = Infinity;
     for (const sh of shoes) for (const p of sh.userData.pts) { _gp.copy(p).applyMatrix4(sh.matrixWorld); if (_gp.y < lo) lo = _gp.y; }
-    fix = clamp(-(lo - pl.mesh.g.position.y) / pl.mesh.g.scale.y, -0.1, 0.25);
+    fix = clamp(-(lo - pl.mesh.g.position.y) / pl.mesh.g.scale.y, pl.anim.type === 'sit' ? -0.8 : -0.1, 0.25); // sitting: down to the chair
   }
   pl.gfix = pl.gfix == null ? fix : pl.gfix + (fix - pl.gfix) * (1 - Math.exp(-(grounded ? 30 : 8) * dt));
   r.inner.position.y += pl.gfix;
@@ -1820,10 +1879,27 @@ function limbAngle(r, a, b, f) {
   r.bones[a].getWorldPosition(_ja); r.bones[b].getWorldPosition(_jb); _jb.sub(_ja);
   return Math.atan2(_jb.x * f.x + _jb.z * f.z, -_jb.y);
 }
+// the slide: whatever is lowest of the chest, belly and hips (their bones sit about 0.12 m behind the skin), the hands
+// and knees comes down onto the floor; the lift in divePitch alone left the body gliding 20 cm up
+function slideContacts(r) {
+  const B = r.bones, y = (n, off) => B[n].getWorldPosition(_ja).y - off;
+  let lo = Math.min(y('spine_03', 0.12), y('spine_01', 0.11), y('pelvis', 0.12), palmOf(r, 'l').y - 0.02, palmOf(r, 'r').y - 0.02,
+    y('calf_l', 0.06), y('calf_r', 0.06));
+  for (const sh of r.shoes) for (const i of [0, 3]) lo = Math.min(lo, _jb.copy(sh.userData.pts[i]).applyMatrix4(sh.matrixWorld).y);
+  return lo;
+}
 function groundDive(pl, m, r, c, full) {
   const k = now - pl.anim.t0;
-  if (k < 0.72 || k > DIVE_END + 0.05) return;
+  if (k > DIVE_END + 0.05) return;
   const base = pl.gBaseY ?? m.g.position.y;
+  if (k < 0.72) {
+    if (k < 0.16) { pl.diveFix = null; return; }
+    m.g.position.y = base; m.g.updateMatrixWorld(true);
+    const fix = clamp(-slideContacts(r), -0.4, 0.2) * smooth01((k - 0.16) / 0.14);
+    pl.diveFix = pl.diveFix == null ? fix : pl.diveFix + (fix - pl.diveFix) * 0.5;
+    m.g.position.y = base + pl.diveFix;
+    return;
+  }
   const f = new V3(Math.sin(pl.yaw), 0, Math.cos(pl.yaw));
   const L = r.tpl.L, R = r.tpl.R;
   // [channel, joint key, bone, child bone, target forward angle, sign of the joint against that angle]
@@ -1831,7 +1907,7 @@ function groundDive(pl, m, r, c, full) {
   const arm = (ch, s) => [[ch, 'sh' + ch, 'upperarm_' + s, 'lowerarm_' + s, 0, -1]];
   const kneel = (ch, s) => [[ch, 'hip' + ch, 'thigh_' + s, 'calf_' + s, 0, -1], [ch, 'knee' + ch, 'calf_' + s, 'foot_' + s, -Math.PI / 2 + 0.12, -1],
     [ch, 'ankle' + ch, s === 'l' ? 0 : 1, 'shoe', -Math.PI / 2 - 0.05, ANKLE_SGN]]; // the shoe laid flat behind, so the knee can reach the floor
-  if (k >= 0.82 && k < 1.04) aims = [...arm('L', L), ...arm('R', R)];
+  if (k >= 0.82 && k < 1.04) { const u = smooth01((k - 0.82) / 0.12); aims = [...arm('L', L), ...arm('R', R)].map((a) => [...a, u]); } // arms straighten onto the floor over a moment
   else if (k >= 1.04 && k < 1.36) {
     const uL = smooth01((k - 1.04) / 0.1), uR = smooth01((k - 1.1) / 0.1);
     aims = [...arm('L', L), ...arm('R', R), ...kneel('L', L).map((a) => [...a, uL]), ...kneel('R', R).map((a) => [...a, uR])];
@@ -1845,12 +1921,12 @@ function groundDive(pl, m, r, c, full) {
       const d = angleDiff(tgt, b === 'shoe' ? shoeAngle(r, a, f) : limbAngle(r, a, b, f));
       c[key] += sgn * d * 0.75 * w;
     }
-    if (k < 1.36) { c.elL += (-0.06 - c.elL) * 0.5; c.elR += (-0.06 - c.elR) * 0.5; } // locked arms on the floor
+    if (k < 1.36) { const lk = 0.5 * (k < 1.04 ? smooth01((k - 0.82) / 0.12) : 1); c.elL += (-0.06 - c.elL) * lk; c.elR += (-0.06 - c.elR) * lk; } // locked arms on the floor
   }
   applyRig(m, c, false, full);
   m.g.position.y = base; m.g.updateMatrixWorld(true);
   const fix = -diveContacts(r);
-  pl.diveFix = pl.diveFix == null || k < 0.76 ? fix : pl.diveFix + (fix - pl.diveFix) * 0.6;
+  pl.diveFix = pl.diveFix == null ? fix : pl.diveFix + clamp((fix - pl.diveFix) * 0.6, -0.05, 0.025); // rising off the chest takes a moment
   m.g.position.y = base + clamp(pl.diveFix, -0.6, 0.6);
 }
 function animateActor(pl, dt) {
@@ -1888,12 +1964,19 @@ function animateActor(pl, dt) {
     }
   }
   if (pl.anim.type === 'dive' && r.shoes) groundDive(pl, m, r, c, full);
-  else if (pl.handPose === 'platform' || pl.handPose === 'setHands' || pl.handPose === 'setAbsorb') {
+  else if ((pl.handPose === 'platform' && pl.platformOn) || pl.handPose === 'setHands' || pl.handPose === 'setAbsorb') {
     // close the gap: a platform has the hands together; a setter's hands sit either side of the ball
+    // Measured ACROSS the body (along the line between the shoulders), not as a plain distance: a distance can't tell
+    // hands together from hands that have crossed past each other, so it kept squeezing crossed arms tighter.
     const want = pl.handPose === 'platform' ? 0.045 : 0.2;
-    for (let it = 0; it < 3; it++) {
+    for (let it = 0; it < 4; it++) {
       m.g.updateMatrixWorld(true);
-      const err = palmOf(r, r.tpl.L).distanceTo(palmOf(r, r.tpl.R)) - want;
+      const pL = palmOf(r, r.tpl.L), pR = palmOf(r, r.tpl.R);
+      const across = r.bones['upperarm_' + r.tpl.R].getWorldPosition(new V3()).sub(r.bones['upperarm_' + r.tpl.L].getWorldPosition(_cq)).setY(0).normalize();
+      const sep = pR.clone().sub(pL).dot(across); // > 0: each hand on its own side; < 0: crossed
+      let err;
+      if (sep < 0.015) err = sep - 0.03;                                   // crossed (or edge-on): open them back out
+      else { err = pL.distanceTo(pR) - want; if (err > 0) err = Math.min(err, sep * 0.8); } // close the gap, never past each other
       if (Math.abs(err) < 0.012) break;
       const d = clamp(err * 1.4, -0.12, 0.12);
       c.shLz = clamp(c.shLz + d, -1.2, 1.0); c.shRz = clamp(c.shRz - d, -1.0, 1.2);
@@ -1935,8 +2018,8 @@ function loadTex(u) {
 }
 // Athletic, not bodybuilder: pull each vertex toward its bone's axis by a per-bone factor
 // (skin weights blend the factors), so arms, shoulders, neck and chest lose bulk but keep shape and rig.
-const SLIM_M = { clavicle_l: 0.8, clavicle_r: 0.8, upperarm_l: 0.77, upperarm_r: 0.77, lowerarm_l: 0.88, lowerarm_r: 0.88,
-  thigh_l: 0.9, thigh_r: 0.9, calf_l: 0.92, calf_r: 0.92, spine_03: 0.86, spine_02: 0.9, spine_01: 0.95, neck_01: 0.8, pelvis: 0.97 };
+const SLIM_M = { clavicle_l: 0.72, clavicle_r: 0.72, upperarm_l: 0.7, upperarm_r: 0.7, lowerarm_l: 0.84, lowerarm_r: 0.84,
+  thigh_l: 0.87, thigh_r: 0.87, calf_l: 0.9, calf_r: 0.9, spine_03: 0.8, spine_02: 0.86, spine_01: 0.93, neck_01: 0.74, pelvis: 0.96 };
 const SEG_CHILD = { clavicle: 'upperarm', upperarm: 'lowerarm', lowerarm: 'hand', thigh: 'calf', calf: 'foot' };
 function slimBody(root, factors) {
   root.updateMatrixWorld(true);
@@ -1984,6 +2067,7 @@ async function loadModels() {
   modelsReady = true;
   rebuildPlayers();
   buildOfficials();
+  courtVisibility();
 }
 // ---------------------------------------------------------------- team benches: substitutes and coaches on the far sideline
 // Benches sit opposite the first referee; each team's on its own half. Bench people aren't in the rally, so they get a
@@ -1995,7 +2079,7 @@ const LIBERO_COL = [0xf2f3f5, 0xffc93a]; // white (orange trim) for the home lib
 function updateLibero(team) {
   if (!team.libEntry) return;
   for (const pl of team.players) {
-    if (roleOf(pl) !== 'MB') continue;
+    if (BEACH || ROLES[pl.idx] !== 'MB') continue;
     const want = !isFront(pl) && !(team.idx === servingTeam && spotOf(pl) === 5);
     if (want !== !!pl.libero) {
       const off = pl.mesh; pl.mesh = team.libEntry.mesh; team.libEntry.mesh = off; pl.libero = want;
@@ -2299,7 +2383,7 @@ const venue = {};
   // broadcast cameras on tripods at the corners, aimed at the court
   for (const [x, z] of [[-8.6, -11.7], [8.6, -11.7], [-8.6, 11.7]]) {
     const rig = new THREE.Group(); rig.position.set(x, 0, z); rig.rotation.y = Math.atan2(-x, -z);
-    for (let k = 0; k < 3; k++) { const a = k * 2.094; const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.02, 1.5, 6), steel); leg.position.set(Math.sin(a) * 0.22, 0.72, Math.cos(a) * 0.22); leg.rotation.set(Math.cos(a) * 0.3, 0, -Math.sin(a) * 0.3); rig.add(leg); }
+    for (let k = 0; k < 3; k++) { const a = k * 2.094; const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.02, 1.5, 6), steel); leg.position.set(Math.sin(a) * 0.22, 0.72, Math.cos(a) * 0.22); leg.rotation.set(-Math.cos(a) * 0.3, 0, Math.sin(a) * 0.3); rig.add(leg); }
     const head = new THREE.Group(); head.position.y = 1.5;
     const box = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.55), black); head.add(box);
     const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.45, 16), black); lens.rotation.x = Math.PI / 2; lens.position.z = 0.48; head.add(lens);
@@ -2358,6 +2442,7 @@ const OFFICIAL_SPECS = [
   { role: 'lj', sex: 'F', x: HALF_W + 1.9, z: -(HALF_L + 1.7), top: 0x22252e, bottom: 0x16181f, hair: ['hair_long'], flag: 0xffcf3a },
   { role: 'lj', sex: 'F', x: -(HALF_W + 1.9), z: HALF_L + 1.7, top: 0x22252e, bottom: 0x16181f, hair: ['hair_buns'], flag: 0xffcf3a },
   { role: 'lj', sex: 'M', x: HALF_W + 1.9, z: HALF_L + 1.7, top: 0x22252e, bottom: 0x16181f, hair: ['hair_buzzed'], flag: 0xe3263c },
+  { role: 'dj', sex: 'M', x: DJ_SPOT.x, z: DJ_SPOT.z, yaw: 0, top: 0x0f7fa8, bottom: 0x2a2d33, hair: ['hair_buzzed'] }, // the beach DJ (shown only on the sand)
 ];
 const OFFICIAL_BUILD = { pelvis: 1.12, spine_01: 1.24, spine_02: 1.17, spine_03: 1.06, upperarm_l: 1.06, upperarm_r: 1.06, clavicle_l: 1.04, clavicle_r: 1.04, thigh_l: 1.05, thigh_r: 1.05 };
 // a referee's whistle: hanging on a lanyard on the chest, and in the mouth while it's blown
@@ -2384,19 +2469,80 @@ function addWhistle(inner, bones) {
   inner.add(inMouth); inMouth.updateMatrixWorld(true); bones.Head.attach(inMouth);
   return { pend, inMouth };
 }
+// beach headwear for an official: a cap (men) or a visor (women, so buns and ponytails fit) and sunglasses.
+// Built on every official and shown only on the beach (courtVisibility).
+function addBeachHeadwear(inner, bones, sex, k, role) {
+  inner.updateMatrixWorld(true);
+  const head = bones.Head.getWorldPosition(new V3()), g = new THREE.Group();
+  const col = [0xffffff, 0x0f8a9a, 0xf2f2f2, 0x16181f][k % 4];
+  const fab = new THREE.MeshStandardMaterial({ color: col, roughness: 0.85 }), dark = new THREE.MeshStandardMaterial({ color: 0x0b0c10, roughness: 0.15, metalness: 0.4 });
+  const c = new V3(0, head.y + BEACH_HEAD.y, head.z + BEACH_HEAD.z), R = BEACH_HEAD.r * (sex === 'M' ? 1 : 0.96);
+  if (role === 'dj') { // headphones: a band over the top and a cup on each ear
+    const hp = new THREE.MeshStandardMaterial({ color: 0x1b1d22, roughness: 0.45 });
+    const band = new THREE.Mesh(new THREE.TorusGeometry(R * 1.06, 0.012, 6, 20, Math.PI), hp); band.position.set(0, c.y - 0.02, c.z - 0.01); g.add(band);
+    for (const sx of [-1, 1]) { const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.035, 14), hp); cup.rotation.z = Math.PI / 2; cup.position.set(sx * R * 1.04, c.y - 0.03, c.z - 0.01); g.add(cup); }
+  } else if (sex === 'M') {
+    const crown = new THREE.Mesh(new THREE.SphereGeometry(R, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), fab);
+    crown.scale.set(1, 0.82, 1.08); crown.position.copy(c).y += 0.01; crown.rotation.x = -0.12; g.add(crown);
+  } else {
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(R * 1.02, R * 1.02, 0.035, 22, 1, true), fab);
+    band.position.copy(c).y += 0.03; band.rotation.x = -0.12; band.material.side = THREE.DoubleSide; g.add(band);
+  }
+  const bill = role === 'dj' ? null : new THREE.Mesh(new THREE.CylinderGeometry(R * 0.95, R * 0.95, 0.008, 20, 1, false, -Math.PI * 0.42, Math.PI * 0.84), fab);
+  if (bill) { bill.scale.set(1, 1, 0.75); bill.position.set(0, c.y + (sex === 'M' ? 0.012 : 0.018), c.z + R * 0.72); bill.rotation.x = 0.1; g.add(bill); }
+  for (const sx of [-1, 1]) {
+    const lens = new THREE.Mesh(new THREE.SphereGeometry(0.023, 12, 8), dark);
+    lens.scale.set(1.15, 0.8, 0.35); lens.position.set(sx * 0.035, c.y - BEACH_HEAD.eye, c.z + R * 0.93); g.add(lens);
+  }
+  const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.006, 0.006), dark); bridge.position.set(0, c.y - BEACH_HEAD.eye + 0.012, c.z + R * 0.9); g.add(bridge);
+  for (const sx of [-1, 1]) { const arm = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.005, 0.11), dark); arm.position.set(sx * R * 0.92, c.y - BEACH_HEAD.eye + 0.012, c.z + R * 0.4); g.add(arm); }
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  inner.add(g); g.updateMatrixWorld(true); bones.Head.attach(g); g.visible = BEACH;
+  return g;
+}
+const BEACH_HEAD = { y: 0.115, z: 0.01, r: 0.105, eye: 0.045 }; // skull centre above the Head bone, its radius, eyes below the centre
+// sport sunglasses for the beach: two curved, mirrored lenses that taper toward the temples, with a gap at the nose,
+// a thin brow bar and arms back to the ears, on the Head bone; shown only on the sand (courtVisibility)
+const SHADES_MATS = [0x2a5bd7, 0xff7a1a, 0x9aa3ad, 0x16a37c, 0x101214, 0xd4386c].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.08, metalness: 0.95, envMapIntensity: 1.6, side: THREE.DoubleSide }));
+const SHADES_FRAME = new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.4 });
+const LENS_GEO = new Map();
+function lensGeo(R, side) { // one lens on a cylinder of radius R round the head, from beside the nose round to the temple
+  const key = R.toFixed(3) + side;
+  if (LENS_GEO.has(key)) return LENS_GEO.get(key);
+  const t0 = side > 0 ? 0.07 : -0.92, geo = new THREE.CylinderGeometry(R, R, 0.052, 10, 1, true, t0, 0.85), p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const th = Math.abs(Math.atan2(p.getX(i), p.getZ(i))), u = clamp((th - 0.07) / 0.85, 0, 1), y = p.getY(i);
+    p.setY(i, y > 0 ? y * (1 - 0.25 * u) : y * (1 - 0.55 * u) + 0.006 * u); // deep by the nose, narrow at the temple
+  }
+  geo.computeVertexNormals(); LENS_GEO.set(key, geo); return geo;
+}
+function addSunglasses(inner, bones, k) {
+  inner.updateMatrixWorld(true);
+  // sit them on the eyes: the model's own eye mesh (bind pose) says where they are
+  let eyes = null; inner.traverse((o) => { if (o.isMesh && /eye/i.test(o.material?.name || '') && !eyes) { o.geometry.computeBoundingBox(); eyes = o.geometry.boundingBox; } });
+  const head = bones.Head.getWorldPosition(new V3()), g = new THREE.Group(), R = 0.1;
+  const cy = eyes ? (eyes.min.y + eyes.max.y) / 2 + 0.004 : head.y + 0.1, front = eyes ? eyes.max.z + 0.02 : head.z + 0.11, cz = front - R;
+  for (const sd of [-1, 1]) { const lens = new THREE.Mesh(lensGeo(R, sd), SHADES_MATS[k % SHADES_MATS.length]); lens.position.set(0, cy, cz); g.add(lens); }
+  const brow = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.002, R + 0.002, 0.008, 20, 1, true, -1.0, 2.0), SHADES_FRAME);
+  brow.position.set(0, cy + 0.024, cz); g.add(brow);
+  for (const sx of [-1, 1]) { const arm = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.006, 0.11), SHADES_FRAME); arm.position.set(sx * (R - 0.006), cy + 0.018, cz - 0.045); g.add(arm); }
+  g.scale.x = 0.8; g.position.x = 0; // narrower than round: the arms rest against the temples
+  inner.add(g); g.updateMatrixWorld(true); bones.Head.attach(g); g.visible = BEACH;
+  return g;
+}
 function makeOfficial(spec, k) {
   const tpl = MODELS[spec.sex];
   const inner = SkeletonUtils.clone(tpl.scene);
   const g = new THREE.Group(); g.add(inner);
   const bones = {};
   inner.traverse((o) => { if (o.isBone) bones[o.name] = o; });
-  const kit = { color: spec.top, dark: spec.bottom, mode: 1 };
+  const kit = { color: spec.top, dark: spec.bottom, mode: spec.role === 'dj' ? 2 : 1 }; // mode 2: the DJ's Hawaiian shirt
   let bodyMesh = null;
   inner.traverse((o) => {
     if (!o.isSkinnedMesh) return;
     o.castShadow = true; o.frustumCulled = false;
     if (/Superhero/i.test(o.material.name)) o.geometry = o.geometry.clone(); // reshaped below, so not shared with the players
-    if (/Superhero/i.test(o.material.name)) { o.material = kitMaterial(o.material, kit, spec.sex, (k * 3 + 1) % TONES.length, tpl.lm); bodyMesh = o; }
+    if (/Superhero/i.test(o.material.name)) { o.material = kitMaterial(o.material, kit, spec.sex, (k * 3 + 1) % BASE_TONES, tpl.lm); bodyMesh = o; }
     else if (/Hair/i.test(o.material.name)) { o.material = o.material.clone(); o.material.color.setHex(HAIR_COLS[k % HAIR_COLS.length]); }
   });
   for (const h of spec.hair) {
@@ -2415,6 +2561,8 @@ function makeOfficial(spec, k) {
   slimBody(inner, OFFICIAL_BUILD);
   const shoes = addShoes(inner, bones, 0x121318, 0x070707, 0x3a3d45);
   const whistle = spec.role === 'r1' || spec.role === 'r2' ? addWhistle(inner, bones) : null;
+  const beachGear = addBeachHeadwear(inner, bones, spec.sex, k, spec.role);
+  if (spec.role === 'dj') g.visible = BEACH;
   if (spec.flag) {
     // a line judge's flag in the right hand, held as an extension of the arm
     inner.updateMatrixWorld(true);
@@ -2434,7 +2582,7 @@ function makeOfficial(spec, k) {
   scene.add(g);
   const yaw = spec.yaw ?? Math.atan2(-spec.x, -spec.z * 0.4);
   return { team: officialTeam, idx: k, role: spec.role, pos: new V3(spec.x, 0, spec.z), vel: new V3(), yaw, baseYaw: yaw, jumpT0: -1, jumpY: 0, baseY: spec.baseY || 0,
-    runPhase: 0, anim: { type: 'idle', t0: 0 }, mesh: { g, rig: { inner, bones, tpl, shoes, whistle, anim: makeMixer(inner, spec.sex) } }, cur: null, spec };
+    runPhase: 0, anim: { type: spec.role === 'dj' ? 'dj' : 'idle', t0: 0 }, mesh: { g, rig: { inner, bones, tpl, shoes, whistle, beachGear, anim: makeMixer(inner, spec.sex) } }, cur: null, spec };
 }
 function buildOfficials() {
   for (const o of officials) scene.remove(o.mesh.g);
@@ -2842,21 +2990,25 @@ for (const team of teams) for (let i = 0; i < 6; i++) {
   team.players.push({ team, idx: i, pos: new V3(), vel: new V3(), yaw: team.side > 0 ? Math.PI : 0, jumpT0: -1, jumpY: 0,
     runPhase: Math.random() * 6, anim: { type: 'idle', t0: 0 }, mesh: makePlayer(team, i) });
 }
+for (const team of teams) { team.roster = team.players; team.srv = 0; }
 const home = teams[0], away = teams[1];
 const spotOf = (pl) => pl.team.spot[pl.idx];
-const playerAtSpot = (team, k) => team.players.find((p) => team.spot[p.idx] === k);
+// beach: no rotation. k 5 = the server (partners alternate each side-out), other spots map onto the pair
+const playerAtSpot = (team, k) => (BEACH ? team.players[k === 5 ? team.srv : k % 2] : team.players.find((p) => team.spot[p.idx] === k));
 function spotPos(team, k, phase) { const [x, d] = SPOTS[phase][k]; return new V3(x * team.side, 0, d * team.side); }
 
 // ---- 5-1 system: one setter, an opposite, two outsides and two middles, in rotation order
 // Rotation 1 (setter serving): S pos 1, OH pos 2, MB pos 3, OPP pos 4, OH pos 5, MB pos 6.
 const ROLES = ['OPP', 'MB', 'OH', 'OH', 'MB', 'S'];          // by player index; spot = player index at the start
 const SPOT_TO_POS = { 0: 4, 1: 3, 2: 2, 3: 5, 4: 6, 5: 1 };
-const roleOf = (pl) => ROLES[pl.idx];
-const isFront = (pl) => spotOf(pl) <= 2;
-const setterOf = (team) => team.players[5];
-const rotationNo = (team) => SPOT_TO_POS[spotOf(setterOf(team))];
+// beach 2v2: a blocker and a defender; whoever didn't take the first touch sets, the passer hits
+const roleOf = (pl) => (BEACH ? (pl.idx === 0 ? 'BLK' : 'DEF') : ROLES[pl.idx]);
+const isFront = (pl) => (BEACH ? true : spotOf(pl) <= 2);
+const setterOf = (team) => (BEACH ? (lastTeam === team.idx && lastPlayer && lastPlayer.team === team ? team.players.find((q) => q !== lastPlayer) : team.players[1]) : team.players[5]);
+const rotationNo = (team) => (BEACH ? 1 : SPOT_TO_POS[spotOf(setterOf(team))]);
 // Attack lanes: every hitter attacks from the zone they play after switching.
 const LANES = {
+  BS: { approach: [2.3, 4.0], hit: [2.0, 1.0], apex: 4.6, name: 'Hitter' }, // beach: the one attacker
   FL: { approach: [-5.0, 3.9], hit: [-3.0, 1.0], apex: 4.9, name: 'Outside' },
   FM: { approach: [0.2, 3.1], hit: [-0.2, 0.9], apex: 3.75, name: 'Quick' },
   FR: { approach: [4.9, 3.9], hit: [3.0, 1.0], apex: 4.9, name: 'Right side' },
@@ -2865,7 +3017,7 @@ const LANES = {
   BR: { approach: [2.8, 7.2], hit: [2.6, 3.6], apex: 5.0, name: 'D ball' },
 };
 // The setter's home: zone 2.5, just right of centre and close to the net (x toward the right side, metres off the net)
-const SET_SPOT = [1.3, 0.85];
+let SET_SPOT = [1.3, 0.85]; // beach: the middle of the court, a couple of metres off the net
 // The set calls each hitter can be given (team frame: x to the right side, z off the net). Tempo comes from the apex:
 // low apexes are fast sets the hitter is already approaching for; high ones give time to read and go.
 const SET_TYPES = {
@@ -2892,14 +3044,16 @@ function pickSetType(team, pl, lane, from, scrambled) {
   return list[0];
 }
 const LANE_ORDER = ['FL', 'FM', 'FR', 'BL', 'BM', 'BR'];
-const LANE_WEIGHT = { FL: 3, FM: 2, FR: 2.5, BL: 0.9, BM: 1.3, BR: 1 };
+const LANE_WEIGHT = { BS: 1, FL: 3, FM: 2, FR: 2.5, BL: 0.9, BM: 1.3, BR: 1 };
 function laneOf(pl) {
+  if (BEACH) return 'BS';
   const r = roleOf(pl), f = isFront(pl);
   if (r === 'OH') return f ? 'FL' : 'BL';
   if (r === 'MB') return f ? 'FM' : 'BM';
   return f ? 'FR' : 'BR'; // OPP (and the setter, who doesn't attack here)
 }
 function rolePos(team, pl, phase) {
+  if (BEACH) return beachPos(team, pl, phase);
   const r = roleOf(pl), f = isFront(pl);
   let p;
   if (phase === 'receive') {
@@ -2919,6 +3073,15 @@ function rolePos(team, pl, phase) {
     p = r === 'S' ? SET_SPOT : LANES[laneOf(pl)].approach;
   }
   return new V3(p[0] * team.side, 0, p[1] * team.side);
+}
+// beach positions (team frame: x to the team's right, z metres off the net)
+function beachPos(team, pl, phase) {
+  const r = roleOf(pl), sd = team.side, mySide = Math.sign(pl.pos.x * sd) || (r === 'BLK' ? -1 : 1);
+  let p;
+  if (phase === 'receive') p = r === 'BLK' ? [-1.9, 5.0] : [1.9, 5.0];             // split the court, passing
+  else if (phase === 'defense') p = r === 'BLK' ? [0.4, 1.1] : [0, 5.4];            // blocker up, defender deep
+  else p = pl === setterOf(team) ? SET_SPOT : [mySide * 2.3, 4.2];                   // setter to the middle, hitter to approach
+  return new V3(p[0] * sd, 0, p[1] * sd);
 }
 function hitterOptions(team, setter) {
   return team.players.filter((p) => p !== setter && roleOf(p) !== 'S' && !p.libero)
@@ -2947,7 +3110,7 @@ function currentPick(team, a, opts) {
   }
   return opts.find((o) => o.pl === a.suggested?.pl) || opts[0];
 }
-function rotate(team) { team.spot = team.spot.map((s) => ROT[s]); }
+function rotate(team) { if (BEACH) { team.srv = 1 - team.srv; return; } team.spot = team.spot.map((s) => ROT[s]); } // beach: partners take turns serving
 
 // ------------------------------------------------------------------ game state
 let now = 0;                 // game clock (seconds)
@@ -3064,6 +3227,7 @@ function planApproach(team, a) {
 // Decoys: when the ball goes up to one hitter, the other front-row attackers run their own approaches and jump too,
 // the middle on a quick as the ball leaves the setter, the wings on the same beat as the real hitter.
 function planDecoys(team, a) {
+  if (BEACH) return; // two players: nobody left to fake
   const s = team.side;
   for (const pl of team.players) {
     pl.decoy = null;
@@ -3084,6 +3248,14 @@ function hitterPower(pl) {
 }
 // One blocker against a quick, a double block on high sets, a triple block on the strongest hitters.
 function planBlock(def, a) {
+  if (BEACH) {
+    const sk = def.idx === 1 && !demo ? diff().block : 0.55, bl = def.players.find((p) => roleOf(p) === 'BLK');
+    if (!bl || Math.abs(bl.pos.z) > 3.2) { def.blockPlan = null; return; }
+    const blockers = [{ pl: bl, x: clamp(a.P.x + gauss() * 0.22 * (1.1 - sk), -(HALF_W - 0.2), HALF_W - 0.2), jumpAt: a.tc + 0.06 - JUMP_T + gauss() * 0.07 * (1.25 - sk),
+      attempt: Math.random() < 0.6 + sk * 0.35 }];
+    def.blockPlan = { blocker: bl, blockers, n: 1, x: a.P.x, tc: a.tc, offset: 0 };
+    return;
+  }
   const sk = def.idx === 1 && !demo ? diff().block : 0.55;
   const front = def.players.filter(isFront);
   const quick = laneOf(a.player) === 'FM' || apexHeight() < 4.2;
@@ -3191,6 +3363,13 @@ const ERR = { perfect: 0.22, good: 0.7, poor: 1.6, shank: 4 };
 
 function hitSpot(team, a, humanAim) {
   const sd = team.side, opts = hitterOptions(team, a.player);
+  if (BEACH && opts.length) {
+    const h = opts[0].pl; team.intendedHitter = h;
+    const side = Math.sign(h.pos.x * sd) || 1, scrambled = a.type === 'bumpset' || Math.abs(ball.pos.z) > 3.2;
+    const shoot = !scrambled && Math.random() < 0.35;
+    team.lastSet = shoot ? 'Shoot' : 'High set';
+    return { to: new V3(side * (shoot ? 2.4 : 1.8) * sd, H_SPIKE, (shoot ? 0.9 : 1.1) * sd), apex: shoot ? 4.1 : 4.7, name: team.lastSet };
+  }
   if (!opts.length) return { to: new V3(-3.0 * sd, H_SPIKE, 1.0 * sd), apex: 4.9 };
   const pick = humanAim ? currentPick(team, a, opts) : (opts.find((o) => o.pl === a.suggested?.pl) || aiPickHitter(opts, a.type === 'bumpset'));
   team.intendedHitter = pick.pl;
@@ -3204,19 +3383,19 @@ function spikeTarget(team, pl, humanAim) {
   const opp = -team.side;
   if (humanAim) {
     const st = stick();
-    const tx = Math.abs(st.x) > 0.2 ? st.x * 3.9 : -Math.sign(pl.pos.x || 1) * 2.8;
-    const depth = st.y > 0.35 ? 8.2 : st.y < -0.35 ? 3.0 : 6.2;
+    const tx = (Math.abs(st.x) > 0.2 ? st.x * 3.9 : -Math.sign(pl.pos.x || 1) * 2.8) * CX();
+    const depth = (st.y > 0.35 ? 8.2 : st.y < -0.35 ? 3.0 : 6.2) * CZ();
     return new V3(tx, BALL_R, opp * depth);
   }
   const foes = teams[1 - team.idx].players;
   const sk = team.idx === 1 && !demo ? diff().skill : 0.6;
   let best = null, bs = -1;
   for (const x of [-3.7, -1.8, 0, 1.8, 3.7]) for (const d of [3.2, 5.6, 8.0]) {
-    const c = new V3(x, BALL_R, opp * d);
+    const c = new V3(x * CX(), BALL_R, opp * d * CZ());
     const sc = Math.min(...foes.map((f) => hdist(f.pos, c))) + Math.random() * 0.8;
     if (sc > bs) { bs = sc; best = c; }
   }
-  if (Math.random() > sk) best = new V3(rand(-3.8, 3.8), BALL_R, opp * rand(2.5, 8.4));
+  if (Math.random() > sk) best = new V3(rand(-3.8, 3.8) * CX(), BALL_R, opp * rand(2.5, 8.4) * CZ());
   return best;
 }
 
@@ -3472,7 +3651,7 @@ function tryBlock(x, y, fromIdx) {
   ball.floatKicks = null;
   const atk = teams[fromIdx];
   const at = new V3(x, Math.min(y, handHeight(best)), 0);
-  lastTeam = def.idx; touches = 0; lastPlayer = null;
+  lastTeam = def.idx; touches = BEACH ? 1 : 0; lastPlayer = null; // on sand the block is the first of three touches
   const humanIn = hands.some(isHuman);
   lastActor = best;
   if (solid && r < 0.34 + 0.1 * (n - 1)) {
@@ -3542,6 +3721,7 @@ function placeTeams(snap) {
 // they want to play and is pushed only as far as the overlap rules demand, so players crowd together near the spot
 // they'll switch to the moment the ball is served.
 function serveFormation(team) {
+  if (BEACH) { const m = new Map(); for (const p of team.players) m.set(p, beachPos(team, p, team.idx === servingTeam ? 'defense' : 'receive')); return m; }
   const serving = team.idx === servingTeam, sd = team.side, M = 0.5;
   const bySpot = [];
   for (const p of team.players) {
@@ -3581,7 +3761,7 @@ function aiServeType() {
   return r < 0.35 ? 'jump' : r < 0.75 ? 'float' : 'standing';
 }
 function startServe() {
-  state = 'serve';
+  state = 'serve'; commitBallMark();
   for (const t of teams) { t.active = null; t.blockPlan = null; updateLibero(t); t.formation = serveFormation(t); }
   const team = teams[servingTeam];
   server = playerAtSpot(team, 5);
@@ -3620,11 +3800,11 @@ function tossPos(seq, t) {
 }
 function performServe(p, aimX, type = 'standing', from = null) {
   const team = teams[servingTeam], s = team.side;
-  const d = 14 * p - 3.2;
+  const d = (14 * p - 3.2) * CZ();
   const cfg = SERVES[type];
   const perfect = p >= cfg.sweet[0] && p <= cfg.sweet[1];
   from = from || new V3(server.pos.x, 2.75, server.pos.z - s * 0.25);
-  const to = new V3(aimX, BALL_R, -s * d);
+  const to = new V3(aimX * CX(), BALL_R, -s * d);
   let v;
   let spinAcc = null, curve = 0;
   if (type === 'jump') {
@@ -3700,6 +3880,7 @@ function endRally(winner, reason) {
     : teams[winner].players.reduce((b, p) => (hdist(p.pos, ball.pos) < hdist(b.pos, ball.pos) ? p : b));
   pendingClip = clipFor(winner, reason, landPos);
   const v = velAt(now);
+  if (BEACH && landPos) ballMark(landPos, v);
   ball.dv.copy(v);
   if (ball.pos.y <= BALL_R) { ball.pos.y = BALL_R; ball.dv.y = Math.abs(v.y) * 0.55; ball.dv.x *= 0.7; ball.dv.z *= 0.7; sfxBounce(); }
   for (const t of teams) { t.active = null; t.blockPlan = null; }
@@ -3740,13 +3921,14 @@ function endRally(winner, reason) {
   if (winner !== servingTeam) { servingTeam = winner; rotate(W_); }
   afterDead = null;
   const m = MATCH[settings.match];
-  const target = demo ? 99 : (m.sets === 3 && setNo === 3 ? 15 : m.points);
+  const target = demo ? 99 : (m.sets === 3 && setNo === 3 ? 15 : BEACH && settings.match === 'full' ? 21 : m.points);
   const L_ = teams[1 - winner];
   if (W_.score >= target && W_.score - L_.score >= 2) {
     W_.sets++;
     afterDead = W_.sets >= Math.ceil(m.sets / 2) ? 'match' : 'set';
   }
   if (demo && W_.score >= 15) { home.score = away.score = 0; }
+  if (!demo) { const call = pick(DJ_LINES[reason] || DJ_LINES.point); djSay(afterDead === 'match' ? 'Game, set and match!' : afterDead === 'set' ? call + " That's the set!" : call, !!afterDead); }
   updateScorebug();
 }
 
@@ -3761,6 +3943,7 @@ function updateDead(dt) {
     if (afterDead === 'match') { endMatch(); return; }
     if (afterDead === 'set') {
       setNo++; home.score = away.score = 0; firstServer = 1 - firstServer; servingTeam = firstServer;
+      if (BEACH && !demo) { startBreak(); return; } // a rest in the shade first
       callout(`Set ${setNo}`, 'c-gold', `${home.sets}–${away.sets}`);
       placeTeams(true);
       updateScorebug();
@@ -3769,6 +3952,35 @@ function updateDead(dt) {
   }
 }
 
+// Between sets on the beach: both pairs walk to their umbrella, sit in the shade with a bottle of water, and come
+// back out for the next set. A tap skips it.
+const BREAK_S = 14, BREAK_BACK = 3.2;
+let breakEnd = 0;
+function startBreak() {
+  state = 'break'; breakEnd = now + BREAK_S;
+  for (const t of teams) { t.active = null; t.blockPlan = null; t.huddle = null; t.formation = serveFormation(t); t.players.forEach((pl, j) => { pl.rest = BEACH_SEATS[t.idx][j]; pl.decoy = null; if (pl.jumpT0 < 0 && pl.anim.type !== 'dive') setAnim(pl, 'idle'); }); }
+  callout('Set break', 'c-gold', `${home.sets}–${away.sets} · tap to skip`);
+  updateScorebug();
+}
+function endBreak(skip) {
+  for (const t of teams) for (const pl of t.players) { if (pl.anim.type === 'sit') setAnim(pl, 'idle'); if (pl.bottle) pl.bottle.visible = false; pl.rest = null; }
+  placeTeams(!!skip);
+  callout(`Set ${setNo}`, 'c-gold', `${home.sets}–${away.sets}`);
+  djSay(`Here we go, set ${setNo === 3 ? 'three' : 'two'}!`, true);
+  startServe();
+}
+// a water bottle in the right hand, built with the player (in the bind pose) and shown while they sit
+const handBottle = (pl) => pl.mesh.rig.bottle;
+function addHandBottle(inner, bones, tpl) {
+  const r = { inner, bones, tpl }; r.inner.updateMatrixWorld(true);
+  const hand = r.bones['hand_' + r.tpl.R], hp = hand.getWorldPosition(new V3()), out = Math.sign(hp.x) || 1;
+  const b = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.034, 0.2, 12), new THREE.MeshStandardMaterial({ color: 0xcfeaff, roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.85 }));
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.025, 8), new THREE.MeshStandardMaterial({ color: 0x1a5fd6, roughness: 0.5 })); cap.position.y = 0.112;
+  b.add(body, cap); b.rotation.x = Math.PI / 2; b.position.set(hp.x + out * 0.075, hp.y - 0.035, hp.z + 0.02);
+  r.inner.add(b); b.updateMatrixWorld(true); hand.attach(b); b.visible = false;
+  return b;
+}
 // ------------------------------------------------------------------ player movement & animation
 function phaseOf(team) {
   if (state === 'serve' || serveInFlight) return team.idx === servingTeam ? 'defense' : 'receive';
@@ -3779,6 +3991,13 @@ function phaseOf(team) {
 function perimeterPos(team, pl, atk, bp) {
   const xr = atk.P.x * team.side;                       // attack position in this team's own left/right
   const sgn = Math.abs(xr) < 1.2 ? 0 : Math.sign(xr);
+  if (BEACH) {
+    const blocking = bp && bp.blockers.some((b) => b.attempt);
+    if (bp && bp.blockers.some((b) => b.pl === pl) && blocking) return null;
+    const dir = sgn || 1;
+    const p = roleOf(pl) === 'DEF' ? (blocking ? [-dir * 1.5, 5.2] : [-dir * 1.9, 5.0]) : [dir * 1.9, 4.2];
+    return new V3(p[0] * team.side, 0, p[1] * team.side);
+  }
   let p;
   if (isFront(pl)) {
     if (bp && bp.blockers.some((b) => b.pl === pl)) return null;
@@ -3797,6 +4016,7 @@ const huddleSpot = (team, pl) => { const h = team.huddle, a = (pl.idx / team.pla
 const inHuddle = (team) => state === 'dead' && team.huddle && now - team.huddle.t0 < 2.4;
 function aiTarget(team, pl) {
   if (state === 'serve' && pl === server) return null;
+  if (state === 'break' && pl.rest) return now < breakEnd - BREAK_BACK ? pl.rest.pos.clone() : team.formation.get(pl).clone();
   if (inHuddle(team)) return huddleSpot(team, pl);
   if (state === 'serve' && team.formation) return team.formation.get(pl).clone();
   const a = team.active;
@@ -3833,6 +4053,16 @@ function updatePlayers(dt) {
     const desired = new V3();
     const human = isHuman(pl);
     const engaged = human && ((team.active && team.active.player === pl && !team.active.done) || (team.blockPlan && team.blockPlan.blocker === pl));
+    if (state === 'break' && pl.rest) { // at the chair: turn to face the court, then sit
+      if (now < breakEnd - BREAK_BACK && hdist(pl.pos, pl.rest.pos) < 0.35) {
+        pl.pos.lerp(pl.rest.pos, 1 - Math.exp(-6 * dt)); pl.vel.set(0, 0, 0);
+        const turn = angleDiff(pl.rest.yaw, pl.yaw); pl.yaw += turn * (1 - Math.exp(-7 * dt));
+        if (pl.anim.type !== 'sit' && Math.abs(turn) < 0.5) { setAnim(pl, 'sit'); pl.bottle = pl.bottle || handBottle(pl); }
+        if (pl.bottle) pl.bottle.visible = pl.anim.type === 'sit';
+        pose(pl, dt, team); continue;
+      }
+      if (pl.anim.type === 'sit') { setAnim(pl, 'idle'); if (pl.bottle) pl.bottle.visible = false; }
+    }
     if (state === 'serve' && pl === server && serveSeq && serveSeq.type === 'jump' && pl.jumpT0 < 0 && now >= serveSeq.a0) {
       // jump serve: three-step approach to the line
       if (!serveSeq.from) { serveSeq.from = pl.pos.clone(); pl.appr = { t0: serveSeq.a0, t1: serveSeq.a1 }; setAnim(pl, 'approachRun'); }
@@ -3853,6 +4083,7 @@ function updatePlayers(dt) {
       if (tgt) {
         const d = new V3(tgt.x - pl.pos.x, 0, tgt.z - pl.pos.z), len = d.length();
         if (len > 0.04) desired.copy(d.multiplyScalar(Math.min(SPEED, Math.sqrt(2 * 16 * len)) / len));
+        if (state === 'break') desired.clampLength(0, 2.4); // an easy jog to the shade and back
       }
     }
     if (pl.dive) {
@@ -3874,11 +4105,17 @@ function updatePlayers(dt) {
       pose(pl, dt, team);
       continue;
     }
+    if (pl.fakeSwingAt && now >= pl.fakeSwingAt) { pl.fakeSwingAt = null; if (pl.anim.type === 'spikeAir') setAnim(pl, 'swing'); }
     const dc = pl.decoy;
     if (dc && (now > dc.t1 + 0.3 || ac !== team.active || !ac || ac.type !== 'spike' || ac.done)) pl.decoy = null;
     else if (dc && pl.jumpT0 < 0 && now >= dc.t0 && !(human && hasInput)) {
-      if (!dc.from) { dc.from = pl.pos.clone(); pl.appr = { t0: dc.t0, t1: dc.t1 }; setAnim(pl, 'approachRun'); }
-      if (now >= dc.t1) { startJump(pl, 'spike'); pl.decoy = null; }
+      if (!dc.from) {
+        dc.from = pl.pos.clone(); pl.appr = { t0: dc.t0, t1: dc.t1 }; setAnim(pl, 'approachRun');
+        // a real approach, not a sprint: on a fast set there's less run-up, so the decoy takes off further from the net
+        const run = dc.take.clone().sub(dc.from), most = 5.0 * Math.max(0.25, dc.t1 - now); // average; the run speeds up into take-off
+        if (run.length() > most) dc.take = dc.from.clone().add(run.setLength(most));
+      }
+      if (now >= dc.t1) { startJump(pl, 'spike'); pl.decoy = null; pl.fakeSwingAt = now + JUMP_T * 0.95; } // swing at the top, like the real hitter
       else {
         const u = clamp((now - dc.t0) / (dc.t1 - dc.t0), 0, 1), np = dc.from.clone().lerp(dc.take, Math.pow(u, 1.35));
         pl.vel.copy(np).sub(pl.pos).divideScalar(Math.max(dt, 1e-4)); pl.pos.copy(np);
@@ -3906,7 +4143,7 @@ function updatePlayers(dt) {
     if (pl.jumpT0 >= 0) {
       const jt = now - pl.jumpT0;
       pl.jumpY = VJ * jt - 0.5 * GJ * jt * jt;
-      if (pl.jumpY <= 0 && jt > 0.1) { pl.jumpY = 0; pl.jumpT0 = -1; pl.landT = now; sfxLand(pl.pos, 1); if (Math.random() < 0.35) sfxSqueak(pl.pos, 0.7); }
+      if (pl.jumpY <= 0 && jt > 0.1) { pl.jumpY = 0; pl.jumpT0 = -1; pl.landT = now; if (pl.anim.type === 'spikeAir') setAnim(pl, 'idle'); /* no ball came: drop the hitting pose */ sfxLand(pl.pos, 1); if (Math.random() < 0.35) sfxSqueak(pl.pos, 0.7); }
     }
     // AI block jumps
     const bp = team.blockPlan;
@@ -3917,6 +4154,7 @@ function updatePlayers(dt) {
     let fx, fz;
     if (state === 'serve' && pl === server) { fx = 0; fz = -team.side; }
     else if (state === 'serve' && team.idx === servingTeam) { fx = 0; fz = -team.side; } // the serving team watches the other side, not its server
+    else if (state === 'break') { if (Math.hypot(pl.vel.x, pl.vel.z) > 0.4) { fx = pl.vel.x; fz = pl.vel.z; } else { fx = 0; fz = -team.side; } }
     else if (inHuddle(team)) { fx = team.huddle.c.x - pl.pos.x; fz = team.huddle.c.z - pl.pos.z; }
     else { fx = ball.pos.x - pl.pos.x; fz = ball.pos.z - pl.pos.z; }
     let want = Math.atan2(fx, fz);
@@ -4127,7 +4365,11 @@ function pose(pl, dt, team) {
           // laid out: arms reaching for the ball, legs trailing, chin up
           Object.assign(T, { lean: -0.15, spine: -0.12, shL: -2.9, shR: -2.6, shLz: 0.15, shRz: -0.25, elL: -0.05, elR: -0.2,
             hipL: 0.15, hipR: -0.2, kneeL: 0.3, kneeR: 0.55, headX: -0.65 });
-        } else {
+        }
+        if (k < 0.78 && k > 0.22) { // landing on the chest: the knees bend and the feet come up behind, off the floor
+          const u = smooth01((k - 0.22) / 0.2); T.kneeL = lerp(T.kneeL, 1.05, u); T.kneeR = lerp(T.kneeR, 1.35, u); T.hipL = lerp(T.hipL, 0.05, u); T.hipR = lerp(T.hipR, -0.05, u);
+        }
+        if (k >= 0.78) {
           // getting up, posed against the floor: with the body tilted forward by P, a limb set to -P hangs straight down
           const P = divePitch(k)[0];
           if (k < 1.04) {
@@ -4160,6 +4402,18 @@ function pose(pl, dt, team) {
       }
     } break;
     case 'whistle': if (k < 0.8) { Object.assign(T, { shR: -1.3, shRz: -0.45, elR: -2.4 }); rate = 14; } break;
+    case 'sit': { // in a beach chair between sets, a sip of water now and then
+      const u = (k + (pl.idx || 0) * 2.3) % 6.5, sip = u > 2.5 && u < 4.2 ? smooth01(Math.min(u - 2.5, 4.2 - u) / 0.45) : 0;
+      Object.assign(T, { lean: -0.3, spine: 0.05, hipL: -1.6, hipR: -1.5, kneeL: 1.75, kneeR: 1.6, shL: -0.3, shLz: 0.3, elL: -0.8,
+        shR: lerp(-0.45, -1.3, sip), shRz: lerp(-0.25, 0.2, sip), elR: lerp(-1.1, -2.4, sip), headX: lerp(0.1, -0.35, sip) });
+      rate = 6;
+    } break;
+    case 'dj': { // behind the decks: nodding on the beat, a hand on the mixer, the other on a headphone now and then
+      const nod = Math.pow(1 - ((now * MUSIC_BPM) / 60) % 1, 3), ear = (now / 3.3) % 4 > 2.6;
+      Object.assign(T, { lean: 0.28, headX: 0.15 + 0.16 * nod, kneeL: 0.12 + 0.12 * nod, kneeR: 0.12 + 0.12 * nod, hipL: -0.1 - 0.06 * nod, hipR: -0.1 - 0.06 * nod,
+        shL: -0.55, shLz: 0.25, elL: -0.45, shR: ear ? -2.3 : -0.55, shRz: ear ? 0.5 : -0.25, elR: ear ? -2.5 : -0.5 });
+      rate = 14;
+    } break;
     case 'signalL': if (k < 1.9) { Object.assign(T, { shL: -0.2, shLz: -1.45, elL: -0.05 }); rate = 12; } break;
     case 'signalR': if (k < 1.9) { Object.assign(T, { shR: -0.2, shRz: 1.45, elR: -0.05 }); rate = 12; } break;
     case 'beckonL': if (k < 1.4) { Object.assign(T, { shL: -0.3, shLz: -1.3, elL: -0.4 - 0.5 * Math.max(0, Math.sin(k * 9)) }); rate = 12; } break;
@@ -4217,6 +4471,9 @@ function pose(pl, dt, team) {
     } break;
     case 'dejected': if (k < 1.8 && !demo) { Object.assign(T, { headX: 0.5, lean: 0.22, shL: 0.05, shR: 0.05, elL: -0.15, elR: -0.15 }); rate = 5; } break;
   }
+  // are the arms in a platform this frame? (the hand shape can lag into a serve or a roll shot; the hands-together
+  // solver must only squeeze a real platform)
+  pl.platformOn = T.shLz === 0.42 && T.shRz === -0.42 && T.elL === 0 && T.elR === 0;
   // eyes on the ball
   const hy = 1.72 * m.g.scale.y + pl.jumpY, dh = Math.max(0.4, Math.hypot(ball.pos.x - pl.pos.x, ball.pos.z - pl.pos.z));
   T.headX += clamp(-Math.atan2(ball.pos.y - hy, dh) * 0.6, -0.7, 0.45);
@@ -4284,7 +4541,7 @@ function pose(pl, dt, team) {
     if (!m.rig.anim) applyRig(m, c, air);
     const [dp, dl] = pl.anim.type === 'dive' ? divePitch(now - pl.anim.t0) : [0, 0];
     m.g.rotation.set(dp, pl.yaw + (c.bodyYaw || 0), 0, 'YXZ'); // the whole body, legs too, can turn into a swing
-    m.g.position.set(pl.pos.x, pl.jumpY + (pl.baseY || 0) + dl + (pl.hopY || 0), pl.pos.z); pl.gBaseY = m.g.position.y;
+    m.g.position.set(pl.pos.x, pl.jumpY + (pl.baseY || 0) + dl + (pl.hopY || 0) - (BEACH && pl.team.idx >= 0 ? 0.035 : 0), pl.pos.z); pl.gBaseY = m.g.position.y;
     return;
   }
   m.pelvis.position.y = c.py;
@@ -4318,6 +4575,7 @@ function actionDown() {
   audioInit(); actionHeld = true;
   if (state === 'replay') { endReplay(); return; }
   if (demo || paused) return;
+  if (state === 'break') { endBreak(true); return; } // skip the rest
   $('#actionBtn').classList.add('down');
   if (state === 'serve' && servingTeam === 0 && !charging && !serveSeq) { charging = true; chargeT0 = now; $('#power').hidden = false; return; }
   if (state !== 'rally') return;
@@ -4423,7 +4681,7 @@ function updateScorebug() {
   $('#homeSets').textContent = home.sets; $('#awaySets').textContent = away.sets;
   venue.drawCube?.(home.score, away.score, m.sets > 1 ? `Set ${setNo}` : 'Rally Point');
   const target = m.sets === 3 && setNo === 3 ? 15 : m.points;
-  $('#setLabel').textContent = `${m.sets > 1 ? `Set ${setNo} · to ${target}` : `First to ${target}`} · Rot ${rotationNo(home)}`;
+  $('#setLabel').textContent = `${m.sets > 1 ? `Set ${setNo} · to ${target}` : `First to ${target}`} · ${BEACH ? 'Beach' : `Rot ${rotationNo(home)}`}`;
   $('#homeServe').classList.toggle('on', servingTeam === 0);
   $('#awayServe').classList.toggle('on', servingTeam === 1);
 }
@@ -4501,6 +4759,7 @@ document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('clic
   const key = b.parentElement.dataset.key, changed = settings[key] !== b.dataset.val;
   settings[key] = b.dataset.val; store.set('rallypoint-settings', settings); syncControls();
   if (key === 'squad' && changed) rebuildPlayers();
+  if (key === 'court' && changed) { applyCourt(); if (demo && state !== 'replay') { placeTeams(true); startServe(); } }
   if (key === 'gfx' && changed) applyGfx(...gfxStart());
 }));
 document.querySelectorAll('.toggle').forEach((t) => t.addEventListener('click', () => {
@@ -4527,6 +4786,8 @@ function newMatch() {
   for (const t of teams) { t.score = 0; t.sets = 0; t.spot = [0, 1, 2, 3, 4, 5]; }
   setNo = 1; firstServer = 0; servingTeam = 0;
   for (const k in tipSeen) if (settings.diff === 'easy') tipSeen[k] = Math.min(tipSeen[k], 1);
+  clearPrints(); // a raked court for every match
+  djSay("Welcome to the beach! Let's play some volleyball!", true);
   placeTeams(true); updateScorebug();
   callout('Game on', 'c-gold', `First to ${MATCH[settings.match].points}`);
   startServe();
@@ -4612,7 +4873,7 @@ function iosAudioSession() {
   } catch {}
 }
 function audioInit() {
-  iosAudioSession();
+  iosAudioSession(); djUnlock();
   if (actx) { if (actx.state !== 'running') actx.resume().catch(() => {}); return; }
   try {
     audioSetup(new (window.AudioContext || window.webkitAudioContext)());
@@ -4676,9 +4937,10 @@ function sfxContact(kind, strength = 0.6, pos = null) {
   }
 }
 function sfxHit(strength = 0.6, pos = null) { sfxContact(strength >= 0.9 ? 'spike' : 'bump', strength, pos); }
-function sfxBounce(v = 1, pos = null) { // ball on the hardwood
+function sfxBounce(v = 1, pos = null) { // ball on the hardwood (a soft thud into sand on the beach)
   if (!audible()) return;
   const t = actx.currentTime, o = outAt(pos || ball.pos, 0.45);
+  if (BEACH) { tone(o, t, { f0: 90, f1: 45, glide: 0.06, peak: 0.3 * v, d: 0.08 }); burst(o, t, { type: 'lowpass', f: 900, q: 0.5, peak: 0.16 * v, d: 0.12 }); return; }
   tone(o, t, { f0: 135, f1: 55, glide: 0.08, peak: 0.45 * v, d: 0.11 });
   burst(o, t, { type: 'lowpass', f: 1600, q: 0.6, peak: 0.28 * v, d: 0.035 });
 }
@@ -4778,6 +5040,64 @@ function crowdReact(kind, level) {
   if (!audible() || now - lastOoh < 1.1) return;
   lastOoh = now; crowdVoice(kind, level); crowdEx = Math.min(1, crowdEx + 0.2);
 }
+// ---- the beach DJ: a synthesised beach-house loop (Am–F–C–G) through the booth's speakers. Like a real beach event,
+// the music plays between rallies and drops away when the ball is served; it ducks under the DJ's voice too.
+const MUSIC_BPM = 118;
+const CHORDS = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]];
+const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
+let music = null, speaking = false;
+function musicTick() {
+  const want = audible() && BEACH && !paused && state !== 'over';
+  if (!music) {
+    if (!want) return;
+    music = { bus: actx.createGain(), lp: actx.createBiquadFilter(), next: actx.currentTime + 0.1, step: 0 };
+    music.bus.gain.value = 0.0001; music.lp.type = 'lowpass'; music.lp.frequency.value = 9000; music.bus.connect(music.lp).connect(master);
+  }
+  const t = actx.currentTime, rally = state === 'rally';
+  music.bus.gain.setTargetAtTime(!want ? 0.0001 : rally ? 0.04 : speaking ? 0.1 : 0.26, t, rally ? 0.25 : 0.7);
+  music.lp.frequency.setTargetAtTime(rally ? 700 : 9000, t, 0.3);
+  if (!want) return;
+  const s16 = 60 / MUSIC_BPM / 4;
+  if (music.next < t) music.next = t + 0.05; // after a pause or a hidden tab: pick up from now
+  while (music.next < t + 0.15) { musicStep(music.step, music.next, s16); music.step = (music.step + 1) % 64; music.next += s16; }
+}
+function musicStep(i, t, s16) {
+  const b = music.bus, s = i % 16, ch = CHORDS[(i / 16) | 0];
+  if (s % 4 === 0) tone(b, t, { f0: 150, f1: 46, glide: 0.1, peak: 0.6, a: 0.002, d: 0.24 });                         // kick
+  if (s % 4 === 2) burst(b, t, { type: 'highpass', f: 7000, q: 0.7, peak: 0.11, d: 0.05 });                            // off-beat hat
+  else if (s % 2 === 1) burst(b, t, { type: 'highpass', f: 9500, q: 0.7, peak: 0.035, d: 0.02 });
+  if (s === 4 || s === 12) burst(b, t, { type: 'bandpass', f: 1600, q: 0.8, peak: 0.16, d: 0.13 });                    // clap
+  if ([0, 3, 6, 10, 14].includes(s)) tone(b, t, { type: 'triangle', f0: mtof(ch[0] - 24), peak: 0.34, a: 0.005, d: s16 * 1.7 }); // bass
+  if (s === 2 || s === 6 || s === 10 || s === 14) for (const n of ch) tone(b, t, { type: 'triangle', f0: mtof(n + 12), peak: 0.035, a: 0.004, d: 0.12 }); // chord stabs
+  const mel = { 0: 2, 3: 1, 6: 0, 8: 1, 11: 2, 13: 1 }[s];                                                             // a marimba line on the chord tones
+  if (mel != null && !((i >> 4) % 2 === 1 && s >= 8)) { const f = mtof(ch[mel] + 24); tone(b, t, { f0: f, peak: 0.07, a: 0.003, d: 0.28 }); tone(b, t, { f0: f * 4, peak: 0.012, a: 0.002, d: 0.05 }); }
+}
+// ---- the DJ on the mic calls the plays (Web Speech): on the beach, in a match, with the sound on
+let micAt = -9;
+const DJ_LINES = {
+  ace: ['Ace! Nobody touched it!', 'Service ace!', 'Ace! Right on the money!'], kill: ['Boom! Put away!', 'What a hit!', 'Kill! Straight into the sand!'],
+  stuff: ['Roof! Stuffed at the net!', 'Blocked! Not today!', 'Stuff block!'], tip: ['Cheeky tip!', 'A little tip, a big point!'],
+  tooled: ['Off the block and out!', 'Tooled it!'], out: ["That one's out!", 'Long! Out of bounds!'], net: ['Into the net.'], antenna: ['Off the antenna!'],
+  down: ['And it drops!', 'Point!'], point: ['Point!'],
+};
+const pick = (a) => a[(Math.random() * a.length) | 0];
+function djVoice() {
+  if (djVoice.v) return djVoice.v;
+  const vs = speechSynthesis.getVoices(); if (!vs.length) return null;
+  return (djVoice.v = vs.find((v) => /^en[-_]US/i.test(v.lang) && v.localService) || vs.find((v) => /^en/i.test(v.lang)) || null);
+}
+function djSay(text, force = false) {
+  if (!BEACH || !audible() || paused || !('speechSynthesis' in window)) return;
+  const w = performance.now() / 1000; if (!force && w - micAt < 2.2) return;
+  try {
+    const u = new SpeechSynthesisUtterance(text); u.rate = 1.1; u.pitch = 0.9; u.volume = 1;
+    const v = djVoice(); if (v) u.voice = v;
+    u.onstart = () => { speaking = true; }; u.onend = u.onerror = () => { speaking = false; };
+    speechSynthesis.cancel(); speechSynthesis.speak(u); micAt = w;
+  } catch {}
+}
+// iOS speaks only after a tap has spoken once: a silent word inside the first tap
+function djUnlock() { if (djUnlock.done || !('speechSynthesis' in window)) return; djUnlock.done = true; try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch {} }
 // every frame: the bed follows the play. Quiet for the serve, building through a long rally, buzzing after a point.
 function audioTick(dt) {
   if (!crowdBed || !actx) return;
@@ -4788,9 +5108,11 @@ function audioTick(dt) {
   const t = actx.currentTime;
   crowdBed.murmur.gain.setTargetAtTime(on ? (state === 'serve' ? 0.028 : 0.05) : 0.0001, t, 0.3);
   crowdBed.roar.gain.setTargetAtTime(on ? 0.0001 + 0.16 * Math.pow(crowdEx, 1.4) : 0.0001, t, 0.15);
+  musicTick();
 }
 // shoes: hard plants, cuts and first steps squeak; checked per player each physics step
 function squeakCheck(pl) {
+  if (BEACH) return; // sand doesn't squeak
   const sp = Math.hypot(pl.vel.x, pl.vel.z);
   if (!pl._sqRef) pl._sqRef = { vx: pl.vel.x, vz: pl.vel.z, t: now, sp };
   const r = pl._sqRef;
@@ -4819,6 +5141,7 @@ function updateCamera(dt) {
   if (state === 'serve' && server && !demo) shot = server.team.side > 0 ? 'serveNear' : 'serveFar';
   else if (state === 'dead' && reactActor && now - deadT0 > 0.25 && now - deadT0 < 1.9 && !reduceMotion) shot = 'reaction';
   else if (state === 'rally' && now - skyBall < 6 && ball.pos.y > (director.shot === 'sky' ? 3.6 : 5)) shot = 'sky';
+  else if (state === 'break' && now < breakEnd - BREAK_BACK + 0.6) shot = 'break';
   let tp, tl, fov = baseFov, rate = 3;
   // the main camera follows the ball, pulled toward whoever is about to play it, and tightens on the far court
   const act = teams.map((t) => t.active).find((a) => a && !a.done);
@@ -4845,8 +5168,10 @@ function updateCamera(dt) {
     const g = reactActor.mesh.g.position, side = Math.sign(g.x || 1);
     tp = new V3(g.x + side * 2.4, 1.6, g.z + 2.6 * (g.z > 0 ? 1 : -1) * 0.6 + 1.2);
     tl = new V3(g.x, 1.25, g.z); fov = 32; rate = 6;
+  } else if (shot === 'break') { // across the court to the two umbrellas
+    tp = new V3(-7.6, 4.6, 1.6); tl = new V3(7.3, 0.7, 0); fov = lerp(62, 30, k); rate = 1.5; // from the far sideline, so the net is edge-on
   } else { tp = mainPos; tl = mainLook; fov = baseFov - (F.z < -3 ? 4 : 0); rate = director.shot === 'serveNear' || director.shot === 'serveFar' ? 2.2 : 3; }
-  const cut = shot !== director.shot && (shot === 'serveNear' || shot === 'reaction' || director.shot === 'reaction');
+  const cut = shot !== director.shot && (shot === 'serveNear' || shot === 'reaction' || shot === 'break' || director.shot === 'reaction');
   director.shot = shot;
   if (cut) { camPos.copy(tp); camLook.copy(tl); director.fov = fov; }
   else { const s = 1 - Math.exp(-rate * dt); camPos.lerp(tp, s); camLook.lerp(tl, s); director.fov += (fov - director.fov) * s; }
@@ -4904,7 +5229,7 @@ const tags = home.players.map(() => {
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, toneMapped: false }));
   sp.renderOrder = 10; sp.visible = false; scene.add(sp); return sp;
 });
-const ROLE_NAMES = { S: 'Setter', OPP: 'Opposite', OH: 'Outside', MB: 'Middle' };
+const ROLE_NAMES = { S: 'Setter', OPP: 'Opposite', OH: 'Outside', MB: 'Middle', BLK: 'Blocker', DEF: 'Defender' };
 function updateTags() {
   tags.forEach((t) => { t.visible = false; });
   if (demo) return;
@@ -4975,7 +5300,7 @@ function updateVisuals(dt) {
     timingMat.opacity = a.press != null ? 0.25 : r < -0.1 ? 0.3 : 0.95;
     timingMat.color.setHex(a.type === 'spike' ? 0xff6b3d : 0xffcf3a);
   }
-  const showSel = !demo && humanPlayer && state !== 'dead';
+  const showSel = !demo && humanPlayer && state !== 'dead' && state !== 'break';
   selRing.visible = !!showSel; chevron.visible = !!showSel && !tags.some((t) => t.visible);
   if (showSel) {
     selRing.position.set(humanPlayer.pos.x, 0.014, humanPlayer.pos.z); selRing.scale.setScalar(1 + 0.045 * Math.sin(performance.now() / 160));
@@ -4989,7 +5314,7 @@ function updateVisuals(dt) {
   updateNet(); updateBench();
   shake = Math.max(0, shake - dt * 1.8);
   cheer = Math.max(0.12, cheer - dt * 0.45);
-  if ((crowdTick++ % gfx.crowdEvery) === 0) updateCrowd(performance.now() / 1000, cheer); // 30 times a second is plenty for a crowd (15 on low)
+  if (!BEACH && (crowdTick++ % gfx.crowdEvery) === 0) updateCrowd(performance.now() / 1000, cheer); // 30 times a second is plenty for a crowd (15 on low)
 }
 
 // ------------------------------------------------------------------ main loop
@@ -5029,6 +5354,8 @@ function step(dt) {
       for (const t of teams) processActive(t);
       if (ball.pos.y <= BALL_R || Math.abs(ball.pos.z) > 40 || Math.abs(ball.pos.x) > 40) land();
     }
+  } else if (state === 'break') {
+    if (now >= breakEnd) endBreak(false);
   } else if (state === 'dead') {
     if (pendingClip && !pendingClip.stung && now - deadT0 > clipDelay(pendingClip) - STINGER_LEAD) { pendingClip.stung = true; stinger(); }
     if (pendingClip && now - deadT0 > clipDelay(pendingClip)) { const c = pendingClip; pendingClip = null; if (startReplay(c)) return; }
@@ -5051,16 +5378,18 @@ function frame(t) {
     const n = Math.ceil(dt / 0.008);
     for (let i = 0; i < n && state !== 'replay'; i++) step(dt / n);
     updateHud();
-    if (state !== 'replay') { if (modelsReady) for (const a of allActors()) animateActor(a, dt); recordFrame(); }
+    if (state !== 'replay') { if (modelsReady) for (const a of allActors()) animateActor(a, dt); recordFrame(); updateSand(); }
   } else if (state === 'over') {
     for (const team of teams) for (const pl of team.players) pose(pl, rdt, team);
     if (modelsReady) for (const a of allActors()) animateActor(a, rdt);
     now += rdt;
   }
   audioTick(rdt);
-  if (state !== 'replay') updateVisuals(rdt); else { if ((crowdTick++ % gfx.crowdEvery) === 0) updateCrowd(performance.now() / 1000, cheer); updateNet(); updateBench(); marker.visible = timingRing.visible = selRing.visible = chevron.visible = false; aimDot.material.opacity = 0; tags.forEach((t) => { t.visible = false; }); }
+  if (state !== 'replay') updateVisuals(rdt); else { if (!BEACH && (crowdTick++ % gfx.crowdEvery) === 0) updateCrowd(performance.now() / 1000, cheer); updateNet(); updateBench(); marker.visible = timingRing.visible = selRing.visible = chevron.visible = false; aimDot.material.opacity = 0; tags.forEach((t) => { t.visible = false; }); }
+  updateBallMark();
   if (state === 'replay' && replay) replayCamera(); else updateCamera(rdt);
   gradePass.uniforms.uTime.value = (t % 1000) / 1000;
+  WIND.value = (t / 1000) % 3600;
   ledTex.offset.x = (t / 60000) % 1;
   composer.render();
 }
@@ -5078,9 +5407,9 @@ function freezeStatics() {
   const keep = new Set([ballMesh, blob, marker, timingRing, selRing, chevron, aimDot, floorMirror, net, tape]);
   const groups = new Map();
   for (const o of scene.children) {
-    if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || keep.has(o) || !o.visible || o.children.length || Array.isArray(o.material)) continue;
+    if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || keep.has(o) || !o.visible || o.children.length || Array.isArray(o.material) || o.userData.courtEdge) continue;
     if (o.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender || o.geometry.attributes.color || o.geometry.morphAttributes.position) continue; // (box/cylinder groups don't matter with one material)
-    const key = [matSig(o.material), o.castShadow, o.receiveShadow, o.renderOrder, o.layers.mask, Object.keys(o.geometry.attributes).sort().join()].join('|');
+    const key = [o.userData.both ? 'both' : 'indoor', matSig(o.material), o.castShadow, o.receiveShadow, o.renderOrder, o.layers.mask, Object.keys(o.geometry.attributes).sort().join()].join('|');
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(o);
   }
@@ -5096,6 +5425,445 @@ function freezeStatics() {
   return merged;
 }
 freezeStatics();
+
+// ================================================================== the beach: an outdoor sand court for 2v2
+// Built once and shown instead of the arena when settings.court is 'beach'. Everything indoor-only is hidden (the
+// list is taken here: all furniture except what both courts share — net, posts, ref stand, players, officials).
+{
+  const keepBoth = new Set([ballMesh, blob, marker, timingRing, selRing, chevron, aimDot, net, tape, lineMark, ...tags]);
+  INDOOR_ONLY = scene.children.filter((o) => !o.isLight && !o.userData.both && !o.userData.courtEdge && !keepBoth.has(o)
+    && !teams.some((t) => t.roster.some((p) => p.mesh.g === o)) && !officials.some((f) => f.mesh?.g === o) && o !== sun.target);
+  COURT_EDGE = scene.children.filter((o) => o.userData.courtEdge);
+  indoorEnv = scene.environment;
+  const B = beachVenue = new THREE.Group(); B.visible = false; scene.add(B);
+  const add = (m, cast = false, recv = true) => { m.castShadow = cast; m.receiveShadow = recv; B.add(m); return m; };
+  // sky dome (vertex-coloured gradient) and a matching image-based light with a bright sun in it
+  const skyGeo = new THREE.SphereGeometry(185, 32, 16), sc = [];
+  const top = new THREE.Color(0x3c8ee0), hor = new THREE.Color(0xd5ebf8), c = new THREE.Color();
+  for (let i = 0; i < skyGeo.attributes.position.count; i++) { const y = skyGeo.attributes.position.getY(i) / 185; c.copy(hor).lerp(top, Math.pow(Math.max(0, y), 0.55)); sc.push(c.r, c.g, c.b); }
+  skyGeo.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3));
+  const sky = new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+  sky.renderOrder = -1; B.add(sky);
+  {
+    const env = new THREE.Scene();
+    env.add(new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+    const sunDisc = new THREE.Mesh(new THREE.SphereGeometry(9, 16, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff3dc).multiplyScalar(18) }));
+    sunDisc.position.set(-60, 160, 70); env.add(sunDisc);
+    const g = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshBasicMaterial({ color: 0xc9b48a })); g.rotation.x = -Math.PI / 2; env.add(g);
+    const pm = new THREE.PMREMGenerator(renderer); beachEnv = pm.fromScene(env, 0.04).texture; pm.dispose();
+  }
+  // sand: warm and grainy, with faint wind ripples; the court is marked with blue tape and has no centre line
+  const sandTex = canvasTex(512, 512, (g, w, h) => {
+    g.fillStyle = '#d8c39b'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 26000; i++) { const v = Math.random(); g.fillStyle = v < 0.5 ? `rgba(255,248,230,${Math.random() * 0.35})` : `rgba(120,96,60,${Math.random() * 0.25})`; g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 1.6, 1 + Math.random() * 1.6); }
+    for (let y = 0; y < h; y += 9) { g.strokeStyle = 'rgba(150,120,80,0.08)'; g.lineWidth = 2; g.beginPath(); for (let x = 0; x <= w; x += 16) g.lineTo(x, y + Math.sin(x * 0.04 + y) * 3); g.stroke(); }
+  }, [60, 60]);
+  const sand = add(new THREE.Mesh(new THREE.PlaneGeometry(260, 160), new THREE.MeshStandardMaterial({ map: sandTex, roughness: 1, metalness: 0, envMapIntensity: 0.6 })));
+  sand.rotation.x = -Math.PI / 2; sand.position.set(0, 0, 10);
+  const sandLineMat = new THREE.MeshStandardMaterial({ color: 0x1f5fd6, roughness: 0.6 });
+  const sandLine = (x, z, w, d) => { const m = add(new THREE.Mesh(new THREE.PlaneGeometry(w, d), sandLineMat)); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.006, z); };
+  sandLine(-4, 0, 0.05, 16.05); sandLine(4, 0, 0.05, 16.05); sandLine(0, -8, 8.05, 0.05); sandLine(0, 8, 8.05, 0.05);
+  // the sea beyond the far end, a foam line at the shore, low headlands on the horizon
+  const sea = add(new THREE.Mesh(new THREE.PlaneGeometry(520, 260), new THREE.MeshStandardMaterial({ color: 0x2a7fb6, roughness: 0.12, metalness: 0.1, envMapIntensity: 1.2 })), false, false);
+  sea.rotation.x = -Math.PI / 2; sea.position.set(0, -0.05, -200);
+  const foam = add(new THREE.Mesh(new THREE.PlaneGeometry(520, 1.4), new THREE.MeshBasicMaterial({ color: 0xf4fbff, transparent: true, opacity: 0.7 })), false, false);
+  foam.rotation.x = -Math.PI / 2; foam.position.set(0, 0.01, -70);
+  for (const [x, z, sx, sy] of [[-90, -175, 60, 9], [70, -180, 80, 12], [150, -170, 40, 6]]) {
+    const hill = add(new THREE.Mesh(new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x5d7a6a, roughness: 1 })), false, false);
+    hill.scale.set(sx, sy, 20); hill.position.set(x, -0.5, z);
+  }
+  // palm trees: a tapering, ringed trunk with a flared foot, a crown of feathery fronds (young ones reaching up, older
+  // ones arching out and down, a few dead brown ones hanging under them) and a cluster of coconuts. Every tree goes
+  // into three meshes (trunks, fronds, nuts) and the sea breeze is done in the vertex shader (SWAY_GLSL), so the
+  // trees cost three draw calls and nothing per frame on the CPU; their shadows sway with them.
+  const PT = { trunk: [], frond: [], nut: [] };
+  const swayAttr = (geo, f) => { const n = geo.attributes.position.count, a = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) a.set(f(i), i * 4); geo.setAttribute('aSway', new THREE.BufferAttribute(a, 4)); return geo; };
+  const colAttr = (geo, hex) => { const n = geo.attributes.position.count, a = new Float32Array(n * 3), cc = new THREE.Color(hex);
+    for (let i = 0; i < n; i++) a.set([cc.r, cc.g, cc.b], i * 3); geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); return geo; };
+  const barkTex = canvasTex(64, 256, (g, w, h) => {
+    g.fillStyle = '#8a7258'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 2500; i++) { g.fillStyle = Math.random() < 0.5 ? `rgba(60,45,30,${Math.random() * 0.3})` : `rgba(200,185,160,${Math.random() * 0.25})`; g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 3, 1); }
+    for (let y = 0; y < h; y += 32) { // leaf scars: a dark groove under a pale lip, a little wavy
+      g.fillStyle = 'rgba(50,36,24,0.55)'; g.beginPath(); g.moveTo(0, y + 4); for (let x = 0; x <= w; x += 8) g.lineTo(x, y + 4 + Math.sin(x * 0.2 + y) * 2); g.lineTo(w, y + 10); g.lineTo(0, y + 10); g.fill();
+      g.fillStyle = 'rgba(215,200,175,0.45)'; g.fillRect(0, y + 1, w, 3);
+    }
+  });
+  barkTex.wrapS = barkTex.wrapT = THREE.RepeatWrapping; barkTex.repeat.set(1, 1);
+  // a frond seen flat: a rachis down the middle and leaflets either side, sloping toward the tip, a few torn away.
+  // Pale grey on purpose: the vertex colour makes each frond green, yellow-green or dead brown.
+  const leafTex = (() => {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 512; const g = c.getContext('2d');
+    for (let y = 500; y > 8; y -= 4.2) {
+      for (const s of [-1, 1]) {
+        if (Math.random() < 0.06) continue;
+        const t = 1 - y / 512, l = 60 * (0.75 + Math.random() * 0.25), drop = 26 + Math.random() * 10, th = 2.6 * (1 - t * 0.5);
+        const v = 205 + Math.random() * 50, tip = Math.random() < 0.3 ? 0.85 : 1;
+        g.fillStyle = `rgb(${v | 0},${(v * 1.0) | 0},${(v * 0.92 * tip) | 0})`;
+        g.beginPath(); g.moveTo(64, y); g.quadraticCurveTo(64 + s * l * 0.5, y - drop * 0.35 - th, 64 + s * l, y - drop); g.quadraticCurveTo(64 + s * l * 0.5, y - drop * 0.35 + th, 64, y + th * 1.6); g.fill();
+      }
+    }
+    g.strokeStyle = 'rgb(225,215,170)'; for (let y = 512; y > 0; y -= 8) { g.lineWidth = 2 + 4 * (y / 512); g.beginPath(); g.moveTo(64, y); g.lineTo(64, y - 9); g.stroke(); }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  })();
+  const trunkGeo = (h, lean, ph) => {
+    const N = 22, M = 10, pos = [], uv = [], idx = [];
+    for (let i = 0; i <= N; i++) {
+      const t = i / N, cx = lean * t * t * h, cy = t * h, dx = 2 * lean * t * h, L = Math.hypot(dx, h), nx = h / L, ny = -dx / L;
+      const r = 0.15 + 0.06 * (1 - t) + 0.2 * Math.pow(Math.max(0, 1 - t * 7), 2) + 0.05 * Math.max(0, (t - 0.9) / 0.1);
+      for (let j = 0; j <= M; j++) { const a = (j / M) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), rr = r * (1 + 0.04 * Math.sin(i * 1.7 + j));
+        pos.push(cx + nx * rr * ca, cy + ny * rr * ca, rr * sa); uv.push(j / M, (t * h) / 1.4); }
+    }
+    for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) { const a = i * (M + 1) + j, b = a + M + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx); geo.computeVertexNormals();
+    return swayAttr(geo, (k) => { const t = Math.floor(k / (M + 1)) / N; return [t * t, 0, ph, 0]; });
+  };
+  // one frond: the rachis leaves the crown at `elev` and arcs down under its own weight; the leaflets hang a little
+  // below it in a shallow V. aSway.y grows toward the tip, so the tip moves most.
+  const frondGeo = (top, yaw, elev, len, droop, width, hex, ph, fph) => {
+    const N = 14, pos = [], uv = [], idx = [], sw = [];
+    const dir = new V3(Math.sin(yaw), 0, Math.cos(yaw)), side = new V3(Math.cos(yaw), 0, -Math.sin(yaw)), p = top.clone();
+    let a = elev;
+    for (let i = 0; i <= N; i++) {
+      const t = i / N, w = width * Math.pow(Math.sin(Math.PI * Math.min(1, 0.08 + t * 0.92)), 0.55) * (1 - 0.25 * t);
+      const up = new V3(-Math.sin(a) * dir.x, Math.cos(a), -Math.sin(a) * dir.z), hang = up.clone().multiplyScalar(-0.3 * w);
+      for (const [k, u] of [[-1, 0], [0, 0.5], [1, 1]]) {
+        const q = p.clone().addScaledVector(side, k * w); if (k) q.add(hang);
+        pos.push(q.x, q.y, q.z); uv.push(u, t); sw.push(1, Math.pow(t, 1.5), ph, fph);
+      }
+      p.addScaledVector(dir, Math.cos(a) * (len / N)).y += Math.sin(a) * (len / N);
+      a -= droop * (len / N) * (0.5 + t);
+    }
+    for (let i = 0; i < N; i++) { const r0 = i * 3, r1 = r0 + 3; idx.push(r0, r1, r0 + 1, r1, r1 + 1, r0 + 1, r0 + 1, r1 + 1, r0 + 2, r1 + 1, r1 + 2, r0 + 2); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx); geo.computeVertexNormals(); geo.setAttribute('aSway', new THREE.Float32BufferAttribute(sw, 4));
+    return colAttr(geo, hex);
+  };
+  const GREENS = [0x3f7f34, 0x4d8c37, 0x386f2e, 0x5a9440, 0x46803a];
+  const palm = (x, z, h, lean, rot) => {
+    const ph = Math.random() * 6.28, place = (geo) => { geo.rotateY(rot); geo.translate(x, 0, z); return geo; };
+    PT.trunk.push(place(trunkGeo(h, lean, ph)));
+    const top = new V3(lean * h, h + 0.05, 0);
+    // fibrous boot where the fronds join, and the coconuts under it
+    PT.nut.push(place(swayAttr(colAttr(new THREE.CylinderGeometry(0.34, 0.26, 0.55, 10).translate(top.x, top.y - 0.15, 0), 0x6b5236), () => [1, 0, ph, 0])));
+    for (let k = 0; k < 4 + (Math.random() * 3 | 0); k++) {
+      const a = Math.random() * 6.28, nut = new THREE.SphereGeometry(0.11, 10, 8).scale(1, 1.12, 1).translate(top.x + Math.cos(a) * 0.27, top.y - 0.3 - Math.random() * 0.15, Math.sin(a) * 0.27);
+      PT.nut.push(place(swayAttr(colAttr(nut, Math.random() < 0.5 ? 0x5b6b2a : 0x7a5a2e), () => [1, 0, ph, 0])));
+    }
+    const n = 15 + (Math.random() * 5 | 0);
+    for (let k = 0; k < n; k++) {
+      const yaw = (k / n) * Math.PI * 2 + Math.random() * 0.3, young = k % 4 === 0;
+      const elev = young ? 0.85 + Math.random() * 0.3 : 0.1 + Math.random() * 0.45, len = (young ? 2.4 : 3.2) + Math.random() * 1.2;
+      PT.frond.push(place(frondGeo(top, yaw, elev, len, young ? 0.18 : 0.42 + Math.random() * 0.2, 0.62, young ? 0x6a9a3e : GREENS[(Math.random() * GREENS.length) | 0], ph, Math.random() * 6.28)));
+    }
+    for (let k = 0; k < 2 + (Math.random() * 3 | 0); k++) // dead fronds hanging against the trunk
+      PT.frond.push(place(frondGeo(top.clone().setY(top.y - 0.2), Math.random() * 6.28, -1.1 - Math.random() * 0.3, 1.8 + Math.random() * 0.6, 0.05, 0.4, Math.random() < 0.5 ? 0x8a6a3c : 0x9c7c4a, ph, Math.random() * 6.28)));
+  };
+  for (const [x, z, h, l, r] of [[-24, -22, 9, 0.18, 0.3], [-27, 4, 10.5, 0.15, 2.0], [-23, 28, 8.5, 0.2, 1.0], [24, -24, 9.5, 0.16, 3.4], [27, 2, 8, 0.22, 4.4],
+    [22, 26, 10, 0.14, 5.2], [-12, -40, 11, 0.1, 0.7], [10, -42, 9, 0.2, 2.6], [-40, -30, 12, 0.12, 1.6], [42, -34, 10.5, 0.18, 4.0],
+    [-29, -12, 7.5, 0.24, 5.6], [30, -10, 11.5, 0.12, 0.9], [-2, -46, 10, 0.16, 3.0], [-33, 16, 9, 0.2, 2.4]]) palm(x, z, h, l, r);
+  const mergeAll = (list) => { // same attributes in every piece
+    const out = new THREE.BufferGeometry(), names = Object.keys(list[0].attributes), data = {}, idx = []; let base = 0;
+    for (const nm of names) data[nm] = [];
+    for (const g of list) {
+      for (const nm of names) data[nm].push(...g.attributes[nm].array);
+      const ix = g.index ? g.index.array : [...Array(g.attributes.position.count).keys()];
+      for (const i of ix) idx.push(i + base);
+      base += g.attributes.position.count;
+    }
+    for (const nm of names) out.setAttribute(nm, new THREE.Float32BufferAttribute(data[nm], list[0].attributes[nm].itemSize));
+    out.setIndex(idx); return out;
+  };
+  const swayMat = (mat) => { mat.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, { uWind: WIND, uWindDir: WIND_DIR });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aSway;\nuniform float uWind;\nuniform vec3 uWindDir;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + SWAY_GLSL); };
+    mat.customProgramCacheKey = () => 'rp-sway-' + mat.type + (mat.map ? 'm' : ''); return mat; };
+  const swayMesh = (list, mat, depthMap) => {
+    const m = add(new THREE.Mesh(mergeAll(list), swayMat(mat)), true, false);
+    m.customDepthMaterial = swayMat(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: depthMap || null, alphaTest: depthMap ? 0.4 : 0 }));
+    m.frustumCulled = false; return m;
+  };
+  swayMesh(PT.trunk, new THREE.MeshStandardMaterial({ map: barkTex, roughness: 0.95 }));
+  swayMesh(PT.nut, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
+  swayMesh(PT.frond, new THREE.MeshStandardMaterial({ map: leafTex, vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.75 }), leafTex);
+  // aluminium bleachers down both sides and behind the far end, with a summer crowd
+  const alu = new THREE.MeshStandardMaterial({ color: 0xaab3bd, roughness: 0.35, metalness: 0.7 }), frame = new THREE.MeshStandardMaterial({ color: 0x5b636e, roughness: 0.5, metalness: 0.6 });
+  const fans = [];
+  const bleacher = (axis, sign, start, len, rows) => {
+    for (let r = 0; r < rows; r++) {
+      const out = start + r * 0.85, y = 0.35 + r * 0.42;
+      const plat = new THREE.Mesh(axis === 'x' ? new THREE.BoxGeometry(0.5, 0.05, len) : new THREE.BoxGeometry(len, 0.05, 0.5), alu);
+      const seat = new THREE.Mesh(axis === 'x' ? new THREE.BoxGeometry(0.3, 0.05, len) : new THREE.BoxGeometry(len, 0.05, 0.3), alu);
+      if (axis === 'x') { plat.position.set(sign * out, y, 0); seat.position.set(sign * (out + 0.3), y + 0.42, 0); } else { plat.position.set(0, y, sign * out); seat.position.set(0, y + 0.42, sign * (out + 0.3)); }
+      add(plat, true); add(seat, true);
+      for (let s2 = -len / 2; s2 <= len / 2 + 0.01; s2 += 3) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.06, y + 0.42, 0.06), frame); if (axis === 'x') post.position.set(sign * (out + 0.3), (y + 0.42) / 2, s2); else post.position.set(s2, (y + 0.42) / 2, sign * (out + 0.3)); add(post); }
+      for (let s2 = -len / 2 + 0.3; s2 < len / 2 - 0.2; s2 += 0.56) if (Math.random() < 0.82)
+        fans.push({ p: axis === 'x' ? new V3(sign * (out + 0.18), y + 0.03, s2) : new V3(s2, y + 0.03, sign * (out + 0.18)), yaw: axis === 'x' ? (sign > 0 ? -Math.PI / 2 : Math.PI / 2) : (sign > 0 ? Math.PI : 0) });
+    }
+  };
+  bleacher('x', -1, 10.5, 22, 7); bleacher('x', 1, 10.5, 22, 7); bleacher('z', -1, 14.5, 18, 6);
+  const SUMMER = [0xffffff, 0xf2c14e, 0xff6b6b, 0x4ecdc4, 0x1a535c, 0xff9f1c, 0x2ec4b6, 0xe71d36, 0x6a4c93, 0xf7fff7, 0x8ac926, 0x1982c4];
+  const bodyI = new THREE.InstancedMesh(spectatorBody(), new THREE.MeshStandardMaterial({ roughness: 0.85 }), fans.length);
+  const legsI = new THREE.InstancedMesh(spectatorLegs(), new THREE.MeshStandardMaterial({ roughness: 0.9 }), fans.length);
+  const headI = new THREE.InstancedMesh(headGeo, new THREE.MeshStandardMaterial({ roughness: 0.6, map: faceTex }), fans.length);
+  const capI = new THREE.InstancedMesh(capGeo, new THREE.MeshStandardMaterial({ roughness: 0.8, side: THREE.DoubleSide }), fans.length);
+  const d = new THREE.Object3D(), col = new THREE.Color();
+  fans.forEach((f, i) => {
+    d.position.copy(f.p); d.rotation.set(0, f.yaw + gauss() * 0.15, 0); d.scale.setScalar(0.92 + Math.random() * 0.16); d.updateMatrix();
+    for (const im of [bodyI, legsI, headI]) im.setMatrixAt(i, d.matrix);
+    capI.setMatrixAt(i, Math.random() < 0.45 ? d.matrix : new THREE.Matrix4().makeScale(0, 0, 0));
+    bodyI.setColorAt(i, col.setHex(SUMMER[(Math.random() * SUMMER.length) | 0]).multiplyScalar(0.75));
+    legsI.setColorAt(i, col.setHex(Math.random() < 0.5 ? 0x2b4a6f : Math.random() < 0.5 ? 0xd9c7a3 : 0x1c1d22).multiplyScalar(0.7));
+    headI.setColorAt(i, col.setHex(SKINS[(Math.random() * SKINS.length) | 0]).multiplyScalar(0.68));
+    capI.setColorAt(i, col.setHex(SUMMER[(Math.random() * SUMMER.length) | 0]).multiplyScalar(0.7));
+  });
+  for (const im of [bodyI, legsI, headI, capI]) { im.castShadow = false; B.add(im); }
+  // sponsor banners on a low fence round the sand, and a shade umbrella with chairs for each team
+  const bannerTex = ledTex.clone(); bannerTex.needsUpdate = true; bannerTex.repeat.set(0.5, 1);
+  const bannerMat = new THREE.MeshStandardMaterial({ map: bannerTex, roughness: 0.8 });
+  const banner = (x, z, len, ry) => { const m = add(new THREE.Mesh(new THREE.PlaneGeometry(len, 0.9), bannerMat), false, false); m.position.set(x, 0.55, z); m.rotation.y = ry;
+    const back = add(new THREE.Mesh(new THREE.PlaneGeometry(len, 0.9), new THREE.MeshStandardMaterial({ color: 0x1b2230 })), false, false); back.position.copy(m.position); back.rotation.y = ry + Math.PI; };
+  banner(-9.2, -4.5, 9, Math.PI / 2); banner(-9.2, 4.5, 9, Math.PI / 2); banner(9.2, -4.5, 9, -Math.PI / 2); banner(9.2, 4.5, 9, -Math.PI / 2);
+  banner(-4.5, -13.3, 9, 0); banner(4.5, -13.3, 9, 0);
+  // shade for each pair: an umbrella over two low beach chairs in the team's colour, and a cooler of water bottles
+  // with its lid up. Chairs, coolers, bottles and the DJ's booth are one vertex-coloured mesh. BEACH_SEATS is where
+  // the players sit between sets (facing the court).
+  const canvasMat = (hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.8, side: THREE.DoubleSide });
+  const furn = [], TUBE = 0xc9ced4, BOTTLE = 0xbfe2ff, CAP = 0x1a5fd6;
+  const at = (x, z, yaw) => new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0, z);
+  const P = (M, geo, hex, x, y, z, rx = 0) => furn.push(colAttr(geo.rotateX(rx).translate(x, y, z).applyMatrix4(M), hex));
+  const bottle = (M, x, y, z) => { P(M, new THREE.CylinderGeometry(0.032, 0.034, 0.2, 10), BOTTLE, x, y + 0.1, z); P(M, new THREE.CylinderGeometry(0.018, 0.018, 0.025, 8), CAP, x, y + 0.212, z); };
+  const chair = (x, z, yaw, hex) => {
+    const M = at(x, z, yaw);
+    for (const sx of [-1, 1]) {
+      P(M, new THREE.CylinderGeometry(0.012, 0.012, 0.3, 6), TUBE, sx * 0.27, 0.15, 0.2);              // front leg
+      P(M, new THREE.CylinderGeometry(0.012, 0.012, 0.8, 6), TUBE, sx * 0.27, 0.38, -0.3, -0.38);      // back post, leaning back
+      P(M, new THREE.BoxGeometry(0.04, 0.025, 0.5), TUBE, sx * 0.29, 0.47, -0.02);                     // arm rest
+      P(M, new THREE.CylinderGeometry(0.011, 0.011, 0.2, 6), TUBE, sx * 0.29, 0.37, 0.2);              // arm rest strut
+    }
+    P(M, new THREE.CylinderGeometry(0.012, 0.012, 0.56, 6).rotateZ(Math.PI / 2), TUBE, 0, 0.29, 0.21); // front bar
+    P(M, new THREE.BoxGeometry(0.52, 0.025, 0.46), hex, 0, 0.26, -0.03, 0.1);                         // seat sling, sagging back
+    P(M, new THREE.BoxGeometry(0.52, 0.64, 0.02), hex, 0, 0.6, -0.36, -0.38);                          // back sling
+    P(M, new THREE.BoxGeometry(0.52, 0.06, 0.021), 0xffffff, 0, 0.82, -0.44, -0.38);                    // a white band across the top
+    bottle(M, 0.42, 0, 0.12);                                                                           // a bottle on the sand beside it
+    return { pos: new V3(0, 0, -0.04).applyMatrix4(M), yaw };
+  };
+  const cooler = (x, z, yaw, hex) => {
+    const M = at(x, z, yaw);
+    P(M, new THREE.BoxGeometry(0.62, 0.34, 0.38), hex, 0, 0.19, 0);
+    P(M, new THREE.BoxGeometry(0.64, 0.04, 0.4), 0xf2f4f6, 0, 0.035, 0);                               // white base
+    P(M, new THREE.BoxGeometry(0.56, 0.02, 0.32), 0xe6f3ff, 0, 0.34, 0);                               // ice
+    for (const sx of [-1, 1]) P(M, new THREE.BoxGeometry(0.03, 0.04, 0.16), 0xf2f4f6, sx * 0.325, 0.3, 0); // handles
+    furn.push(colAttr(new THREE.BoxGeometry(0.64, 0.05, 0.4).translate(0, 0.025, 0.2).rotateX(-1.9).translate(0, 0.36, -0.19).applyMatrix4(M), 0xf2f4f6)); // the lid, up
+    for (let i = 0; i < 8; i++) bottle(M, -0.21 + (i % 4) * 0.14, 0.24 + ((i * 7) % 3) * 0.02, i < 4 ? -0.07 : 0.07);
+  };
+  BEACH_SEATS = [[], []];
+  for (const [ti, s, hex] of [[0, 1, 0xffa800], [1, -1, 0x2f6fe0]]) {
+    const x = 7.2, z = 3.2 * s;
+    const pole = add(new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.6, 6), frame)); pole.position.set(x, 1.3, z);
+    const shade = add(new THREE.Mesh(new THREE.ConeGeometry(1.6, 0.45, 12, 1, true), canvasMat(hex)), true); shade.position.set(x, 2.55, z);
+    for (const dz of [-0.47, 0.47]) BEACH_SEATS[ti].push(chair(x + 0.05, z + dz * s, -Math.PI / 2, hex)); // nearer the net first
+    cooler(x + 0.82, z, -Math.PI / 2, ti ? 0x2f6fe0 : 0xe8542f);
+  }
+  // the DJ's booth behind the far end line: a draped table with two decks, a mixer and a laptop, and a speaker on
+  // a stand either side. The DJ (an official, role 'dj') stands behind it.
+  {
+    const M = at(DJ_SPOT.x, DJ_SPOT.z + 0.5, 0);
+    P(M, new THREE.BoxGeometry(2.0, 0.92, 0.6), 0x15171c, 0, 0.46, 0);
+    for (const sx of [-0.55, 0.55]) { P(M, new THREE.CylinderGeometry(0.17, 0.17, 0.04, 20), 0x2a2d33, sx, 0.94, -0.02); P(M, new THREE.CylinderGeometry(0.06, 0.06, 0.012, 14), 0xffa800, sx, 0.965, -0.02); }
+    P(M, new THREE.BoxGeometry(0.34, 0.05, 0.3), 0x3a3e46, 0, 0.945, -0.02);
+    P(M, new THREE.BoxGeometry(0.34, 0.015, 0.24), 0x8e959e, 0.78, 0.93, -0.12);
+    P(M, new THREE.BoxGeometry(0.34, 0.22, 0.012), 0x8e959e, 0.78, 1.04, -0.24, -0.25);
+    for (const sx of [-1.35, 1.35]) {
+      P(M, new THREE.CylinderGeometry(0.02, 0.02, 1.3, 6), 0x2a2d33, sx, 0.65, -0.1);
+      for (const a of [0, 2.1, 4.2]) P(M, new THREE.CylinderGeometry(0.012, 0.012, 0.55, 5).rotateZ(0.5).rotateY(a), 0x2a2d33, sx + Math.cos(a) * 0.12, 0.22, -0.1 - Math.sin(a) * 0.12);
+      P(M, new THREE.BoxGeometry(0.42, 0.62, 0.36), 0x1b1d22, sx, 1.6, -0.1);
+      for (const [y, r] of [[1.72, 0.13], [1.45, 0.06]]) P(M, new THREE.CylinderGeometry(r, r, 0.02, 16).rotateX(Math.PI / 2), 0x3a3e46, sx, y, 0.085);
+    }
+    const sign = add(new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.7), new THREE.MeshStandardMaterial({ map: canvasTex(512, 190, (g, w, h) => {
+      const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, '#ff3d7f'); gr.addColorStop(0.5, '#ffa800'); gr.addColorStop(1, '#1fc8d8');
+      g.fillStyle = '#101218'; g.fillRect(0, 0, w, h); g.fillStyle = gr; g.fillRect(0, h - 16, w, 16);
+      g.strokeStyle = gr; g.lineWidth = 5; g.beginPath(); for (let x = 0; x <= w; x += 8) g.lineTo(x, 120 + Math.sin(x * 0.05) * 10 * Math.sin(x * 0.013)); g.stroke();
+      g.font = '800 74px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.fillStyle = '#ffffff'; g.fillText('LIVE DJ', w / 2, 82);
+      g.font = '700 24px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillStyle = '#ffcf3a'; if ('letterSpacing' in g) g.letterSpacing = '6px'; g.fillText('SAND SESSIONS', w / 2, 158);
+    }), roughness: 0.6, emissive: 0xffffff, emissiveIntensity: 0.08 })), false, false);
+    sign.position.copy(new V3(0, 0.5, 0.305).applyMatrix4(M)); sign.material.emissiveMap = sign.material.map;
+  }
+  add(new THREE.Mesh(mergeAll(furn), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.15 })), true, true);
+}
+// ================================================================== prints in the sand
+// Footprints where a foot comes down (and a drag where it slides), and the hollows a dive or a fall leaves: hands,
+// knees, hips and chest. Drawn into one canvas laid over the sand round the court, as soft hollows shaded on the
+// side toward the sun with a lit far wall and a rim of thrown-up sand; they fade over a minute or two and are raked
+// flat for every match. Only on the beach, only for the players in play, never during a replay.
+const PRINT = { x0: -7.5, z0: -11.5, w: 15, d: 23, ppm: 48 }; // the court and 3.5 m round it
+const printCv = document.createElement('canvas'); printCv.width = PRINT.w * PRINT.ppm; printCv.height = PRINT.d * PRINT.ppm;
+const printG = printCv.getContext('2d');
+const printTex = new THREE.CanvasTexture(printCv); printTex.colorSpace = THREE.SRGBColorSpace; printTex.anisotropy = 4;
+const printMesh = new THREE.Mesh(new THREE.PlaneGeometry(PRINT.w, PRINT.d),
+  new THREE.MeshStandardMaterial({ map: printTex, transparent: true, depthWrite: false, roughness: 1, metalness: 0, envMapIntensity: 0.6, polygonOffset: true, polygonOffsetFactor: -1 }));
+printMesh.rotation.x = -Math.PI / 2; printMesh.position.set(PRINT.x0 + PRINT.w / 2, 0.003, PRINT.z0 + PRINT.d / 2); printMesh.receiveShadow = true;
+beachVenue.add(printMesh);
+let printDirty = false, printUploaded = 0, printFadedAt = 0;
+// toward the sun, in canvas space (x = world x, y = world z): shadows fall on the sun side of a hollow
+const SUN_C = new THREE.Vector2(-9, 13).normalize();
+function clearPrints() { printG.clearRect(0, 0, printCv.width, printCv.height); printDirty = true; if (BM) { BM.t = -1; BM.mesh.visible = false; } }
+// the ball's mark where it hit the sand: drawn on a small decal of its own first, so a replay can show it appear at the
+// moment of impact, then pressed into the sand canvas at the next serve
+BM = { cv: document.createElement('canvas'), t: -1, p: new V3() };
+BM.cv.width = BM.cv.height = 128; BM.g = BM.cv.getContext('2d');
+BM.tex = new THREE.CanvasTexture(BM.cv); BM.tex.colorSpace = THREE.SRGBColorSpace;
+BM.mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.8), new THREE.MeshStandardMaterial({ map: BM.tex, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }));
+BM.mesh.rotation.x = -Math.PI / 2; BM.mesh.visible = false; BM.mesh.receiveShadow = true; beachVenue.add(BM.mesh);
+function ballMark(p, v) {
+  commitBallMark();
+  const F = { x0: p.x - 0.4, z0: p.z - 0.4, ppm: 160 }, sp = Math.hypot(v.x, v.z), fx = sp > 0.1 ? v.x / sp : 0, fz = sp > 0.1 ? v.z / sp : 0;
+  BM.g.clearRect(0, 0, 128, 128);
+  for (const d of [1.2, 1]) hollow(BM.g, p.x, p.z, Math.atan2(-v.x, v.z), 0.2 + Math.min(sp, 20) * 0.006, 0.22, d, F); // a deep, crisp crater
+  for (let k = 0; k < 30; k++) { // sand thrown on, mostly the way the ball was going
+    const d = 0.12 + Math.random() * 0.22, a = (Math.random() - 0.5) * 2.2;
+    const q = sp > 0.1 ? [p.x + (fx * Math.cos(a) - fz * Math.sin(a)) * d, p.z + (fx * Math.sin(a) + fz * Math.cos(a)) * d] : [p.x + Math.cos(k) * d, p.z + Math.sin(k) * d];
+    softBlob(BM.g, (q[0] - F.x0) * F.ppm, (q[1] - F.z0) * F.ppm, 1.2 + Math.random() * 1.5, 1.2 + Math.random() * 1.5, Math.random() < 0.75 ? '252,246,230' : '110,86,52', 0.65);
+  }
+  BM.tex.needsUpdate = true; BM.p.copy(p); BM.t = now; BM.mesh.position.set(p.x, 0.0045, p.z);
+}
+function commitBallMark() {
+  if (!BM || BM.t < 0) return;
+  printG.drawImage(BM.cv, (BM.p.x - 0.4 - PRINT.x0) * PRINT.ppm, (BM.p.z - 0.4 - PRINT.z0) * PRINT.ppm, 0.8 * PRINT.ppm, 0.8 * PRINT.ppm);
+  printDirty = true; BM.t = -1; BM.mesh.visible = false;
+}
+function updateBallMark() { if (BM && BM.t >= 0) BM.mesh.visible = BEACH && (state !== 'replay' || (replay && replay.pt >= BM.t)); }
+// a soft-edged ellipse (radial gradient), in mark-local coordinates
+function softBlob(g, x, y, rx, ry, rgb, a) {
+  if (a <= 0.003 || rx <= 0 || ry <= 0) return;
+  g.save(); g.translate(x, y); g.scale(rx, ry);
+  const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+  gr.addColorStop(0, `rgba(${rgb},${a})`); gr.addColorStop(0.6, `rgba(${rgb},${a * 0.9})`); gr.addColorStop(1, `rgba(${rgb},0)`);
+  g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 1, 0, Math.PI * 2); g.fill(); g.restore();
+}
+// a hollow `len` long and `wid` wide (metres) at world (x, z), its long axis along `ang` (canvas radians: local +y
+// points along (-sin, cos)); depth 0..1
+function hollow(g, x, z, ang, len, wid, depth, F = PRINT) {
+  const P = F.ppm, L = (len * P) / 2, W = (wid * P) / 2, c = Math.cos(-ang), s = Math.sin(-ang);
+  const lx = SUN_C.x * c - SUN_C.y * s, ly = SUN_C.x * s + SUN_C.y * c; // the sun's way, in mark space
+  g.save(); g.translate((x - F.x0) * P, (z - F.z0) * P); g.rotate(ang);
+  softBlob(g, -lx * W * 0.3, -ly * L * 0.3, W * 1.3, L * 1.2, '245,235,210', 0.1 * depth);    // thrown-up rim, mostly on the lit side
+  softBlob(g, 0, 0, W, L, '150,120,80', 0.32 * depth);                                           // the hollow
+  softBlob(g, lx * W * 0.3, ly * L * 0.3, W * 0.78, L * 0.82, '96,72,42', 0.42 * depth);           // its wall in shade
+  softBlob(g, -lx * W * 0.5, -ly * L * 0.5, W * 0.4, L * 0.45, '245,236,214', 0.12 * depth);    // the far wall, lit
+  g.restore();
+}
+// a bare footprint: heel and forefoot, deeper at the ball when running; a run kicks a little spray out behind
+function footprint(x, z, dx, dz, speed) {
+  const ang = Math.atan2(-dx, dz), fx = -Math.sin(ang), fz = Math.cos(ang), d = Math.min(1, 0.65 + speed * 0.08);
+  hollow(printG, x - fx * 0.07, z - fz * 0.07, ang, 0.11, 0.085, d * (speed > 3 ? 0.75 : 1));
+  hollow(printG, x + fx * 0.05, z + fz * 0.05, ang, 0.15, 0.11, Math.min(1, d * (speed > 3 ? 1.2 : 0.9)));
+  if (speed > 3) for (let k = 0; k < 7; k++) {
+    const b = 0.12 + Math.random() * 0.2, sx = x - fx * b + (Math.random() - 0.5) * 0.14, sz = z - fz * b + (Math.random() - 0.5) * 0.14;
+    softBlob(printG, (sx - PRINT.x0) * PRINT.ppm, (sz - PRINT.z0) * PRINT.ppm, 1.2, 1.2, Math.random() < 0.5 ? '255,246,226' : '110,86,52', 0.35);
+  }
+  printDirty = true;
+}
+const _sa = new V3(), _sb = new V3();
+function stampSand(pl) {
+  const r = pl.mesh?.rig; if (!r || !pl.cur) return;
+  const st = pl.sand || (pl.sand = {});
+  const sp = Math.hypot(pl.vel.x, pl.vel.z);
+  // feet: the soles' contact points (the shoes are hidden on the beach but still ride the feet)
+  for (const sh of r.shoes || []) {
+    const pts = sh.userData.pts; let lo = Infinity;
+    for (const p of pts) { _sa.copy(p).applyMatrix4(sh.matrixWorld); if (_sa.y < lo) lo = _sa.y; }
+    const k = sh.id, f = st[k] || (st[k] = { down: false, x: 1e3, z: 1e3 });
+    const down = lo < (f.down ? 0.05 : 0.03) && (pl.jumpY || 0) < 0.03;
+    if (down) {
+      _sa.copy(pts[0]).applyMatrix4(sh.matrixWorld); _sb.copy(pts[3]).applyMatrix4(sh.matrixWorld);
+      const cx = (_sa.x + _sb.x) / 2, cz = (_sa.z + _sb.z) / 2;
+      // a new print only where the foot hasn't just been: standing and shuffling doesn't bury the sand in prints
+      if (Math.hypot(cx - f.x, cz - f.z) > (f.down ? 0.16 : 0.1)) { footprint(cx, cz, _sb.x - _sa.x, _sb.z - _sa.z, sp); f.x = cx; f.z = cz; }
+    }
+    f.down = down;
+  }
+  // the body on the sand: a dive, a sprawl, getting up. Each part leaves a hollow when it's low enough and has moved
+  // on since its last one, so a slide ploughs a trough.
+  const B = r.bones, mark = (key, p, ang, len, wid, depth) => {
+    const m = st[key];
+    if (m && Math.hypot(p.x - m.x, p.z - m.z) < Math.min(len, wid) * 0.45) return;
+    hollow(printG, p.x, p.z, ang, len, wid, depth); st[key] = { x: p.x, z: p.z }; printDirty = true;
+  };
+  const pel = B.pelvis?.getWorldPosition(_sa), chest = B.spine_03?.getWorldPosition(_sb);
+  if (pel && chest) {
+    const ang = Math.atan2(-(chest.x - pel.x), chest.z - pel.z), down = chest.y < 0.21 || pel.y < 0.2; // the bones ride ~0.12 m behind the skin
+    if (down) {
+      // the torso, chest to hips, as one trough; the first touch throws sand out round the chest
+      const mid = _sa.clone().add(_sb).multiplyScalar(0.5), len = Math.hypot(chest.x - pel.x, chest.z - pel.z) + 0.4;
+      if (!st.torsoIn) {
+        for (let k = 0; k < 26; k++) { const a = Math.random() * 6.28, d = 0.28 + Math.random() * 0.35;
+          softBlob(printG, (chest.x + Math.cos(a) * d - PRINT.x0) * PRINT.ppm, (chest.z + Math.sin(a) * d - PRINT.z0) * PRINT.ppm, 1 + Math.random() * 1.2, 1 + Math.random() * 1.2, Math.random() < 0.85 ? '250,242,222' : '120,95,60', 0.4); }
+        st.torso = null;
+      }
+      mark('torso', mid, ang, len, 0.4, 1);
+      mark('torso2', mid, ang, len * 0.8, 0.3, 0.6);
+    }
+    st.torsoIn = down;
+  }
+  for (const s of ['l', 'r']) {
+    const hand = palmOf(r, s); if (hand.y < 0.07) mark('hand' + s, hand, Math.atan2(-pl.vel.x, pl.vel.z), 0.17, 0.1, 0.75);
+    const knee = B['calf_' + s]?.getWorldPosition(_sa); if (knee && knee.y < 0.1) mark('knee' + s, knee, Math.atan2(-pl.vel.x, pl.vel.z), 0.13, 0.11, 0.7);
+  }
+}
+function updateSand() {
+  if (!BEACH || state === 'replay' || !modelsReady) return;
+  for (const t of teams) for (const pl of t.players) stampSand(pl);
+  const w = performance.now() / 1000;
+  if (w - printFadedAt > 4) { // prints soften and blow over: take a little off everything every few seconds
+    printFadedAt = w; printG.globalCompositeOperation = 'destination-out'; printG.fillStyle = 'rgba(0,0,0,0.06)';
+    printG.fillRect(0, 0, printCv.width, printCv.height); printG.globalCompositeOperation = 'source-over'; printDirty = true;
+  }
+  if (printDirty && w - printUploaded > 0.12) { printTex.needsUpdate = true; printDirty = false; printUploaded = w; }
+}
+// switch between the arena and the beach: court size, the pair in play, kit, venue and daylight
+function courtVisibility() {
+  if (!beachVenue) return;
+  for (const o of INDOOR_ONLY) o.visible = !BEACH;
+  beachVenue.visible = BEACH;
+  for (const t of teams) for (const pl of t.roster) {
+    if (pl.mesh?.g) pl.mesh.g.visible = !BEACH || t.players.includes(pl);
+    for (const sh of pl.mesh?.rig?.shoes || []) sh.visible = !BEACH;
+    if (pl.mesh?.rig?.shades) pl.mesh.rig.shades.visible = BEACH;
+    if (pl.bottle) pl.bottle.visible = false;
+  }
+  for (const bp of benchPeople) bp.mesh.g.visible = !BEACH;
+  for (const o of officials) if (o.mesh.rig.beachGear) o.mesh.rig.beachGear.visible = BEACH;
+  for (const o of officials) if (o.role === 'dj') o.mesh.g.visible = BEACH;
+  for (const o of COURT_EDGE) o.position.x = Math.sign(o.position.x) * HALF_W;
+  floorMirror.visible = gfx.mirror && !BEACH;
+}
+const hemi = scene.children.find((o) => o.isHemisphereLight);
+function applyCourt() {
+  BEACH = settings.court === 'beach';
+  HALF_W = BEACH ? 4 : 4.5; HALF_L = BEACH ? 8 : 9;
+  SET_SPOT = BEACH ? [0.2, 1.7] : [1.3, 0.85];
+  KIT_BEACH.value = BEACH ? 1 : 0;
+  clearPrints();
+  for (const t of teams) {
+    for (const pl of t.roster) if (pl.libero && t.libEntry) { const off = pl.mesh; pl.mesh = t.libEntry.mesh; t.libEntry.mesh = off; pl.libero = false; }
+    t.players = BEACH ? t.roster.slice(0, 2) : t.roster;
+    t.srv = 0; t.active = null; t.blockPlan = null; t.intendedHitter = null;
+  }
+  humanPlayer = null;
+  scene.background.setHex(BEACH ? 0xbfe0f5 : 0x05070d);
+  scene.fog.color.setHex(BEACH ? 0xcfe6f5 : 0x05070d); scene.fog.near = BEACH ? 70 : 38; scene.fog.far = BEACH ? 190 : 95;
+  scene.environment = BEACH ? beachEnv : indoorEnv;
+  if (hemi) { hemi.color.setHex(BEACH ? 0xbfe3ff : 0xdfe8ff); hemi.groundColor.setHex(BEACH ? 0xd9c49a : 0x3a2414); hemi.intensity = BEACH ? 0.9 : 0.35; }
+  sun.color.setHex(BEACH ? 0xfff1dc : 0xfff4e6); sun.intensity = BEACH ? 3.3 : 2.6; sun.position.set(BEACH ? -9 : 4, BEACH ? 28 : 26, BEACH ? 13 : 8);
+  renderer.toneMappingExposure = BEACH ? 0.95 : 0.92;
+  courtVisibility();
+  const k = document.querySelector('#menu .kicker'); if (k) k.textContent = BEACH ? 'Beach volleyball · 2 on 2 · on the sand' : 'Arcade volleyball · 6 on 6 · 5-1 system';
+  const mix = $('#squad-mixed small'); if (mix) mix.textContent = BEACH ? '1 woman, 1 man' : '3 women, 3 men';
+  const full = $('#match-full small'); if (full) full.textContent = BEACH ? 'Best of 3, to 21' : 'Best of 3, to 25';
+}
+applyCourt();
 // The replay depth-of-field reads a depth render of the scene in which every mesh is solid. The net (a see-through
 // texture) and the glass rails came out as walls there, so a shot across the net put the play at the net's depth and
 // blurred it. Hide see-through meshes for that depth render only.
