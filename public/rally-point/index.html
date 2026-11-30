@@ -384,7 +384,7 @@ let BEACH = false; // settings.court === 'beach', applied between rallies by app
 let INDOOR_ONLY = [], COURT_EDGE = [], beachVenue = null, indoorEnv = null, beachEnv = null; // filled once the arena is built
 // the beach's sea breeze: a clock in seconds for the palm sway (SWAY_GLSL) and the way it blows (off the sea, far end)
 const WIND = { value: 0 }, WIND_DIR = { value: new THREE.Vector3(0.35, 0, 1).normalize() };
-let BEACH_SEATS = [[], []], BM = null; // the chairs players sit in between sets; the ball's mark in the sand
+let BEACH_SEATS = [[], []], BM = null, NAME_SIGNS = []; // the chairs players sit in between sets; the ball's mark in the sand
 const DJ_SPOT = { x: 4.2, z: -12.35 }; // where the beach DJ stands, behind the far end line
 // aSway = (how much of the tree's lean this vertex takes, how far along a frond it is, the tree's phase, the frond's)
 const SWAY_GLSL = `
@@ -3981,6 +3981,22 @@ function addHandBottle(inner, bones, tpl) {
   r.inner.add(b); b.updateMatrixWorld(true); hand.attach(b); b.visible = false;
   return b;
 }
+// the boards behind the beach chairs: the player who sits there, number and name, in the team's colours
+function updateNameSigns() {
+  for (const sg of NAME_SIGNS) {
+    const pl = teams[sg.ti].players[sg.j]; if (!pl) continue;
+    const g = sg.cv.getContext('2d'), w = sg.cv.width, h = sg.cv.height, c = '#' + sg.hex.toString(16).padStart(6, '0');
+    g.fillStyle = sg.ti ? '#0d1f4a' : '#141518'; g.fillRect(0, 0, w, h);
+    g.fillStyle = c; g.fillRect(0, 0, 92, h); g.fillRect(0, h - 10, w, 10);
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = sg.ti ? '#ffffff' : '#141518';
+    g.font = '800 64px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillText(String(NUMBERS[sg.ti][pl.idx]), 46, h / 2);
+    const name = playerName(pl); g.fillStyle = '#ffffff';
+    let fs = 62; g.font = `800 ${fs}px "Barlow Condensed", "Arial Narrow", sans-serif`;
+    while (g.measureText(name).width > w - 112 && fs > 30) { fs -= 4; g.font = `800 ${fs}px "Barlow Condensed", "Arial Narrow", sans-serif`; }
+    g.fillText(name, 92 + (w - 92) / 2, h / 2 - 2);
+    sg.tex.needsUpdate = true;
+  }
+}
 // ---- before a beach match: the camera flies round the court, then visits each player in turn (visitors first,
 // then your pair) while they pose, spin to show the name on their back and celebrate, and the DJ calls them out.
 // A tap skips it.
@@ -3989,6 +4005,7 @@ let introT0 = 0, introList = [], introPhase = -1;
 const playerName = (pl) => (isEllie(pl.team, pl.idx) ? 'ELLIE' : NAMES[pl.team.idx][pl.idx]);
 const spoken = (n) => n.charAt(0) + n.slice(1).toLowerCase();
 function startIntro() {
+  updateNameSigns();
   state = 'intro'; introT0 = now; introPhase = -1;
   introList = [...away.players, ...home.players];
   for (const t of teams) t.players.forEach((pl, j) => {
@@ -5494,6 +5511,7 @@ function freezeStatics() {
     const geos = list.map((o) => { o.updateMatrixWorld(true); return o.geometry.clone().applyMatrix4(o.matrixWorld); });
     const m = new THREE.Mesh(mergeGeos(geos), list[0].material);
     m.castShadow = list[0].castShadow; m.receiveShadow = list[0].receiveShadow; m.renderOrder = list[0].renderOrder; m.layers.mask = list[0].layers.mask;
+    m.userData.both = !!list[0].userData.both; // (the key keeps both-court pieces apart) the beach keeps its net posts and ref stand
     for (const o of list) scene.remove(o);
     scene.add(m); merged += list.length - 1;
   }
@@ -5740,6 +5758,17 @@ freezeStatics();
     const shade = add(new THREE.Mesh(new THREE.ConeGeometry(1.6, 0.45, 12, 1, true), canvasMat(hex)), true); shade.position.set(x, 2.55, z);
     for (const dz of [-0.47, 0.47]) BEACH_SEATS[ti].push(chair(x + 0.05, z + dz * s, -Math.PI / 2, hex)); // nearer the net first
     cooler(x + 0.82, z, -Math.PI / 2, ti ? 0x2f6fe0 : 0xe8542f);
+    // a name board on two stakes behind each chair, facing the court (names drawn by updateNameSigns)
+    for (const [j, dz] of [[0, -0.47], [1, 0.47]]) {
+      const sz = z + dz * s, sx = x + 0.5;
+      for (const e of [-0.24, 0.24]) furn.push(colAttr(new THREE.BoxGeometry(0.03, 1.25, 0.03).translate(sx + 0.02, 0.62, sz + e), 0x7a5a3a));
+      furn.push(colAttr(new THREE.BoxGeometry(0.02, 0.28, 0.62).translate(sx + 0.012, 1.08, sz), 0x23262d));
+      const cv = document.createElement('canvas'); cv.width = 320; cv.height = 128;
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+      const board = add(new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.24), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 })), false, false);
+      board.rotation.y = -Math.PI / 2; board.position.set(sx, 1.08, sz);
+      NAME_SIGNS.push({ ti, j, cv, tex, hex });
+    }
   }
   // the DJ's booth behind the far end line: a draped table with two decks, a mixer and a laptop, and a speaker on
   // a stand either side. The DJ (an official, role 'dj') stands behind it.
@@ -5921,6 +5950,7 @@ function applyCourt() {
   SET_SPOT = BEACH ? [0.2, 1.7] : [1.3, 0.85];
   KIT_BEACH.value = BEACH ? 1 : 0;
   clearPrints();
+  if (BEACH) updateNameSigns();
   for (const t of teams) {
     for (const pl of t.roster) if (pl.libero && t.libEntry) { const off = pl.mesh; pl.mesh = t.libEntry.mesh; t.libEntry.mesh = off; pl.libero = false; }
     t.players = BEACH ? t.roster.slice(0, 2) : t.roster;
