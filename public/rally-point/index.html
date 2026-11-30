@@ -826,7 +826,7 @@ const _elb = new THREE.Matrix4(), _elbUp = new THREE.Matrix4().makeTranslation(0
 const SKINS = [0xf1c9a5, 0xd8a47f, 0xb27650, 0x8a5a3b, 0x5e3b25];
 const FAN_HOME = [0x141518, 0xffa800, 0x141518, 0xe9edf5], FAN_AWAY = [0x2f6fe0, 0x2f6fe0, 0xe9edf5, 0x0d1f4a];
 const FAN_MIX = [0x26304f, 0x5b6684, 0x323d63, 0xc43d58, 0x111318, 0x7a2a2a, 0x2c5e8a, 0xe9edf5, 0xffcf3a];
-const CROWD_HAIR = [0x1a1410, 0x2a1a10, 0x5a3a20, 0xb08850, 0x0f0d0c, 0x8a8a8a];
+const CROWD_HAIR = [0x1a1410, 0x2a1a10, 0x5a3a20, 0xb08850, 0x0f0d0c, 0x8a8a8a, 0xe8c983, 0xf2dca6, 0xd6aa66];
 const PANTS = [0x2b3a55, 0x1f2a40, 0x15161a, 0x3a3a3e, 0x7a6a4e, 0x4a5568, 0x2a2f3a];
 let signCount = 0;
 crowdSeats.forEach((s, i) => {
@@ -1270,6 +1270,15 @@ const HAIR_FILES = ['hair_long', 'hair_buns', 'hair_buzzedfemale', 'hair_simplep
 const HAIR_STYLE = { M: [['hair_simpleparted'], ['hair_buzzed'], ['hair_buzzed', 'hair_beard'], ['hair_simpleparted', 'hair_beard'], ['hair_buzzed'], ['hair_simpleparted']],
   F: [['hair_long'], ['hair_buns'], ['hair_buzzedfemale'], ['hair_buns'], ['hair_long'], ['hair_buns']] };
 const HAIR_COLS = [0x2a1a10, 0x1a1410, 0x5a3a20, 0xb08850, 0x3a2418, 0x0f0d0c, 0x8a5a30];
+// blonds: platinum, golden, honey, dark blond, strawberry. The colour tints a fairly dark hair texture, so these are
+// lifted (HAIR_BLOND_GAIN) to read as blond rather than brown on screen.
+const HAIR_BLOND = [0xf6e6b8, 0xf0cf86, 0xe3b46a, 0xcfa25e, 0xd99a5c], HAIR_BLOND_GAIN = [1.3, 1.9, 1.9, 1.8, 1.7]; // platinum lifted least, or it clips to white
+// about a third of players are blond (fair-skinned ones); everyone else draws from the darker range
+function hairColourFor(team, i, M, tone) {
+  const fair = TONES[tone][0] === 0, h = (i * 7 + team.idx * 5 + (M ? 1 : 0)) % 10;
+  return fair && h < 3 ? HAIR_BLOND[(i * 3 + team.idx * 2) % HAIR_BLOND.length] : HAIR_COLS[(i * 3 + team.idx + (M ? 0 : 2)) % HAIR_COLS.length];
+}
+const tintHair = (mat, hex) => { mat.color.setHex(hex); const b = HAIR_BLOND.indexOf(hex); if (b >= 0) mat.color.multiplyScalar(HAIR_BLOND_GAIN[b]); };
 // skin tone: which texture (0 light, 1 dark) and a tint
 const TONES = [[0, [1, 1, 1]], [0, [0.96, 0.86, 0.78]], [1, [1.25, 1.12, 1.02]], [1, [1, 1, 1]], [1, [0.8, 0.76, 0.74]], [0, [0.9, 0.76, 0.64]]];
 const RIG_ORDER = ['root', 'pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head',
@@ -1615,13 +1624,13 @@ function makeModelPlayer(team, i) {
   inner.traverse((o) => { if (o.isBone) bones[o.name] = o; });
   const tone = (i * 2 + team.idx * 3) % TONES.length;
   const gear = playerGear(team, i);
-  const hairCol = HAIR_COLS[(i * 3 + team.idx + (M ? 0 : 2)) % HAIR_COLS.length];
+  const hairCol = hairColourFor(team, i, M, tone);
   let bodyMesh = null;
   inner.traverse((o) => {
     if (!o.isSkinnedMesh) return;
     o.castShadow = true; o.frustumCulled = false;
     if (/Superhero/i.test(o.material.name)) { o.material = kitMaterial(o.material, team, sex, tone, tpl.lm, gear); bodyMesh = o; }
-    else if (/Hair/i.test(o.material.name)) { o.material = o.material.clone(); o.material.color.setHex(hairCol); }
+    else if (/Hair/i.test(o.material.name)) { o.material = o.material.clone(); tintHair(o.material, hairCol); }
   });
   // hair: skinned to the same skeleton names, so rebind it to this body's bones
   for (const h of HAIR_STYLE[sex][(i + team.idx * 2) % 6]) {
@@ -1632,7 +1641,7 @@ function makeModelPlayer(team, i) {
       const sk = new THREE.Skeleton(o.skeleton.bones.map((b) => bones[b.name] || b), o.skeleton.boneInverses);
       const mesh = o; mesh.removeFromParent();
       mesh.bind(sk, mesh.bindMatrix);
-      mesh.material = mesh.material.clone(); mesh.material.color.setHex(hairCol);
+      mesh.material = mesh.material.clone(); tintHair(mesh.material, hairCol);
       mesh.castShadow = true; mesh.frustumCulled = false;
       (bodyMesh?.parent || inner).add(mesh);
     });
