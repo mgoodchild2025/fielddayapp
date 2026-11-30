@@ -89,6 +89,16 @@ const nextConfig = {
       { source: '/rally-point', headers: [{ key: 'Content-Security-Policy', value: rallyPointCsp }] },
       { source: '/rally-point/:path*', headers: [{ key: 'Content-Security-Policy', value: rallyPointCsp }] },
       { source: '/rally-point/models/:file*', headers: [{ key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' }] },
+      // its service worker (public/rally-point-sw.js) caches three.js and the fonts for offline play, so ITS policy —
+      // a worker's fetches follow the worker script's CSP, not the page's — lets it reach those two origins; never cached
+      // itself, so a new version is picked up on the next visit
+      {
+        source: '/rally-point-sw.js',
+        headers: [
+          { key: 'Content-Security-Policy', value: "default-src 'self'; connect-src 'self' https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com" },
+          { key: 'Cache-Control', value: 'no-cache' },
+        ],
+      },
     ]
   },
   async rewrites() {

@@ -1,0 +1,63 @@
+// Rally Point's service worker: makes fielddayapp.ca/rally-point start fast and work offline once installed.
+// It lives at the site root only so its scope can be '/rally-point' (the page has no trailing slash, and a worker's
+// folder caps its scope); it is registered with that scope and never controls any other page.
+//
+//   the page (/rally-point)            network first (3 s), then the cached copy, so a deploy shows up on the next launch
+//   /rally-point/models, icons, ...    cached on install; served from cache, refreshed in the background
+//   three.js on jsDelivr               pinned version URLs never change: cache first
+//   Google Fonts                       cache first, refreshed in the background
+const CACHE = 'rally-point-v1';
+const PAGE = '/rally-point';
+const PRECACHE = [
+  PAGE, '/rally-point/manifest.webmanifest',
+  '/rally-point/icons/icon-192.png', '/rally-point/icons/icon-512.png', '/rally-point/icons/apple-touch-icon.png',
+  ...['anim_f.json', 'anim_m.json', 'eye.jpg', 'f_dark.jpg', 'f_light.jpg', 'f_normal.png', 'female.json', 'hair1.png', 'hair2.png',
+    'hair_beard.json', 'hair_buns.json', 'hair_buzzed.json', 'hair_buzzedfemale.json', 'hair_long.json', 'hair_simpleparted.json',
+    'm_dark.jpg', 'm_light.jpg', 'm_normal.png', 'male.json'].map((f) => `/rally-point/models/${f}`),
+];
+
+self.addEventListener('install', (e) => {
+  // a model that fails to fetch must not sink the install: cache what arrives, the rest fills in at runtime
+  e.waitUntil(caches.open(CACHE).then((c) => Promise.all(PRECACHE.map((u) => c.add(u).catch(() => {})))).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', (e) => {
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('rally-point-') && k !== CACHE).map((k) => caches.delete(k))))
+    .then(() => self.clients.claim()));
+});
+
+const cacheFirst = async (req) => {
+  const c = await caches.open(CACHE), hit = await c.match(req);
+  if (hit) return hit;
+  const res = await fetch(req);
+  if (res.ok || res.type === 'opaque') c.put(req, res.clone());
+  return res;
+};
+const staleWhileRevalidate = async (req, e) => {
+  const c = await caches.open(CACHE), hit = await c.match(req);
+  const fresh = fetch(req).then((res) => { if (res.ok) c.put(req, res.clone()); return res; }).catch(() => null);
+  if (hit) { e.waitUntil(fresh); return hit; }
+  return (await fresh) || Response.error();
+};
+const networkFirst = async (req) => {
+  const c = await caches.open(CACHE);
+  try {
+    const res = await Promise.race([fetch(req), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 3000))]);
+    if (res.ok && !res.redirected) c.put(PAGE, res.clone());
+    return res;
+  } catch {
+    return (await c.match(PAGE)) || Response.error();
+  }
+};
+
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin === self.location.origin) {
+    if (req.mode === 'navigate' && (url.pathname === PAGE || url.pathname === PAGE + '/')) { e.respondWith(networkFirst(req)); return; }
+    if (url.pathname.startsWith('/rally-point/')) { e.respondWith(staleWhileRevalidate(req, e)); return; }
+    return;
+  }
+  if (url.hostname === 'cdn.jsdelivr.net' && url.pathname.startsWith('/npm/three@0.160.0/')) { e.respondWith(cacheFirst(req)); return; }
+  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') { e.respondWith(staleWhileRevalidate(req, e)); return; }
+});
