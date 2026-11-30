@@ -7,6 +7,7 @@ import { DiscountForm } from './discount-form'
 import { DiscountRow } from './discount-row'
 import { HelpLink } from '@/components/ui/help-link'
 import type { Metadata } from 'next'
+import { discountUseCounts } from '@/lib/discount-uses'
 
 export const metadata: Metadata = { title: 'Discount codes' }
 
@@ -43,9 +44,14 @@ export default async function AdminDiscountsPage() {
 
   // Flatten the joined league name onto each code row
 
+  // Uses = purchases holding the code (the same rule as "Used by" and every
+  // limit check) — not the old counter, which went up on each checkout attempt.
+  const useCounts = await discountUseCounts(supabase, org.id, (rawCodes ?? []).map((c) => c.id))
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const codes = (rawCodes ?? []).map((c: any) => ({
     ...c,
+    use_count: useCounts.get(c.id) ?? 0,
     league_name: (Array.isArray(c.league) ? c.league[0] : c.league)?.name ?? null,
     league: undefined,
   }))

@@ -12,6 +12,7 @@ import { sendRegistrationAdminNotification, type RegistrationPaymentMethod } fro
 import { recordAuditLog, AUDIT_ACTIONS, getAuditActor } from '@/lib/audit'
 import { getOrgTaxRates, ratesForScope, computeTax } from '@/lib/tax'
 import { registrationBasePriceCents, applyDiscountCode, teamFeeCents, countDiscountUse } from '@/lib/registration-price'
+import { discountUseCounts } from '@/lib/discount-uses'
 
 const selectOfflinePaymentSchema = z.object({
   registrationId: z.string().uuid(),
@@ -88,6 +89,7 @@ export async function selectOfflinePayment(
     .maybeSingle()
   const heldCode = existing?.discount_code_id ?? null
   const discounted = await applyDiscountCode(db, org.id, parsed.data.discountId, base.priceCents, base.isDropIn ? 'dropins' : 'leagues', {
+    purchaseKey: `r:${reg.id}`,
     leagueId: league.id,
     alreadyCounted: !!parsed.data.discountId && heldCode === parsed.data.discountId,
   })
@@ -265,6 +267,7 @@ export async function selectOfflineTeamPayment(
   const heldCode = existing?.discount_code_id ?? null
 
   const teamDiscounted = await applyDiscountCode(db, org.id, parsed.data.discountId, teamFeeCents(league), 'leagues', {
+    purchaseKey: `t:${team.id}`,
     leagueId: league.id,
     alreadyCounted: !!parsed.data.discountId && heldCode === parsed.data.discountId,
   })
@@ -416,7 +419,7 @@ const REG_PRICE_COLUMNS = 'id, price_cents, drop_in_price_cents, early_bird_pric
 async function priceWithCode(
   db: ReturnType<typeof createServiceRoleClient>,
   orgId: string,
-  reg: { league_id: string | null; registration_type: string | null },
+  reg: { id: string; league_id: string | null; registration_type: string | null },
   discountId: string,
   alreadyCounted: boolean,
 ): Promise<{ totalCents: number; taxCents: number; discountCents: number } | null> {
@@ -425,7 +428,7 @@ async function priceWithCode(
   if (!league) return null
   const base = await registrationBasePriceCents(db, orgId, league.id, league, reg.registration_type)
   const discounted = await applyDiscountCode(db, orgId, discountId, base.priceCents, base.isDropIn ? 'dropins' : 'leagues', {
-    leagueId: league.id, alreadyCounted,
+    leagueId: league.id, alreadyCounted, purchaseKey: `r:${reg.id}`,
   })
   if (!discounted.discount) return null
   const tax = computeTax(discounted.priceCents, ratesForScope(await getOrgTaxRates(db, orgId), 'registrations'))
@@ -466,11 +469,12 @@ export async function getRegistrationDiscountOptions(registrationId: string): Pr
   ])
   const currentId = latest?.discount_code_id ?? null
   const now = Date.now()
+  const used = await discountUseCounts(db, org.id, (codes ?? []).filter((c) => c.max_uses).map((c) => c.id), `r:${reg.id}`)
   const candidates = (codes ?? []).filter((c) =>
     (!c.league_id || c.league_id === reg.league_id) &&
     c.applies_to !== 'shop' &&
     (!c.expires_at || Date.parse(c.expires_at) > now) &&
-    (c.id === currentId || !c.max_uses || c.use_count < c.max_uses))
+    (c.id === currentId || !c.max_uses || (used.get(c.id) ?? 0) < c.max_uses))
 
   const options: { id: string; code: string; label: string; totalCents: number }[] = []
   for (const c of candidates) {

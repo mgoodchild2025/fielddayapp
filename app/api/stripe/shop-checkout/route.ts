@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { isCodeUsedUp } from '@/lib/discount-uses'
 import { z } from 'zod'
 import Stripe from 'stripe'
 import { createServerClient } from '@/lib/supabase/server'
@@ -174,7 +175,7 @@ export async function POST(request: NextRequest) {
     if (
       dr && dr.active &&
       (!dr.expires_at || new Date(dr.expires_at) > new Date()) &&
-      (!dr.max_uses || dr.use_count < dr.max_uses) &&
+      !(await isCodeUsedUp(db, orgId, dr)) &&
       (dr.applies_to === 'all' || dr.applies_to === 'shop')
     ) {
       discountApplied = { id: dr.id, type: dr.type, value: dr.value }

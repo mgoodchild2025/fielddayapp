@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { isCodeUsedUp } from '@/lib/discount-uses'
 import { z } from 'zod'
 import { safeRelativePath } from '@/lib/safe-redirect'
 import Stripe from 'stripe'
@@ -73,7 +74,7 @@ export async function POST(request: NextRequest) {
       .from('discount_codes').select('*').eq('id', parsed.data.discountId).eq('organization_id', org.id).maybeSingle()
     const valid = dr && dr.active
       && (!dr.expires_at || new Date(dr.expires_at) > new Date())
-      && (!dr.max_uses || dr.use_count < dr.max_uses)
+      && !(await isCodeUsedUp(db, org.id, dr, `r:${reg.id}`))
       && (dr.applies_to === 'all' || dr.applies_to === 'dropins')
       && (!dr.league_id || dr.league_id === league.id)
     if (valid) {

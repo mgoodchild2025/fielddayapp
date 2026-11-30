@@ -1,5 +1,6 @@
 import { getSeasonPassQuote } from '@/lib/season-pass'
 import { isFreePlayer } from '@/lib/free-play'
+import { isCodeUsedUp } from '@/lib/discount-uses'
 import type { createServiceRoleClient } from '@/lib/supabase/service'
 
 type Db = ReturnType<typeof createServiceRoleClient>
@@ -81,7 +82,8 @@ export async function applyDiscountCode(
   discountId: string | null | undefined,
   priceCents: number,
   scope: 'leagues' | 'dropins',
-  opts: { leagueId: string | null; alreadyCounted?: boolean },
+  /** purchaseKey: this purchase ('r:<registrationId>' / 't:<teamId>'), left out of the usage count. */
+  opts: { leagueId: string | null; alreadyCounted?: boolean; purchaseKey?: string },
 ): Promise<{ priceCents: number; discount: { id: string; type: string; value: number; cents: number } | null }> {
   if (!discountId || priceCents <= 0) return { priceCents, discount: null }
   const { data: d } = await db
@@ -93,7 +95,7 @@ export async function applyDiscountCode(
   if (
     !d || !d.active ||
     (d.expires_at && new Date(d.expires_at) <= new Date()) ||
-    (!opts.alreadyCounted && d.max_uses && d.use_count >= d.max_uses) ||
+    (!opts.alreadyCounted && d.max_uses && await isCodeUsedUp(db, orgId, d, opts.purchaseKey)) ||
     !(d.applies_to === 'all' || d.applies_to === scope) ||
     (d.league_id && d.league_id !== opts.leagueId)
   ) return { priceCents, discount: null }

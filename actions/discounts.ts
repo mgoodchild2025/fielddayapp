@@ -8,7 +8,7 @@ import { getCurrentOrg, getOrgTimezone } from '@/lib/tenant'
 import { parseLocalToUtc } from '@/lib/format-time'
 import { assertOrgAdmin } from '@/lib/auth'
 import { createRateLimiter } from '@/lib/rate-limit'
-import { loadDiscountUses } from '@/lib/discount-uses'
+import { loadDiscountUses, isCodeUsedUp } from '@/lib/discount-uses'
 import { formatDollars } from '@/lib/money'
 
 // Checking a code is open to guests; this bounds how fast codes can be guessed.
@@ -148,7 +148,7 @@ export async function validateDiscountCode(
   if (!data) return { valid: false, error: 'Invalid discount code' }
   if (data.expires_at && new Date(data.expires_at) < new Date())
     return { valid: false, error: 'This code has expired' }
-  if (data.max_uses && data.use_count >= data.max_uses)
+  if (await isCodeUsedUp(supabase, orgId, data))
     return { valid: false, error: 'This code has reached its usage limit' }
 
   // applies_to check: 'all' works everywhere; otherwise must match the context
