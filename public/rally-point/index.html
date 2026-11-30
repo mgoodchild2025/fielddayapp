@@ -1919,12 +1919,19 @@ function animateActor(pl, dt) {
     }
   }
   if (pl.anim.type === 'dive' && r.shoes) groundDive(pl, m, r, c, full);
-  else if (pl.handPose === 'platform' || pl.handPose === 'setHands' || pl.handPose === 'setAbsorb') {
+  else if ((pl.handPose === 'platform' && pl.platformOn) || pl.handPose === 'setHands' || pl.handPose === 'setAbsorb') {
     // close the gap: a platform has the hands together; a setter's hands sit either side of the ball
+    // Measured ACROSS the body (along the line between the shoulders), not as a plain distance: a distance can't tell
+    // hands together from hands that have crossed past each other, so it kept squeezing crossed arms tighter.
     const want = pl.handPose === 'platform' ? 0.045 : 0.2;
-    for (let it = 0; it < 3; it++) {
+    for (let it = 0; it < 4; it++) {
       m.g.updateMatrixWorld(true);
-      const err = palmOf(r, r.tpl.L).distanceTo(palmOf(r, r.tpl.R)) - want;
+      const pL = palmOf(r, r.tpl.L), pR = palmOf(r, r.tpl.R);
+      const across = r.bones['upperarm_' + r.tpl.R].getWorldPosition(new V3()).sub(r.bones['upperarm_' + r.tpl.L].getWorldPosition(_cq)).setY(0).normalize();
+      const sep = pR.clone().sub(pL).dot(across); // > 0: each hand on its own side; < 0: crossed
+      let err;
+      if (sep < 0.015) err = sep - 0.03;                                   // crossed (or edge-on): open them back out
+      else { err = pL.distanceTo(pR) - want; if (err > 0) err = Math.min(err, sep * 0.8); } // close the gap, never past each other
       if (Math.abs(err) < 0.012) break;
       const d = clamp(err * 1.4, -0.12, 0.12);
       c.shLz = clamp(c.shLz + d, -1.2, 1.0); c.shRz = clamp(c.shRz - d, -1.0, 1.2);
@@ -4294,6 +4301,9 @@ function pose(pl, dt, team) {
     } break;
     case 'dejected': if (k < 1.8 && !demo) { Object.assign(T, { headX: 0.5, lean: 0.22, shL: 0.05, shR: 0.05, elL: -0.15, elR: -0.15 }); rate = 5; } break;
   }
+  // are the arms in a platform this frame? (the hand shape can lag into a serve or a roll shot; the hands-together
+  // solver must only squeeze a real platform)
+  pl.platformOn = T.shLz === 0.42 && T.shRz === -0.42 && T.elL === 0 && T.elR === 0;
   // eyes on the ball
   const hy = 1.72 * m.g.scale.y + pl.jumpY, dh = Math.max(0.4, Math.hypot(ball.pos.x - pl.pos.x, ball.pos.z - pl.pos.z));
   T.headX += clamp(-Math.atan2(ball.pos.y - hy, dh) * 0.6, -0.7, 0.45);
