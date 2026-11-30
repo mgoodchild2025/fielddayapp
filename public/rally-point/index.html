@@ -1369,15 +1369,15 @@ const KIT_GLSL = `
   // numbers, printed on the jersey: big on the back, smaller on the chest
   if (jersey) {
     bool back = vBind.z < zMid;
-    float h = back ? (fem ? 0.17 : 0.21) : (fem ? 0.085 : 0.1), w = h * 1.25;
-    float cy = back ? uLm2.y + (fem ? 0.1 : 0.08) : neckY - (fem ? 0.12 : 0.13);
+    float h = back ? (bra ? 0.115 : fem ? 0.17 : 0.21) : (fem ? 0.085 : 0.1), w = h * 1.25;
+    float cy = back ? uLm2.y + (bra ? 0.075 : fem ? 0.1 : 0.08) : neckY - (fem ? 0.12 : 0.13); // a sports bra: a smaller number, low, with the name above it
     vec2 uv = vec2((back ? -vBind.x : vBind.x) / w + 0.5, (y - cy) / h + 0.5);
     if (!(bra && !back) && uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) { // a sports bra has its number on the back only
       vec4 nt = texture2D(uNum, uv);
       kc = mix(kc, mix(uTrim, uNumFill, nt.g), nt.a);
     }
-    if (back && !bra) { // the name, in an arc-free bar just above the number (no room on a sports bra)
-      float nh = fem ? 0.032 : 0.038, nw = nh * 6.67, ny = cy + h * 0.5 + nh * 0.5 + 0.012;
+    if (back) { // the name, in an arc-free bar just above the number
+      float nh = bra ? 0.032 : fem ? 0.032 : 0.038, nw = nh * 6.67, ny = cy + h * 0.5 + nh * 0.5 + 0.012;
       vec2 nu = vec2(-vBind.x / nw + 0.5, (y - ny) / nh + 0.5);
       if (nu.x > 0.0 && nu.x < 1.0 && nu.y > 0.0 && nu.y < 1.0) { vec4 nt = texture2D(uName, nu); kc = mix(kc, mix(uTrim, uNumFill, nt.g), nt.a); }
     }
