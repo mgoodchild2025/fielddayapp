@@ -1280,7 +1280,10 @@ function hairColourFor(team, i, M, tone) {
 }
 const tintHair = (mat, hex) => { mat.color.setHex(hex); const b = HAIR_BLOND.indexOf(hex); if (b >= 0) mat.color.multiplyScalar(HAIR_BLOND_GAIN[b]); };
 // skin tone: which texture (0 light, 1 dark) and a tint
-const TONES = [[0, [1, 1, 1]], [0, [0.96, 0.86, 0.78]], [1, [1.25, 1.12, 1.02]], [1, [1, 1, 1]], [1, [0.8, 0.76, 0.74]], [0, [0.9, 0.76, 0.64]]];
+const TONES = [[0, [1, 1, 1]], [0, [0.96, 0.86, 0.78]], [1, [1.25, 1.12, 1.02]], [1, [1, 1, 1]], [1, [0.8, 0.76, 0.74]], [0, [0.9, 0.76, 0.64]],
+  [0, [1.3, 1.78, 2.35]]]; // the last is fair: the light texture is orange-tan (~205,140,100) and the tint multiplies in linear light,
+  // so green and blue need ~2x to reach a fair peach (~240,200,170); only blond players get it
+const BASE_TONES = 6, FAIR_TONE = 6;
 const RIG_ORDER = ['root', 'pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head',
   'clavicle_l', 'upperarm_l', 'lowerarm_l', 'clavicle_r', 'upperarm_r', 'lowerarm_r',
   'thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r'];
@@ -1622,9 +1625,10 @@ function makeModelPlayer(team, i) {
   const g = new THREE.Group(); g.add(inner);
   const bones = {};
   inner.traverse((o) => { if (o.isBone) bones[o.name] = o; });
-  const tone = (i * 2 + team.idx * 3) % TONES.length;
+  const baseTone = (i * 2 + team.idx * 3) % BASE_TONES;
   const gear = playerGear(team, i);
-  const hairCol = hairColourFor(team, i, M, tone);
+  const hairCol = hairColourFor(team, i, M, baseTone);
+  const tone = HAIR_BLOND.includes(hairCol) ? FAIR_TONE : baseTone; // blonds are fair-skinned
   let bodyMesh = null;
   inner.traverse((o) => {
     if (!o.isSkinnedMesh) return;
@@ -2424,7 +2428,7 @@ function makeOfficial(spec, k) {
     if (!o.isSkinnedMesh) return;
     o.castShadow = true; o.frustumCulled = false;
     if (/Superhero/i.test(o.material.name)) o.geometry = o.geometry.clone(); // reshaped below, so not shared with the players
-    if (/Superhero/i.test(o.material.name)) { o.material = kitMaterial(o.material, kit, spec.sex, (k * 3 + 1) % TONES.length, tpl.lm); bodyMesh = o; }
+    if (/Superhero/i.test(o.material.name)) { o.material = kitMaterial(o.material, kit, spec.sex, (k * 3 + 1) % BASE_TONES, tpl.lm); bodyMesh = o; }
     else if (/Hair/i.test(o.material.name)) { o.material = o.material.clone(); o.material.color.setHex(HAIR_COLS[k % HAIR_COLS.length]); }
   });
   for (const h of spec.hair) {
