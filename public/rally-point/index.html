@@ -1992,6 +1992,32 @@ const ACT = { roll: [0.5, 1, 1, 1], tip: [0.45, 1, 1, 1], huddle: [2.4, 1, 0.9, 
   whistle: [0.8, 1, 0.1, 0], signalL: [1.9, 1, 0.1, 0], signalR: [1.9, 1, 0.1, 0], beckonL: [1.4, 1, 0.1, 0], beckonR: [1.4, 1, 0.1, 0], flagUp: [1.7, 1, 0.1, 0], flagDown: [1.7, 1, 0.15, 0],
   sit: [1e9, 1, 1, 1], dj: [1e9, 1, 0.7, 0.5], introPose: [1e9, 0, 0.15, 0] }; // the folded-arms clip does the pose
 const smooth01 = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+// the spike, as three poses the arm moves through: drawn back, at the ball, and the follow-through
+const SPIKE_BOW = { shL: -2.45, shLz: -0.75, elL: -2.0, shR: -2.95, shRz: 0.05, elR: -0.15, twist: -1.0, spine: -0.26, lean: -0.08, headX: -0.5, bodyYaw: -0.42, kneeL: 0.8, kneeR: 0.5, hipL: -0.35, hipR: -0.15 };
+const SPIKE_WHIP = { shL: -2.74, shLz: -0.08, elL: -0.03, shR: -1.1, shRz: 0.35, elR: -1.3, twist: 0.5, spine: 0.06, lean: 0.12, headX: -0.45, bodyYaw: 0.1, kneeL: 0.55, kneeR: 0.4, hipL: -0.3, hipR: -0.2 };
+const SPIKE_FOLLOW = { shL: -0.5, shLz: 0.6, elL: -0.35, shR: -0.35, shRz: 0.1, elR: -1.35, twist: 1.0, spine: 0.36, lean: 0.5, headX: 0.35, bodyYaw: 0.45, kneeL: 0.55, kneeR: 0.4, hipL: -0.3, hipR: -0.2 };
+function lerpPose(T, A, B, u) { for (const k in B) T[k] = lerp(A[k] ?? B[k], B[k], u); }
+// The hitting hand onto the ball at contact: damped least-squares steps on the hitting arm (shoulder forward,
+// shoulder out, elbow), measured on the skeleton and weighted to peak at the instant of contact. The pose alone put
+// the palm about 25 cm short of the ball.
+const _jm = new THREE.Matrix3(), _ja3 = new THREE.Matrix3(), _jy = new V3();
+function reachBall(pl, m, r, c, full, P, w) {
+  const keys = ['shL', 'shLz', 'elL'], h = 0.04;
+  for (let it = 0; it < 2; it++) {
+    m.g.updateMatrixWorld(true);
+    const p0 = palmOf(r, r.tpl.L).clone(), e = P.clone().sub(p0);
+    if (e.length() < 0.015) break;
+    const J = keys.map((k) => { c[k] += h; applyRig(m, c, true, full); m.g.updateMatrixWorld(true); const d = palmOf(r, r.tpl.L).sub(p0).divideScalar(h); c[k] -= h; return d; });
+    // y = (J Jᵀ + λ²I)⁻¹ e, then each joint moves by its column · y
+    _jm.set(J[0].x, J[1].x, J[2].x, J[0].y, J[1].y, J[2].y, J[0].z, J[1].z, J[2].z);
+    _ja3.copy(_jm).multiply(_jm.clone().transpose());
+    const el = _ja3.elements; el[0] += 0.02; el[4] += 0.02; el[8] += 0.02;
+    _jy.copy(e).applyMatrix3(_ja3.invert());
+    keys.forEach((k, i) => { c[k] += clamp(J[i].dot(_jy) * w, -0.3, 0.3); });
+    c.elL = clamp(c.elL, -2.4, 0);
+    applyRig(m, c, true, full);
+  }
+}
 // Clips and technique both bend the knees with their own idea of leg length, so measure where the soles really are
 // and stand the body on the floor whenever the player isn't jumping or diving.
 const _gp = new V3();
@@ -2118,6 +2144,21 @@ function animateActor(pl, dt) {
       }
       if (!moved) break;
       applyRig(m, c, true, full);
+    }
+  }
+  if (pl.team.idx >= 0) { // the spiking hand meets the ball: reach for the contact point either side of the hit
+    const sa = pl.team.active;
+    let P = null, dt = 9;
+    if (pl.anim.type === 'spikeAir' && sa && sa.player === pl && sa.type === 'spike' && !sa.done) { P = sa.P; dt = now - sa.tc; }
+    else if (pl.anim.type === 'swing' && pl.hitP) { P = pl.hitP; dt = now - pl.anim.t0; }
+    if (P && Math.abs(dt) < 0.22) {
+      // the ball is met above the hitter's reach (about 0.8 m from the shoulder for a 0.55 m arm): rise to it, a smooth
+      // bell either side of contact, set from the frame's own base so it never adds up
+      const bell = 0.5 + 0.5 * Math.cos(Math.PI * Math.abs(dt) / 0.22);
+      m.g.updateMatrixWorld(true);
+      const sh = r.bones['upperarm_' + r.tpl.L].getWorldPosition(new V3()), to = P.clone().sub(sh), need = clamp(to.length() - 0.55, 0, 0.45);
+      if (need > 0) { to.setLength(need * bell); m.g.position.set(pl.pos.x + to.x * 0.6, (pl.gBaseY ?? m.g.position.y) + to.y, pl.pos.z + to.z * 0.6); }
+      if (Math.abs(dt) < 0.045) reachBall(pl, m, r, c, full, P, 1 - Math.abs(dt) / 0.045); // hand on the ball, then let the follow-through go
     }
   }
   if (pl.anim.type === 'dive' && r.shoes) groundDive(pl, m, r, c, full);
@@ -3673,7 +3714,7 @@ function resolveContact(team, a, q) {
     if (human && a.late) { tgt.set(from.x + gauss() * 0.4, BALL_R, -s * rand(0.6, 1.4)); T = 0.3; } // the ball has dropped: driven into the tape
     v = launchTime(from, tgt, T);
     if (q !== 'poor') for (let i = 0; i < 14 && !clearsNet(from, v); i++) { T += 0.04; v = launchTime(from, tgt, T); }
-    setAnim(pl, 'swing'); strength = human ? 0.55 + 0.5 * pw : 1.0;
+    setAnim(pl, 'swing'); pl.hitP = from.clone(); strength = human ? 0.55 + 0.5 * pw : 1.0;
     shake = (q === 'perfect' ? 0.35 : 0.2) * (human ? 0.6 + 0.6 * pw : 1);
   }
   setBall(from, v);
@@ -4361,7 +4402,7 @@ function updatePlayers(dt) {
       pose(pl, dt, team);
       continue;
     }
-    if (pl.fakeSwingAt && now >= pl.fakeSwingAt) { pl.fakeSwingAt = null; if (pl.anim.type === 'spikeAir') setAnim(pl, 'swing'); }
+    if (pl.fakeSwingAt && now >= pl.fakeSwingAt) { pl.fakeSwingAt = null; pl.hitP = null; if (pl.anim.type === 'spikeAir') setAnim(pl, 'swing'); }
     const dc = pl.decoy;
     if (dc && (now > dc.t1 + 0.3 || ac !== team.active || !ac || ac.type !== 'spike' || ac.done)) pl.decoy = null;
     else if (dc && pl.jumpT0 < 0 && now >= dc.t0 && !(human && hasInput)) {
@@ -4544,16 +4585,13 @@ function pose(pl, dt, team) {
         const b = ease(k / 0.1);
         Object.assign(T, { shL: lerp(1.1, -2.7, b), shR: lerp(1.1, -2.8, b), elL: -0.3, elR: -0.2, lean: lerp(0.5, 0, b) });
         rate = 40;
-      } else if (spikeIn(pl) < 0.1) {
-        // the whip: the arm uncoils so it is long, high and a little in front when it meets the ball
-        Object.assign(T, { shL: -2.74, shLz: -0.08, elL: -0.03, shR: -1.1, shRz: 0.35, elR: -1.3, twist: 0.5, spine: 0.06, lean: 0.12, headX: -0.45, bodyYaw: 0.1,
-          kneeL: 0.55, kneeR: 0.4, hipL: -0.3, hipR: -0.2 });
-        rate = 75;
       } else {
-        // bow and arrow: guide arm up at the ball, hitting elbow drawn back high, shoulders open, back arched
-        Object.assign(T, { shL: -2.45, shLz: -0.75, elL: -2.0, shR: -2.95, shRz: 0.05, elR: -0.15, twist: -1.0, spine: -0.26, lean: -0.08, headX: -0.5, bodyYaw: -0.42,
-          kneeL: 0.8, kneeR: 0.5, hipL: -0.35, hipR: -0.15 });
-        rate = 36;
+        // bow and arrow, then the whip into the ball. The whip is driven by the time left to contact (not left to a
+        // spring), accelerating all the way, so the hand is still moving fast when it meets the ball; it used to
+        // arrive early and wait, which slow-motion replays made plain
+        const si = spikeIn(pl), u = si >= 0.13 ? 0 : Math.pow(1 - si / 0.13, 1.6);
+        lerpPose(T, SPIKE_BOW, SPIKE_WHIP, u);
+        rate = u > 0 ? 160 : 36;
       }
     } break;
     case 'roll': if (k < 0.5) {
@@ -4568,10 +4606,11 @@ function pose(pl, dt, team) {
       rate = 30;
     } break;
     case 'swing': if (k < 0.5) {
-      // whip: full reach at contact, torso rotates through, follow-through across the body; guide arm pulls down
-      if (k < 0.05) Object.assign(T, { shL: -2.6, shLz: -0.08, elL: -0.05, shR: -1.0, shRz: 0.4, elR: -1.4, twist: 0.7, spine: 0.15, lean: 0.2, headX: -0.3, bodyYaw: 0.25 });
-      else Object.assign(T, { shL: -0.5, shLz: 0.6, elL: -0.35, shR: -0.35, shRz: 0.1, elR: -1.35, twist: 1.0, spine: 0.36, lean: 0.5, headX: 0.35, bodyYaw: 0.45 });
-      rate = 55;
+      // straight on from the contact pose into the follow-through, fastest at the ball and slowing as it wraps across
+      // the body; the torso rotates through and the guide arm pulls down
+      const v = k < 0.17 ? 1 - Math.pow(1 - k / 0.17, 2) : 1;
+      lerpPose(T, SPIKE_WHIP, SPIKE_FOLLOW, v);
+      rate = k < 0.17 ? 140 : 55;
     } break;
     case 'block': if (k < 0.9) {
       // hands shoot straight up off the floor, then press forward over the tape at the top of the jump
