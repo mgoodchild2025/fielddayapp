@@ -225,6 +225,14 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
   min-height: 54px; padding: 0 22px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,.05);
   font-family: var(--display); font-weight: 700; font-size: 20px; letter-spacing: .08em; text-transform: uppercase;
 }
+.mixer { display: flex; flex-direction: column; gap: 12px; }
+.mrow { display: grid; grid-template-columns: 110px 1fr 44px; gap: 10px; align-items: center; }
+.mrow label { font-family: var(--display); font-weight: 700; font-size: 14px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.mrow output { text-align: right; font-variant-numeric: tabular-nums; color: var(--fg); font-weight: 600; }
+.mrow input[type=range] { width: 100%; accent-color: var(--home); min-height: 40px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips button { min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255,255,255,.04); font-weight: 600; font-size: 14px; }
+.chips button[aria-pressed="true"] { background: var(--fg); color: var(--ink); border-color: var(--fg); }
 .tin { min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: rgba(255,255,255,.06); color: var(--fg);
   font: 600 16px var(--body); text-transform: uppercase; letter-spacing: .04em; min-width: 0; box-sizing: border-box; }
 .tin:focus-visible { outline: 2px solid var(--home); outline-offset: 1px; }
@@ -314,6 +322,9 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
         <button id="squad-mixed" data-val="mixed">Mixed<small>3 women, 3 men</small></button><button id="squad-women" data-val="women">Women</button><button id="squad-men" data-val="men">Men</button>
       </div>
     </div>
+    <div class="opt"><span class="lbl" id="playAsLbl">Play as</span>
+      <div class="chips" id="playAsChips" role="group" aria-labelledby="playAsLbl"></div>
+    </div>
     <div class="opt"><span class="lbl" id="matchLbl">Match</span>
       <div class="seg" role="group" aria-labelledby="matchLbl" data-key="match">
         <button id="match-quick" data-val="quick">Quick<small>1 set to 11</small></button><button id="match-standard" data-val="standard">Standard<small>Best of 3, to 15</small></button><button id="match-full" data-val="full">Full<small>Best of 3, to 25</small></button>
@@ -330,7 +341,7 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
       <button class="toggle" id="replayToggle" role="switch" data-key="replays"><i></i>Replays of great plays</button>
       <button class="toggle" id="soundToggle" role="switch" data-key="sound"><i></i>Sound</button>
     </div>
-    <div class="actions"><button class="play" id="playBtn">Play match</button><button class="ghost" id="teamsBtn">Teams</button><button class="ghost" id="installBtn" hidden>Install app</button></div>
+    <div class="actions"><button class="play" id="playBtn">Play match</button><button class="ghost" id="teamsBtn">Teams</button><button class="ghost" id="soundBtn">Sound</button><button class="ghost" id="installBtn" hidden>Install app</button></div>
     <p class="install-hint" id="installHint" hidden>On iPhone or iPad: tap <b>Share</b> <span aria-hidden="true">⎋</span> in Safari, then <b>Add to Home Screen</b>. It opens full screen and works offline.</p>
     <dl class="howto">
       <dt>Bump / set</dt><dd>Press Action as the shrinking ring meets the ball's landing circle.</dd>
@@ -338,6 +349,7 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
       <dt>Spike</dt><dd>Your hitter approaches and jumps on their own. Hold to load the swing (longer = harder; full power takes about half a second) and release as the ball reaches your hand. More power means tighter timing: release late and you drive it into the net, early and you can only push it. Steer with the stick: up for deep, down for a short shot.</dd>
       <dt>Block</dt><dd>At the net, press to jump with their hitter. Teammates join you for double and triple blocks against big hitters.</dd>
       <dt>Dig</dt><dd>Your player dives for balls just out of reach. You still have to press on time.</dd>
+      <dt>Play as</dt><dd>Pick one player to be only them: teammates play their own touches and serves. Press Action while a teammate is about to set to call for the ball.</dd>
       <dt>Serve</dt><dd>Pick Standing (safe), Float (knuckles and dips late) or Jump serve (three-step approach, high toss, fastest but riskiest). Hold Action and release in the green; gold is perfect.</dd>
     </dl>
   </div>
@@ -352,6 +364,15 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
     <div class="opt"><span class="lbl" id="kitLbl">Uniform</span><div class="kits" id="kitGrid" role="group" aria-labelledby="kitLbl"></div></div>
     <div class="opt"><span class="lbl">Players · number and name</span><div class="roster" id="rosterRows"></div></div>
     <div class="actions"><button class="play" id="teamsDone" type="button">Done</button><button class="ghost" id="teamsReset" type="button">Reset team</button></div>
+  </div>
+</div>
+
+<div id="soundMenu" class="overlay" hidden>
+  <div class="panel">
+    <div class="kicker">Settings</div>
+    <h2>Sound</h2>
+    <div class="mixer" id="mixerRows"></div>
+    <div class="actions"><button class="play" id="soundDone" type="button">Done</button><button class="ghost" id="soundReset" type="button">Reset</button></div>
   </div>
 </div>
 
@@ -370,7 +391,7 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
       <button class="toggle" id="replayToggle2" role="switch" data-key="replays"><i></i>Replays of great plays</button>
       <button class="toggle" id="soundToggle2" role="switch" data-key="sound"><i></i>Sound</button>
     </div>
-    <div class="actions"><button class="play" id="resumeBtn">Resume</button><button class="ghost" id="quitBtn">Quit match</button></div>
+    <div class="actions"><button class="play" id="resumeBtn">Resume</button><button class="ghost" id="soundBtn2">Sound</button><button class="ghost" id="quitBtn">Quit match</button></div>
   </div>
 </div>
 
@@ -380,6 +401,7 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
     <h2 id="endTitle">You win</h2>
     <div class="final" id="endScore"></div>
     <div class="stats" id="endStats"></div>
+    <div class="opt" id="endMine" hidden></div>
     <div class="actions"><button class="play" id="againBtn">Rematch</button><button class="ghost" id="reelBtn" hidden>Watch highlights</button><button class="ghost" id="menuBtn">Menu</button></div>
   </div>
 </div>
@@ -450,6 +472,8 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
 const settings = Object.assign({ court: 'indoor', gfx: 'auto', diff: 'normal', match: 'quick', squad: 'mixed', assist: true, sound: true, zoom: true, replays: true, serveType: 'float' }, store.get('rallypoint-settings', {}));
+// volume of each kind of sound, 0..1 (the Sound screen); merged so older saved settings pick up new channels
+settings.vol = Object.assign({ master: 1, fx: 1, crowd: 1, whistle: 1, music: 1, voice: 1, ocean: 1 }, settings.vol || {});
 const hot = window.claude?.hot;
 if (hot?.data?.settings) Object.assign(settings, hot.data.settings);
 hot?.snapshot?.(() => ({ settings }));
@@ -3261,9 +3285,26 @@ const ball = { p0: new V3(), v0: new V3(), t0: 0, pos: new V3(0, 1, 0), dv: new 
 const diff = () => DIFF[settings.diff];
 const W = () => (demo ? 1 : diff().window);
 const isHuman = (pl) => !demo && pl === humanPlayer;
+// Play as one player (settings.playAs = a roster index, null = the whole team): control stays on that player; teammates
+// play their own touches and serves, and Action while a teammate is about to set calls for the ball
+function lockedPl() {
+  if (demo || settings.playAs == null) return null;
+  const pl = home.roster[settings.playAs];
+  return home.players.includes(pl) ? pl : home.players[settings.playAs % home.players.length];
+}
+const youServe = () => servingTeam === 0 && (!lockedPl() || server === lockedPl()); // your side serves and it's you serving
+let callAt = -9; // when you last called for the set
+function callPick(team, opts) {
+  const me = lockedPl();
+  if (team !== home || !me || now - callAt > 3.5) return null;
+  const o = opts.find((q) => q.pl === me);
+  return o && Math.random() < 0.9 ? o : null;
+}
 
+let pstats = null; // your player's numbers when playing as one player
 function resetStats() {
   stats = [0, 1].map(() => ({ aces: 0, kills: 0, blocks: 0, errors: 0, perfects: 0 }));
+  pstats = { kills: 0, aces: 0, blocks: 0, digs: 0, errors: 0, attacks: 0 };
 }
 resetStats();
 
@@ -3473,7 +3514,7 @@ function buildPlan(sideIdx, deadline) {
     const outBy = Math.max(Math.abs(pL.x) - HALF_W, Math.abs(pL.z) - HALF_L) - BALL_R;
     return { player: best, type, tc, P, h, n, outBy, press: null, done: false, inSpeed: velAt(tc).length(), jumpSet: !!jumpSet, pancake: flag === 'pancake',
       jumpAt: jumpSet ? tc - JUMP_T * 0.9 : tc - JUMP_T + gauss() * 0.03, readErr: gauss() * 0.9,
-      suggested: type === 'set' || type === 'bumpset' ? aiPickHitter(hitterOptions(team, best), type === 'bumpset') : null,
+      suggested: type === 'set' || type === 'bumpset' ? (callPick(team, hitterOptions(team, best)) || aiPickHitter(hitterOptions(team, best), type === 'bumpset')) : null,
       reactAt: now + (lastTeam === sideIdx ? 0.05 : (team.idx === 1 && !demo ? lerp(0.3, 0.08, diff().skill) : 0.22) + Math.random() * 0.08) };
   }
   return null;
@@ -3505,7 +3546,7 @@ function hitSpot(team, a, humanAim) {
     return { to: new V3(side * (shoot ? 2.4 : 1.8) * sd, H_SPIKE, (shoot ? 0.9 : 1.1) * sd), apex: shoot ? 4.1 : 4.7, name: team.lastSet };
   }
   if (!opts.length) return { to: new V3(-3.0 * sd, H_SPIKE, 1.0 * sd), apex: 4.9 };
-  const pick = humanAim ? currentPick(team, a, opts) : (opts.find((o) => o.pl === a.suggested?.pl) || aiPickHitter(opts, a.type === 'bumpset'));
+  const pick = humanAim ? currentPick(team, a, opts) : (callPick(team, opts) || opts.find((o) => o.pl === a.suggested?.pl) || aiPickHitter(opts, a.type === 'bumpset'));
   team.intendedHitter = pick.pl;
   const from = ball.pos, scrambled = a.type === 'bumpset' || Math.abs(from.z) > 2.3 || Math.abs(from.x - SET_SPOT[0] * sd) > 2.4;
   const st = pickSetType(team, pick.pl, pick.lane, from, scrambled);
@@ -3645,6 +3686,7 @@ function resolveContact(team, a, q) {
     const kind = an === 'set' || an === 'jumpSet' ? 'set' : an === 'tip' ? 'tip' : an === 'swing' || an === 'roll' ? (an === 'roll' ? 'tip' : 'spike') : 'bump';
     const k = kind === 'bump' ? clamp(0.45 + (a.inSpeed || 8) / 24, 0.5, 1.2) : kind === 'spike' ? pw * (q === 'perfect' ? 1.1 : 1) : 1;
     sfxContact(kind, k, from);
+    if (pl === lockedPl()) { if (a.type === 'spike') pstats.attacks++; if (a.type === 'pass' && (a.inSpeed || 0) > 12 && q !== 'shank') pstats.digs++; }
     if (BEACH && kind === 'spike' && k >= 0.85 && Math.random() < 0.8) sfxGrunt(pl, from, k); // a big swing on the sand: a grunt
     // the crowd gasps at a big dig, and goes "ooh-aah" when someone lays out for it
     if (a.type === 'pass' && (a.inSpeed || 0) > 14.5 && q !== 'shank') crowdReact(a.dive || a.pancake ? 'oohaah' : 'ooh', clamp(((a.inSpeed || 0) - 12) / 8, 0.45, 1));
@@ -3900,7 +3942,7 @@ function startServe() {
   for (const t of teams) { t.active = null; t.blockPlan = null; updateLibero(t); t.formation = serveFormation(t); }
   const team = teams[servingTeam];
   server = playerAtSpot(team, 5);
-  server.serveType = servingTeam === 0 && !demo ? settings.serveType : aiServeType();
+  server.serveType = youServe() && !demo ? settings.serveType : aiServeType();
   server.pos.set(2.6 * team.side, 0, team.side * (HALF_L + SERVES[server.serveType].back));
   server.vel.set(0, 0, 0);
   setAnim(server, 'serveReady');
@@ -3908,7 +3950,7 @@ function startServe() {
   charging = false; $('#power').hidden = true; serveSeq = null;
   aiServeAt = now + rand(1.3, 2.0);
   officialsOnServe();
-  if (!demo && servingTeam === 0) humanPlayer = server;
+  if (!demo && youServe()) humanPlayer = server;
 }
 // Toss, (approach and jump), then the hit at the planned contact point.
 function beginServe(type, p, aimX) {
@@ -3944,7 +3986,7 @@ function performServe(p, aimX, type = 'standing', from = null) {
   let spinAcc = null, curve = 0;
   if (type === 'jump') {
     // heavy topspin makes it climb then dive over the tape; sidespin (steer during the run-up, or the CPU's choice) bends it
-    curve = servingTeam === 0 && !demo ? clamp(stick().x, -1, 1) : (Math.random() < 0.5 ? (Math.random() < 0.5 ? -1 : 1) * rand(0.4, 1) : 0);
+    curve = youServe() && !demo ? clamp(stick().x, -1, 1) : (Math.random() < 0.5 ? (Math.random() < 0.5 ? -1 : 1) * rand(0.4, 1) : 0);
     const dir = new V3(to.x - from.x, 0, to.z - from.z).normalize(), lat = new V3(-dir.z, 0, dir.x);
     spinAcc = new V3(0, -(perfect ? 4.2 : 3.2), 0).addScaledVector(lat, curve * 3.6); // lat is the server's right
     let T = perfect ? 0.97 : 1.06;
@@ -3959,7 +4001,7 @@ function performServe(p, aimX, type = 'standing', from = null) {
   if (type === 'jump') {
     // spin you can see: topspin over the top, tilted by the sidespin
     const h = new V3(v.x, 0, v.z).normalize(); ball.spinAxis.set(h.z, 0, -h.x).addScaledVector(new V3(0, 1, 0), -curve * 0.7).normalize();
-    if (Math.abs(curve) > 0.35 && servingTeam === 0 && !demo) feedback(curve > 0 ? 'Curving right' : 'Curving left', 'c-home');
+    if (Math.abs(curve) > 0.35 && youServe() && !demo) feedback(curve > 0 ? 'Curving right' : 'Curving left', 'c-home');
   }
   if (type === 'float') {
     // no spin: the air pushes the ball around. Every fifth of a second or so the push changes direction,
@@ -4027,6 +4069,11 @@ function endRally(winner, reason) {
   if (reason === 'kill' || reason === 'tooled' || reason === 'tip') stats[winner].kills++;
   if (reason === 'stuff') stats[winner].blocks++;
   if (['out', 'net', 'antenna', 'down'].includes(reason)) stats[1 - winner].errors++;
+  const me = lockedPl();
+  if (me && lastActor === me) {
+    if (winner === 0) { if (reason === 'ace') pstats.aces++; else if (['kill', 'tip'].includes(reason)) pstats.kills++; else if (reason === 'stuff') pstats.blocks++; }
+    else if (['out', 'net', 'antenna'].includes(reason)) pstats.errors++;
+  }
   // a hard-fought point: the winners come together and touch hands before the next serve
   const longRally = highlight.crossings >= 6 || (highlight.crossings >= 5 && highlight.ev.some((e) => e.type === 'dig'));
   for (const t of teams) t.huddle = null;
@@ -4790,7 +4837,7 @@ function actionDown() {
   if (state === 'break') { endBreak(true); return; } // skip the rest
   if (state === 'intro') { endIntro(); return; }     // skip the introductions
   $('#actionBtn').classList.add('down');
-  if (state === 'serve' && servingTeam === 0 && !charging && !serveSeq) { charging = true; chargeT0 = now; $('#power').hidden = false; return; }
+  if (state === 'serve' && youServe() && !charging && !serveSeq) { charging = true; chargeT0 = now; $('#power').hidden = false; return; }
   if (state !== 'rally') return;
   const a = home.active;
   const pl = humanPlayer;
@@ -4803,7 +4850,10 @@ function actionDown() {
     }
     return;
   }
-  if (a && !a.done && a.player.team === home && ['set', 'bumpset', 'pass'].includes(a.type)) return; // our ball: pressing early just loads the next spike
+  if (a && !a.done && a.player.team === home && ['set', 'bumpset', 'pass'].includes(a.type)) { // our ball: pressing early just loads the next spike
+    if (lockedPl() && now - callAt > 1) { callAt = now; feedback('Mine! Set me', 'c-home'); } // playing as one player: call for the set
+    return;
+  }
   if (pl && pl.jumpT0 < 0 && Math.abs(pl.pos.z) < 2.2) startJump(pl, 'block');
 }
 function actionUp() {
@@ -4811,7 +4861,7 @@ function actionUp() {
   $('#actionBtn').classList.remove('down');
   const sa = home.active;
   if (sa && !sa.done && sa.type === 'spike' && sa.player === humanPlayer && sa.hold != null && sa.press == null && state === 'rally') releaseSpike(sa);
-  if (charging && state === 'serve' && servingTeam === 0) {
+  if (charging && state === 'serve' && youServe()) {
     charging = false; $('#power').hidden = true;
     const st = stick();
     beginServe(server.serveType || settings.serveType, servePower(), Math.abs(st.x) > 0.2 ? st.x * 3.8 : -server.pos.x * 0.45 + rand(-0.6, 0.6));
@@ -4825,7 +4875,7 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (state === 'replay' && (e.code === 'Escape' || e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); endReplay(); return; }
   if ((e.code === 'KeyP' || e.code === 'Escape') && !demo && state !== 'over') { togglePause(); return; }
-  if (state === 'serve' && servingTeam === 0 && !demo && !serveSeq && !charging && (/^Digit[1-3]$/.test(e.code) || e.code === 'KeyQ')) {
+  if (state === 'serve' && youServe() && !demo && !serveSeq && !charging && (/^Digit[1-3]$/.test(e.code) || e.code === 'KeyQ')) {
     const order = ['standing', 'float', 'jump'];
     setServeType(e.code === 'KeyQ' ? order[(order.indexOf(settings.serveType) + 1) % 3] : order[+e.code.slice(5) - 1]); return;
   }
@@ -4929,8 +4979,8 @@ function updateHud() {
   if (demo) return;
   const a = home.active;
   let label = 'JUMP', tip = null, idle = true;
-  $('#serveTypes').hidden = !(state === 'serve' && servingTeam === 0 && !serveSeq && !charging);
-  if (state === 'serve' && servingTeam === 0) { label = 'SERVE'; tip = 'serve'; idle = false; }
+  $('#serveTypes').hidden = !(state === 'serve' && youServe() && !serveSeq && !charging);
+  if (state === 'serve' && youServe()) { label = 'SERVE'; tip = 'serve'; idle = false; }
   else if (state === 'rally' && a && !a.done && a.player === humanPlayer) {
     label = { pass: 'BUMP', bumpset: 'BUMP', set: 'SET', free: 'PASS', spike: 'SPIKE' }[a.type];
     tip = a.type === 'bumpset' ? 'pass' : a.type; idle = false;
@@ -4955,7 +5005,7 @@ function updateHud() {
 }
 function setServeType(t) {
   settings.serveType = t; store.set('rallypoint-settings', settings);
-  if (state === 'serve' && server && servingTeam === 0 && !serveSeq) server.serveType = t;
+  if (state === 'serve' && server && youServe() && !serveSeq) server.serveType = t;
   syncServeUi();
 }
 function syncServeUi() {
@@ -4968,7 +5018,16 @@ document.querySelectorAll('#serveTypes button').forEach((b) => b.addEventListene
 syncServeUi();
 
 // ------------------------------------------------------------------ menus
+// the 'Play as' choices: the whole team, or one of the players on the court in play
+function renderPlayAs() {
+  const box = $('#playAsChips'); if (!box) return;
+  const eff = settings.playAs == null ? null : (() => { const pl = home.roster[settings.playAs]; return home.players.includes(pl) ? pl.idx : home.players[settings.playAs % home.players.length].idx; })();
+  const mk = (label, val) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.setAttribute('aria-pressed', String(eff === val));
+    b.addEventListener('click', () => { settings.playAs = val; store.set('rallypoint-settings', settings); renderPlayAs(); }); return b; };
+  box.replaceChildren(mk('Whole team', null), ...home.players.map((pl) => mk(`#${numOf(home, pl.idx)} ${spokenName(nameOf(home, pl.idx))}`, pl.idx)));
+}
 function syncControls() {
+  renderPlayAs();
   document.querySelectorAll('.seg[data-key]').forEach((seg) => {
     const key = seg.dataset.key;
     seg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(settings[key] === b.dataset.val)));
@@ -4984,7 +5043,7 @@ document.querySelectorAll('.seg[data-key] button').forEach((b) => b.addEventList
 }));
 document.querySelectorAll('.toggle').forEach((t) => t.addEventListener('click', () => {
   settings[t.dataset.key] = !settings[t.dataset.key]; store.set('rallypoint-settings', settings); syncControls();
-  if (t.dataset.key === 'sound' && master) master.gain.value = settings.sound ? 0.85 : 0;
+  if (t.dataset.key === 'sound' && master) applyVolumes();
 }));
 syncControls();
 
@@ -5023,6 +5082,17 @@ function endMatch() {
   const s = stats[0];
   $('#endStats').innerHTML = [['Aces', s.aces], ['Kills', s.kills], ['Blocks', s.blocks], ['Perfect touches', s.perfects]]
     .map(([k, v]) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`).join('');
+  const me = lockedPl(), mine = $('#endMine');
+  mine.hidden = !me; mine.replaceChildren();
+  if (me) { // your player's game and a match rating out of 10 (built from DOM nodes: the name is typed by the player)
+    const p = pstats, rating = clamp(5.5 + 0.6 * p.kills + 0.8 * p.aces + 0.7 * p.blocks + 0.15 * p.digs - 0.7 * p.errors + (won ? 0.7 : -0.5), 1, 10);
+    const h = document.createElement('div'); h.className = 'lbl'; h.textContent = `Your game · #${numOf(home, me.idx)} ${nameOf(home, me.idx)}`; mine.append(h);
+    const row = document.createElement('div'); row.className = 'stats';
+    for (const [k, v] of [['Rating', rating.toFixed(1)], ['Kills', p.kills], ['Digs', p.digs], ['Aces', p.aces], ['Blocks', p.blocks], ['Errors', p.errors]]) {
+      const d = document.createElement('div'); d.className = 'stat'; const b = document.createElement('b'); b.textContent = v; const sp = document.createElement('span'); sp.textContent = k; d.append(b, sp); row.append(d);
+    }
+    mine.append(row);
+  }
   $('#hud').hidden = true; $('#endMenu').hidden = false;
   $('#reelBtn').hidden = !reel.length;
   if (won) crowdCheer(1.4); else crowdVoice('aww', 0.9); cheer = won ? 1.2 : 0.4;
@@ -5045,6 +5115,28 @@ $('#resumeBtn').addEventListener('click', () => pause(false));
 $('#quitBtn').addEventListener('click', showMenu);
 $('#pauseBtn').addEventListener('click', () => pause(true));
 
+// ---- the Sound screen: a slider per kind of sound, applied as you drag and saved on this device
+const MIXER = [['master', 'Master'], ['fx', 'Ball & players'], ['crowd', 'Crowd'], ['whistle', 'Whistle'], ['music', 'Music'], ['voice', 'DJ voice'], ['ocean', 'Ocean']];
+let soundFrom = null;
+function openSound(from) {
+  soundFrom = from; $(from).hidden = true; $('#soundMenu').hidden = false;
+  const rows = $('#mixerRows'); rows.replaceChildren();
+  for (const [k, label] of MIXER) {
+    const row = document.createElement('div'); row.className = 'mrow';
+    const id = 'vol-' + k, lb = document.createElement('label'); lb.htmlFor = id; lb.textContent = label;
+    const r = document.createElement('input'); r.type = 'range'; r.id = id; r.min = 0; r.max = 100; r.step = 5; r.value = Math.round(settings.vol[k] * 100);
+    const out = document.createElement('output'); out.htmlFor = id; out.textContent = r.value + '%';
+    r.addEventListener('input', () => { settings.vol[k] = +r.value / 100; out.textContent = r.value + '%'; applyVolumes(); store.set('rallypoint-settings', settings); });
+    row.append(lb, r, out); rows.append(row);
+  }
+  rows.querySelector('input').focus();
+}
+function closeSound() { $('#soundMenu').hidden = true; $(soundFrom || '#menu').hidden = false; ($(soundFrom === '#pauseMenu' ? '#soundBtn2' : '#soundBtn')).focus(); }
+$('#soundBtn').addEventListener('click', () => openSound('#menu'));
+$('#soundBtn2').addEventListener('click', () => openSound('#pauseMenu'));
+$('#soundDone').addEventListener('click', closeSound);
+$('#soundReset').addEventListener('click', () => { for (const [k] of MIXER) settings.vol[k] = 1; store.set('rallypoint-settings', settings); applyVolumes(); openSound(soundFrom); });
+$('#soundMenu').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeSound(); } });
 // ---- the Teams screen: a draft of both teams, committed (players rebuilt in their new kits) on Done
 let teamTab = 0, teamDraft = null;
 const hexCss = (n) => '#' + n.toString(16).padStart(6, '0');
@@ -5088,6 +5180,7 @@ function closeTeams(save) {
     store.set('rallypoint-teams', TEAMSET);
     applyTeamKits(); rebuildPlayers(); if (BEACH) updateNameSigns(); updateScorebug();
   }
+  renderPlayAs();
   $('#teamsMenu').hidden = true; $('#menu').hidden = false; $('#teamsBtn').focus();
 }
 $('#teamsBtn').addEventListener('click', openTeams);
@@ -5100,12 +5193,18 @@ $('#teamsMenu').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e
 // A gym: everything goes through a short hall reverb and is placed left/right and near/far from the camera.
 // Contacts are shaped by what touched the ball (forearms thump, fingers pat, a spike cracks); shoes squeak on hard
 // plants and cuts; a crowd bed breathes with the rally and the fans ooh, aah, groan and cheer.
-let surfBed = null;
+let surfBed = null, BUS = null, BUS_SEND = null;
+// the sliders: the master level, and each channel (the DJ's voice is read when it speaks)
+function applyVolumes() {
+  if (!actx || !master) return;
+  master.gain.value = settings.sound ? 0.85 * settings.vol.master : 0;
+  if (BUS) for (const k in BUS) { const v = settings.vol[k] ?? 1; BUS[k].gain.value = v; BUS_SEND[k].gain.value = v; }
+}
 let actx = null, master = null, noise = null, reverb = null, crowdBed = null, crowdEx = 0, lastOoh = -9, lastSqueakAt = -9;
 function audioSetup(ctx) {
   actx = ctx;
   const comp = actx.createDynamicsCompressor(); comp.threshold.value = -14; comp.knee.value = 10; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
-  master = actx.createGain(); master.gain.value = settings.sound ? 0.85 : 0; master.connect(comp).connect(actx.destination);
+  master = actx.createGain(); master.gain.value = settings.sound ? 0.85 * settings.vol.master : 0; master.connect(comp).connect(actx.destination);
   const sr = actx.sampleRate;
   noise = actx.createBuffer(1, sr * 2, sr);
   const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -5118,22 +5217,29 @@ function audioSetup(ctx) {
   }
   reverb = actx.createConvolver(); reverb.buffer = ir;
   const wet = actx.createGain(); wet.gain.value = 0.55; reverb.connect(wet).connect(master);
+  // one channel per kind of sound (the Sound screen's sliders), each with its own share of the hall reverb
+  BUS = {}; BUS_SEND = {};
+  for (const k of ['fx', 'crowd', 'whistle', 'music', 'ocean']) {
+    BUS[k] = actx.createGain(); BUS[k].connect(master);
+    BUS_SEND[k] = actx.createGain(); BUS_SEND[k].connect(reverb);
+  }
+  applyVolumes();
   // crowd bed: a low murmur that never stops, and a brighter roar layer that rises with the play
   const loop = (rate) => { const n = actx.createBufferSource(); n.buffer = noise; n.loop = true; n.playbackRate.value = rate; n.start(); return n; };
   const murmurF = actx.createBiquadFilter(); murmurF.type = 'lowpass'; murmurF.frequency.value = 700;
   const murmur = actx.createGain(); murmur.gain.value = 0.05;
-  loop(0.97).connect(murmurF).connect(murmur).connect(master);
+  loop(0.97).connect(murmurF).connect(murmur).connect(BUS.crowd);
   const roarF = actx.createBiquadFilter(); roarF.type = 'bandpass'; roarF.frequency.value = 1050; roarF.Q.value = 0.5;
   const roar = actx.createGain(); roar.gain.value = 0.0001;
-  loop(1.03).connect(roarF).connect(roar); roar.connect(master); const rs = actx.createGain(); rs.gain.value = 0.3; roar.connect(rs).connect(reverb);
+  loop(1.03).connect(roarF).connect(roar); roar.connect(BUS.crowd); const rs = actx.createGain(); rs.gain.value = 0.3; roar.connect(rs).connect(BUS_SEND.crowd);
   crowdBed = { murmur, roar };
   // the sea behind the beach court: a low rumble of surf and the hiss of the wash, swelling with each wave (audioTick)
   const surfLow = actx.createGain(); surfLow.gain.value = 0.0001;
   const sLp = actx.createBiquadFilter(); sLp.type = 'lowpass'; sLp.frequency.value = 480; sLp.Q.value = 0.3;
-  loop(0.55).connect(sLp).connect(surfLow).connect(master);
+  loop(0.55).connect(sLp).connect(surfLow).connect(BUS.ocean);
   const surfHiss = actx.createGain(); surfHiss.gain.value = 0.0001;
   const sBp = actx.createBiquadFilter(); sBp.type = 'bandpass'; sBp.frequency.value = 2400; sBp.Q.value = 0.4;
-  loop(0.9).connect(sBp).connect(surfHiss).connect(master);
+  loop(0.9).connect(sBp).connect(surfHiss).connect(BUS.ocean);
   surfBed = { low: surfLow, hiss: surfHiss };
   // iPhones park the context ("interrupted") whenever the device speaks (the DJ's announcements) and leave it there;
   // nudge it back as soon as it stops running, and keep nudging from audioTick while it stays down
@@ -5175,7 +5281,7 @@ const audible = () => actx && settings.sound && !demo;
 function env(node, t, a, peak, decay) { node.gain.setValueAtTime(0.0001, t); node.gain.exponentialRampToValueAtTime(Math.max(peak, 0.0002), t + a); node.gain.exponentialRampToValueAtTime(0.0001, t + a + decay); }
 // where a sound sits for the camera: louder near, panned by where it is on screen
 const _ap = new V3();
-function outAt(pos, send = 0.25) {
+function outAt(pos, send = 0.25, bus = 'fx') {
   let vol = 1, pan = 0;
   if (pos && camera) {
     _ap.copy(pos).applyMatrix4(camera.matrixWorldInverse);
@@ -5184,8 +5290,9 @@ function outAt(pos, send = 0.25) {
     pan = clamp(_ap.x / (Math.abs(_ap.z) + 3), -0.8, 0.8);
   }
   const g = actx.createGain(); g.gain.value = vol;
-  if (actx.createStereoPanner) { const p = actx.createStereoPanner(); p.pan.value = pan; g.connect(p).connect(master); } else g.connect(master);
-  if (send > 0) { const s = actx.createGain(); s.gain.value = send; g.connect(s).connect(reverb); }
+  const out = BUS ? BUS[bus] : master, rv = BUS ? BUS_SEND[bus] : reverb;
+  if (actx.createStereoPanner) { const p = actx.createStereoPanner(); p.pan.value = pan; g.connect(p).connect(out); } else g.connect(out);
+  if (send > 0) { const s = actx.createGain(); s.gain.value = send; g.connect(s).connect(rv); }
   return g;
 }
 function burst(dest, t, { type = 'bandpass', f = 1000, q = 1, peak = 0.3, a = 0.002, d = 0.08, rate = 1 }) {
@@ -5283,7 +5390,7 @@ function sfxWhistle() {
   const t = actx.currentTime + 0.15, o = actx.createOscillator(), lfo = actx.createOscillator(), lg = actx.createGain(), g = actx.createGain();
   o.frequency.value = 2900; lfo.frequency.value = 38; lg.gain.value = 120; lfo.connect(lg).connect(o.frequency);
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.13, t + 0.02); g.gain.setValueAtTime(0.13, t + 0.32); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
-  o.connect(g).connect(outAt(null, 0.4)); o.start(t); lfo.start(t); o.stop(t + 0.45); lfo.stop(t + 0.45);
+  o.connect(g).connect(outAt(null, 0.4, 'whistle')); o.start(t); lfo.start(t); o.stop(t + 0.45); lfo.stop(t + 0.45);
 }
 // thousands of voices on one vowel: a spread of male and female pitches through two formant filters, plus breath
 const VOWELS = { ooh: [[330, 780], [330, 780]], aah: [[760, 1200], [760, 1200]], oohaah: [[330, 780], [780, 1220]], aww: [[720, 1120], [400, 840]], yeah: [[520, 1750], [760, 1250]] };
@@ -5293,7 +5400,7 @@ const VOWEL_DUR = { ooh: 1.3, aah: 1.4, oohaah: 2.0, aww: 1.6, yeah: 1.2 };
 function crowdVoice(kind, level = 1, delay = 0) {
   if (!audible()) return;
   const t = actx.currentTime + delay, dur = VOWEL_DUR[kind], F = VOWELS[kind], C = CONTOUR[kind];
-  const bus = actx.createGain(), outG = actx.createGain(), dst = outAt(null, 0.5);
+  const bus = actx.createGain(), outG = actx.createGain(), dst = outAt(null, 0.5, 'crowd');
   const formant = (i, q, w) => {
     const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = q;
     f.frequency.setValueAtTime(F[0][i], t); f.frequency.linearRampToValueAtTime(F[1][i], t + dur * 0.5);
@@ -5317,7 +5424,7 @@ function crowdVoice(kind, level = 1, delay = 0) {
 // the place erupts: a roar, a "yeah!", a storm of hand claps thinning out, and the odd whistle on a big one
 function crowdCheer(level = 1) {
   if (!audible()) return;
-  const t = actx.currentTime + 0.15, dst = outAt(null, 0.45);
+  const t = actx.currentTime + 0.15, dst = outAt(null, 0.45, 'crowd');
   const n = actx.createBufferSource(); n.buffer = noise; n.loop = true;
   const bp = actx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1000; bp.Q.value = 0.45;
   const g = actx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.32 * level, t + 0.2);
@@ -5358,7 +5465,7 @@ function musicTick() {
   if (!music) {
     if (!want) return;
     music = { bus: actx.createGain(), lp: actx.createBiquadFilter(), next: actx.currentTime + 0.1, step: 0 };
-    music.bus.gain.value = 0.0001; music.lp.type = 'lowpass'; music.lp.frequency.value = 9000; music.bus.connect(music.lp).connect(master);
+    music.bus.gain.value = 0.0001; music.lp.type = 'lowpass'; music.lp.frequency.value = 9000; music.bus.connect(music.lp).connect(BUS ? BUS.music : master);
   }
   const t = actx.currentTime, rally = state === 'rally';
   music.bus.gain.setTargetAtTime(!want ? 0.0001 : rally ? 0.04 : speaking ? 0.1 : 0.26, t, rally ? 0.25 : 0.7);
@@ -5404,7 +5511,7 @@ function djSay(text, force = false) {
   if (!BEACH || !audible() || paused || !('speechSynthesis' in window)) return;
   const w = performance.now() / 1000; if (!force && w - micAt < 2.2) return;
   try {
-    const u = new SpeechSynthesisUtterance(text); u.rate = 1.1; u.pitch = 0.9; u.volume = 1;
+    const u = new SpeechSynthesisUtterance(text); u.rate = 1.1; u.pitch = 0.9; u.volume = clamp(settings.vol.voice * settings.vol.master, 0, 1);
     const v = djVoice(); if (v) u.voice = v;
     u.onstart = () => { speaking = true; }; u.onend = u.onerror = () => { speaking = false; audioRevive(); setTimeout(audioRevive, 350); }; // the phone's speech parks the game's sound
     speechSynthesis.cancel(); speechSynthesis.speak(u); micAt = w;
@@ -5425,8 +5532,8 @@ function audioTick(dt) {
   crowdBed.roar.gain.setTargetAtTime(on ? 0.0001 + 0.16 * Math.pow(crowdEx, 1.4) : 0.0001, t, 0.15);
   if (surfBed) { // a wave every 8 or 9 seconds: it builds, breaks, and the wash hisses out
     const w = performance.now() / 1000, ph = (w % 8.6) / 8.6, wave = Math.pow(Math.sin(Math.PI * Math.min(1, ph * 1.4)), 2), sea = on && BEACH;
-    surfBed.low.gain.setTargetAtTime(sea ? 0.035 + 0.07 * wave : 0.0001, t, 0.25);
-    surfBed.hiss.gain.setTargetAtTime(sea ? 0.006 + 0.04 * Math.pow(wave, 3) : 0.0001, t, 0.3);
+    surfBed.low.gain.setTargetAtTime(sea ? 0.012 + 0.026 * wave : 0.0001, t, 0.25); // subtle: under everything, never over it
+    surfBed.hiss.gain.setTargetAtTime(sea ? 0.002 + 0.013 * Math.pow(wave, 3) : 0.0001, t, 0.3);
   }
   musicTick();
 }
@@ -5647,6 +5754,7 @@ function updateVisuals(dt) {
 // ------------------------------------------------------------------ main loop
 function updateHumanSelection() {
   if (demo) { humanPlayer = null; return; }
+  const lk = lockedPl(); if (lk) { humanPlayer = lk; return; }
   if (state === 'serve') { humanPlayer = servingTeam === 0 ? server : (humanPlayer && humanPlayer.team === home ? humanPlayer : playerAtSpot(home, 4)); return; }
   const a = home.active;
   if (a && !a.done) humanPlayer = a.player;
@@ -6221,6 +6329,7 @@ function applyCourt() {
   courtVisibility();
   const k = document.querySelector('#menu .kicker'); if (k) k.textContent = BEACH ? 'Beach volleyball · 2 on 2 · on the sand' : 'Arcade volleyball · 6 on 6 · 5-1 system';
   const mix = $('#squad-mixed small'); if (mix) mix.textContent = BEACH ? '1 woman, 1 man' : '3 women, 3 men';
+  renderPlayAs();
   const full = $('#match-full small'); if (full) full.textContent = BEACH ? 'Best of 3, to 21' : 'Best of 3, to 25';
 }
 applyCourt();
