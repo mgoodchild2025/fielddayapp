@@ -1833,7 +1833,7 @@ const ACT = { roll: [0.5, 1, 1, 1], tip: [0.45, 1, 1, 1], huddle: [2.4, 1, 0.9, 
   block: [0.9, 1, 1, 1], serveReady: [99, 1, 0.5, 0.45], serveToss: [0.9, 1, 1, 0.7], jumpToss: [0.5, 1, 0.8, 0.3], serve: [0.5, 1, 1, 0.7],
   floatHit: [0.6, 1, 1, 0.6], dive: [2.0, 1, 1, 1], celebrate: [1.6, 1, 0.35, 0], dejected: [1.8, 0.5, 0.4, 0],
   whistle: [0.8, 1, 0.1, 0], signalL: [1.9, 1, 0.1, 0], signalR: [1.9, 1, 0.1, 0], beckonL: [1.4, 1, 0.1, 0], beckonR: [1.4, 1, 0.1, 0], flagUp: [1.7, 1, 0.1, 0], flagDown: [1.7, 1, 0.15, 0],
-  sit: [1e9, 1, 1, 1], dj: [1e9, 1, 0.7, 0.5] };
+  sit: [1e9, 1, 1, 1], dj: [1e9, 1, 0.7, 0.5], introPose: [1e9, 0, 0.15, 0] }; // the folded-arms clip does the pose
 const smooth01 = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 // Clips and technique both bend the knees with their own idea of leg length, so measure where the soles really are
 // and stand the body on the floor whenever the player isn't jumping or diving.
@@ -3981,6 +3981,57 @@ function addHandBottle(inner, bones, tpl) {
   r.inner.add(b); b.updateMatrixWorld(true); hand.attach(b); b.visible = false;
   return b;
 }
+// ---- before a beach match: the camera flies round the court, then visits each player in turn (visitors first,
+// then your pair) while they pose, spin to show the name on their back and celebrate, and the DJ calls them out.
+// A tap skips it.
+const INTRO_FLY = 4.6, INTRO_EACH = 3.9;
+let introT0 = 0, introList = [], introPhase = -1;
+const playerName = (pl) => (isEllie(pl.team, pl.idx) ? 'ELLIE' : NAMES[pl.team.idx][pl.idx]);
+const spoken = (n) => n.charAt(0) + n.slice(1).toLowerCase();
+function startIntro() {
+  state = 'intro'; introT0 = now; introPhase = -1;
+  introList = [...away.players, ...home.players];
+  for (const t of teams) t.players.forEach((pl, j) => {
+    pl.pos.set((j ? 1.4 : -1.4) * t.side, 0, t.side * 3.0); pl.vel.set(0, 0, 0); pl.jumpT0 = -1; pl.jumpY = 0;
+    pl.yaw = pl.introYaw = t.side > 0 ? Math.PI : 0; setAnim(pl, 'idle');
+  });
+  ball.inPlay = false; ball.pos.set(0, -2, 0); ball.dv.set(0, 0, 0);
+}
+function endIntro() {
+  for (const t of teams) for (const pl of t.players) { pl.introYaw = null; if (pl.anim.type === 'introPose' || pl.anim.type === 'celebrate') setAnim(pl, 'idle'); }
+  placeTeams(true);
+  callout('Game on', 'c-gold', `First to ${MATCH[settings.match].points}`);
+  djSay("Let's play some volleyball!", true);
+  startServe();
+}
+// where the camera is in a player's shot, at u = 0..1 through it: in front of them, orbiting and closing in
+function introCam(pl, u) {
+  const p = pl.pos, base = Math.atan2(-Math.sign(p.x || 1) * 0.55, pl.team.side * 1);
+  const a = base + (u - 0.5) * 1.1, r = lerp(3.8, 2.5, smooth01(u * 1.2));
+  return { tp: new V3(p.x + Math.sin(a) * r, lerp(1.6, 1.5, u), p.z + Math.cos(a) * r), tl: new V3(p.x, lerp(1.0, 1.25, u), p.z), fov: 40 };
+}
+function updateIntro() {
+  const k = now - introT0, ph = k < INTRO_FLY ? -1 : Math.floor((k - INTRO_FLY) / INTRO_EACH);
+  if (ph >= introList.length) { endIntro(); return; }
+  if (ph !== introPhase) {
+    introPhase = ph;
+    if (ph < 0) djSay("Welcome to the beach! Let's meet the players!", true);
+    else {
+      const pl = introList[ph], name = playerName(pl), num = NUMBERS[pl.team.idx][pl.idx], ours = pl.team.idx === 0;
+      callout(`#${num} ${name}`, ours ? 'c-home' : 'c-away', ours ? 'KABOOM' : 'Visitors');
+      djSay(`${ph === 0 ? 'For the visitors,' : ph === 2 ? 'And for Kaboom,' : 'And'} number ${num}, ${spoken(name)}!`, true);
+      setAnim(pl, 'introPose'); pl.cel = ['point', 'double', 'raise', 'pump'][ph % 4]; pl.celPh = 0;
+    }
+  }
+  for (const t of teams) for (const pl of t.players) pl.introYaw = t.side > 0 ? Math.PI : 0; // facing the net
+  if (ph >= 0) {
+    const pl = introList[ph], u = (k - INTRO_FLY - ph * INTRO_EACH) / INTRO_EACH, c = introCam(pl, u);
+    // face the camera, spin round slowly to show the back, then all the way round to face it again and celebrate
+    const turn = u < 0.12 ? 0 : u < 0.45 ? smooth01((u - 0.12) / 0.33) * Math.PI : u < 0.6 ? Math.PI : Math.PI + smooth01((u - 0.6) / 0.22) * Math.PI;
+    pl.introYaw = Math.atan2(c.tp.x - pl.pos.x, c.tp.z - pl.pos.z) + turn;
+    if (u > 0.8 && pl.anim.type !== 'celebrate') setAnim(pl, 'celebrate');
+  }
+}
 // ------------------------------------------------------------------ player movement & animation
 function phaseOf(team) {
   if (state === 'serve' || serveInFlight) return team.idx === servingTeam ? 'defense' : 'receive';
@@ -4054,6 +4105,10 @@ function updatePlayers(dt) {
     const desired = new V3();
     const human = isHuman(pl);
     const engaged = human && ((team.active && team.active.player === pl && !team.active.done) || (team.blockPlan && team.blockPlan.blocker === pl));
+    if (state === 'intro') { // the introductions: stand on the spot, turning where the intro says
+      pl.vel.set(0, 0, 0); if (pl.introYaw != null) pl.yaw += angleDiff(pl.introYaw, pl.yaw) * (1 - Math.exp(-10 * dt));
+      pose(pl, dt, team); continue;
+    }
     if (state === 'break' && pl.rest) { // at the chair: turn to face the court, then sit
       if (now < breakEnd - BREAK_BACK && hdist(pl.pos, pl.rest.pos) < 0.35) {
         pl.pos.lerp(pl.rest.pos, 1 - Math.exp(-6 * dt)); pl.vel.set(0, 0, 0);
@@ -4403,6 +4458,8 @@ function pose(pl, dt, team) {
       }
     } break;
     case 'whistle': if (k < 0.8) { Object.assign(T, { shR: -1.3, shRz: -0.45, elR: -2.4 }); rate = 14; } break;
+    case 'introPose': // being introduced: arms folded (the clip), chin up
+      Object.assign(T, { headX: -0.15, lean: -0.04 }); rate = 8; break;
     case 'sit': { // in a beach chair between sets, a sip of water now and then
       const u = (k + (pl.idx || 0) * 2.3) % 6.5, sip = u > 2.5 && u < 4.2 ? smooth01(Math.min(u - 2.5, 4.2 - u) / 0.45) : 0;
       Object.assign(T, { lean: -0.3, spine: 0.05, hipL: -1.6, hipR: -1.5, kneeL: 1.75, kneeR: 1.6, shL: -0.3, shLz: 0.3, elL: -0.8,
@@ -4524,6 +4581,7 @@ function pose(pl, dt, team) {
   if (landing) { const w = 1 - smooth01((now - pl.landT) / 0.5); for (const n in CT) CT[n] *= 1 - w; CT.jumpLand = w; }
   if (pl.landT != null && pl._landSeen !== pl.landT) { pl._landSeen = pl.landT; if (an.type !== 'dive') pl.trig = 'jumpLand'; }
   if (an.type === 'dejected' && k < 1.8 && !demo) { for (const n in CT) CT[n] *= 0.2; CT.no = 0.8; }
+  if (an.type === 'introPose') { for (const n in CT) CT[n] = 0; CT.foldArms = 1; } // arms folded for the camera
   // ---- spring each joint toward its target: fast moves overshoot a touch and settle, like real limbs
   const c = pl.cur || (pl.cur = { ...T, py: 1 });
   const cv = pl.curV || (pl.curV = {});
@@ -4577,6 +4635,7 @@ function actionDown() {
   if (state === 'replay') { endReplay(); return; }
   if (demo || paused) return;
   if (state === 'break') { endBreak(true); return; } // skip the rest
+  if (state === 'intro') { endIntro(); return; }     // skip the introductions
   $('#actionBtn').classList.add('down');
   if (state === 'serve' && servingTeam === 0 && !charging && !serveSeq) { charging = true; chargeT0 = now; $('#power').hidden = false; return; }
   if (state !== 'rally') return;
@@ -4788,10 +4847,9 @@ function newMatch() {
   setNo = 1; firstServer = 0; servingTeam = 0;
   for (const k in tipSeen) if (settings.diff === 'easy') tipSeen[k] = Math.min(tipSeen[k], 1);
   clearPrints(); // a raked court for every match
-  djSay("Welcome to the beach! Let's play some volleyball!", true);
   placeTeams(true); updateScorebug();
-  callout('Game on', 'c-gold', `First to ${MATCH[settings.match].points}`);
-  startServe();
+  if (BEACH) startIntro(); // on the sand the players are introduced first
+  else { callout('Game on', 'c-gold', `First to ${MATCH[settings.match].points}`); startServe(); }
   abtn.focus?.({ preventScroll: true });
 }
 function endMatch() {
@@ -5041,9 +5099,9 @@ function crowdReact(kind, level) {
   if (!audible() || now - lastOoh < 1.1) return;
   lastOoh = now; crowdVoice(kind, level); crowdEx = Math.min(1, crowdEx + 0.2);
 }
-// ---- the beach DJ: a synthesised beach-house loop (Am–F–C–G) through the booth's speakers. Like a real beach event,
+// ---- the beach DJ: a synthesised tropical-house loop (Am–F–C–G, steel pan) through the booth's speakers. Like a real beach event,
 // the music plays between rallies and drops away when the ball is served; it ducks under the DJ's voice too.
-const MUSIC_BPM = 118;
+const MUSIC_BPM = 112;
 const CHORDS = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]];
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 let music = null, speaking = false;
@@ -5062,16 +5120,23 @@ function musicTick() {
   if (music.next < t) music.next = t + 0.05; // after a pause or a hidden tab: pick up from now
   while (music.next < t + 0.15) { musicStep(music.step, music.next, s16); music.step = (music.step + 1) % 64; music.next += s16; }
 }
+// tropical house: kick, a shaker on the sixteenths, claves in a 3-3-2, off-beat chord skanks, a round bass and a
+// steel-pan riff (a sine with the pan's bright upper partials) on the A-minor pentatonic over Am-F-C-G
+const RIFF = { 0: 76, 3: 79, 6: 81, 8: 79, 11: 76, 14: 74, 16: 72, 19: 74, 22: 76, 24: 79, 27: 76, 32: 76, 35: 79, 38: 81, 40: 84, 43: 81, 46: 79, 48: 76, 51: 74, 54: 72, 56: 74, 59: 76 };
+function steelPan(b, t, f, v) {
+  tone(b, t, { f0: f * 1.01, f1: f, glide: 0.03, peak: 0.075 * v, a: 0.002, d: 0.42 });
+  tone(b, t, { f0: f * 2, peak: 0.03 * v, a: 0.002, d: 0.18 });
+  tone(b, t, { f0: f * 3.02, peak: 0.014 * v, a: 0.001, d: 0.07 });
+}
 function musicStep(i, t, s16) {
   const b = music.bus, s = i % 16, ch = CHORDS[(i / 16) | 0];
-  if (s % 4 === 0) tone(b, t, { f0: 150, f1: 46, glide: 0.1, peak: 0.6, a: 0.002, d: 0.24 });                         // kick
-  if (s % 4 === 2) burst(b, t, { type: 'highpass', f: 7000, q: 0.7, peak: 0.11, d: 0.05 });                            // off-beat hat
-  else if (s % 2 === 1) burst(b, t, { type: 'highpass', f: 9500, q: 0.7, peak: 0.035, d: 0.02 });
-  if (s === 4 || s === 12) burst(b, t, { type: 'bandpass', f: 1600, q: 0.8, peak: 0.16, d: 0.13 });                    // clap
-  if ([0, 3, 6, 10, 14].includes(s)) tone(b, t, { type: 'triangle', f0: mtof(ch[0] - 24), peak: 0.34, a: 0.005, d: s16 * 1.7 }); // bass
-  if (s === 2 || s === 6 || s === 10 || s === 14) for (const n of ch) tone(b, t, { type: 'triangle', f0: mtof(n + 12), peak: 0.035, a: 0.004, d: 0.12 }); // chord stabs
-  const mel = { 0: 2, 3: 1, 6: 0, 8: 1, 11: 2, 13: 1 }[s];                                                             // a marimba line on the chord tones
-  if (mel != null && !((i >> 4) % 2 === 1 && s >= 8)) { const f = mtof(ch[mel] + 24); tone(b, t, { f0: f, peak: 0.07, a: 0.003, d: 0.28 }); tone(b, t, { f0: f * 4, peak: 0.012, a: 0.002, d: 0.05 }); }
+  if (s % 4 === 0) tone(b, t, { f0: 140, f1: 48, glide: 0.09, peak: 0.5, a: 0.002, d: 0.22 });                          // kick
+  burst(b, t, { type: 'highpass', f: 8000, q: 0.6, peak: s % 2 ? 0.035 : 0.06, d: 0.035 });                                 // shaker
+  if ([0, 3, 6, 10, 12].includes(s)) burst(b, t, { type: 'bandpass', f: 2600, q: 8, peak: 0.12, d: 0.03 });                 // claves
+  if (s === 4 || s === 12) burst(b, t, { type: 'bandpass', f: 1500, q: 0.8, peak: 0.12, d: 0.12 });                         // clap
+  if ([0, 3, 7, 10, 12].includes(s)) tone(b, t, { type: 'triangle', f0: mtof(ch[s === 7 ? 2 : 0] - 24), peak: 0.32, a: 0.006, d: s16 * 1.6 }); // bass
+  if (s % 4 === 2) for (const n of ch) tone(b, t, { type: 'triangle', f0: mtof(n + 12), peak: 0.03, a: 0.003, d: 0.09 });     // skank
+  const r = RIFF[i]; if (r) steelPan(b, t, mtof(r), 1);
 }
 // ---- the DJ on the mic calls the plays (Web Speech): on the beach, in a match, with the sound on
 let micAt = -9;
@@ -5143,6 +5208,7 @@ function updateCamera(dt) {
   else if (state === 'dead' && reactActor && now - deadT0 > 0.25 && now - deadT0 < 1.9 && !reduceMotion) shot = 'reaction';
   else if (state === 'rally' && now - skyBall < 6 && ball.pos.y > (director.shot === 'sky' ? 3.6 : 5)) shot = 'sky';
   else if (state === 'break' && now < breakEnd - BREAK_BACK + 0.6) shot = 'break';
+  else if (state === 'intro') shot = 'intro' + introPhase;
   let tp, tl, fov = baseFov, rate = 3;
   // the main camera follows the ball, pulled toward whoever is about to play it, and tightens on the far court
   const act = teams.map((t) => t.active).find((a) => a && !a.done);
@@ -5169,10 +5235,16 @@ function updateCamera(dt) {
     const g = reactActor.mesh.g.position, side = Math.sign(g.x || 1);
     tp = new V3(g.x + side * 2.4, 1.6, g.z + 2.6 * (g.z > 0 ? 1 : -1) * 0.6 + 1.2);
     tl = new V3(g.x, 1.25, g.z); fov = 32; rate = 6;
+  } else if (shot.startsWith('intro')) {
+    if (introPhase < 0) { // round the court from behind your end
+      const u = clamp((now - introT0) / INTRO_FLY, 0, 1), a = lerp(-0.3, 1.35, smooth01(u));
+      tp = new V3(Math.sin(a) * 9.5, lerp(7.5, 3.4, u), Math.cos(a) * 9.5); tl = new V3(0, lerp(0.3, 1.0, u), 0); fov = lerp(62, 48, k);
+    } else { const c = introCam(introList[introPhase], clamp((now - introT0 - INTRO_FLY - introPhase * INTRO_EACH) / INTRO_EACH, 0, 1)); tp = c.tp; tl = c.tl; fov = c.fov; }
+    rate = 12;
   } else if (shot === 'break') { // across the court to the two umbrellas
     tp = new V3(-7.6, 4.6, 1.6); tl = new V3(7.3, 0.7, 0); fov = lerp(62, 30, k); rate = 1.5; // from the far sideline, so the net is edge-on
   } else { tp = mainPos; tl = mainLook; fov = baseFov - (F.z < -3 ? 4 : 0); rate = director.shot === 'serveNear' || director.shot === 'serveFar' ? 2.2 : 3; }
-  const cut = shot !== director.shot && (shot === 'serveNear' || shot === 'reaction' || shot === 'break' || director.shot === 'reaction');
+  const cut = shot !== director.shot && (shot === 'serveNear' || shot === 'reaction' || shot === 'break' || shot.startsWith('intro') || director.shot === 'reaction');
   director.shot = shot;
   if (cut) { camPos.copy(tp); camLook.copy(tl); director.fov = fov; }
   else { const s = 1 - Math.exp(-rate * dt); camPos.lerp(tp, s); camLook.lerp(tl, s); director.fov += (fov - director.fov) * s; }
@@ -5301,7 +5373,7 @@ function updateVisuals(dt) {
     timingMat.opacity = a.press != null ? 0.25 : r < -0.1 ? 0.3 : 0.95;
     timingMat.color.setHex(a.type === 'spike' ? 0xff6b3d : 0xffcf3a);
   }
-  const showSel = !demo && humanPlayer && state !== 'dead' && state !== 'break';
+  const showSel = !demo && humanPlayer && state !== 'dead' && state !== 'break' && state !== 'intro';
   selRing.visible = !!showSel; chevron.visible = !!showSel && !tags.some((t) => t.visible);
   if (showSel) {
     selRing.position.set(humanPlayer.pos.x, 0.014, humanPlayer.pos.z); selRing.scale.setScalar(1 + 0.045 * Math.sin(performance.now() / 160));
@@ -5355,6 +5427,8 @@ function step(dt) {
       for (const t of teams) processActive(t);
       if (ball.pos.y <= BALL_R || Math.abs(ball.pos.z) > 40 || Math.abs(ball.pos.x) > 40) land();
     }
+  } else if (state === 'intro') {
+    updateIntro();
   } else if (state === 'break') {
     if (now >= breakEnd) endBreak(false);
   } else if (state === 'dead') {
