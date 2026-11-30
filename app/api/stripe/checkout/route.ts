@@ -4,6 +4,7 @@ import Stripe from 'stripe'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { createServerClient } from '@/lib/supabase/server'
 import { registrationBasePriceCents, applyDiscountCode, teamFeeCents } from '@/lib/registration-price'
+import { isCodeUsedUp } from '@/lib/discount-uses'
 import { getOrgTaxRates, stripeTaxRateIds } from '@/lib/tax'
 import { canAccess } from '@/lib/features'
 import { createEnrollment } from '@/lib/payment-plans'
@@ -97,7 +98,7 @@ export async function POST(request: NextRequest) {
       if (
         dr && dr.active &&
         (!dr.expires_at || new Date(dr.expires_at) > new Date()) &&
-        (!dr.max_uses || dr.use_count < dr.max_uses) &&
+        !(await isCodeUsedUp(db, orgId, dr, `t:${teamId}`)) &&
         (dr.applies_to === 'all' || dr.applies_to === 'leagues')
       ) {
         const reduction = dr.type === 'percent'
@@ -291,7 +292,7 @@ export async function POST(request: NextRequest) {
   const earlyBirdActive = base.earlyBirdActive
 
   // Apply discount server-side (re-validate to prevent price tampering)
-  const discounted = await applyDiscountCode(db2, orgId, discountId, priceCents, isDropIn ? 'dropins' : 'leagues', { leagueId })
+  const discounted = await applyDiscountCode(db2, orgId, discountId, priceCents, isDropIn ? 'dropins' : 'leagues', { leagueId, purchaseKey: `r:${registrationId}` })
   priceCents = discounted.priceCents
   const discountApplied = discounted.discount
 

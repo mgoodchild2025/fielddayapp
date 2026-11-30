@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { shapeDiscountUses } from './discount-uses'
+import { onePerPurchase, purchaseKey, shapeDiscountUses } from './discount-uses'
 
 describe('discount uses', () => {
   it('names players (guests too), groups a shop checkout, newest first', () => {
@@ -24,5 +24,22 @@ describe('discount uses', () => {
   it('a team fee is named by the team', () => {
     const [u] = shapeDiscountUses([{ id: 't1', status: 'pending', amount_cents: 40000, discount_cents: 5000, created_at: '2026-11-25', paid_at: null, league: { name: 'Winter' }, player: { full_name: 'Matt G', email: 'm@x.com' }, registration: null, team: { name: 'Pancakes' } }], [])
     expect([u.name, u.status]).toEqual(['Pancakes · team fee', 'Owes'])
+  })
+  it('one use per purchase: retried checkouts and failed payments do not add uses', () => {
+    const base = { amount_cents: 0, discount_cents: 1500, paid_at: null, league: { name: 'Sunday' }, player: { full_name: 'Melanie', email: null }, registration: null }
+    const uses = shapeDiscountUses([
+      { ...base, id: 'a', registration_id: 'r1', status: 'pending', created_at: '2026-11-29T01:00:00Z' },
+      { ...base, id: 'b', registration_id: 'r1', status: 'paid', created_at: '2026-11-29T01:05:00Z' },
+      { ...base, id: 'c', registration_id: 'r1', status: 'pending', created_at: '2026-11-29T01:10:00Z' },
+      { ...base, id: 'd', registration_id: 'r2', status: 'paid', created_at: '2026-11-22T01:00:00Z' },
+      { ...base, id: 'e', registration_id: 'r3', status: 'failed', created_at: '2026-11-22T01:00:00Z' },
+    ], [{ id: 'o1', payment_id: null, status: 'cancelled', discount_cents: 100, created_at: '2026-11-01', buyer_name: 'X', buyer: null }])
+    expect(uses.map((u) => [u.key, u.status])).toEqual([['p:b', 'Free'], ['p:d', 'Free']])
+  })
+  it('purchase keys', () => {
+    expect(purchaseKey({ id: 'p', registration_id: 'r' })).toBe('r:r')
+    expect(purchaseKey({ id: 'p', team_id: 't' })).toBe('t:t')
+    expect(purchaseKey({ id: 'p' })).toBe('p:p')
+    expect(onePerPurchase([{ id: 'x', status: 'failed', created_at: null }])).toEqual([])
   })
 })
