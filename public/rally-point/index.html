@@ -1247,7 +1247,7 @@ const ME_DEFAULT = { on: true, sex: 'F', slot: 1, beachSlot: 0, skin: 0.3, hair:
   body: { height: 0.5, weight: 0.5, muscle: 0.5, chest: 0.5, shoulders: 0.5, hips: 0.5, butt: 0.5 },
   wear: { indoor: { ...WEAR_DEFAULT }, beach: { ...WEAR_DEFAULT } }, shoe: 0,
   extras: { hat: 0, hatCol: 0, shades: 1, shadesCol: 0, tattoo: 0, tattooSide: 1, ears: 0, nose: 0, navel: 0, metal: 0,
-    armSleeve: 0, tape: 0, fingers: 0, legSleeve: 0, accCol: 0 },
+    armSleeve: 0, tape: 0, fingers: 0, legSleeve: 0, accCol: 0, kneeBrace: 0, kneeTape: 0 },
   face: { eyes: 0.5, nose: 0.5, lips: 0.5, smile: 0.5, cheeks: 0.5, jaw: 0.5, chin: 0.5 }, eyeCol: 0, facial: 0 };
 let ME = store.get('rallypoint-me', null);
 if (ME) ME = { ...ME_DEFAULT, ...ME, body: { ...ME_DEFAULT.body, ...ME.body }, extras: { ...ME_DEFAULT.extras, ...ME.extras }, face: { ...ME_DEFAULT.face, ...ME.face }, // older saves pick up new choices
@@ -1259,9 +1259,9 @@ const owned = (it) => it.free !== false || UNLOCKED.has(it.id);
 const WI = (id, label, v, extra = {}) => ({ id, label, v, free: true, ...extra }); // one wardrobe item
 const WARDROBE = {
   top: [WI('top-std', 'Team standard', 0), WI('top-cap', 'Cap sleeves', 1), WI('top-short', 'Short sleeves', 2), WI('top-sleeveless', 'Sleeveless', 3),
-    WI('top-tank', 'Muscle tank', 4), WI('top-crop', 'Crop top', 5), WI('top-bra', 'Sports bra', 6, { sex: 'F' }), WI('top-long', 'Long sleeves', 7), WI('top-none', 'No shirt', 8, { sex: 'M' })],
+    WI('top-tank', 'Muscle tank', 4), WI('top-crop', 'Crop top', 5), WI('top-bra', 'Sports bra', 6, { sex: 'F' }), WI('top-long', 'Long sleeves', 7), WI('top-none', 'No shirt', 8, { sex: 'M' }), WI('top-bikini', 'Bikini top', 10, { sex: 'F' })],
   bottom: [WI('bot-std', 'Team standard', 0), WI('bot-spandex', 'Short spandex', 1), WI('bot-mid', 'Mid-thigh shorts', 2), WI('bot-long', 'Long shorts', 3),
-    WI('bot-bikini', 'Bikini bottoms', 4, { sex: 'F' }), WI('bot-leggings', 'Leggings', 5)],
+    WI('bot-bikini', 'Bikini bottoms', 4, { sex: 'F' }), WI('bot-thong', 'Thong', 8, { sex: 'F' }), WI('bot-leggings', 'Leggings', 5)],
   socks: [WI('sock-std', 'Team standard', 0), WI('sock-none', 'No socks', 1), WI('sock-ankle', 'Ankle', 2), WI('sock-crew', 'Crew', 3), WI('sock-knee', 'Knee-high', 4)],
   knee: [WI('knee-std', 'Team standard', 0), WI('knee-none', 'No pads', 1), WI('knee-pads', 'Knee pads', 2)],
   feet: [WI('feet-std', 'Team standard', 0), WI('feet-shoes', 'Shoes', 1), WI('feet-bare', 'Barefoot', 2)],
@@ -1328,6 +1328,28 @@ function scalpGeo(tpl, thick, fringe = 0) {
   out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   SCALP.set(key, out); return out;
 }
+// a skin texture's own skin colour (linear), read once at the back of the thigh, below its painted briefs
+const SKIN_SAMPLE = new Map();
+function skinSample(tpl, sex, tex) {
+  const key = sex + tex; if (SKIN_SAMPLE.has(key)) return SKIN_SAMPLE.get(key);
+  const t = SKIN_TEX[sex][tex], img = t?.image; if (!img || !img.width) return null;
+  const g = bodyOf(tpl).geometry, P = g.attributes.position, UV = g.attributes.uv, lm = tpl.lm;
+  let best = -1, bd = 9;
+  for (let i = 0; i < P.count; i++) { const d = Math.abs(P.getX(i) - 0.1) + Math.abs(P.getY(i) - (lm.thighY - 0.16)) + Math.max(0, P.getZ(i) + 0.03) * 3; if (d < bd) { bd = d; best = i; } }
+  const cv = document.createElement('canvas'); cv.width = cv.height = 8; const c2 = cv.getContext('2d');
+  const u = UV.getX(best), v = t.flipY ? 1 - UV.getY(best) : UV.getY(best);
+  c2.drawImage(img, Math.max(0, u * img.width - 8), Math.max(0, v * img.height - 8), 16, 16, 0, 0, 8, 8);
+  const d = c2.getImageData(0, 0, 8, 8).data; let r = 0, gg = 0, b = 0; for (let k = 0; k < d.length; k += 4) { r += d[k]; gg += d[k + 1]; b += d[k + 2]; }
+  const col = new THREE.Color().setRGB(r / 64 / 255, gg / 64 / 255, b / 64 / 255, THREE.SRGBColorSpace);
+  SKIN_SAMPLE.set(key, col); return col;
+}
+// the knee joint in the bind pose (|x|, z), for the knee brace and tape
+function kneeLm(tpl) {
+  if (tpl.knee) return tpl.knee;
+  let calf = null; tpl.scene.traverse((o) => { if (o.isBone && o.name === 'calf_l') calf = o; });
+  tpl.scene.updateMatrixWorld(true); const p = calf.getWorldPosition(new V3());
+  return (tpl.knee = { x: Math.abs(p.x), z: p.z });
+}
 // the back of the head on the midline at a height (bind pose), and the top of the skull
 function headBack(tpl, y) {
   const P = bodyOf(tpl).geometry.attributes.position; let z = 9;
@@ -1365,9 +1387,13 @@ function addHairStyle(inner, bones, tpl, choice, me) {
   const tail = (y, pts, r0, r1, bumps) => {
     const b = headBack(tpl, y), root = b.clone().add(new V3(0, 0, 0.01));
     const P = pts.map(([dy, dz]) => root.clone().add(new V3(0, dy, dz)));
-    g.add(new THREE.Mesh(tailGeo([root, ...P], r0, r1, bumps), mat));
+    const piv = new THREE.Group(); piv.position.copy(root); g.add(piv); // swings about its root (swingTail)
+    const geo = tailGeo([root, ...P], r0, r1, bumps); geo.translate(-root.x, -root.y, -root.z);
+    piv.add(new THREE.Mesh(geo, mat));
     const tie = new THREE.Mesh(new THREE.TorusGeometry(r0 * 0.78, 0.006, 6, 16), band);
-    const dir = P[0].clone().sub(root).normalize(); tie.position.copy(root).addScaledVector(dir, 0.012); tie.quaternion.setFromUnitVectors(new V3(0, 0, 1), dir); g.add(tie);
+    const dir = P[0].clone().sub(root).normalize(); tie.position.copy(dir).multiplyScalar(0.012); tie.quaternion.setFromUnitVectors(new V3(0, 0, 1), dir); piv.add(tie);
+    const tip = P[P.length - 1].clone().sub(root);
+    g.userData.tail = { pivot: piv, rest: tip.clone().normalize(), len: tip.length() };
   };
   if (kind === 'pony') tail(eyeY + 0.035, [[-0.03, -0.045], [-0.11, -0.075], [-0.22, -0.07], [-0.29, -0.05]], 0.026, 0.006);
   else if (kind === 'high') tail(eyeY + 0.1, [[0.02, -0.04], [-0.05, -0.1], [-0.16, -0.12], [-0.25, -0.1]], 0.026, 0.006);
@@ -1379,6 +1405,30 @@ function addHairStyle(inner, bones, tpl, choice, me) {
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; } });
   inner.add(g); g.updateMatrixWorld(true); bones.Head.attach(g);
   return g;
+}
+// A ponytail or braid hangs on a spring: its tip is a point that lags behind as the head moves, held at the tail's length
+// from the root, pulled toward where it would hang (mostly straight down, a little toward its rest direction), and never
+// swung more than ~70° from rest (or it would go through the head or back). The pivot then turns the whole tail to point at it.
+const _tw = new V3(), _tq = new THREE.Quaternion(), _tr = new V3(), _tg = new V3(), _td = new V3();
+function swingTail(m, dt) {
+  const T = m.rig.tail; if (!T || dt <= 0) return;
+  const piv = T.pivot, par = piv.parent;
+  par.updateWorldMatrix(true, false);
+  const root = piv.getWorldPosition(_tw), qp = par.getWorldQuaternion(_tq), L = T.len * m.g.scale.x;
+  const rest = _tr.copy(T.rest).applyQuaternion(qp);
+  if (!T.p || T.p.distanceTo(root) > L * 3) { T.p = root.clone().addScaledVector(rest, L); T.v = new V3(); }
+  const goalDir = _tg.copy(rest).multiplyScalar(0.2).add(_td.set(0, -0.8, 0)).normalize(); // hair falls: mostly gravity
+  const n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n;
+  for (let i = 0; i < n; i++) {
+    _td.copy(root).addScaledVector(goalDir, L).sub(T.p);
+    T.v.addScaledVector(_td, 60 * h).multiplyScalar(Math.exp(-4.5 * h));
+    T.p.addScaledVector(T.v, h);
+    _td.copy(T.p).sub(root).setLength(L); T.p.copy(root).add(_td);
+  }
+  const dir = _td.copy(T.p).sub(root).normalize(), ang = dir.angleTo(rest);
+  if (ang > 1.2) { dir.lerp(rest, 1 - 1.2 / ang).normalize(); T.p.copy(root).addScaledVector(dir, L); }
+  dir.applyQuaternion(qp.invert());
+  piv.quaternion.setFromUnitVectors(T.rest, dir);
 }
 // your player's eyes: scaled about each eye's centre, and the iris tinted (only the darker, coloured part of the texture)
 function eyeMaterial(base) {
@@ -1694,33 +1744,69 @@ const KIT_GLSL = `
   // 8 no shirt (men; a woman's is the sports bra), 9 underwear bra. Bottoms: 1 short spandex, 2 mid-thigh, 3 long shorts,
   // 4 bikini bottoms (women's), 5 leggings, 6 briefs, 7 boxer briefs. Socks: 1 none, 2 ankle, 3 crew, 4 knee-high.
   float tp = uStyle.x, bt = uStyle.y, sc = uStyle.z, kp = uStyle2.y;
-  if (tp < -0.5) tp = fem ? 9.0 : 8.0;
+  if (tp < -0.5) tp = fem ? 11.0 : 8.0;
   else if (tp < 0.5) tp = fem ? (uBeach > 0.5 ? 6.0 : 1.0) : (uBeach > 0.5 ? 4.0 : 3.0);
-  if (!fem && tp > 5.5 && tp < 6.5) tp = 4.0;
+  if (!fem && ((tp > 5.5 && tp < 6.5) || tp > 9.5)) tp = tp > 9.5 ? 8.0 : 4.0; // no bras or bikini tops for the men
   if (fem && tp > 7.5 && tp < 8.5) tp = 6.0;
-  if (bt < -0.5) bt = fem ? 6.0 : 7.0;
+  if (bt < -0.5) bt = fem ? 9.0 : 7.0;
   else if (bt < 0.5) bt = fem ? 1.0 : 2.0;
-  if (!fem && bt > 3.5 && bt < 4.5) bt = 1.0;
-  bool undies = bt > 5.5; // the bottoms are underwear (no piping, maker's mark or leg sleeve)
+  if (!fem && ((bt > 3.5 && bt < 4.5) || bt > 7.5)) bt = bt > 7.5 ? 7.0 : 1.0; // nor bikini bottoms or thongs
+  bool undies = bt > 5.5;                                   // briefs or a thong: no piping, maker's mark or leg sleeve
+  bool underB = (bt > 5.5 && bt < 7.5) || bt > 8.5;         // underwear colour (a thong chosen as bottoms is in the kit's)
+  bool thong = bt > 7.5;
   if (sc < 0.5) sc = uBeach > 0.5 ? 1.0 : 3.0;
   if (kp < 0.5) kp = uBeach > 0.5 ? 1.0 : 2.0;
   if (bare) sc = 1.0;
   vec3 under = vec3(0.075, 0.08, 0.1);
   float shortsBottom = bt < 1.5 ? thighY - 0.1 : bt < 2.5 ? mix(thighY, kneeY, 0.42) : bt < 3.5 ? kneeY + 0.07 : bt < 4.5 ? thighY - 0.035
-    : bt < 5.5 ? footY + 0.1 : bt < 6.5 ? thighY - 0.03 : thighY - 0.04; // 6 bikini briefs, 7 men's briefs
+    : bt < 5.5 ? footY + 0.1 : bt < 6.5 ? thighY - 0.03 : bt < 7.5 ? thighY - 0.04 : thighY - 0.03; // 6 bikini briefs, 7 men's briefs, 8/9 thong
   float sockTop = sc < 1.5 ? -1.0 : sc < 2.5 ? footY + 0.07 : sc < 3.5 ? footY + 0.13 : kneeY - 0.07;
   if (sockTop > 0.0 && y < footY + 0.035) { kc = y < 0.022 ? vec3(0.1, 0.11, 0.15) : vec3(0.95, 0.96, 0.98); on = 1.0; }
   else if (y < sockTop) { kc = vec3(0.92, 0.93, 0.95); on = 1.0; }
   else if (!undies && sideOn(uGear.z, vBind.x) && y < shortsBottom + 0.01 && ax < 0.45) { kc = uTight; on = 1.0; } // a full-length sleeve on one leg (legs stand apart in the bind pose; the hands are far above)
   float shortsTop = pelvisY + (fem ? 0.045 : 0.03); // high enough to cover the model's own underwear band (it showed on the sand)
   // briefs and bikini bottoms: the leg opening rises from the inner thigh to the hip (bind pose: the legs stand apart)
-  float cut = (bt > 3.5 && bt < 4.5) || (bt > 5.5 && bt < 6.5) ? 0.6 * max(0.0, ax - 0.04) : bt > 6.5 ? 0.35 * max(0.0, ax - 0.04) : 0.0;
-  if (y <= shortsTop && y > shortsBottom + cut) { kc = undies ? under : uShorts; on = 1.0; }
-  if (!undies && y <= shortsTop && y > shortsBottom + cut && y < shortsBottom + cut + 0.014 && uGear.w > 0.5) kc = uTrim; // hem piping
+  float cut = (bt > 3.5 && bt < 4.5) || (bt > 5.5 && bt < 6.5) || thong ? 0.6 * max(0.0, ax - 0.04) : bt > 6.5 ? 0.35 * max(0.0, ax - 0.04) : 0.0;
+  bool inB = y <= shortsTop && y > shortsBottom + cut;
+  // a thong: at the back, only the waistband and a strip down the middle that narrows from a small triangle at the top
+  if (thong && vBind.z < zMid) inB = y <= shortsTop && y > thighY - 0.035 && (y > shortsTop - 0.014 || ax < mix(0.006, 0.032, smoothstep(thighY - 0.035, shortsTop - 0.02, y)));
+  if (inB) { kc = underB ? under : uShorts; on = 1.0; }
+  // the skin texture has briefs painted on: where a thong, bikini or briefs leave the hips bare, paint them with skin
+  // (uSkin: that texture's own skin colour, sampled from the back of the thigh)
+  else if (uSkin.a > 0.5 && (cut > 0.0 || thong) && y <= shortsTop + 0.01 && y > thighY - 0.09 && ax < 0.24) { kc = uSkin.rgb * diffuse; on = 1.0; }
+  if (!undies && inB && y < shortsBottom + cut + 0.014 && uGear.w > 0.5) kc = uTrim; // hem piping
   if (kp > 1.5 && abs(y - kneeY) < 0.055) { kc = vec3(0.08, 0.09, 0.12); on = 1.0; } // knee pads, over shorts or leggings
+  // a knee brace (uGear3.x: side) and kinesiology tape round the kneecap (uGear3.y), from the knee joint (uGear3.zw: |x|, z)
+  float kx = ax - uGear3.z, kdz = vBind.z - uGear3.w, kdy = y - kneeY;
+  if (uGear3.z > 0.0 && y < pelvisY && abs(kx) < 0.1) {
+    if (sideOn(uGear3.x, vBind.x) && abs(kdy) < 0.1) {
+      bool hole = kdz > 0.02 && length(vec2(kx, kdy)) < 0.026;           // the kneecap shows through
+      if (!hole) {
+        kc = vec3(0.05, 0.055, 0.065); on = 1.0;
+        if (abs(abs(kdy) - 0.082) < 0.011) kc = vec3(0.16, 0.17, 0.2);    // straps at the top and bottom
+        if (abs(kx) > 0.04 && abs(kdz) < 0.016 && abs(kdy) < 0.075) kc = vec3(0.72, 0.74, 0.78); // hinge bars either side
+        if (abs(length(vec2(kx, kdy)) - 0.031) < 0.005 && kdz > 0.015) kc = vec3(0.16, 0.17, 0.2); // the ring round the hole
+      }
+    } else if (on < 0.5 && sideOn(uGear3.y, vBind.x) && kdz > 0.005) {
+      float r = length(vec2(kx, kdy));
+      if (abs(r - 0.04) < 0.0065 && kdy < 0.03) { kc = uTape; on = 1.0; }                   // a U under and round the kneecap
+      else if (abs(kx) < 0.0065 && kdy < -0.04 && kdy > -0.13) { kc = uTape; on = 1.0; }      // and a strip down the shin
+    }
+  }
   // jersey: crew neck; a sports bra ends under the bust (bare midriff), scoops at the front and carries on over the
   // shoulders as straps; a muscle tank is sleeveless, wide over the shoulders, with a low crew neck
-  bool bra = (tp > 5.5 && tp < 6.5) || tp > 8.5, tank = tp > 3.5 && tp < 4.5, crop = tp > 4.5 && tp < 5.5, bareTop = tp > 7.5 && tp < 8.5;
+  bool bikini = tp > 9.5;                            // 10 bikini top, 11 the same as underwear
+  bool bra = (tp > 5.5 && tp < 6.5) || (tp > 8.5 && tp < 9.5), tank = tp > 3.5 && tp < 4.5, crop = tp > 4.5 && tp < 5.5, bareTop = (tp > 7.5 && tp < 8.5) || bikini;
+  if (bikini) {
+    // a band under the bust, a triangle over each breast narrowing to a halter strap that runs up to the neck
+    float b0 = sp2Y + 0.004, h = 0.088, u = (y - b0 - 0.016) / h, fr = smoothstep(zMid - 0.01, zMid + 0.02, vBind.z);
+    bool bandB = y > b0 && y < b0 + 0.016 && ax < shX;
+    bool cup = fr > 0.5 && u > 0.0 && u < 1.0 && abs(ax - 0.088) < 0.047 * (1.0 - u) + 0.004;
+    vec2 a = vec2(0.088, b0 + 0.016 + h), n2 = vec2(0.042, neckY - 0.015), q = vec2(ax, y) - a, e = n2 - a;
+    float t = clamp(dot(q, e) / dot(e, e), 0.0, 1.0);
+    bool strap = fr > 0.5 && length(q - e * t) < 0.005;
+    if (bandB || cup || strap) { kc = tp > 10.5 ? under : uJersey; on = 1.0; }
+  }
   bool armholes = tp > 2.5 && tp < 4.5;
   float sleeveEnd = tp < 1.5 ? shX + 0.105 : tp < 2.5 ? shX + 0.2 : (tp > 6.5 && tp < 7.5) ? wristX - 0.03 : -1.0;
   float topBottom = bra ? sp2Y + 0.005 : crop ? pelvisY + 0.13 : fem ? pelvisY - 0.012 : pelvisY + 0.03;
@@ -1893,14 +1979,15 @@ function kitMaterial(base, team, sex, tone, lm, gear = null) {
     uSleeve: { value: new THREE.Color(gear?.sleeveCol ?? 0) }, uTape: { value: new THREE.Color(gear?.tapeCol ?? 0) }, uTight: { value: new THREE.Color(gear?.tightCol ?? 0) },
     uBody: { value: new THREE.Vector4(0, 0, 0, 0) }, uBody2: { value: new THREE.Vector4(0, 0, 0, 0) },
     uStyle: { value: new THREE.Vector4(0, 0, 0, 0) }, uStyle2: { value: new THREE.Vector4(0, 0, 0, 0) }, // your player's wardrobe (0 = team standard)
-    uFace: { value: new THREE.Vector4(0, 0, 0, 0) }, uFaceS: { value: new THREE.Vector4(0, 0, 0, 0) }, uFaceS2: { value: new THREE.Vector4(0, 0, 0, 0) }, uBeard: { value: new THREE.Vector4(0, 0, 0, 0) } }; // and face // body shape (the Locker room): zero = the model as built
+    uFace: { value: new THREE.Vector4(0, 0, 0, 0) }, uFaceS: { value: new THREE.Vector4(0, 0, 0, 0) }, uFaceS2: { value: new THREE.Vector4(0, 0, 0, 0) }, uBeard: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uGear3: { value: new THREE.Vector4(0, 0, 0, 0) }, uSkin: { value: new THREE.Vector4(0, 0, 0, 0) } }; // and face; knee brace/tape; bare-hip skin // body shape (the Locker room): zero = the model as built
   mat.userData.kit = uni;
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uni);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBind;\n' + SCULPT_GLSL)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position;\ntransformed += objectNormal * sculpt(position) + faceShape(position);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBind;\nuniform vec3 uJersey;\nuniform vec3 uShorts;\nuniform vec4 uLm1;\nuniform vec4 uLm2;\nuniform float uMode;\n'
-      + 'uniform vec4 uLm3;\nuniform vec4 uStyle;\nuniform vec4 uStyle2;\nuniform vec4 uFace;\nuniform vec4 uBeard;\nuniform sampler2D uNum;\nuniform sampler2D uMark;\nuniform sampler2D uName;\nuniform vec3 uTrim;\nuniform vec3 uNumFill;\nuniform vec4 uGear;\nuniform vec4 uGear2;\nuniform float uBeach;\nuniform vec3 uSleeve;\nuniform vec3 uTape;\nuniform vec3 uTight;\n'
+      + 'uniform vec4 uLm3;\nuniform vec4 uGear3;\nuniform vec4 uSkin;\nuniform vec4 uStyle;\nuniform vec4 uStyle2;\nuniform vec4 uFace;\nuniform vec4 uBeard;\nuniform sampler2D uNum;\nuniform sampler2D uMark;\nuniform sampler2D uName;\nuniform vec3 uTrim;\nuniform vec3 uNumFill;\nuniform vec4 uGear;\nuniform vec4 uGear2;\nuniform float uBeach;\nuniform vec3 uSleeve;\nuniform vec3 uTape;\nuniform vec3 uTight;\n'
       + 'bool sideOn(float s, float x) { return s > 1.5 || (abs(s) > 0.5 && sign(x) == s); }')
       .replace('#include <map_fragment>', `#include <map_fragment>\nfloat kitOn = 0.0;\nif (uMode > 0.5) {${OFFICIAL_GLSL}} else {${KIT_GLSL}}`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, kitOn * 0.85));');
@@ -2170,7 +2257,7 @@ function makeModelPlayer(team, i, me = isMe(team, i) ? ME : null) {
       (bodyMesh?.parent || inner).add(mesh);
     });
   }
-  if (me) addHairStyle(inner, bones, tpl, HAIR_CHOICES[me.hair % HAIR_CHOICES.length], me);
+  const hairStyle = me ? addHairStyle(inner, bones, tpl, HAIR_CHOICES[me.hair % HAIR_CHOICES.length], me) : null;
   const shoes = addShoes(inner, bones, gear.shoe[0], gear.shoe[1], gear.shoe[2]);
   const shades = me && !me.extras.shades ? null : addSunglasses(inner, bones, me ? me.extras.shadesCol : i * 2 + team.idx * 3); // worn on the sand
   const bottle = addHandBottle(inner, bones, tpl), towel = addHandTowel(inner, bones, tpl);
@@ -2179,7 +2266,7 @@ function makeModelPlayer(team, i, me = isMe(team, i) ? ME : null) {
   const hat = me && me.extras.hat ? addHat(inner, bones, sex, me.extras.hat, teamCol(team, HAT_COLS[me.extras.hatCol % HAT_COLS.length])) : null;
   g.scale.setScalar(M ? 1.0 + ((i * 37 + team.idx * 11) % 5) / 100 : 0.97 + ((i * 37 + team.idx * 11) % 4) / 100);
   scene.add(g);
-  const mesh = { g, rig: { inner, bones, tpl, shoes, shades, bottle, towel, belly, hat, anim: makeMixer(inner, sex) } };
+  const mesh = { g, rig: { inner, bones, tpl, shoes, shades, bottle, towel, belly, hat, tail: hairStyle?.userData.tail || null, anim: makeMixer(inner, sex) } };
   if (me) { mesh.rig.vis = (beach) => meVisibility(me, beach); applyMeLook(mesh, me); }
   return mesh;
 }
@@ -2187,9 +2274,9 @@ function makeModelPlayer(team, i, me = isMe(team, i) ? ME : null) {
 // midriff is bare (a sports bra, a crop top, no shirt, or in underwear)
 function meVisibility(me, beach) {
   const w = me.wear[beach ? 'beach' : 'indoor'], fem = me.sex === 'F';
-  const top = w.top === -1 ? (fem ? 6 : 8) : w.top || (fem ? (beach ? 6 : 1) : (beach ? 4 : 3)); // -1: down to underwear
+  const top = w.top === -1 ? (fem ? 11 : 8) : w.top || (fem ? (beach ? 6 : 1) : (beach ? 4 : 3)); // -1: down to underwear
   const bareFeet = w.feet === 2 || (w.feet === 0 && beach);
-  return { shoes: !bareFeet, shades: me.extras.shades === 2 || (me.extras.shades === 1 && beach), belly: [5, 6, 8].includes(top), hat: true };
+  return { shoes: !bareFeet, shades: me.extras.shades === 2 || (me.extras.shades === 1 && beach), belly: [5, 6, 8, 10, 11].includes(top), hat: true };
 }
 // your player's body sliders, skin, height and wardrobe on a built player (live, as the Locker room's controls change).
 // the court defaults to the match's; the Locker room passes the court being dressed.
@@ -2201,6 +2288,8 @@ function applyMeLook(mesh, me, beach = BEACH) {
     u.uStyle.value.set(w.top, w.bottom, w.socks, 0); u.uStyle2.value.set(0, w.knee, w.feet, 0);
     u.uGear.value.x = x.armSleeve; u.uGear.value.y = x.tape; u.uGear.value.z = x.legSleeve;
     u.uGear2.value.x = x.fingers; u.uGear2.value.y = x.tattoo; u.uGear2.value.z = x.tattooSide;
+    const kn = kneeLm(mesh.rig.tpl); u.uGear3.value.set(x.kneeBrace, x.kneeTape, kn.x, kn.z);
+    const sk = skinSample(mesh.rig.tpl, me.sex, tex); if (sk) u.uSkin.value.set(sk.r, sk.g, sk.b, 1);
     const f = me.face, fl = faceLm(mesh.rig.tpl), hc = new THREE.Color(HAIR_PALETTE[me.hairCol % HAIR_PALETTE.length][1]);
     u.uFace.value.set(fl.eyeY, fl.eyeZ, 0, 0);
     u.uFaceS.value.set(sv(f.lips), sv(f.smile), sv(f.nose), sv(f.jaw)); u.uFaceS2.value.set(sv(f.cheeks), sv(f.chin), 0, 0);
@@ -2613,6 +2702,7 @@ function animateActor(pl, dt) {
   }
   if (r.whistle) { const k = now - pl.anim.t0, blow = pl.anim.type === 'whistle' && k > 0.12 && k < 0.75; r.whistle.inMouth.visible = blow; r.whistle.pend.visible = !blow; }
   applyHands(m, c, full ? 1 : clamp(c.lwA, 0, 1));
+  if (r.tail) swingTail(m, dt);
 }
 const gltfLoader = new GLTFLoader();
 // Models ship as JSON (glTF + base64 binary); rebuild a GLB in memory so nothing loads from a data: URL.
@@ -5933,7 +6023,9 @@ function renderLockerTabs() {
   lkChoices(xb, 'Shoulder tape', WARDROBE.gearSide, () => x.tape, live((v) => { x.tape = v; }));
   lkChoices(xb, 'Finger tape', WARDROBE.gearSide, () => x.fingers, live((v) => { x.fingers = v; }));
   lkChoices(xb, 'Leg sleeve', WARDROBE.gearSide, () => x.legSleeve, live((v) => { x.legSleeve = v; }));
-  if (x.armSleeve || x.tape || x.fingers || x.legSleeve) lkChoices(xb, 'Sleeve & tape colour', ACC_COLS.map((c, i) => WI('acc-' + i, ['Black', 'White', 'Team', 'Blue', 'Pink', 'Tan'][i], i)), () => x.accCol, rebuild((v) => { x.accCol = v; }), (it) => cssHex(home, ACC_COLS[it.v]));
+  lkChoices(xb, 'Knee brace', WARDROBE.gearSide, () => x.kneeBrace, live((v) => { x.kneeBrace = v; }), null, 0);
+  lkChoices(xb, 'Knee tape', WARDROBE.gearSide, () => x.kneeTape, live((v) => { x.kneeTape = v; }), null, 0);
+  if (x.armSleeve || x.tape || x.fingers || x.legSleeve || x.kneeTape) lkChoices(xb, 'Sleeve & tape colour', ACC_COLS.map((c, i) => WI('acc-' + i, ['Black', 'White', 'Team', 'Blue', 'Pink', 'Tan'][i], i)), () => x.accCol, rebuild((v) => { x.accCol = v; }), (it) => cssHex(home, ACC_COLS[it.v]));
 }
 function lockerFrame(dt) {
   const pl = LK.pl; if (!pl) return;
