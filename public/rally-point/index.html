@@ -1765,15 +1765,13 @@ const KIT_GLSL = `
   else if (y < sockTop) { kc = vec3(0.92, 0.93, 0.95); on = 1.0; }
   else if (!undies && sideOn(uGear.z, vBind.x) && y < shortsBottom + 0.01 && ax < 0.45) { kc = uTight; on = 1.0; } // a full-length sleeve on one leg (legs stand apart in the bind pose; the hands are far above)
   float shortsTop = pelvisY + (fem ? 0.045 : 0.03); // high enough to cover the model's own underwear band (it showed on the sand)
+  if (bt > 5.5) shortsTop = pelvisY + (fem ? -0.005 : 0.0); // underwear and thongs sit low on the hips (the painted band is skinned over)
   // briefs and bikini bottoms: the leg opening rises from the inner thigh to the hip (bind pose: the legs stand apart)
   float cut = (bt > 3.5 && bt < 4.5) || (bt > 5.5 && bt < 6.5) || thong ? 0.6 * max(0.0, ax - 0.04) : bt > 6.5 ? 0.35 * max(0.0, ax - 0.04) : 0.0;
   bool inB = y <= shortsTop && y > shortsBottom + cut;
   // a thong: at the back, only the waistband and a strip down the middle that narrows from a small triangle at the top
   if (thong && vBind.z < zMid) inB = y <= shortsTop && y > thighY - 0.035 && (y > shortsTop - 0.014 || ax < mix(0.006, 0.032, smoothstep(thighY - 0.035, shortsTop - 0.02, y)));
   if (inB) { kc = underB ? under : uShorts; on = 1.0; }
-  // the skin texture has briefs painted on: where a thong, bikini or briefs leave the hips bare, paint them with skin
-  // (uSkin: that texture's own skin colour, sampled from the back of the thigh)
-  else if (uSkin.a > 0.5 && (cut > 0.0 || thong) && y <= shortsTop + 0.01 && y > thighY - 0.09 && ax < 0.24) { kc = uSkin.rgb * diffuse; on = 1.0; }
   if (!undies && inB && y < shortsBottom + cut + 0.014 && uGear.w > 0.5) kc = uTrim; // hem piping
   if (kp > 1.5 && abs(y - kneeY) < 0.055) { kc = vec3(0.08, 0.09, 0.12); on = 1.0; } // knee pads, over shorts or leggings
   // a knee brace (uGear3.x: side) and kinesiology tape round the kneecap (uGear3.y), from the knee joint (uGear3.zw: |x|, z)
@@ -1799,9 +1797,9 @@ const KIT_GLSL = `
   bool bra = (tp > 5.5 && tp < 6.5) || (tp > 8.5 && tp < 9.5), tank = tp > 3.5 && tp < 4.5, crop = tp > 4.5 && tp < 5.5, bareTop = (tp > 7.5 && tp < 8.5) || bikini;
   if (bikini) {
     // a band under the bust, a triangle over each breast narrowing to a halter strap that runs up to the neck
-    float b0 = sp2Y + 0.004, h = 0.088, u = (y - b0 - 0.016) / h, fr = smoothstep(zMid - 0.01, zMid + 0.02, vBind.z);
+    float b0 = sp2Y + 0.004, h = 0.118, u = (y - b0 - 0.016) / h, fr = smoothstep(zMid - 0.01, zMid + 0.02, vBind.z);
     bool bandB = y > b0 && y < b0 + 0.016 && ax < shX;
-    bool cup = fr > 0.5 && u > 0.0 && u < 1.0 && abs(ax - 0.088) < 0.047 * (1.0 - u) + 0.004;
+    bool cup = fr > 0.5 && u > 0.0 && u < 1.0 && abs(ax - 0.086) < 0.058 * (1.0 - pow(u, 1.4)) + 0.004;
     vec2 a = vec2(0.088, b0 + 0.016 + h), n2 = vec2(0.042, neckY - 0.015), q = vec2(ax, y) - a, e = n2 - a;
     float t = clamp(dot(q, e) / dot(e, e), 0.0, 1.0);
     bool strap = fr > 0.5 && length(q - e * t) < 0.005;
@@ -1901,8 +1899,24 @@ const KIT_GLSL = `
     else if (kind > 3.5 && area) a = 0.6 * speck + 0.25;
     if (a > 0.0) { kc = uBeard.yzw * 0.6; on = a; }
   }
+  // the skin texture has a light-grey sports bra and briefs painted on. On your player (uSkin set) they're picked out by
+  // colour — the cloth is grey, skin is warm — and shown as skin wherever nothing is worn over them, with the cloth's folds
+  // flattened (uSkin: that texture's own skin colour, sampled from the back of the thigh)
+  float gm = 0.0;
+  if (uSkin.a > 0.5 && y > thighY - 0.2 && y < neckY - 0.005 && ax < shX + 0.03) {
+    // grey cloth here or a few texels away (so its edges and stitching, which are only half grey, go too)
+    vec2 o1 = vec2(0.004, 0.0), o2 = vec2(0.0, 0.004);
+    vec3 t0 = texture2D(map, vMapUv).rgb, t1 = texture2D(map, vMapUv + o1).rgb, t2 = texture2D(map, vMapUv - o1).rgb, t3 = texture2D(map, vMapUv + o2).rgb, t4 = texture2D(map, vMapUv - o2).rgb;
+    vec3 mx3 = vec3(max(t0.r, max(t0.g, t0.b)), max(t1.r, max(t1.g, t1.b)), max(t2.r, max(t2.g, t2.b)));
+    vec2 mx2 = vec2(max(t3.r, max(t3.g, t3.b)), max(t4.r, max(t4.g, t4.b)));
+    vec3 s3 = (mx3 - vec3(min(t0.r, min(t0.g, t0.b)), min(t1.r, min(t1.g, t1.b)), min(t2.r, min(t2.g, t2.b)))) / max(mx3, vec3(1e-3));
+    vec2 s2 = (mx2 - vec2(min(t3.r, min(t3.g, t3.b)), min(t4.r, min(t4.g, t4.b)))) / max(mx2, vec2(1e-3));
+    float sat = min(min(s3.x, min(s3.y, s3.z)), min(s2.x, s2.y));
+    gm = 1.0 - smoothstep(0.22, 0.4, sat);
+    diffuseColor.rgb = mix(diffuseColor.rgb, uSkin.rgb * diffuse, gm);
+  }
   diffuseColor.rgb = mix(diffuseColor.rgb, kc, on);
-  kitOn = on;
+  kitOn = max(on, gm);
 `;
 const KIT_BEACH = { value: 0 }; // shared by every player's kit material
 const BLANK_TEX = new THREE.DataTexture(new Uint8Array(4), 1, 1); BLANK_TEX.needsUpdate = true;
