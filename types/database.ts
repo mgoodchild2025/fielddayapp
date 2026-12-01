@@ -2443,6 +2443,117 @@ export type Database = {
         }
         Relationships: []
       }
+      rally_point_matches: {
+        Row: {
+          confirmed_at: string | null
+          created_at: string
+          final: Json | null
+          id: string
+          mode: string
+        }
+        Insert: {
+          confirmed_at?: string | null
+          created_at?: string
+          final?: Json | null
+          id: string
+          mode: string
+        }
+        Update: {
+          confirmed_at?: string | null
+          created_at?: string
+          final?: Json | null
+          id?: string
+          mode?: string
+        }
+        Relationships: []
+      }
+      rally_point_players: {
+        Row: {
+          look: Json | null
+          team: Json | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          look?: Json | null
+          team?: Json | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          look?: Json | null
+          team?: Json | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      rally_point_records: {
+        Row: {
+          aces: number
+          blocks: number
+          kills: number
+          losses: number
+          matches: number
+          perfects: number
+          wins: number
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          aces?: number
+          blocks?: number
+          kills?: number
+          losses?: number
+          matches?: number
+          perfects?: number
+          wins?: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          aces?: number
+          blocks?: number
+          kills?: number
+          losses?: number
+          matches?: number
+          perfects?: number
+          wins?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      rally_point_reports: {
+        Row: {
+          created_at: string
+          credited: boolean
+          final: Json
+          match_id: string
+          stats: Json
+          team: number
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          credited?: boolean
+          final: Json
+          match_id: string
+          stats: Json
+          team: number
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          credited?: boolean
+          final?: Json
+          match_id?: string
+          stats?: Json
+          team?: number
+          user_id?: string
+        }
+        Relationships: []
+      }
       leagues: {
         Row: {
           access_token: string
@@ -6248,6 +6359,17 @@ export type Database = {
         Returns: undefined
       }
       current_org_id: { Args: never; Returns: string }
+      rally_point_report: {
+        Args: {
+          p_final: Json
+          p_match: string
+          p_mode: string
+          p_stats: Json
+          p_team: number
+          p_user: string
+        }
+        Returns: string
+      }
       door_try_ring: {
         Args: {
           p_ip_hash: string | null
