@@ -314,6 +314,12 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
 .chips button.ico[aria-pressed="true"] .sw { border-color: rgba(0,0,0,.35); }
 .chips button.ico .lk-lock { position: absolute; right: -3px; top: -5px; font-size: 13px; }
 .lbl .lk-pick { color: var(--fg); text-transform: none; letter-spacing: 0; font-weight: 600; }
+.chips button.ico img.flag { width: 34px; height: 23px; border-radius: 3px; display: block; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
+#ctryGrid { max-height: 168px; overflow-y: auto; padding: 2px; }
+.prow.you { background: rgba(255,168,0,.12); border-radius: 10px; outline: 1px solid rgba(255,168,0,.45); }
+.prow .you-v { display: flex; align-items: center; color: var(--fg); background: transparent; border-color: transparent; font-weight: 700; }
+.you-b { font-family: var(--display); font-weight: 800; color: var(--home); letter-spacing: .08em; }
+.lk-id .num { flex: 0 0 64px; }
 .chips button[disabled] { opacity: .45; }
 .chips button small { display: block; font-size: 11px; font-weight: 500; color: var(--muted); line-height: 1.1; }
 .chips button[aria-pressed="true"] small { color: #4a5470; }
@@ -519,8 +525,9 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
     <h2>Teams</h2>
     <div class="seg" role="group" aria-label="Which team" id="teamTabs"><button type="button" data-t="0">Your team</button><button type="button" data-t="1">Opponent</button></div>
     <div class="opt"><label for="teamNameIn">Team name</label><input id="teamNameIn" class="tin" maxlength="14" autocomplete="off" spellcheck="false"></div>
-    <div class="opt"><span class="lbl" id="kitLbl">Uniform</span><div class="kits" id="kitGrid" role="group" aria-labelledby="kitLbl"></div></div>
-    <div class="opt"><span class="lbl">Players · number, name and position</span><div class="roster" id="rosterRows"></div></div>
+    <div class="opt"><span class="lbl" id="ctryLbl">Country</span><div class="chips ico-row" id="ctryGrid" role="group" aria-labelledby="ctryLbl"></div></div>
+    <div class="opt"><span class="lbl" id="kitLbl">Jersey</span><div class="kits" id="kitGrid" role="group" aria-labelledby="kitLbl"></div></div>
+    <div class="opt"><span class="lbl">Players · number, name and position</span><p class="net-status" id="rosterYou" hidden></p><div class="roster" id="rosterRows"></div></div>
     <div class="actions"><button class="play" id="teamsDone" type="button">Done</button><button class="ghost" id="teamsReset" type="button">Reset team</button></div>
   </div>
 </div>
@@ -531,6 +538,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
     <h2 id="lkTitle">Locker room</h2>
     <div class="seg" id="lkTabs" role="tablist" aria-label="Locker room"><button type="button" role="tab" data-tab="body">Body</button><button type="button" role="tab" data-tab="face">Face</button><button type="button" role="tab" data-tab="wear">Wear</button><button type="button" role="tab" data-tab="extras">Extras</button><button type="button" role="tab" data-tab="trophies">Trophies</button></div>
     <div class="lk-tab" data-tab="body">
+    <div class="opt"><span class="lbl">On your jersey · number and name</span><div class="net-join lk-id"><input id="lkNum" class="tin num" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="Your number"><input id="lkName" class="tin" maxlength="12" autocomplete="off" spellcheck="false" aria-label="Your name"></div></div>
     <div class="opt"><span class="lbl" id="lkUseLbl">In matches</span><div class="seg" id="lkUse" role="group" aria-labelledby="lkUseLbl"><button type="button" data-v="1">On my team</button><button type="button" data-v="0">Not playing</button></div></div>
     <div class="opt"><span class="lbl" id="lkSexLbl">Player</span><div class="seg" id="lkSex" role="group" aria-labelledby="lkSexLbl"><button type="button" data-v="F">Woman</button><button type="button" data-v="M">Man</button></div></div>
     <div class="opt"><span class="lbl" id="lkPosLbl">Position · indoors</span><div class="chips" id="lkPos" role="group" aria-labelledby="lkPosLbl"></div></div>
@@ -1375,7 +1383,7 @@ const genderOf = (i) => (settings.squad === 'men' ? 'M' : settings.squad === 'wo
 // ---- your own player (the Locker room): one player on your team, shaped by you and saved on this device. ME is null
 // until the Locker room is first saved; slot is the roster place they take indoors, beachSlot the one on the sand.
 const WEAR_DEFAULT = { top: 0, bottom: 0, socks: 0, knee: 0, feet: 0 }; // 0 = the team's standard for the court
-const ME_DEFAULT = { on: true, sex: 'F', slot: 1, beachSlot: 0, skin: 0.3, hair: 0, hairCol: 0,
+const ME_DEFAULT = { on: true, name: '', num: null, sex: 'F', slot: 1, beachSlot: 0, skin: 0.3, hair: 0, hairCol: 0,
   body: { height: 0.5, weight: 0.5, muscle: 0.5, chest: 0.5, shoulders: 0.5, hips: 0.5, butt: 0.5 },
   wear: { indoor: { ...WEAR_DEFAULT }, beach: { ...WEAR_DEFAULT } }, shoe: 0,
   extras: { hat: 0, hatCol: 0, shades: 1, shadesCol: 0, tattoo: 0, tattooSide: 1, ears: 0, nose: 0, navel: 0, metal: 0,
@@ -1668,10 +1676,18 @@ const teamName = (t) => teamSet(t)?.name || DEFAULT_TEAM[t.idx ?? t].name;
 const spokenName = (n) => n.split(/(\s+|-)/).map((w) => w.charAt(0) + w.slice(1).toLowerCase()).join('');
 const teamCode = (t) => (teamName(t).replace(/[^\p{L}\p{N}]/gu, '').slice(0, 3) || ['YOU', 'CPU'][t.idx ?? t]).toUpperCase();
 const kitOf = (t) => KITS.find((k) => k.id === (teamSet(t)?.kit || DEFAULT_TEAM[t.idx ?? t].kit)) || KITS[0];
-function nameOf(team, i) { return teamSet(team)?.players?.[i]?.name || (isEllie(team, i) ? 'ELLIE' : NAMES[team.idx][i]); }
-function numOf(team, i) { const n = teamSet(team)?.players?.[i]?.num; return Number.isInteger(n) ? n : NUMBERS[team.idx][i]; }
+// a roster place's own name and number (the Teams screen), and the name and number it plays under: your player's place
+// on your team uses the name and number you set in the Locker room (ME.name / ME.num, or the draft while it's open).
+// Online the teams come from the match (each friend's own name is already in them).
+let ME_EDIT = null;
+const youAt = (team, i) => { const m = ME_EDIT || ME; return !NET.on && team.idx === 0 && m && m.on && i === meSlot(m) ? m : null; };
+function rosterName(team, i) { return teamSet(team)?.players?.[i]?.name || (isEllie(team, i) ? 'ELLIE' : NAMES[team.idx][i]); }
+function rosterNum(team, i) { const n = teamSet(team)?.players?.[i]?.num; return Number.isInteger(n) ? n : NUMBERS[team.idx][i]; }
+function nameOf(team, i) { const m = youAt(team, i); return m && m.name ? m.name : rosterName(team, i); }
+function numOf(team, i) { const m = youAt(team, i); return m && Number.isInteger(m.num) ? m.num : rosterNum(team, i); }
 // the kit colours each player's material is built from (applied before the players are made, and again on Done)
-function applyTeamKits() { for (const t of teams) { const k = kitOf(t); t.kitJersey = k.j; t.kitShorts = k.s; t.kitTrim = k.t; t.kitFlag = FLAGS[k.id] ? k.id : null; } }
+const countryOf = (t) => { const c = teamSet(t)?.country; return c && FLAGS[c] ? c : null; };
+function applyTeamKits() { for (const t of teams) { const k = kitOf(t); t.kitJersey = k.j; t.kitShorts = k.s; t.kitTrim = k.t; t.kitFlag = countryOf(t) || (FLAGS[k.id] ? k.id : null); } }
 // a lathe from [radius, y] pairs listed bottom to top
 function lathe(pts, segs = 18) {
   const g = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(Math.max(0.001, r), y)), segs);
@@ -2182,7 +2198,61 @@ const FLAGS = {
     g.fillStyle = '#f6b40e'; g.beginPath(); g.arc(x + w / 2, y + h / 2, h * 0.11, 0, Math.PI * 2); g.fill(); },
   poland: (g, x, y, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(x, y, w, h / 2); g.fillStyle = '#dc143c'; g.fillRect(x, y + h / 2, w, h / 2); },
   japan: (g, x, y, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(x, y, w, h); g.fillStyle = '#bc002d'; g.beginPath(); g.arc(x + w / 2, y + h / 2, h * 0.3, 0, Math.PI * 2); g.fill(); },
+  germany: (g, x, y, w, h) => FLAG_H(g, x, y, w, h, ['#000000', '#dd0000', '#ffce00']),
+  spain: (g, x, y, w, h) => { FLAG_H(g, x, y, w, h, ['#aa151b', '#f1bf00', '#f1bf00', '#aa151b']); },
+  uk: (g, x, y, w, h) => { g.fillStyle = '#012169'; g.fillRect(x, y, w, h); g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
+    g.strokeStyle = '#ffffff'; g.lineWidth = h * 0.2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + w, y + h); g.moveTo(x + w, y); g.lineTo(x, y + h); g.stroke();
+    g.strokeStyle = '#c8102e'; g.lineWidth = h * 0.07; g.stroke(); g.restore();
+    g.fillStyle = '#ffffff'; g.fillRect(x + w * 0.42, y, w * 0.16, h); g.fillRect(x, y + h * 0.36, w, h * 0.28);
+    g.fillStyle = '#c8102e'; g.fillRect(x + w * 0.455, y, w * 0.09, h); g.fillRect(x, y + h * 0.4, w, h * 0.2); },
+  ireland: (g, x, y, w, h) => FLAG_V(g, x, y, w, h, ['#169b62', '#ffffff', '#ff883e']),
+  belgium: (g, x, y, w, h) => FLAG_V(g, x, y, w, h, ['#000000', '#fdda24', '#ef3340']),
+  ukraine: (g, x, y, w, h) => FLAG_H(g, x, y, w, h, ['#0057b7', '#ffd700']),
+  sweden: (g, x, y, w, h) => FLAG_NORDIC(g, x, y, w, h, '#006aa7', '#fecc00'),
+  norway: (g, x, y, w, h) => FLAG_NORDIC(g, x, y, w, h, '#ba0c2f', '#ffffff', '#00205b'),
+  denmark: (g, x, y, w, h) => FLAG_NORDIC(g, x, y, w, h, '#c8102e', '#ffffff'),
+  finland: (g, x, y, w, h) => FLAG_NORDIC(g, x, y, w, h, '#ffffff', '#002f6c'),
+  mexico: (g, x, y, w, h) => { FLAG_V(g, x, y, w, h, ['#006847', '#ffffff', '#ce1126']); g.fillStyle = '#8c5a2b'; g.beginPath(); g.arc(x + w / 2, y + h / 2, h * 0.13, 0, Math.PI * 2); g.fill(); },
+  cuba: (g, x, y, w, h) => { FLAG_H(g, x, y, w, h, ['#002a8f', '#ffffff', '#002a8f', '#ffffff', '#002a8f']); g.fillStyle = '#cf142b'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + w * 0.45, y + h / 2); g.lineTo(x, y + h); g.fill(); FLAG_STAR(g, x + w * 0.15, y + h / 2, h * 0.13, '#ffffff'); },
+  turkey: (g, x, y, w, h) => { g.fillStyle = '#e30a17'; g.fillRect(x, y, w, h); g.fillStyle = '#ffffff'; g.beginPath(); g.arc(x + w * 0.38, y + h / 2, h * 0.25, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#e30a17'; g.beginPath(); g.arc(x + w * 0.42, y + h / 2, h * 0.2, 0, Math.PI * 2); g.fill(); FLAG_STAR(g, x + w * 0.58, y + h / 2, h * 0.11, '#ffffff'); },
+  china: (g, x, y, w, h) => { g.fillStyle = '#de2910'; g.fillRect(x, y, w, h); FLAG_STAR(g, x + w * 0.17, y + h * 0.27, h * 0.15, '#ffde00');
+    for (const [a, b] of [[0.33, 0.1], [0.4, 0.2], [0.4, 0.35], [0.33, 0.45]]) FLAG_STAR(g, x + w * a, y + h * b, h * 0.05, '#ffde00'); },
+  korea: (g, x, y, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(x, y, w, h); const cx = x + w / 2, cy = y + h / 2, r = h * 0.24;
+    g.fillStyle = '#cd2e3a'; g.beginPath(); g.arc(cx, cy, r, Math.PI, 0); g.fill(); g.fillStyle = '#0047a0'; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI); g.fill();
+    g.fillStyle = '#000000'; for (const [dx, dy] of [[-0.3, -0.28], [0.3, -0.28], [-0.3, 0.28], [0.3, 0.28]]) g.fillRect(cx + dx * w - w * 0.04, cy + dy * h - h * 0.08, w * 0.08, h * 0.16); },
+  australia: (g, x, y, w, h) => { g.fillStyle = '#012169'; g.fillRect(x, y, w, h); FLAGS.uk(g, x, y, w / 2, h / 2); FLAG_STAR(g, x + w * 0.25, y + h * 0.75, h * 0.12, '#ffffff');
+    for (const [a, b] of [[0.75, 0.25], [0.65, 0.5], [0.85, 0.45], [0.75, 0.8]]) FLAG_STAR(g, x + w * a, y + h * b, h * 0.06, '#ffffff'); },
+  jamaica: (g, x, y, w, h) => { g.fillStyle = '#009b3a'; g.fillRect(x, y, w, h); g.fillStyle = '#000000'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + w * 0.42, y + h / 2); g.lineTo(x, y + h); g.fill();
+    g.beginPath(); g.moveTo(x + w, y); g.lineTo(x + w * 0.58, y + h / 2); g.lineTo(x + w, y + h); g.fill(); g.strokeStyle = '#fed100'; g.lineWidth = h * 0.13; g.beginPath(); g.moveTo(x, y); g.lineTo(x + w, y + h); g.moveTo(x + w, y); g.lineTo(x, y + h); g.stroke(); },
+  philippines: (g, x, y, w, h) => { FLAG_H(g, x, y, w, h, ['#0038a8', '#ce1126']); g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + w * 0.43, y + h / 2); g.lineTo(x, y + h); g.fill();
+    g.fillStyle = '#fcd116'; g.beginPath(); g.arc(x + w * 0.15, y + h / 2, h * 0.1, 0, Math.PI * 2); g.fill(); },
+  portugal: (g, x, y, w, h) => { g.fillStyle = '#006600'; g.fillRect(x, y, w * 0.4, h); g.fillStyle = '#ff0000'; g.fillRect(x + w * 0.4, y, w * 0.6, h);
+    g.fillStyle = '#ffcc00'; g.beginPath(); g.arc(x + w * 0.4, y + h / 2, h * 0.2, 0, Math.PI * 2); g.fill(); },
+  greece: (g, x, y, w, h) => { for (let k = 0; k < 9; k++) { g.fillStyle = k % 2 ? '#ffffff' : '#0d5eaf'; g.fillRect(x, y + (k * h) / 9, w, h / 9 + 0.5); }
+    g.fillStyle = '#0d5eaf'; g.fillRect(x, y, w * 0.37, (h * 5) / 9); g.fillStyle = '#ffffff'; g.fillRect(x + w * 0.15, y, w * 0.07, (h * 5) / 9); g.fillRect(x, y + h * 0.22, w * 0.37, h * 0.11); },
+  india: (g, x, y, w, h) => { FLAG_H(g, x, y, w, h, ['#ff9933', '#ffffff', '#138808']); g.strokeStyle = '#000080'; g.lineWidth = h * 0.04; g.beginPath(); g.arc(x + w / 2, y + h / 2, h * 0.12, 0, Math.PI * 2); g.stroke(); },
+  nigeria: (g, x, y, w, h) => FLAG_V(g, x, y, w, h, ['#008751', '#ffffff', '#008751']),
+  slovenia: (g, x, y, w, h) => FLAG_H(g, x, y, w, h, ['#ffffff', '#0000ff', '#ff0000']),
+  iran: (g, x, y, w, h) => { FLAG_H(g, x, y, w, h, ['#239f40', '#ffffff', '#da0000']); g.fillStyle = '#da0000'; g.beginPath(); g.arc(x + w / 2, y + h / 2, h * 0.09, 0, Math.PI * 2); g.fill(); },
+  puertorico: (g, x, y, w, h) => { FLAG_H(g, x, y, w, h, ['#ed0000', '#ffffff', '#ed0000', '#ffffff', '#ed0000']); g.fillStyle = '#0050f0'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + w * 0.45, y + h / 2); g.lineTo(x, y + h); g.fill(); FLAG_STAR(g, x + w * 0.15, y + h / 2, h * 0.13, '#ffffff'); },
 };
+// stripes, a Nordic cross and a star, for the flags above
+function FLAG_H(g, x, y, w, h, cols) { cols.forEach((c, k) => { g.fillStyle = c; g.fillRect(x, y + (k * h) / cols.length, w, h / cols.length + 0.5); }); }
+function FLAG_V(g, x, y, w, h, cols) { cols.forEach((c, k) => { g.fillStyle = c; g.fillRect(x + (k * w) / cols.length, y, w / cols.length + 0.5, h); }); }
+function FLAG_NORDIC(g, x, y, w, h, bg, cross, inner) {
+  g.fillStyle = bg; g.fillRect(x, y, w, h); g.fillStyle = cross; g.fillRect(x + w * 0.28, y, w * 0.16, h); g.fillRect(x, y + h * 0.38, w, h * 0.24);
+  if (inner) { g.fillStyle = inner; g.fillRect(x + w * 0.31, y, w * 0.1, h); g.fillRect(x, y + h * 0.43, w, h * 0.14); }
+}
+function FLAG_STAR(g, cx, cy, r, col) { g.fillStyle = col; g.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, rr = k % 2 ? r * 0.42 : r; g[k ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } g.fill(); }
+// the countries you can pick for a team (Teams screen): its flag goes on the chest of the jersey and on the scoreboard
+const COUNTRIES = [['canada', 'Canada'], ['usa', 'USA'], ['brazil', 'Brazil'], ['argentina', 'Argentina'], ['mexico', 'Mexico'], ['cuba', 'Cuba'], ['puertorico', 'Puerto Rico'],
+  ['jamaica', 'Jamaica'], ['uk', 'Great Britain'], ['ireland', 'Ireland'], ['france', 'France'], ['germany', 'Germany'], ['italy', 'Italy'], ['spain', 'Spain'], ['portugal', 'Portugal'],
+  ['netherlands', 'Netherlands'], ['belgium', 'Belgium'], ['poland', 'Poland'], ['serbia', 'Serbia'], ['slovenia', 'Slovenia'], ['ukraine', 'Ukraine'], ['greece', 'Greece'],
+  ['turkey', 'Türkiye'], ['sweden', 'Sweden'], ['norway', 'Norway'], ['denmark', 'Denmark'], ['finland', 'Finland'], ['iran', 'Iran'], ['india', 'India'], ['china', 'China'],
+  ['japan', 'Japan'], ['korea', 'South Korea'], ['philippines', 'Philippines'], ['australia', 'Australia'], ['nigeria', 'Nigeria']];
+const FLAG_URL = {};
+const flagUrl = (id) => FLAG_URL[id] || (FLAG_URL[id] = (() => { const c = document.createElement('canvas'); c.width = 60; c.height = 40; const g = c.getContext('2d'); FLAGS[id](g, 0, 0, 60, 40); return c.toDataURL(); })());
 const FLAG_TEX = {};
 const flagTex = (id) => FLAG_TEX[id] || (FLAG_TEX[id] = canvasTex(128, 128, (g) => {
   FLAGS[id](g, 6, 24, 116, 77); g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 2; g.strokeRect(6, 24, 116, 77);
@@ -6056,7 +6126,8 @@ function updateScorebug() {
   for (const t of teams) { // team codes and kit colours from the Teams screen
     const row = $(t.idx ? '#scorebug .away' : '#scorebug .home'), k = kitOf(t);
     row.querySelector('.sb-code').textContent = teamCode(t);
-    row.querySelector('.sb-flag').style.background = `linear-gradient(115deg, ${'#' + k.j.toString(16).padStart(6, '0')} 0 55%, ${'#' + (k.t ?? k.s).toString(16).padStart(6, '0')} 55% 100%)`;
+    row.querySelector('.sb-flag').style.background = t.kitFlag ? `center / cover no-repeat url(${flagUrl(t.kitFlag)})` // the team's country
+      : `linear-gradient(115deg, ${'#' + k.j.toString(16).padStart(6, '0')} 0 55%, ${'#' + (k.t ?? k.s).toString(16).padStart(6, '0')} 55% 100%)`;
   }
   venue.drawCube?.(home.score, away.score, m.sets > 1 ? `Set ${setNo}` : 'Rally Point');
   const target = m.sets === 3 && setNo === 3 ? 15 : m.points;
@@ -6260,16 +6331,26 @@ $('#soundMenu').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e
 let teamTab = 0, teamDraft = null;
 const hexCss = (n) => '#' + n.toString(16).padStart(6, '0');
 const cleanName = (v) => v.toUpperCase().replace(/[^\p{L}\p{N} '.-]/gu, '').slice(0, 12);
-const defaultsFor = (t) => ({ name: DEFAULT_TEAM[t].name, kit: DEFAULT_TEAM[t].kit,
+const defaultsFor = (t) => ({ name: DEFAULT_TEAM[t].name, kit: DEFAULT_TEAM[t].kit, country: null,
   players: teams[t].roster.map((pl, i) => ({ name: isEllie(teams[t], i) ? 'ELLIE' : NAMES[t][i], num: NUMBERS[t][i] })) });
 function openTeams() {
-  teamDraft = [0, 1].map((t) => ({ name: teamName(t), kit: kitOf(t).id, players: teams[t].roster.map((pl, i) => ({ name: nameOf(teams[t], i), num: numOf(teams[t], i) })) }));
+  teamDraft = [0, 1].map((t) => ({ name: teamName(t), kit: kitOf(t).id, country: countryOf(t), players: teams[t].roster.map((pl, i) => ({ name: rosterName(teams[t], i), num: rosterNum(teams[t], i) })) }));
   teamTab = 0; $('#menu').hidden = true; $('#teamsMenu').hidden = false; renderTeams(); $('#teamTabs button').focus();
 }
 function renderTeams() {
   const d = teamDraft[teamTab];
   $('#teamTabs').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.t === teamTab)));
   $('#teamNameIn').value = d.name;
+  // the country: its flag on the chest of the jersey and on the scoreboard
+  const cg = $('#ctryGrid'); cg.replaceChildren();
+  const cl = $('#ctryLbl'); cl.textContent = 'Country'; const cn = COUNTRIES.find(([id]) => id === d.country);
+  cl.append(' · ', Object.assign(document.createElement('span'), { className: 'lk-pick', textContent: cn ? cn[1] : 'None' }));
+  for (const [id, label] of [[null, 'None'], ...COUNTRIES]) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'ico'; b.setAttribute('aria-pressed', String((d.country || null) === id)); b.setAttribute('aria-label', label); b.title = label;
+    if (id) { const im = document.createElement('img'); im.src = flagUrl(id); im.alt = ''; im.className = 'flag'; b.append(im); } else b.append('—');
+    b.addEventListener('click', () => { d.country = id; renderTeams(); });
+    cg.append(b);
+  }
   const grid = $('#kitGrid'); grid.replaceChildren();
   for (const k of KITS) {
     const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', String(k.id === d.kit));
@@ -6283,8 +6364,19 @@ function renderTeams() {
     grid.append(b);
   }
   const rows = $('#rosterRows'); rows.replaceChildren();
+  // your own player (your team, when they're on it): the place you picked in the Locker room, under your name and number
+  const me = teamTab === 0 && ME && ME.on ? ME : null;
+  $('#rosterYou').hidden = !me; $('#rosterYou').textContent = me ? `You play in the place marked YOU${BEACH ? ' on the sand' : ' indoors'}, under the name and number from your Locker room (change them, and your place, there).` : '';
   d.players.forEach((p, i) => {
     const row = document.createElement('div'); row.className = 'prow';
+    const you = me && i === (BEACH ? me.beachSlot : me.slot); // your place on this court
+    if (you) {
+      row.classList.add('you');
+      const num = Object.assign(document.createElement('span'), { className: 'tin num you-v', textContent: Number.isInteger(me.num) ? me.num : p.num });
+      const nm = Object.assign(document.createElement('span'), { className: 'tin you-v', textContent: me.name || p.name });
+      const tag = document.createElement('span'); tag.className = 'pos'; tag.append(Object.assign(document.createElement('b'), { className: 'you-b', textContent: 'YOU' }), ' ', posName(i, BEACH));
+      row.append(num, nm, tag); rows.append(row); return;
+    }
     const num = document.createElement('input'); num.className = 'tin num'; num.inputMode = 'numeric'; num.maxLength = 2; num.value = p.num;
     num.setAttribute('aria-label', `Player ${i + 1} number`); num.autocomplete = 'off';
     num.addEventListener('input', () => { num.value = num.value.replace(/\D/g, '').slice(0, 2); p.num = num.value === '' ? null : +num.value; });
@@ -6298,7 +6390,7 @@ function renderTeams() {
 }
 function closeTeams(save) {
   if (save) {
-    TEAMSET = { teams: teamDraft.map((d, t) => ({ name: d.name.trim() || DEFAULT_TEAM[t].name, kit: d.kit,
+    TEAMSET = { teams: teamDraft.map((d, t) => ({ name: d.name.trim() || DEFAULT_TEAM[t].name, kit: d.kit, country: d.country || null,
       players: d.players.map((p, i) => ({ name: p.name.trim() || defaultsFor(t).players[i].name, num: Number.isInteger(p.num) ? p.num : NUMBERS[t][i] })) })) };
     store.set('rallypoint-teams', TEAMSET); acctSave({ team: TEAMSET });
     applyTeamKits(); rebuildPlayers(); if (BEACH) updateNameSigns(); updateScorebug();
@@ -6682,7 +6774,7 @@ function lockerFrame(dt) {
 }
 function lkWord(k, v) { const s = LK_SLIDERS.find((q) => q[0] === k); return v < 0.38 ? s[2] : v > 0.62 ? s[3] : 'Average'; }
 function renderLocker() {
-  const d = LK.draft;
+  const d = LK.draft; lkIdFields(); // (the place's name and number as the hint follow the position you pick)
   $('#lkUse').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.v === '1') === d.on)));
   $('#lkSex').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === d.sex)));
   const chips = (box, n, beach, key) => {
@@ -6715,16 +6807,22 @@ function buildLockerSliders() {
   const fw = (k) => (v) => { const q = FACE_SLIDERS.find((z) => z[0] === k); return v < 0.38 ? q[2] : v > 0.62 ? q[3] : 'Average'; };
   for (const [k, label] of FACE_SLIDERS) row('lkf-' + k, label, d.face[k], (v) => { d.face[k] = v; lkLook(); }, fw(k));
 }
+function lkIdFields() { // the fields show your own, else the place's (as a hint)
+  const d = LK.draft, i = d.slot;
+  $('#lkName').value = d.name || ''; $('#lkName').placeholder = rosterName(home, i);
+  $('#lkNum').value = Number.isInteger(d.num) ? d.num : ''; $('#lkNum').placeholder = String(rosterNum(home, i));
+}
 function openLocker() {
   if (!modelsReady) return;
   if (!LK.scene) buildLockerScene();
-  LK.draft = copyMe(ME || ME_DEFAULT); LK.pose = 0; LK.poseT = 0;
+  LK.draft = copyMe(ME || ME_DEFAULT); LK.pose = 0; LK.poseT = 0; ME_EDIT = LK.draft;
   LK.open = true; $('#menu').hidden = true; $('#lockerMenu').hidden = false;
   LK.tab = 'body'; LK.court = BEACH ? 'beach' : 'indoor';
-  makeLockerPlayer(); renderLocker(); buildLockerSliders(); renderLockerTabs(); dressMyLocker();
+  makeLockerPlayer(); renderLocker(); buildLockerSliders(); renderLockerTabs(); dressMyLocker(); lkIdFields();
   $('.lk-panel').scrollTop = 0; $('#lkUse button').focus({ preventScroll: true });
 }
 function closeLocker(save) {
+  ME_EDIT = null;
   if (save) {
     const first = !ME;
     ME = copyMe(LK.draft); store.set('rallypoint-me', ME); acctSave({ look: ME });
@@ -6739,6 +6837,11 @@ $('#lkDone').addEventListener('click', () => closeLocker(true));
 $('#lkCancel').addEventListener('click', () => closeLocker(false));
 $('#lockerMenu').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeLocker(false); } });
 $('#lkUse').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { LK.draft.on = b.dataset.v === '1'; renderLocker(); }));
+// your number and name: the jersey on the turntable shows them as you type (rebuilt a moment after you stop)
+let lkIdT = null;
+const lkIdChanged = () => { clearTimeout(lkIdT); lkIdT = setTimeout(() => { if (LK.open) { makeLockerPlayer(); dressMyLocker(); } }, 450); };
+$('#lkName').addEventListener('input', (e) => { const v = cleanName(e.target.value); if (v !== e.target.value) e.target.value = v; LK.draft.name = v.trim(); lkIdChanged(); });
+$('#lkNum').addEventListener('input', (e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 2); if (v !== e.target.value) e.target.value = v; LK.draft.num = v === '' ? null : +v; lkIdChanged(); });
 $('#lkSex').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { if (LK.draft.sex === b.dataset.v) return; LK.draft.sex = b.dataset.v; LK.draft.hair = hairDefault(LK.draft.sex); if (LK.draft.sex === 'F') { LK.draft.facial = 0; if (LK.draft.extras.tattoo === 5) LK.draft.extras.tattoo = 0; } LK.pl.cur = null; makeLockerPlayer(); renderLocker(); renderLockerTabs(); }));
 $('#lkTabs').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { LK.tab = b.dataset.tab; renderLockerTabs(); $('.lk-panel').scrollTop = 0; }));
 $('#lkCourt').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { LK.court = b.dataset.v; lkLook(); renderLockerTabs(); }));
@@ -7254,17 +7357,7 @@ function updateTags() {
       t.scale.set((hot ? 2.3 : 1.8) * z * dz, (hot ? 0.69 : 0.54) * z * dz, 1);
       t.visible = true;
     });
-  } else if (state === 'serve') {
-    for (const pl of home.players) {
-      if (pl === server) continue;
-      const t = tags[pl.idx];
-      t.material.map = tagTex(ROLE_NAMES[roleOf(pl)], false); t.material.needsUpdate = true;
-      t.position.set(pl.pos.x, 2.35, pl.pos.z);
-      const dz = clamp(camera.position.distanceTo(t.position) / 17, 0.3, 1.3);
-      t.scale.set(1.5 * z * dz, 0.45 * z * dz, 1);
-      t.visible = true;
-    }
-  }
+  } // (no role bubbles before the serve: taken out on request; the hitter choices above stay, they're how you aim a set)
 }
 function updateVisuals(dt) {
   venue.cablecam?.(performance.now() / 1000);
@@ -8074,7 +8167,7 @@ function netClose() {
 }
 const genCode = () => Array.from({ length: 4 }, () => ROOM_LETTERS[(Math.random() * ROOM_LETTERS.length) | 0]).join('');
 // what you bring: your team (name, kit, names and numbers), your Locker room player and the name and number you play as
-const myTeamPayload = () => ({ name: teamName(0), kit: kitOf(0).id, players: home.roster.map((pl, i) => ({ name: nameOf(home, i), num: numOf(home, i) })) });
+const myTeamPayload = () => ({ name: teamName(0), kit: kitOf(0).id, country: countryOf(0), players: home.roster.map((pl, i) => ({ name: nameOf(home, i), num: numOf(home, i) })) });
 const mySlot = () => (ME && ME.on ? meSlot(ME) : settings.playAs ?? 0);
 const netName = () => nameOf(home, mySlot()), netNum = () => numOf(home, mySlot());
 const cleanNum = (v, d = 0) => (Number.isInteger(v) && v >= 0 && v < 100 ? v : d);
@@ -8083,12 +8176,13 @@ function cleanTeam(t, side = 1) { // what a friend sends is data: names through 
   const name = String(t?.name || '').toUpperCase().replace(/[^\p{L}\p{N} '.&-]/gu, '').slice(0, 14) || 'FRIENDS';
   const players = Array.from({ length: 6 }, (_, i) => { const p = t?.players?.[i] || {};
     return { name: cleanName(String(p.name || '')) || NAMES[side][i], num: cleanNum(p.num, NUMBERS[side][i]) }; });
-  return { name, kit, players };
+  return { name, kit, country: FLAGS[t?.country] && COUNTRIES.some(([id]) => id === t.country) ? t.country : null, players };
 }
 function cleanMe(m) {
   if (!m || typeof m !== 'object' || !m.on) return null;
   const num = (v, lo, hi, d) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, lo, hi) : d), int = (v, lo, hi, d) => Math.round(num(v, lo, hi, d));
   const o = copyMe(ME_DEFAULT); o.on = true; o.sex = m.sex === 'M' ? 'M' : 'F';
+  o.name = cleanName(String(m.name || '')).trim(); o.num = Number.isInteger(m.num) && m.num >= 0 && m.num < 100 ? m.num : null;
   o.slot = int(m.slot, 0, 5, 1); o.beachSlot = int(m.beachSlot, 0, 1, 0); o.skin = num(m.skin, 0, 1, 0.3);
   o.hair = int(m.hair, 0, HAIR_CHOICES.length - 1, 0); o.hairCol = int(m.hairCol, 0, HAIR_PALETTE.length - 1, 0);
   o.eyeCol = int(m.eyeCol, 0, EYE_COLS.length - 1, 0); o.facial = int(m.facial, 0, 4, 0); o.shoe = int(m.shoe, 0, SHOE_WAYS.length - 1, 0);
@@ -8652,6 +8746,7 @@ async function acctLoad() {
     acctAdopted = true; // the account's player and team win over this device's (they follow you from device to device)
     const look = cleanMe(a.look);
     if (look) { ME = look; store.set('rallypoint-me', ME); } else if (ME && ME.on) acctSave({ look: ME });
+    if (ME && ME.on && !ME.name) { const last = String(ACCT.name).trim().split(/\s+/).pop(); const nm = cleanName(last || ''); if (nm) { ME.name = nm; store.set('rallypoint-me', ME); acctSave({ look: ME }); } } // your surname on the back
     if (Array.isArray(a.team?.teams) && a.team.teams.length) { TEAMSET = { teams: a.team.teams.slice(0, 2).map((t, i) => (t ? cleanTeam(t, i) : null)) }; store.set('rallypoint-teams', TEAMSET); }
     else if (TEAMSET) acctSave({ team: TEAMSET });
     if (!NET.on && (look || a.team)) { applyTeamKits(); rebuildPlayers(); if (BEACH) updateNameSigns(); updateScorebug(); renderPlayAs(); }
