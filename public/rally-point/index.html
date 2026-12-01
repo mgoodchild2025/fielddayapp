@@ -5738,6 +5738,15 @@ function updateCamera(dt) {
     // a dig sent up toward the roof: drop low behind the play and tilt up to ride it to the rafters and back down
     tp = new V3(ball.pos.x * 0.45, 2.6, ball.pos.z + 10.5 * S);
     tl = ball.pos.clone(); fov = lerp(56, 24, clamp((ball.pos.y - 5) / 9, 0, 1)); rate = 3.2; // tighten as it climbs so the ball stays readable
+    // on the way down, pull back and up to a wide shot behind your end and frame the ball together with the player
+    // waiting under it, so you see the team set up and play it (from 16 m down to 5 m it blends all the way)
+    if (velAt(now).y < 0) {
+      const u = smooth01((16 - ball.pos.y) / 11);
+      const R = act ? new V3(act.P.x, act.P.y, act.P.z) : new V3(ball.pos.x, 1, ball.pos.z);
+      const wide = mainPos.clone().add(new V3(0, 1.6, 2.2 * S));
+      tp.lerp(wide, u); tl.lerp(ball.pos.clone().lerp(R, 0.7), u);
+      fov = lerp(fov, baseFov + 6, u); rate = 3.2 + 1.3 * u;
+    }
   } else if (shot === 'reaction') {
     const g = reactActor.mesh.g.position, side = Math.sign(g.x || 1);
     tp = new V3(g.x + side * 2.4, 1.6, g.z + 2.6 * (g.z > 0 ? 1 : -1) * 0.6 + 1.2);
