@@ -33,7 +33,8 @@ describe('cleanLook', () => {
 describe('cleanTeamSet', () => {
   it('keeps names, kits and numbers in range', () => {
     expect(cleanTeamSet({ teams: [{ name: 'KABOOM', kit: 'kaboom', players: [{ name: 'SAM', num: 140 }] }] }))
-      .toEqual({ teams: [{ name: 'KABOOM', kit: 'kaboom', players: [{ name: 'SAM', num: 99 }] }] })
+      .toEqual({ teams: [{ name: 'KABOOM', kit: 'kaboom', country: null, players: [{ name: 'SAM', num: 99 }] }] })
+    expect(cleanTeamSet({ teams: [{ name: 'X', kit: 'royal', country: 'canada', players: [] }] })?.teams[0]).toMatchObject({ country: 'canada' })
     expect(cleanTeamSet({ teams: 'x' })).toBeNull()
   })
 })

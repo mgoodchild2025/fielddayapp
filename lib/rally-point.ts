@@ -28,7 +28,7 @@ export function cleanTeamSet(v: unknown): { teams: unknown[] } | null {
     const players = Array.isArray(t.players)
       ? t.players.slice(0, 6).map((p) => (isObj(p) ? { name: str(p.name, 14), num: int(p.num, 0, 99) } : null))
       : []
-    return { name: str(t.name, 16), kit: str(t.kit, 24), players }
+    return { name: str(t.name, 16), kit: str(t.kit, 24), country: typeof t.country === 'string' ? str(t.country, 24) : null, players }
   })
   const out = { teams }
   return JSON.stringify(out).length <= TEAM_MAX_BYTES ? out : null
