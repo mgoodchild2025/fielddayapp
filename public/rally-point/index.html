@@ -245,6 +245,14 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
 .net-chip.cpu { color: var(--muted); font-weight: 500; border-style: dashed; background: transparent; }
 button.net-chip::after { content: ' ⇄'; color: var(--muted); }
 #netStart:disabled { opacity: .45; }
+.net-lead b { color: var(--fg); }
+#netNew > * + * { margin-top: 12px; }
+#netNew > .net-status { margin-top: 6px; }
+.acct { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 6px 0 4px; font-size: 15px; line-height: 1.4; color: var(--muted); }
+.acct b { color: var(--fg); }
+.acct span { flex: 1 1 220px; min-width: 0; }
+.acct button { min-height: 40px; }
+.chips button small { display: block; font-size: 11px; font-weight: 500; color: var(--muted); }
 #netWait { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 86px); transform: translateX(-50%); max-width: calc(100% - 32px); background: rgba(7,11,24,.88); border: 1px solid var(--line); color: var(--fg); padding: 9px 16px; border-radius: 999px; font-weight: 600; font-size: 15px; z-index: 30; pointer-events: none; text-align: center; }
 /* the Locker room: the 3D player fills the screen; the panel sits on the right (on phones, the lower half) */
 #lockerMenu { position: fixed; inset: 0; pointer-events: none; z-index: 20; }
@@ -381,7 +389,8 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
       <button class="toggle" id="replayToggle" role="switch" data-key="replays"><i></i>Replays of great plays</button>
       <button class="toggle" id="soundToggle" role="switch" data-key="sound"><i></i>Sound</button>
     </div>
-    <div class="actions"><button class="play" id="playBtn">Play match</button><button class="ghost" id="teamsBtn">Teams</button><button class="ghost" id="lockerBtn">Locker room</button><button class="ghost" id="netBtn" hidden>Play friends</button><button class="ghost" id="soundBtn">Sound</button><button class="ghost" id="installBtn" hidden>Install app</button></div>
+    <div class="acct" id="acct" hidden></div>
+    <div class="actions"><button class="play" id="playBtn">Play match</button><button class="ghost" id="teamsBtn">Teams</button><button class="ghost" id="lockerBtn">Locker room</button><button class="ghost" id="netBtn" hidden>Play online</button><button class="ghost" id="soundBtn">Sound</button><button class="ghost" id="installBtn" hidden>Install app</button></div>
     <p class="install-hint" id="netNote" hidden></p>
     <p class="install-hint" id="installHint" hidden>On iPhone or iPad: tap <b>Share</b> <span aria-hidden="true">⎋</span> in Safari, then <b>Add to Home Screen</b>. It opens full screen and works offline.</p>
     <dl class="howto">
@@ -400,11 +409,14 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
 <div id="netMenu" class="overlay" hidden>
   <div class="panel">
     <div class="kicker">Online</div>
-    <h2>Play friends</h2>
+    <h2>Play online</h2>
     <div id="netNew">
-      <p class="net-lead">One of you creates a room and sends the code; the others join with it. The room creator's court and match length are used.</p>
+      <p class="net-lead"><b>Find a match</b> pairs you with someone else who's looking, for a 1 v 1.</p>
+      <p class="net-status" id="netAcct"></p>
+      <div class="actions"><button class="play" id="netQuick" type="button">Find a match</button></div>
+      <p class="net-lead"><b>Play friends:</b> one of you creates a room and sends the code; the others join with it. The room creator's court and match length are used.</p>
       <div class="opt"><span class="lbl" id="netModeLbl">Match</span><div class="seg" role="group" aria-labelledby="netModeLbl" id="netMode"><button type="button" data-m="1v1" aria-pressed="true">1 v 1<small>you each run a team</small></button><button type="button" data-m="2v2" aria-pressed="false">2 v 2 · beach<small>four of you, one player each</small></button></div></div>
-      <div class="actions"><button class="play" id="netCreate" type="button">Create a room</button></div>
+      <div class="actions"><button class="ghost" id="netCreate" type="button">Create a room</button></div>
       <div class="opt"><label for="netCodeIn">Or join with a code</label><div class="net-join"><input id="netCodeIn" class="tin" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"><button class="ghost" id="netJoin" type="button">Join</button></div></div>
     </div>
     <div id="netRoom" hidden><span class="lbl">Room code</span><div class="net-code" id="netCodeOut" aria-live="polite">----</div><button class="ghost" id="netCopy" type="button">Copy code</button>
@@ -488,6 +500,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
     <div class="final" id="endScore"></div>
     <div class="stats" id="endStats"></div>
     <div class="opt" id="endMine" hidden></div>
+    <p class="net-status" id="endAcct" role="status" aria-live="polite" hidden></p>
     <div class="actions"><button class="play" id="againBtn">Rematch</button><button class="ghost" id="reelBtn" hidden>Watch highlights</button><button class="ghost" id="menuBtn">Menu</button></div>
   </div>
 </div>
@@ -1285,10 +1298,13 @@ const ME_DEFAULT = { on: true, sex: 'F', slot: 1, beachSlot: 0, skin: 0.3, hair:
 let ME = store.get('rallypoint-me', null);
 if (ME) ME = { ...ME_DEFAULT, ...ME, body: { ...ME_DEFAULT.body, ...ME.body }, extras: { ...ME_DEFAULT.extras, ...ME.extras }, face: { ...ME_DEFAULT.face, ...ME.face }, // older saves pick up new choices
   wear: { indoor: { ...WEAR_DEFAULT, ...ME.wear?.indoor }, beach: { ...WEAR_DEFAULT, ...ME.wear?.beach } } };
-// The wardrobe. Every item carries `free`: all of them are open today; a later release can set some to false and unlock
-// them by winning (owned() is the one check). `sex` limits an item to one player type.
+// The wardrobe. Every item carries `free`; the gold pieces are `free: false` with `wins`: they unlock at that many
+// CONFIRMED online wins on your Fieldday account (ACCT, the account section near the end; owned() is the one check).
+// `sex` limits an item to one player type.
 const UNLOCKED = new Set(store.get('rallypoint-unlocks', []));
-const owned = (it) => it.free !== false || UNLOCKED.has(it.id);
+const UNLOCK_WINS = { shoe: 1, lens: 3, hat: 5, acc: 10, kit: 25 };
+const owned = (it) => it.free !== false || UNLOCKED.has(it.id) || (!!it.wins && acctWins() >= it.wins);
+const GOLD = 0xd9a521;
 const WI = (id, label, v, extra = {}) => ({ id, label, v, free: true, ...extra }); // one wardrobe item
 const WARDROBE = {
   top: [WI('top-std', 'Team standard', 0), WI('top-cap', 'Cap sleeves', 1), WI('top-short', 'Short sleeves', 2), WI('top-sleeveless', 'Sleeveless', 3),
@@ -1307,9 +1323,9 @@ const WARDROBE = {
 };
 // shoes (upper, sole, accent; null = the team's trim colour), hats, and the colour of sleeves and tape
 const SHOE_WAYS = [[0xf4f5f7, 0x1b1e26, null], [0x17181c, 0x0b0b0c, null], [null, 0x1b1e26, 0xf4f5f7], [0xd4f53c, 0x1b1e26, 0x17181c],
-  [0xf4f5f7, 0x8a5a2b, 0xe63946], [0x2347c9, 0x111318, 0xf4f5f7], [0xff7a1a, 0x111318, 0xf4f5f7], [0xe8508a, 0xf4f5f7, 0x17181c]];
-const HAT_COLS = [0xf4f5f7, 0x15161b, null, 0x0f8a9a, 0xff7a1a, 0xe8508a];
-const ACC_COLS = [0x111216, 0xf2f3f5, null, 0x2a5bd7, 0xe8508a, 0xd9b48f];
+  [0xf4f5f7, 0x8a5a2b, 0xe63946], [0x2347c9, 0x111318, 0xf4f5f7], [0xff7a1a, 0x111318, 0xf4f5f7], [0xe8508a, 0xf4f5f7, 0x17181c], [0xd9a521, 0x17181c, 0xf4f5f7]]; // the last: gold, unlocked by wins
+const HAT_COLS = [0xf4f5f7, 0x15161b, null, 0x0f8a9a, 0xff7a1a, 0xe8508a, 0xd9a521];
+const ACC_COLS = [0x111216, 0xf2f3f5, null, 0x2a5bd7, 0xe8508a, 0xd9b48f, 0xd9a521];
 const teamCol = (team, hex) => hex ?? (team.kitTrim ?? team.color);
 // hair (any style on anyone: the pieces are skinned by bone name, so they follow either head), its colour (the hair texture
 // is dark, so each colour carries the lift it needs to read true), eyes and facial hair. null = shaved.
@@ -1552,6 +1568,7 @@ const KITS = [
   { id: 'purple', name: 'Purple', j: 0x6a3fb5, s: 0x24124d, t: 0xffffff },
   { id: 'teal', name: 'Teal', j: 0x13a3a3, s: 0x0b3b3b, t: 0xffffff },
   { id: 'pink', name: 'Pink', j: 0xf05a9b, s: 0x2a1020, t: 0xffffff },
+  { id: 'champions', name: 'Champions', j: 0xd9a521, s: 0x15171c, t: 0xffffff, wins: UNLOCK_WINS.kit }, // unlocked by wins
 ];
 const DEFAULT_TEAM = [{ name: 'KABOOM', kit: 'kaboom' }, { name: 'RIPTIDE', kit: 'royal' }];
 let TEAMSET = store.get('rallypoint-teams', null); // { teams: [{ name, kit, players: [{ name, num }] }, …] }
@@ -2399,7 +2416,7 @@ function makeModelPlayer(team, i, me = lookOf(team, i)) {
   }
   const hairStyle = me ? addHairStyle(inner, bones, tpl, HAIR_CHOICES[me.hair % HAIR_CHOICES.length], me) : null;
   const shoes = addShoes(inner, bones, gear.shoe[0], gear.shoe[1], gear.shoe[2]);
-  const shades = me && !me.extras.shades ? null : addSunglasses(inner, bones, me ? me.extras.shadesCol : i * 2 + team.idx * 3, me ? me.extras.shadesStyle : 0); // worn on the sand
+  const shades = me && !me.extras.shades ? null : addSunglasses(inner, bones, me ? me.extras.shadesCol : (i * 2 + team.idx * 3) % 6, me ? me.extras.shadesStyle : 0); // worn on the sand
   const bottle = addHandBottle(inner, bones, tpl), towel = addHandTowel(inner, bones, tpl);
   addPiercings(inner, bones, gear.pierce, me ? me.extras.metal : i + team.idx);
   const belly = gear.belly ? addBellyPiercing(inner, bones, tpl.lm, me ? me.extras.metal : i + team.idx * 2) : null;
@@ -3372,7 +3389,7 @@ function addHat(inner, bones, sex, kind, hex) {
 } // skull centre above the Head bone, its radius, eyes below the centre
 // sport sunglasses for the beach: two curved, mirrored lenses that taper toward the temples, with a gap at the nose,
 // a thin brow bar and arms back to the ears, on the Head bone; shown only on the sand (courtVisibility)
-const SHADES_MATS = [0x2a5bd7, 0xff7a1a, 0x9aa3ad, 0x16a37c, 0x101214, 0xd4386c].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.08, metalness: 0.95, envMapIntensity: 1.6, side: THREE.DoubleSide }));
+const SHADES_MATS = [0x2a5bd7, 0xff7a1a, 0x9aa3ad, 0x16a37c, 0x101214, 0xd4386c, 0xe0a823].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.08, metalness: 0.95, envMapIntensity: 1.6, side: THREE.DoubleSide })); // the last: gold, unlocked by wins
 const SHADES_FRAME = new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.4 });
 const LENS_GEO = new Map();
 function lensGeo(R, side) { // one lens on a cylinder of radius R round the head, from beside the nose round to the temple
@@ -4037,7 +4054,8 @@ let lastTeam = 0, touches = 0, lastPlayer = null, serveInFlight = false, lastAct
 let deadT0 = 0, afterDead = null, humanPlayer = null;
 let charging = false, chargeT0 = 0, aiServeAt = 0;
 let timeScale = 1, slowUntil = 0, shake = 0, cheer = 0.2;
-let stats;
+let stats; const plStats = new Map(); // `${team}:${idx}` → { aces, kills, blocks, perfects }
+const plStat = (pl) => { const k = `${pl.team.idx}:${pl.idx}`; let o = plStats.get(k); if (!o) plStats.set(k, (o = { aces: 0, kills: 0, blocks: 0, perfects: 0 })); return o; };
 const tipSeen = { pass: 0, set: 0, spike: 0, block: 0, serve: 0, free: 0 };
 const ball = { p0: new V3(), v0: new V3(), t0: 0, pos: new V3(0, 1, 0), dv: new V3(), inPlay: false, spinAxis: new V3(1, 0, 0), spin: 0, acc: new V3() };
 const diff = () => DIFF[settings.diff];
@@ -4065,6 +4083,7 @@ function callPick(team, opts) {
 let pstats = null; // your player's numbers when playing as one player
 function resetStats() {
   stats = [0, 1].map(() => ({ aces: 0, kills: 0, blocks: 0, errors: 0, perfects: 0 }));
+  plStats.clear(); // online: each player's own numbers (a 2 v 2 record is yours, not your team's)
   pstats = { kills: 0, aces: 0, blocks: 0, digs: 0, errors: 0, attacks: 0 };
 }
 resetStats();
@@ -4460,7 +4479,7 @@ function resolveContact(team, a, q) {
       : a.type === 'spike' && SHOT_NAME[ball.shot] ? ` · ${SHOT_NAME[ball.shot]}` : '';
     const bit = a.type === 'spike' && teams[1 - team.idx].blockPlan?.blockers.some((b) => b.fooled) ? ' · Decoy pulled the block' : '';
     const pwr = a.type === 'spike' && a.power != null && !a.early && !a.late ? (a.power >= 0.95 ? ' · Full power' : a.power < 0.45 ? ' · Off-speed' : '') : '';
-    if (q === 'perfect') { stats[0].perfects++; feedback('Perfect' + call + pwr + bit, 'c-gold'); }
+    if (q === 'perfect') { stats[team.idx].perfects++; plStat(pl).perfects++; feedback('Perfect' + call + pwr + bit, 'c-gold'); }
     else if (q === 'good') feedback('Good' + call + pwr + bit, 'c-home');
     else if (a.type === 'spike' && a.late) feedback('Swung late · into the net', 'c-bad');
     else if (a.type === 'spike' && a.early) feedback('Swung early · pushed it', 'c-bad');
@@ -4918,6 +4937,7 @@ function endRally(winner, reason) {
   if (reason === 'ace') stats[winner].aces++;
   if (reason === 'kill' || reason === 'tooled' || reason === 'tip') stats[winner].kills++;
   if (reason === 'stuff') stats[winner].blocks++;
+  if (lastActor && lastActor.team.idx === winner) { const ps = plStat(lastActor); if (reason === 'ace') ps.aces++; else if (['kill', 'tooled', 'tip'].includes(reason)) ps.kills++; else if (reason === 'stuff') ps.blocks++; }
   if (['out', 'net', 'antenna', 'down'].includes(reason)) stats[1 - winner].errors++;
   const me = lockedPl();
   if (me && lastActor === me) {
@@ -5964,6 +5984,7 @@ function showMenu() {
   servingTeam = Math.random() < 0.5 ? 0 : 1;
   placeTeams(true); startServe();
   $('#playBtn').focus({ preventScroll: true });
+  if (ACCT && performance.now() - acctAt > 20000) acctLoad();
 }
 function newMatch() {
   audioInit();
@@ -5977,6 +5998,7 @@ function newMatch() {
   clearPrints(); // a raked court for every match
   setEnds(false); ttoSet = 0; // back to your own end
   placeTeams(true); updateScorebug();
+  if (NET.role === 'host') NET.matchId = crypto.randomUUID ? crypto.randomUUID() : null; // each online match is filed under its own id
   if (BEACH && !NET.on) startIntro(); // on the sand the players are introduced first (not online: straight to it)
   else { callout('Game on', 'c-gold', `First to ${MATCH[settings.match].points}`); startServe(); }
   abtn.focus?.({ preventScroll: true });
@@ -6006,6 +6028,7 @@ function endMatch() {
   }
   $('#hud').hidden = true; $('#endMenu').hidden = false;
   $('#reelBtn').hidden = !reel.length;
+  $('#endAcct').hidden = true; if (NET.on) netReport(); // online: to your record
   if (won) crowdCheer(1.4); else crowdVoice('aww', 0.9); cheer = won ? 1.2 : 0.4;
   $('#againBtn').focus({ preventScroll: true });
 }
@@ -6069,7 +6092,10 @@ function renderTeams() {
     const sh = document.createElement('span'); sh.className = 'shirt'; sh.setAttribute('aria-hidden', 'true');
     const tr = hexCss(k.t ?? k.s);
     sh.style.background = `linear-gradient(180deg, ${hexCss(k.j)} 0 64%, ${tr} 64% 72%, ${hexCss(k.s)} 72% 100%)`;
-    b.append(sh, k.name); b.addEventListener('click', () => { d.kit = k.id; renderTeams(); });
+    const open = !k.wins || acctWins() >= k.wins || d.kit === k.id;
+    b.append(sh, open ? k.name : `🔒 ${k.name}`); b.disabled = !open;
+    if (!open) b.title = `Unlocks at ${k.wins} confirmed online wins (signed in to Fieldday)`;
+    b.addEventListener('click', () => { d.kit = k.id; renderTeams(); });
     grid.append(b);
   }
   const rows = $('#rosterRows'); rows.replaceChildren();
@@ -6090,7 +6116,7 @@ function closeTeams(save) {
   if (save) {
     TEAMSET = { teams: teamDraft.map((d, t) => ({ name: d.name.trim() || DEFAULT_TEAM[t].name, kit: d.kit,
       players: d.players.map((p, i) => ({ name: p.name.trim() || defaultsFor(t).players[i].name, num: Number.isInteger(p.num) ? p.num : NUMBERS[t][i] })) })) };
-    store.set('rallypoint-teams', TEAMSET);
+    store.set('rallypoint-teams', TEAMSET); acctSave({ team: TEAMSET });
     applyTeamKits(); rebuildPlayers(); if (BEACH) updateNameSigns(); updateScorebug();
   }
   renderPlayAs();
@@ -6182,6 +6208,7 @@ function lkChoices(box, label, items, get, set, swatch, off) {
     const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', String(get() === it.v));
     if (swatch) { const dot = document.createElement('span'); dot.className = 'sw'; dot.style.background = swatch(it); b.append(dot); }
     b.append(owned(it) ? it.label : `🔒 ${it.label}`); b.disabled = !owned(it);
+    if (!owned(it) && it.wins) { b.append(Object.assign(document.createElement('small'), { textContent: `${it.wins} online win${it.wins > 1 ? 's' : ''}` })); b.title = `Unlocks at ${it.wins} confirmed online win${it.wins > 1 ? 's' : ''} (signed in to Fieldday)`; }
     b.addEventListener('click', () => { set(off !== undefined && get() === it.v ? off : it.v); renderLockerTabs(); });
     row.append(b);
   }
@@ -6202,7 +6229,7 @@ function renderLockerTabs() {
   lkChoices(wb, 'Socks', WARDROBE.socks, () => w.socks, live((v) => { w.socks = v; }), null, 1);
   lkChoices(wb, 'Knee pads', WARDROBE.knee, () => w.knee, live((v) => { w.knee = v; }), null, 1);
   lkChoices(wb, 'Feet', WARDROBE.feet, () => w.feet, live((v) => { w.feet = v; }), null, 2);
-  lkChoices(wb, 'Shoes', SHOE_WAYS.map((c, i) => WI('shoe-' + i, ['White', 'Black', 'Team', 'Volt', 'Classic', 'Royal', 'Orange', 'Pink'][i], i)), () => d.shoe,
+  lkChoices(wb, 'Shoes', SHOE_WAYS.map((c, i) => WI('shoe-' + i, ['White', 'Black', 'Team', 'Volt', 'Classic', 'Royal', 'Orange', 'Pink', 'Gold'][i], i, i === 8 ? { free: false, wins: UNLOCK_WINS.shoe } : {})), () => d.shoe,
     rebuild((v) => { d.shoe = v; }), (it) => cssHex(home, SHOE_WAYS[it.v][0]));
   const fb = $('#lkFace'); fb.replaceChildren();
   lkChoices(fb, 'Hair', HAIR_ORDER.map((i) => WI('hair-' + i, HAIR_CHOICES[i][0], i)), () => d.hair, rebuild((v) => { d.hair = v; }));
@@ -6211,10 +6238,10 @@ function renderLockerTabs() {
   lkChoices(fb, 'Eyes', EYE_COLS.map(([label], i) => WI('eye-' + i, label, i)), () => d.eyeCol, live((v) => { d.eyeCol = v; }), (it) => (EYE_COLS[it.v][1] == null ? 'linear-gradient(135deg, #5a3a1e, #2f74c8)' : '#' + EYE_COLS[it.v][1].toString(16).padStart(6, '0')));
   const xb = $('#lkExtras'); xb.replaceChildren();
   lkChoices(xb, 'Hat', WARDROBE.hat, () => x.hat, rebuild((v) => { x.hat = v; }));
-  if (x.hat) lkChoices(xb, 'Hat colour', HAT_COLS.map((c, i) => WI('hatc-' + i, ['White', 'Black', 'Team', 'Teal', 'Orange', 'Pink'][i], i)), () => x.hatCol, rebuild((v) => { x.hatCol = v; }), (it) => cssHex(home, HAT_COLS[it.v]));
+  if (x.hat) lkChoices(xb, 'Hat colour', HAT_COLS.map((c, i) => WI('hatc-' + i, ['White', 'Black', 'Team', 'Teal', 'Orange', 'Pink', 'Gold'][i], i, i === 6 ? { free: false, wins: UNLOCK_WINS.hat } : {})), () => x.hatCol, rebuild((v) => { x.hatCol = v; }), (it) => cssHex(home, HAT_COLS[it.v]));
   lkChoices(xb, 'Sunglasses', WARDROBE.shades, () => x.shades, rebuild((v) => { x.shades = v; }));
   if (x.shades) lkChoices(xb, 'Sunglasses style', SHADES_STYLES.map((label, i) => WI('shst-' + i, label, i)), () => x.shadesStyle, rebuild((v) => { x.shadesStyle = v; }));
-  if (x.shades) lkChoices(xb, 'Lenses', SHADES_MATS.map((m, i) => WI('lens-' + i, ['Blue', 'Fire', 'Silver', 'Green', 'Black', 'Rose'][i], i)), () => x.shadesCol % SHADES_MATS.length, rebuild((v) => { x.shadesCol = v; }), (it) => '#' + SHADES_MATS[it.v].color.getHexString());
+  if (x.shades) lkChoices(xb, 'Lenses', SHADES_MATS.map((m, i) => WI('lens-' + i, ['Blue', 'Fire', 'Silver', 'Green', 'Black', 'Rose', 'Gold mirror'][i], i, i === 6 ? { free: false, wins: UNLOCK_WINS.lens } : {})), () => x.shadesCol % SHADES_MATS.length, rebuild((v) => { x.shadesCol = v; }), (it) => '#' + SHADES_MATS[it.v].color.getHexString());
   lkChoices(xb, 'Tattoo', WARDROBE.tattoo, () => x.tattoo, live((v) => { x.tattoo = v; }));
   if (x.tattoo) lkChoices(xb, 'Tattoo side', WARDROBE.side, () => x.tattooSide, live((v) => { x.tattooSide = v; }));
   lkChoices(xb, 'Earrings', [WI('ears-0', 'None', 0), WI('ears-1', 'Earrings', 1)], () => x.ears, rebuild((v) => { x.ears = v; }));
@@ -6227,7 +6254,7 @@ function renderLockerTabs() {
   lkChoices(xb, 'Leg sleeve', WARDROBE.gearSide, () => x.legSleeve, live((v) => { x.legSleeve = v; }));
   lkChoices(xb, 'Knee brace', WARDROBE.gearSide, () => x.kneeBrace, live((v) => { x.kneeBrace = v; }), null, 0);
   lkChoices(xb, 'Knee tape', WARDROBE.gearSide, () => x.kneeTape, live((v) => { x.kneeTape = v; }), null, 0);
-  if (x.armSleeve || x.tape || x.fingers || x.legSleeve || x.kneeTape) lkChoices(xb, 'Sleeve & tape colour', ACC_COLS.map((c, i) => WI('acc-' + i, ['Black', 'White', 'Team', 'Blue', 'Pink', 'Tan'][i], i)), () => x.accCol, rebuild((v) => { x.accCol = v; }), (it) => cssHex(home, ACC_COLS[it.v]));
+  if (x.armSleeve || x.tape || x.fingers || x.legSleeve || x.kneeTape) lkChoices(xb, 'Sleeve & tape colour', ACC_COLS.map((c, i) => WI('acc-' + i, ['Black', 'White', 'Team', 'Blue', 'Pink', 'Tan', 'Gold'][i], i, i === 6 ? { free: false, wins: UNLOCK_WINS.acc } : {})), () => x.accCol, rebuild((v) => { x.accCol = v; }), (it) => cssHex(home, ACC_COLS[it.v]));
 }
 function lockerFrame(dt) {
   const pl = LK.pl; if (!pl) return;
@@ -6306,7 +6333,7 @@ function openLocker() {
 function closeLocker(save) {
   if (save) {
     const first = !ME;
-    ME = copyMe(LK.draft); store.set('rallypoint-me', ME);
+    ME = copyMe(LK.draft); store.set('rallypoint-me', ME); acctSave({ look: ME });
     if (first && ME.on && settings.playAs == null) { settings.playAs = ME.slot; store.set('rallypoint-settings', settings); } // you play as your own player
     rebuildPlayers(); if (BEACH) updateNameSigns(); renderPlayAs();
   }
@@ -7567,11 +7594,11 @@ const myTeamPayload = () => ({ name: teamName(0), kit: kitOf(0).id, players: hom
 const mySlot = () => (ME && ME.on ? meSlot(ME) : settings.playAs ?? 0);
 const netName = () => nameOf(home, mySlot()), netNum = () => numOf(home, mySlot());
 const cleanNum = (v, d = 0) => (Number.isInteger(v) && v >= 0 && v < 100 ? v : d);
-function cleanTeam(t) { // what a friend sends is data: names through the same filters as the Teams screen, numbers in range
-  const kit = KITS.some((k) => k.id === t?.kit) ? t.kit : DEFAULT_TEAM[1].kit;
+function cleanTeam(t, side = 1) { // what a friend sends is data: names through the same filters as the Teams screen, numbers in range
+  const kit = KITS.some((k) => k.id === t?.kit) ? t.kit : DEFAULT_TEAM[side].kit;
   const name = String(t?.name || '').toUpperCase().replace(/[^\p{L}\p{N} '.&-]/gu, '').slice(0, 14) || 'FRIENDS';
   const players = Array.from({ length: 6 }, (_, i) => { const p = t?.players?.[i] || {};
-    return { name: cleanName(String(p.name || '')) || NAMES[1][i], num: cleanNum(p.num, NUMBERS[1][i]) }; });
+    return { name: cleanName(String(p.name || '')) || NAMES[side][i], num: cleanNum(p.num, NUMBERS[side][i]) }; });
   return { name, kit, players };
 }
 function cleanMe(m) {
@@ -7594,29 +7621,30 @@ const altKit = (hostKit) => (KITS.find((k) => k.id !== hostKit && k.id !== 'kabo
 function netStatus(text) { $('#netStatus').textContent = text; }
 function setNetMode(m) { NET.mode = m; for (const b of $('#netMode').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.m === m)); }
 function netRoomUI(inRoom) { $('#netNew').hidden = inRoom; $('#netRoom').hidden = !inRoom; if (!inRoom) { $('#netPlayers').hidden = true; $('#netStartRow').hidden = true; } }
-function openNet() { $('#menu').hidden = true; $('#netMenu').hidden = false; netRoomUI(false); netStatus(''); netButtons(true); setNetMode(NET.mode); $('#netCreate').focus(); }
-function netButtons(on) { for (const id of ['#netCreate', '#netJoin', '#netCodeIn']) $(id).disabled = !on; }
+function openNet() { $('#menu').hidden = true; $('#netMenu').hidden = false; netRoomUI(false); netStatus(''); netButtons(true); setNetMode(NET.mode); renderAcct(); $('#netQuick').focus(); }
+function netButtons(on) { for (const id of ['#netQuick', '#netCreate', '#netJoin', '#netCodeIn']) $(id).disabled = !on; }
 function closeNet() { netLeave(); $('#netMenu').hidden = true; $('#menu').hidden = false; $('#netBtn').focus(); }
-async function netCreate() {
+async function netCreate(fixed) {
   netButtons(false); netStatus('Opening a room…');
-  const code = genCode();
+  const code = typeof fixed === 'string' ? fixed : genCode();
   try { await netOpen(code); } catch (e) { netClose(); netStatus(e.message); netButtons(true); return; }
   NET.code = code; NET.waiting = true; NET.mine = myTeamPayload();
   NET.lobby = [{ id: NET.id, nm: netName(), num: netNum(), team: 0, me: ME && ME.on ? ME : null, host: true }];
+  if (NET.quick) { netStatus('Found a player · starting…'); return; }
   $('#netCodeOut').textContent = code; netRoomUI(true); renderLobby();
   netStatus(NET.mode === '2v2' ? 'Send your friends this code, then start when everyone’s in. An empty place is played by the computer.'
     : 'Send your friend this code. The match starts as soon as they join.');
 }
-async function netJoin() {
-  const code = $('#netCodeIn').value.toUpperCase().replace(/[^A-Z]/g, '');
+async function netJoin(fixed) {
+  const code = typeof fixed === 'string' ? fixed : $('#netCodeIn').value.toUpperCase().replace(/[^A-Z]/g, '');
   if (code.length !== 4) { netStatus('Enter the four letters of your friend’s code.'); $('#netCodeIn').focus(); return; }
-  netButtons(false); netStatus(`Joining ${code}…`);
+  netButtons(false); netStatus(NET.quick ? 'Found a player · starting…' : `Joining ${code}…`);
   try { await netOpen(code); } catch (e) { netClose(); netStatus(e.message); netButtons(true); return; }
   NET.code = code; NET.joining = true; NET.inLobby = false; NET.lobbyView = null; NET.mine = myTeamPayload();
   let tries = 0;
   const hello = () => { // until the host answers; then it's how the host knows you're still here
     if (!NET.joining) return;
-    if (!NET.inLobby && ++tries > 12) { NET.joining = false; netClose(); netStatus('No room with that code. Check the letters, or ask your friend to create the room again.'); netButtons(true); return; }
+    if (!NET.inLobby && ++tries > 12) { NET.joining = false; netClose(); netStatus(NET.quick ? 'That player dropped out. Try Find a match again.' : 'No room with that code. Check the letters, or ask your friend to create the room again.'); NET.quick = false; netButtons(true); return; }
     netSend({ t: 'hello', team: NET.mine, me: ME && ME.on ? ME : null, nm: netName(), num: netNum() });
   };
   hello(); netHelloTimer = setInterval(hello, 1500);
@@ -7705,6 +7733,7 @@ function netStartMatch() {
 // ---- messages in a match
 function netOnMsg(m) {
   if (!m || typeof m !== 'object' || typeof m.f !== 'string') return;
+  if (NET.queue) { queueMsg(m); return; }
   if (NET.waiting) { hostLobbyMsg(m); return; }
   if (NET.joining) { guestLobbyMsg(m); return; }
   if (!NET.on) return;
@@ -7762,7 +7791,7 @@ function netLeave() {
   netClose();
   const was = NET.saved;
   NET.on = false; NET.role = null; NET.remotes = []; NET.seat = null; NET.flip = false; NET.looks = null; NET.hold = NET.hostHold = false;
-  NET.waiting = NET.joining = NET.inLobby = false; NET.lobby = NET.lobbyView = NET.startMsg = null;
+  NET.waiting = NET.joining = NET.inLobby = false; NET.lobby = NET.lobbyView = NET.startMsg = null; NET.queue = null; NET.quick = false;
   $('#netWait').hidden = true;
   if (was) { TEAMSET = was.teamset; settings.court = was.court; settings.match = was.match; settings.playAs = was.playAs; NET.saved = null; }
   if (wasOn) { applyCourt(); applyTeamKits(); rebuildPlayers(); if (BEACH) updateNameSigns(); updateScorebug(); renderPlayAs(); syncControls(); }
@@ -7802,6 +7831,7 @@ function showVotes(n, of) {
 function netTick() {
   const t = performance.now();
   if (netWs && netWs.readyState === 1 && (t - netSrvAt > 25000 || (netProbeAt && netSrvAt < netProbeAt && t - netProbeAt > 4000))) { netProbeAt = 0; netRedial(); }
+  if (NET.queue) { queueTick(t); return; }
   if (NET.waiting) { // host's lobby: the list every 2 s; friends who've gone quiet drop off
     const before = NET.lobby.length;
     NET.lobby = NET.lobby.filter((e) => e.host || t - e.lastRx < NET_LOBBY_GONE_MS);
@@ -7873,7 +7903,8 @@ function snapState(wait) {
     b: [...P(ball.p0), ...P(ball.v0), ball.t0, ...P(ball.acc), ball.inPlay ? 1 : 0, ...P(ball.pos), ...P(ball.dv)],
     svr: who(server), sq, dt: deadT0, be: breakEnd, bk: breakKind, rh: who(whole?.pl), ac: [act(home), act(away)], bp: [bp(home), bp(away)],
     hd: [home.huddle ? [home.huddle.t0, ...P(home.huddle.c)] : null, away.huddle ? [away.huddle.t0, ...P(away.huddle.c)] : null], pt: NET.lastPoint,
-    ho: NET.hold ? 1 : 0, wi: wait?.id || null, wn: wait?.nm || null, stt: state === 'over' ? stats : null,
+    ho: NET.hold ? 1 : 0, wi: wait?.id || null, wn: wait?.nm || null, mid: NET.matchId || null,
+    stt: state === 'over' ? { t: stats, p: [...plStats].map(([k, o]) => [...k.split(':').map(Number), o.aces, o.kills, o.blocks, o.perfects]) } : null,
     pl: teams.flatMap((t) => t.roster.map((pl) => [t.idx, pl.idx, +pl.pos.x.toFixed(3), +pl.pos.z.toFixed(3), +pl.vel.x.toFixed(2), +pl.vel.z.toFixed(2), +pl.yaw.toFixed(3),
       +pl.jumpY.toFixed(3), pl.jumpT0, pl.landT ?? null, pl.anim.type, pl.anim.t0, pl.dive ? [pl.dive.t0, ...P(pl.dive.dir), pl.dive.speed, pl.dive.pancake ? 1 : 0] : null,
       pl.appr ? [pl.appr.t0, pl.appr.t1] : null, pl.cel || null, pl.celPh || 0, pl.hitP ? P(pl.hitP) : null])) };
@@ -7933,7 +7964,12 @@ function applySnap(s) {
     const hd = s.hd[k]; team.huddle = hd ? { t0: hd[0], c: mv(hd, 1) } : null;
   }
   if (s.pt && s.pt.id !== NET.ptSeen) { NET.ptSeen = s.pt.id; if (!first) guestPoint(K(s.pt.w), s.pt.r, s.pt.lp ? mv(s.pt.lp) : null); }
-  if (s.stt) stats = [cleanStats(s.stt[H]), cleanStats(s.stt[A])];
+  if (typeof s.mid === 'string' && /^[0-9a-f-]{36}$/i.test(s.mid)) NET.matchId = s.mid;
+  if (s.stt && Array.isArray(s.stt.t)) {
+    stats = [cleanStats(s.stt.t[H]), cleanStats(s.stt.t[A])];
+    plStats.clear(); // everyone's own numbers, kept in the host's frame (your report is in it too)
+    if (Array.isArray(s.stt.p)) for (const r of s.stt.p.slice(0, 12)) if (Array.isArray(r)) { const [t, i, ...v] = r.map((n) => clamp(Math.floor(+n || 0), 0, 999)); plStats.set(`${t}:${i}`, { aces: v[0], kills: v[1], blocks: v[2], perfects: v[3] }); }
+  }
   if (scoreChanged) updateScorebug();
   state = s.st;
   if (state === 'over' && prevState !== 'over') endMatch();
@@ -7995,9 +8031,141 @@ function guestPoint(winner, reason, landPos) { // the host scored a point: the o
   sfxWhistle(); cheer = winner === 0 ? 1 : 0.45; crowdPoint(winner, reason);
   updateScorebug();
 }
+// ---- Find a match: a 1 v 1 against someone else who's looking. Everyone looking shares one channel and says so every
+// 2 s; of two who see each other, the one with the lower id proposes a room code, the other accepts, and they meet in
+// that room as host and guest (the usual 1 v 1). NET_VER keeps different releases of the game apart.
+const NET_VER = 3;
+async function netQuick() {
+  netButtons(false); netStatus('Looking for a player…');
+  try { await netOpen('MATCH'); } catch (e) { netClose(); netStatus(e.message); netButtons(true); return; }
+  NET.queue = { pair: null, lookAt: 0, since: performance.now() };
+  queueTick(performance.now());
+}
+function queueTick(t) {
+  const q = NET.queue;
+  if (q.pair && t - q.pair.at > 4000) q.pair = null; // they never answered: keep looking
+  if (t - q.lookAt > 2000) { q.lookAt = t; netSend({ t: 'look', v: NET_VER }); }
+  if (t - q.since > 20000 && !q.slow) { q.slow = true; netStatus('Still looking… Nobody else is looking right now; keep this open, or play friends with a code.'); }
+}
+function queueMsg(m) {
+  const q = NET.queue;
+  if (m.t === 'look' && m.v === NET_VER && !q.pair && NET.id < m.f) { q.pair = { id: m.f, code: genCode(), at: performance.now() }; netSend({ t: 'pair', to: m.f, code: q.pair.code }); }
+  else if (m.t === 'pair' && m.to === NET.id && NET.id > m.f && (!q.pair || q.pair.id === m.f) && /^[A-Z]{4}$/.test(m.code)) { netSend({ t: 'ok', to: m.f, code: m.code }); quickGo(m.code, false); }
+  else if (m.t === 'ok' && m.to === NET.id && q.pair && q.pair.id === m.f && m.code === q.pair.code) quickGo(q.pair.code, true);
+}
+function quickGo(code, host) { // leave the queue and meet in the room
+  NET.queue = null; netClose(); NET.mode = '1v1'; NET.quick = true;
+  if (host) netCreate(code); else setTimeout(() => { if (NET.quick && !NET.on) netJoin(code); }, 500); // (the host opens the room first)
+}
+
+// ---- your Fieldday account: sign in on fielddayapp.ca and the game keeps your player, your team and an online record
+// (/api/rally-point/me). Online matches are reported at the end (/api/rally-point/report) and count once a player on
+// the other team reports the same score. Reports that couldn't be sent wait in localStorage and go with the next load.
+let ACCT = null, acctAt = 0, acctAdopted = false, acctSaveT = null, acctPending = {};
+const acctWins = () => (ACCT && ACCT.signedIn ? ACCT.record?.wins || 0 : 0);
+async function acctLoad() {
+  acctAt = performance.now();
+  let a;
+  try { const r = await fetch('/api/rally-point/me', { cache: 'no-store', credentials: 'same-origin' }); if (!r.ok) return; a = await r.json(); } catch { return; }
+  ACCT = a && a.signedIn ? { signedIn: true, name: String(a.name || 'Player').slice(0, 40), record: a.record || {}, unconfirmed: a.unconfirmed | 0 } : { signedIn: false };
+  if (ACCT.signedIn && !acctAdopted) {
+    acctAdopted = true; // the account's player and team win over this device's (they follow you from device to device)
+    const look = cleanMe(a.look);
+    if (look) { ME = look; store.set('rallypoint-me', ME); } else if (ME && ME.on) acctSave({ look: ME });
+    if (Array.isArray(a.team?.teams) && a.team.teams.length) { TEAMSET = { teams: a.team.teams.slice(0, 2).map((t, i) => (t ? cleanTeam(t, i) : null)) }; store.set('rallypoint-teams', TEAMSET); }
+    else if (TEAMSET) acctSave({ team: TEAMSET });
+    if (!NET.on && (look || a.team)) { applyTeamKits(); rebuildPlayers(); if (BEACH) updateNameSigns(); updateScorebug(); renderPlayAs(); }
+    for (const rep of store.get('rallypoint-reports', [])) sendReport(rep, true);
+  }
+  renderAcct();
+}
+function acctSave(part) { // debounced: the Locker room and Teams screens save as you go
+  if (!ACCT || !ACCT.signedIn) return;
+  Object.assign(acctPending, part); clearTimeout(acctSaveT);
+  acctSaveT = setTimeout(() => { const body = acctPending; acctPending = {};
+    fetch('/api/rally-point/me', { method: 'PUT', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify(body) }).catch(() => {}); }, 800);
+}
+function acctRecordText() {
+  const r = ACCT.record || {};
+  return `${r.wins || 0}–${r.losses || 0} online` + (ACCT.unconfirmed ? ` · ${ACCT.unconfirmed} waiting to be confirmed` : '');
+}
+function renderAcct() {
+  const box = $('#acct'), net = $('#netAcct');
+  if (!ACCT) { box.hidden = true; net.textContent = ''; return; }
+  box.hidden = false; box.replaceChildren();
+  const txt = document.createElement('span'), btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'ghost';
+  if (ACCT.signedIn) {
+    const b = document.createElement('b'); b.textContent = ACCT.name; txt.append(b, ` · ${acctRecordText()}`);
+    btn.textContent = 'Sign out'; btn.addEventListener('click', acctSignOut);
+    net.textContent = `Signed in as ${ACCT.name}: your online matches count toward your record.`;
+  } else {
+    txt.textContent = 'Sign in with your Fieldday account to keep your player and an online record on every device.';
+    btn.textContent = 'Sign in'; btn.addEventListener('click', acctSignIn);
+    net.textContent = 'Not signed in: matches won’t count toward a record. Sign in from the main menu.';
+  }
+  box.append(txt, btn);
+}
+function acctSignIn() { location.href = '/login?redirect=' + encodeURIComponent('/rally-point'); }
+async function acctSignOut() {
+  try { await fetch('/api/rally-point/signout', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: '{}' }); } catch {}
+  ACCT = { signedIn: false }; acctAdopted = false; renderAcct();
+}
+function endAcct(text) { const el = $('#endAcct'); el.textContent = text; el.hidden = !text; }
+// the end of an online match: your report, in the host's frame (team 0 = the host's team)
+function netReport() {
+  if (!NET.matchId || NET.reported === NET.matchId) return;
+  NET.reported = NET.matchId;
+  const F = NET.flip, fin = F ? [away.sets, home.sets, away.score, home.score] : [home.sets, away.sets, home.score, away.score];
+  const team = F ? 1 : 0, mine = NET.mode === '2v2' ? plStats.get(`${team}:${NET.seat}`) || {} : stats[0];
+  const rep = { matchId: NET.matchId, mode: NET.mode, team, final: fin, stats: { aces: mine.aces | 0, kills: mine.kills | 0, blocks: mine.blocks | 0, perfects: mine.perfects | 0 } };
+  if (!ACCT || !ACCT.signedIn) { endAcct(ACCT ? 'Sign in with your Fieldday account (main menu) to keep an online record.' : ''); return; }
+  endAcct('Saving to your record…');
+  sendReport(rep, false);
+}
+async function sendReport(rep, quiet) {
+  const queued = () => store.get('rallypoint-reports', []).filter((r) => r.matchId !== rep.matchId);
+  const winsBefore = acctWins();
+  let j;
+  try {
+    const r = await fetch('/api/rally-point/report', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify(rep) });
+    if (r.status >= 500 || r.status === 429) throw new Error('later');
+    j = r.ok ? await r.json() : null;
+  } catch { store.set('rallypoint-reports', [...queued(), rep].slice(-20)); if (!quiet) endAcct('Couldn’t reach Fieldday. It’ll be saved next time you open the game.'); return; }
+  store.set('rallypoint-reports', queued());
+  if (!j) { if (!quiet) endAcct('This match couldn’t be saved to your record.'); return; }
+  if (j.record) ACCT.record = j.record;
+  if (j.result === 'pending') ACCT.unconfirmed = (ACCT.unconfirmed | 0) + 1;
+  renderAcct();
+  if (quiet) return;
+  if (j.result === 'pending') { // the other team's report is usually seconds behind: look again, and say so when it lands
+    const before = ACCT.record?.matches | 0;
+    for (const ms of [4000, 15000]) setTimeout(async () => {
+      if ((ACCT?.record?.matches | 0) > before || NET.reported !== rep.matchId) return;
+      await acctLoad();
+      if ((ACCT?.record?.matches | 0) > before && !$('#endMenu').hidden && NET.reported === rep.matchId) {
+        const u = unlocksBetween(winsBefore, acctWins());
+        endAcct(`✓ Confirmed · your record is ${acctRecordText()}` + (u.length ? ` Unlocked: ${u.join(', ')} 🎉` : ''));
+      }
+    }, ms);
+  }
+  const unlocked = unlocksBetween(winsBefore, acctWins());
+  endAcct(({
+    confirmed: `✓ Counted · your record is ${acctRecordText()}`,
+    pending: 'Saved · it counts once a player on the other team confirms the score (they need to be signed in to Fieldday).',
+    disputed: 'Saved · the other team reported a different score, so this one won’t count.',
+    duplicate: 'Already saved.',
+  }[j.result] || 'This match couldn’t be saved to your record.') + (unlocked.length ? ` Unlocked: ${unlocked.join(', ')} 🎉` : ''));
+}
+function unlocksBetween(a, b) { // the gold pieces a new win total opens
+  const names = { shoe: 'Gold shoes', lens: 'Gold mirror lenses', hat: 'Gold hat', acc: 'Gold sleeves & tape', kit: 'the Champions kit' };
+  return Object.entries(UNLOCK_WINS).filter(([, w]) => a < w && b >= w).map(([k]) => names[k]);
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ACCT && !NET.on && performance.now() - acctAt > 20000) acctLoad(); });
 $('#netBtn').addEventListener('click', openNet);
-$('#netCreate').addEventListener('click', netCreate);
-$('#netJoin').addEventListener('click', netJoin);
+$('#netCreate').addEventListener('click', () => netCreate());
+$('#netJoin').addEventListener('click', () => netJoin());
+$('#netQuick').addEventListener('click', netQuick);
 $('#netCodeIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') netJoin(); });
 $('#netCodeIn').addEventListener('input', (e) => { const v = e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); if (v !== e.target.value) e.target.value = v; });
 $('#netCancel').addEventListener('click', closeNet);
@@ -8005,7 +8173,7 @@ $('#netMode').querySelectorAll('button').forEach((b) => b.addEventListener('clic
 $('#netStart').addEventListener('click', netStartMatch);
 $('#netMenu').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeNet(); } });
 $('#netCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(NET.code); $('#netCopy').textContent = 'Copied'; setTimeout(() => { $('#netCopy').textContent = 'Copy code'; }, 1500); } catch {} });
-netConfig().then((c) => { $('#netBtn').hidden = !c; }); // only where online play can reach the server (not in the artifact viewer)
+netConfig().then((c) => { $('#netBtn').hidden = !c; if (c && !c.local) acctLoad(); }); // only where online play can reach the server (not in the artifact viewer)
 
 function applyCourt() {
   BEACH = settings.court === 'beach';

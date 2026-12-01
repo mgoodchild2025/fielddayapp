@@ -72,9 +72,13 @@ export async function login(input: { email: string; password: string; redirectTo
   const safeRedirect = safeRelativePath(input.redirectTo) ?? '/dashboard'
 
   let destination: string
+  const askedFor = safeRelativePath(input.redirectTo)
   if (orgId) {
     // Org-subdomain login — stay on that org's domain
     destination = safeRedirect
+  } else if (askedFor) {
+    // Platform domain with somewhere to go back to (the Rally Point game's "Sign in") — go back there
+    destination = askedFor
   } else {
     // Platform-domain login (fielddayapp.ca) — route based on who the user is
     // The user as of the password step — auth.getUser() answers "nobody"

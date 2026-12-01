@@ -1,0 +1,46 @@
+import { describe, it, expect } from 'vitest'
+import { cleanFinal, cleanLook, cleanStats, cleanTeamSet, isUuid } from './rally-point'
+
+describe('cleanFinal', () => {
+  it('keeps a real result', () => expect(cleanFinal([1, 0, 11, 7])).toEqual([1, 0, 11, 7]))
+  it('refuses a tie and nonsense', () => {
+    expect(cleanFinal([0, 0, 5, 5])).toBeNull()
+    expect(cleanFinal([4, 0, 11, 0])).toBeNull()
+    expect(cleanFinal([1, 0, 11.5, 3])).toBeNull()
+    expect(cleanFinal([1, 0, 11])).toBeNull()
+    expect(cleanFinal('1-0')).toBeNull()
+  })
+})
+
+describe('cleanStats', () => {
+  it('bounds every number and drops the rest', () => {
+    expect(cleanStats({ aces: 3, kills: 1e9, blocks: -4, perfects: 'x', extra: 7 })).toEqual({ aces: 3, kills: 200, blocks: 0, perfects: 0 })
+    expect(cleanStats(null)).toEqual({ aces: 0, kills: 0, blocks: 0, perfects: 0 })
+  })
+})
+
+describe('cleanLook', () => {
+  it('keeps a saved player and prunes odd keys', () => {
+    const look = cleanLook({ on: true, sex: 'F', body: { height: 0.6 }, 'bad key': 1, fn: () => 1 })
+    expect(look).toEqual({ on: true, sex: 'F', body: { height: 0.6 }, fn: null })
+  })
+  it('refuses a player that was never saved, and oversize data', () => {
+    expect(cleanLook({ on: false })).toBeNull()
+    expect(cleanLook({ on: true, a: Array.from({ length: 16 }, () => 'x'.repeat(40)), b: Array.from({ length: 16 }, () => Array.from({ length: 16 }, () => 'y'.repeat(40))) })).toBeNull()
+  })
+})
+
+describe('cleanTeamSet', () => {
+  it('keeps names, kits and numbers in range', () => {
+    expect(cleanTeamSet({ teams: [{ name: 'KABOOM', kit: 'kaboom', players: [{ name: 'SAM', num: 140 }] }] }))
+      .toEqual({ teams: [{ name: 'KABOOM', kit: 'kaboom', players: [{ name: 'SAM', num: 99 }] }] })
+    expect(cleanTeamSet({ teams: 'x' })).toBeNull()
+  })
+})
+
+describe('isUuid', () => {
+  it('accepts only a uuid', () => {
+    expect(isUuid('7f9c2a1e-1b2c-4d3e-8f90-123456789abc')).toBe(true)
+    expect(isUuid('7f9c2a1e')).toBe(false)
+  })
+})

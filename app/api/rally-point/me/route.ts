@@ -1,0 +1,55 @@
+/**
+ * Rally Point and your Fieldday account.
+ *   GET  → { signedIn: false } or { signedIn: true, name, look, team, record, unconfirmed }
+ *   PUT  { look?, team? } → saves your Locker room player and/or Teams screen to the account
+ * The user comes from the session (two-factor gated, lib/supabase/server.ts); the tables are service-role only.
+ */
+import { NextRequest, NextResponse } from 'next/server'
+import { createServerClient } from '@/lib/supabase/server'
+import { createServiceRoleClient } from '@/lib/supabase/service'
+import { createRateLimiter } from '@/lib/rate-limit'
+import { cleanLook, cleanTeamSet } from '@/lib/rally-point'
+import type { Json } from '@/types/database'
+
+export const dynamic = 'force-dynamic'
+const NO_STORE = { 'Cache-Control': 'private, no-store' }
+const saveLimiter = createRateLimiter({ windowMs: 60_000, max: 30 })
+
+export async function GET() {
+  const supabase = await createServerClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ signedIn: false }, { headers: NO_STORE })
+  const db = createServiceRoleClient()
+  const [player, record, pending, profile] = await Promise.all([
+    db.from('rally_point_players').select('look, team').eq('user_id', user.id).maybeSingle(),
+    db.from('rally_point_records').select('matches, wins, losses, aces, kills, blocks, perfects').eq('user_id', user.id).maybeSingle(),
+    db.from('rally_point_reports').select('match_id', { count: 'exact', head: true }).eq('user_id', user.id).eq('credited', false),
+    db.from('profiles').select('full_name').eq('id', user.id).maybeSingle(),
+  ])
+  return NextResponse.json({
+    signedIn: true,
+    name: profile.data?.full_name || user.email?.split('@')[0] || 'Player',
+    look: player.data?.look ?? null,
+    team: player.data?.team ?? null,
+    record: record.data ?? { matches: 0, wins: 0, losses: 0, aces: 0, kills: 0, blocks: 0, perfects: 0 },
+    unconfirmed: pending.count ?? 0,
+  }, { headers: NO_STORE })
+}
+
+export async function PUT(req: NextRequest) {
+  if (!req.headers.get('content-type')?.includes('application/json')) return NextResponse.json({ error: 'Bad request' }, { status: 415 })
+  const supabase = await createServerClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Sign in first' }, { status: 401 })
+  if (saveLimiter.check(user.id).limited) return NextResponse.json({ error: 'Too many saves' }, { status: 429 })
+  const body: unknown = await req.json().catch(() => null)
+  if (!body || typeof body !== 'object') return NextResponse.json({ error: 'Bad request' }, { status: 400 })
+  const b = body as Record<string, unknown>
+  const row: { user_id: string; updated_at: string; look?: Json; team?: Json } = { user_id: user.id, updated_at: new Date().toISOString() }
+  if ('look' in b) { const look = cleanLook(b.look); if (!look) return NextResponse.json({ error: 'Bad player' }, { status: 400 }); row.look = look as Json }
+  if ('team' in b) { const team = cleanTeamSet(b.team); if (!team) return NextResponse.json({ error: 'Bad team' }, { status: 400 }); row.team = team as Json }
+  if (!('look' in row) && !('team' in row)) return NextResponse.json({ error: 'Nothing to save' }, { status: 400 })
+  const { error } = await createServiceRoleClient().from('rally_point_players').upsert(row, { onConflict: 'user_id' })
+  if (error) return NextResponse.json({ error: 'Couldn’t save' }, { status: 500 })
+  return NextResponse.json({ ok: true }, { headers: NO_STORE })
+}
