@@ -242,9 +242,10 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
 .kits button[aria-pressed="true"] { border-color: var(--fg); background: rgba(255,255,255,.16); box-shadow: inset 0 0 0 1px var(--fg); }
 .shirt { width: 34px; height: 32px; clip-path: polygon(24% 0, 38% 0, 50% 10%, 62% 0, 76% 0, 100% 20%, 88% 38%, 78% 32%, 78% 100%, 22% 100%, 22% 32%, 12% 38%, 0 20%); }
 .roster { display: flex; flex-direction: column; gap: 6px; }
-.prow { display: grid; grid-template-columns: 58px 1fr 48px; gap: 6px; align-items: center; }
+.prow { display: grid; grid-template-columns: 58px 1fr 96px; gap: 6px; align-items: center; }
 .prow .num { text-align: center; padding: 0 4px; }
-.tag-beach { font-family: var(--display); font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--home); }
+.pos { font-family: var(--display); font-size: 14px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--fg); line-height: 1.15; }
+.pos small { display: block; font-size: 11px; letter-spacing: .1em; color: var(--home); }
 .howto { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 14px; line-height: 1.4; color: var(--muted); }
 .howto dt { font-family: var(--display); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--fg); }
 .howto dd { margin: 0; }
@@ -362,7 +363,7 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
     <div class="seg" role="group" aria-label="Which team" id="teamTabs"><button type="button" data-t="0">Your team</button><button type="button" data-t="1">Opponent</button></div>
     <div class="opt"><label for="teamNameIn">Team name</label><input id="teamNameIn" class="tin" maxlength="14" autocomplete="off" spellcheck="false"></div>
     <div class="opt"><span class="lbl" id="kitLbl">Uniform</span><div class="kits" id="kitGrid" role="group" aria-labelledby="kitLbl"></div></div>
-    <div class="opt"><span class="lbl">Players · number and name</span><div class="roster" id="rosterRows"></div></div>
+    <div class="opt"><span class="lbl">Players · number, name and position</span><div class="roster" id="rosterRows"></div></div>
     <div class="actions"><button class="play" id="teamsDone" type="button">Done</button><button class="ghost" id="teamsReset" type="button">Reset team</button></div>
   </div>
 </div>
@@ -3216,6 +3217,9 @@ function spotPos(team, k, phase) { const [x, d] = SPOTS[phase][k]; return new V3
 // ---- 5-1 system: one setter, an opposite, two outsides and two middles, in rotation order
 // Rotation 1 (setter serving): S pos 1, OH pos 2, MB pos 3, OPP pos 4, OH pos 5, MB pos 6.
 const ROLES = ['OPP', 'MB', 'OH', 'OH', 'MB', 'S'];          // by player index; spot = player index at the start
+const ROLE_NAMES = { S: 'Setter', OPP: 'Opposite', OH: 'Outside', MB: 'Middle', BLK: 'Blocker', DEF: 'Defender' };
+// a roster slot's position on either court (the first two are the beach pair: a blocker and a defender)
+const posName = (i, beach) => ROLE_NAMES[beach ? (i === 0 ? 'BLK' : 'DEF') : ROLES[i]];
 const SPOT_TO_POS = { 0: 4, 1: 3, 2: 2, 3: 5, 4: 6, 5: 1 };
 // beach 2v2: a blocker and a defender; whoever didn't take the first touch sets, the passer hits
 const roleOf = (pl) => (BEACH ? (pl.idx === 0 ? 'BLK' : 'DEF') : ROLES[pl.idx]);
@@ -4187,7 +4191,8 @@ function updateDead(dt) {
     if (afterDead === 'tto') { startBreak('tto'); return; }
     if (afterDead === 'set') {
       setNo++; home.score = away.score = 0; firstServer = 1 - firstServer; servingTeam = firstServer;
-      if (BEACH && !demo) { startBreak(); return; } // a rest in the shade first
+      if (BEACH && !demo) { startBreak(); return; } // a rest in the shade first (ends switch there)
+      if (!demo) setEnds(true); // a new set: the teams switch ends
       callout(`Set ${setNo}`, 'c-gold', `${home.sets}–${away.sets}`);
       placeTeams(true);
       updateScorebug();
@@ -4199,21 +4204,27 @@ function updateDead(dt) {
 // Between sets on the beach: both pairs walk to their umbrella, sit in the shade with a bottle of water, and come
 // back out for the next set. A tap skips it.
 const BREAK_S = 15, BREAK_BACK = 4.6;
+// ends: each team keeps its end for a whole set and the two swap when a set finishes (indoors and on the sand);
+// the indoor benches move with their teams
+function setEnds(swap) {
+  for (const t of teams) t.side = swap ? -t.side : (t.idx ? -1 : 1);
+  if (modelsReady && !BEACH && typeof buildBenches === 'function') buildBenches();
+}
 let breakEnd = 0, breakKind = 'set', ttoSet = 0;
 // kind 'set' (between sets) or 'tto' (the technical timeout halfway through a set: a drink, a wipe with the towel,
 // and both pairs come back out at the other end)
 function startBreak(kind = 'set') {
   breakKind = kind; state = 'break'; breakEnd = now + (kind === 'tto' ? 13 : BREAK_S);
-  if (kind === 'tto') for (const t of teams) t.side = -t.side;
+  if (kind === 'set') setEnds(true); // the set is over: they come back out at the other end
   for (const t of teams) { t.active = null; t.blockPlan = null; t.huddle = null; t.formation = serveFormation(t); t.players.forEach((pl, j) => { pl.rest = BEACH_SEATS[t.idx][j]; pl.decoy = null; if (pl.jumpT0 < 0 && pl.anim.type !== 'dive') setAnim(pl, 'idle'); }); }
-  if (kind === 'tto') { callout('Technical timeout', 'c-gold', `${home.score}–${away.score} · then switch ends · tap to skip`); djSay('Technical timeout! Grab some water, then switch ends.', true); }
-  else callout('Set break', 'c-gold', `${home.sets}–${away.sets} · tap to skip`);
+  if (kind === 'tto') { callout('Technical timeout', 'c-gold', `${home.score}–${away.score} · tap to skip`); djSay('Technical timeout! Grab some water.', true); }
+  else callout('Set break', 'c-gold', `${home.sets}–${away.sets} · then switch ends · tap to skip`);
   updateScorebug();
 }
 function endBreak(skip) {
   for (const t of teams) for (const pl of t.players) { if (pl.anim.type === 'sit') setAnim(pl, 'idle'); if (pl.bottle) pl.bottle.visible = false; if (pl.towel) pl.towel.visible = false; pl.rest = null; }
   placeTeams(!!skip || teams.some((t) => t.players.some((pl) => pl.pos.z * t.side < 0.2))); // anyone still walking round is put on their end
-  if (breakKind === 'tto') { callout('Switch ends', 'c-gold', `${home.score}–${away.score}`); djSay('And we are back!', true); }
+  if (breakKind === 'tto') { callout('Back to it', 'c-gold', `${home.score}–${away.score}`); djSay('And we are back!', true); }
   else { callout(`Set ${setNo}`, 'c-gold', `${home.sets}–${away.sets}`); djSay(`Here we go, set ${setNo === 3 ? 'three' : 'two'}!`, true); }
   startServe();
 }
@@ -5108,7 +5119,7 @@ function renderPlayAs() {
   const eff = settings.playAs == null ? null : (() => { const pl = home.roster[settings.playAs]; return home.players.includes(pl) ? pl.idx : home.players[settings.playAs % home.players.length].idx; })();
   const mk = (label, val) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.setAttribute('aria-pressed', String(eff === val));
     b.addEventListener('click', () => { settings.playAs = val; store.set('rallypoint-settings', settings); renderPlayAs(); }); return b; };
-  box.replaceChildren(mk('Whole team', null), ...home.players.map((pl) => mk(`#${numOf(home, pl.idx)} ${spokenName(nameOf(home, pl.idx))}`, pl.idx)));
+  box.replaceChildren(mk('Whole team', null), ...home.players.map((pl) => mk(`#${numOf(home, pl.idx)} ${spokenName(nameOf(home, pl.idx))} · ${posName(pl.idx, BEACH)}`, pl.idx)));
 }
 function syncControls() {
   renderPlayAs();
@@ -5150,7 +5161,7 @@ function newMatch() {
   setNo = 1; firstServer = 0; servingTeam = 0;
   for (const k in tipSeen) if (settings.diff === 'easy') tipSeen[k] = Math.min(tipSeen[k], 1);
   clearPrints(); // a raked court for every match
-  for (const t of teams) t.side = t.idx ? -1 : 1; ttoSet = 0; // back to your own end
+  setEnds(false); ttoSet = 0; // back to your own end
   placeTeams(true); updateScorebug();
   if (BEACH) startIntro(); // on the sand the players are introduced first
   else { callout('Game on', 'c-gold', `First to ${MATCH[settings.match].points}`); startServe(); }
@@ -5254,7 +5265,8 @@ function renderTeams() {
     const nm = document.createElement('input'); nm.className = 'tin'; nm.maxLength = 12; nm.value = p.name; nm.spellcheck = false; nm.autocomplete = 'off';
     nm.setAttribute('aria-label', `Player ${i + 1} name`);
     nm.addEventListener('input', () => { const v = cleanName(nm.value); if (v !== nm.value) nm.value = v; p.name = v; });
-    const tag = document.createElement('span'); tag.className = 'tag-beach'; tag.textContent = i < 2 ? 'Beach' : '';
+    const tag = document.createElement('span'); tag.className = 'pos'; tag.textContent = posName(i, false); // indoors; and on the sand for the beach pair
+    if (i < 2) { const b = document.createElement('small'); b.textContent = `Beach: ${posName(i, true)}`; tag.append(b); }
     row.append(num, nm, tag); rows.append(row);
   });
 }
@@ -5748,7 +5760,6 @@ const tags = home.players.map(() => {
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, toneMapped: false }));
   sp.renderOrder = 10; sp.visible = false; scene.add(sp); return sp;
 });
-const ROLE_NAMES = { S: 'Setter', OPP: 'Opposite', OH: 'Outside', MB: 'Middle', BLK: 'Blocker', DEF: 'Defender' };
 function updateTags() {
   tags.forEach((t) => { t.visible = false; });
   if (demo) return;
@@ -6398,7 +6409,7 @@ function applyCourt() {
   HALF_W = BEACH ? 4 : 4.5; HALF_L = BEACH ? 8 : 9;
   SET_SPOT = BEACH ? [0.2, 1.7] : [1.3, 0.85];
   KIT_BEACH.value = BEACH ? 1 : 0;
-  for (const t of teams) t.side = t.idx ? -1 : 1;
+  setEnds(false);
   clearPrints();
   if (BEACH) updateNameSigns();
   for (const t of teams) {
