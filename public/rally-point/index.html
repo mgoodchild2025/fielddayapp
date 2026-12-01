@@ -4374,7 +4374,7 @@ function clearsNet(from, v) {
 let jumpSetRoll = 1, skyBall = -9;
 const _kn = new V3();
 function setBall(p, v, acc = null) {
-  ball.p0.copy(p); ball.v0.copy(v); ball.t0 = NET.contactAt ?? now; ball.pos.copy(p);
+  ball.p0.copy(p); ball.v0.copy(v); ball.t0 = NET.contactAt ?? now; ball.pos.copy(p); ball.unplayable = false;
   if (acc) ball.acc.copy(acc); else ball.acc.set(0, 0, 0); // every touch takes the spin off unless it puts some on
   ball.knuckle = 0;
   jumpSetRoll = Math.random(); // decided once per flight, so re-planning can't flip a jump set on and off
@@ -4386,7 +4386,7 @@ function setBall(p, v, acc = null) {
 // ------------------------------------------------------------------ planning: who plays the ball next, where and when
 function plan() {
   for (const t of teams) { t.active = null; t.blockPlan = null; }
-  if (!ball.inPlay) return;
+  if (!ball.inPlay || ball.unplayable) return;
   const tLow = timeToHeight(H_PASS);
   if (tLow == null) return;
   const curIdx = ball.pos.z * home.side > 0 ? 0 : 1; // whose side the ball is on (ends switch on the beach)
@@ -4668,6 +4668,10 @@ function resolveContact(team, a, q) {
       else if (nBlock === 1) shot = r < 0.1 ? 'cut' : r < 0.17 ? 'roll' : r < 0.24 ? 'tip' : 'hit';
       else shot = r < 0.06 ? 'cut' : 'hit';
     }
+    // the bounce: indoors, tight on the net with nobody up to block, a big hitter can smash it straight down just over the
+    // net so it rockets up off the floor into the crowd (a human: full power, timed perfectly; the computer now and then)
+    const bounceOk = !BEACH && !offNet && Math.abs(from.z) < 1.0 && nBlock === 0 && bounceSpot(from) && (shot === 'hit' || shot === 'cut');
+    if (bounceOk && (human ? q === 'perfect' && (a.power ?? 0) >= 0.9 && !a.late && !a.early : q !== 'poor' && Math.random() < 0.3)) shot = 'bounce';
     ball.shot = shot;
   }
   // deep or short spot furthest from any defender who can get there
@@ -4691,6 +4695,13 @@ function resolveContact(team, a, q) {
     to.x += gauss() * err * 0.3; to.z += gauss() * err * 0.2;
     v = launchApex(from, to, Math.max(from.y + 0.1, NET_H + 0.95));
     setAnim(pl, 'tip'); strength = 0.3;
+  } else if (a.type === 'spike' && ball.shot === 'bounce') {
+    // as steep as the net allows (bounceSpot: just over the tape), so fast nobody can get there
+    const d = bounceSpot(from), to = new V3(clamp(from.x + gauss() * 0.5, -HALF_W + 0.6, HALF_W - 0.6), BALL_R, -s * (d + rand(0, 0.35)));
+    let T = 0.24; v = launchTime(from, to, T);
+    for (let i = 0; i < 12 && !clearsNet(from, v); i++) { to.z -= s * 0.15; v = launchTime(from, to, T); }
+    setAnim(pl, 'swing'); pl.hitP = from.clone(); strength = 1.25; shake = 0.55;
+    crowdEx = Math.min(1, crowdEx + 0.3);
   } else if (a.type === 'spike') {
     // cut shot: a sharp angle across the body inside the block, landing short near the far sideline
     const cutSide = -Math.sign(from.x || (Math.random() < 0.5 ? 1 : -1));
@@ -4707,6 +4718,7 @@ function resolveContact(team, a, q) {
     shake = (q === 'perfect' ? 0.35 : 0.2) * (human ? 0.6 + 0.6 * pw : 1);
   }
   setBall(from, v);
+  ball.unplayable = a.type === 'spike' && ball.shot === 'bounce'; // a bounce is too fast and steep for anyone to dig (plan() leaves it)
   recContact(pl, a.pancake ? 'pancake' : { swing: 'hit', tip: 'hit', roll: 'hit', set: 'set', pass: 'platform' }[pl.anim.type] || 'any', from);
   lastAction = { team: team.idx, type: a.type === 'spike' && ball.shot === 'tip' ? 'tip' : a.type, q, tool: a.type === 'spike' && ball.shot === 'tool', shot: a.type === 'spike' ? ball.shot : null };
   if (a.type === 'spike' && ball.shot === 'roll') ball.spin = 17; // heavy topspin dips it in
@@ -4746,7 +4758,16 @@ function resolveContact(team, a, q) {
   }
 }
 let spikeCam = null;
-const SHOT_NAME = { roll: 'Roll shot', cut: 'Cut shot', tip: 'Tip' };
+// how far past the net a ball hit straight down from `from` must land to clear the tape (a straight line from the hand,
+// with a little to spare); null when it's too far (not high or close enough for a bounce)
+function bounceSpot(from) {
+  const h = from.y - BALL_R, clear = from.y - (NET_H + BALL_R + 0.03), dz = Math.abs(from.z);
+  if (clear < 0.25) return null;
+  const D = (h * dz) / clear + 0.1; // the distance from the hand to the landing spot, along the court
+  const past = Math.max(1.1, D - dz);
+  return past <= 4.5 ? past : null;
+}
+const SHOT_NAME = { roll: 'Roll shot', cut: 'Cut shot', tip: 'Tip', bounce: 'Bounced it!' };
 
 function judgeHuman(team, a) {
   a.done = true;
@@ -5177,7 +5198,14 @@ function endRally(winner, reason) {
   const v = velAt(now);
   if (BEACH && landPos) ballMark(landPos, v);
   ball.dv.copy(v);
-  if (ball.pos.y <= BALL_R) { ball.pos.y = BALL_R; ball.dv.y = Math.abs(v.y) * 0.55; ball.dv.x *= 0.7; ball.dv.z *= 0.7; sfxBounce(); rollSpin(0.8); }
+  if (ball.pos.y <= BALL_R) {
+    ball.pos.y = BALL_R; ball.dv.y = Math.abs(v.y) * 0.55; ball.dv.x *= 0.7; ball.dv.z *= 0.7; sfxBounce(); rollSpin(0.8);
+    if (lastAction?.shot === 'bounce' && reason === 'kill') { // the bounce: up toward the roof and on over the end line into the crowd
+      const dz = Math.sign(v.z || -teams[lastAction.team].side);
+      ball.dv.set(v.x * 0.5, Math.min(18, Math.abs(v.y) * 0.85), dz * rand(4.5, 6.5)); shake = Math.max(shake, 0.5);
+      cheer = 1.4; crowdReact('oohaah', 1);
+    }
+  }
   bounceOffBoxes(); // flown into a board, the stands, a bench…
   for (const t of teams) { t.active = null; t.blockPlan = null; }
   charging = false; $('#power').hidden = true;
@@ -5565,6 +5593,12 @@ function updatePlayers(dt) {
     else if (inHuddle(team)) { fx = team.huddle.c.x - pl.pos.x; fz = team.huddle.c.z - pl.pos.z; }
     else { fx = ball.pos.x - pl.pos.x; fz = ball.pos.z - pl.pos.z; }
     let want = Math.atan2(fx, fz);
+    // the setter squares up to the left-side hitter (toward the left antenna, a little toward the net) as the ball arrives,
+    // like a real setter: a set to the left goes out the front, one to the right side over the head behind (setPose's back set)
+    if (ac && (ac.type === 'set' || ac.jumpSet) && ac.player === pl && !ac.done && !BEACH && state === 'rally') {
+      const tl = ac.tc - now, sq = clamp((0.75 - tl) / 0.45, 0, 1);
+      if (sq > 0) want += angleDiff(Math.atan2(-team.side, -0.35 * team.side), want) * sq;
+    }
     // running a long way: face where you're going, then turn to the ball as you arrive
     const spd = Math.hypot(pl.vel.x, pl.vel.z);
     const aboutToPlay = team.active && team.active.player === pl && team.active.tc - now < 0.6;
