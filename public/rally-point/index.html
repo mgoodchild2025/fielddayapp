@@ -151,6 +151,9 @@ body:not(.touch) #power { right: calc(28px + env(safe-area-inset-right, 0px)); }
 #serveTypes button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 7px; background: transparent; font-family: var(--display); font-weight: 700; font-size: 16px; letter-spacing: .04em; text-transform: uppercase; }
 #serveTypes button[aria-pressed="true"] { background: var(--fg); color: var(--ink); }
 body.touch #serveTypes { bottom: calc(140px + env(safe-area-inset-bottom, 0px)); }
+/* above the joystick area (it covers the bottom-left of the screen and comes later in the page), and kept on screen on narrow phones */
+#serveTypes { z-index: 3; max-width: calc(100vw - 16px); }
+@media (max-width: 480px) { #serveTypes button { padding: 0 9px; font-size: 14px; white-space: nowrap; } }
 #powerZone { position: absolute; left: 0; right: 0; background: rgba(255, 168, 0, .35); }
 #powerSweet { position: absolute; left: 0; right: 0; background: rgba(255, 207, 58, .6); }
 #power.spike #powerZone, #power.spike #powerSweet { display: none; }
