@@ -247,7 +247,8 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
 .lk-note { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.4; }
 .lk-tab { display: flex; flex-direction: column; gap: 14px; }
 .lk-tab[hidden] { display: none; }
-#lkWear, #lkExtras { display: flex; flex-direction: column; gap: 14px; }
+#lkWear, #lkExtras, #lkFace { display: flex; flex-direction: column; gap: 14px; }
+#lkTabs button { padding: 4px 2px; }
 .sw { display: inline-block; width: 16px; height: 16px; border-radius: 50%; vertical-align: -3px; margin-right: 6px; border: 1px solid rgba(255,255,255,.35); }
 .chips button[disabled] { opacity: .45; }
 .chips button small { display: block; font-size: 11px; font-weight: 500; color: var(--muted); line-height: 1.1; }
@@ -398,7 +399,7 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
   <div class="lk-panel" role="dialog" aria-labelledby="lkTitle">
     <div class="kicker">Your player</div>
     <h2 id="lkTitle">Locker room</h2>
-    <div class="seg" id="lkTabs" role="tablist" aria-label="Locker room"><button type="button" role="tab" data-tab="body">Body</button><button type="button" role="tab" data-tab="wear">Wear</button><button type="button" role="tab" data-tab="extras">Extras</button></div>
+    <div class="seg" id="lkTabs" role="tablist" aria-label="Locker room"><button type="button" role="tab" data-tab="body">Body</button><button type="button" role="tab" data-tab="face">Face</button><button type="button" role="tab" data-tab="wear">Wear</button><button type="button" role="tab" data-tab="extras">Extras</button></div>
     <div class="lk-tab" data-tab="body">
     <div class="opt"><span class="lbl" id="lkUseLbl">In matches</span><div class="seg" id="lkUse" role="group" aria-labelledby="lkUseLbl"><button type="button" data-v="1">On my team</button><button type="button" data-v="0">Not playing</button></div></div>
     <div class="opt"><span class="lbl" id="lkSexLbl">Player</span><div class="seg" id="lkSex" role="group" aria-labelledby="lkSexLbl"><button type="button" data-v="F">Woman</button><button type="button" data-v="M">Man</button></div></div>
@@ -412,8 +413,9 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
       <div class="chips"><button type="button" id="lkUndies" aria-pressed="false">Down to underwear</button></div>
       <div id="lkWear"></div>
     </div>
+    <div class="lk-tab" data-tab="face" hidden><div id="lkFace"></div><div class="opt"><span class="lbl">Features</span><div class="mixer lk-body" id="lkFaceSliders"></div></div></div>
     <div class="lk-tab" data-tab="extras" hidden><div id="lkExtras"></div></div>
-    <p class="lk-note">Drag your player to turn them. Face and hair are coming to the locker room next.</p>
+    <p class="lk-note">Drag your player to turn them.</p>
     <div class="actions"><button class="play" id="lkDone" type="button">Done</button><button class="ghost" id="lkCancel" type="button">Cancel</button></div>
   </div>
 </div>
@@ -1245,9 +1247,10 @@ const ME_DEFAULT = { on: true, sex: 'F', slot: 1, beachSlot: 0, skin: 0.3, hair:
   body: { height: 0.5, weight: 0.5, muscle: 0.5, chest: 0.5, shoulders: 0.5, hips: 0.5, butt: 0.5 },
   wear: { indoor: { ...WEAR_DEFAULT }, beach: { ...WEAR_DEFAULT } }, shoe: 0,
   extras: { hat: 0, hatCol: 0, shades: 1, shadesCol: 0, tattoo: 0, tattooSide: 1, ears: 0, nose: 0, navel: 0, metal: 0,
-    armSleeve: 0, tape: 0, fingers: 0, legSleeve: 0, accCol: 0 } };
+    armSleeve: 0, tape: 0, fingers: 0, legSleeve: 0, accCol: 0 },
+  face: { eyes: 0.5, nose: 0.5, lips: 0.5, smile: 0.5, cheeks: 0.5, jaw: 0.5, chin: 0.5 }, eyeCol: 0, facial: 0 };
 let ME = store.get('rallypoint-me', null);
-if (ME) ME = { ...ME_DEFAULT, ...ME, body: { ...ME_DEFAULT.body, ...ME.body }, extras: { ...ME_DEFAULT.extras, ...ME.extras }, // older saves pick up new choices
+if (ME) ME = { ...ME_DEFAULT, ...ME, body: { ...ME_DEFAULT.body, ...ME.body }, extras: { ...ME_DEFAULT.extras, ...ME.extras }, face: { ...ME_DEFAULT.face, ...ME.face }, // older saves pick up new choices
   wear: { indoor: { ...WEAR_DEFAULT, ...ME.wear?.indoor }, beach: { ...WEAR_DEFAULT, ...ME.wear?.beach } } };
 // The wardrobe. Every item carries `free`: all of them are open today; a later release can set some to false and unlock
 // them by winning (owned() is the one check). `sex` limits an item to one player type.
@@ -1275,6 +1278,40 @@ const SHOE_WAYS = [[0xf4f5f7, 0x1b1e26, null], [0x17181c, 0x0b0b0c, null], [null
 const HAT_COLS = [0xf4f5f7, 0x15161b, null, 0x0f8a9a, 0xff7a1a, 0xe8508a];
 const ACC_COLS = [0x111216, 0xf2f3f5, null, 0x2a5bd7, 0xe8508a, 0xd9b48f];
 const teamCol = (team, hex) => hex ?? (team.kitTrim ?? team.color);
+// hair (any style on anyone: the pieces are skinned by bone name, so they follow either head), its colour (the hair texture
+// is dark, so each colour carries the lift it needs to read true), eyes and facial hair. null = shaved.
+const HAIR_CHOICES = [['Long', 'hair_long'], ['Buns', 'hair_buns'], ['Short crop', 'hair_buzzedfemale'], ['Side part', 'hair_simpleparted'], ['Buzz cut', 'hair_buzzed'], ['Shaved', null]];
+const hairDefault = (sex) => (sex === 'M' ? 3 : 0);
+const HAIR_PALETTE = [['Dark brown', 0x2a1a10, 1], ['Black', 0x0f0d0c, 1], ['Brown', 0x5a3a20, 1.15], ['Auburn', 0x7a3218, 1.35], ['Light brown', 0x8a5a30, 1.3],
+  ['Dark blond', 0xcfa25e, 1.8], ['Golden', 0xf0cf86, 1.9], ['Platinum', 0xf6e6b8, 1.3], ['Grey', 0xb8b8b8, 1.6], ['Red', 0xc0281e, 1.7],
+  ['Pink', 0xff6fae, 1.8], ['Blue', 0x2f6fe0, 1.7], ['Green', 0x2fae6a, 1.6], ['Purple', 0x7d4ad8, 1.7]];
+const tintMeHair = (mat, me) => { const [, hex, gain] = HAIR_PALETTE[me.hairCol % HAIR_PALETTE.length]; mat.color.setHex(hex).multiplyScalar(gain); };
+const EYE_COLS = [['As modelled', null], ['Brown', 0x5a3a1e], ['Dark', 0x2b1d14], ['Hazel', 0x7a6a2a], ['Green', 0x3d8a4a], ['Blue', 0x2f74c8], ['Grey', 0x7d8a96], ['Amber', 0xb07a1a]];
+const FACIAL = [WI('fh-none', 'None', 0), WI('fh-stubble', 'Stubble', 1, { sex: 'M' }), WI('fh-mous', 'Moustache', 2, { sex: 'M' }), WI('fh-goatee', 'Goatee', 3, { sex: 'M' }), WI('fh-beard', 'Full beard', 4, { sex: 'M' })];
+const FACE_SLIDERS = [['eyes', 'Eyes', 'Small', 'Big'], ['nose', 'Nose', 'Small', 'Big'], ['lips', 'Lips', 'Thin', 'Full'], ['smile', 'Smile', 'Serious', 'Smiling'],
+  ['cheeks', 'Cheekbones', 'Soft', 'High'], ['jaw', 'Jaw', 'Narrow', 'Wide'], ['chin', 'Chin', 'Back', 'Strong']];
+// where the face is on a model: the eye line (from its eye mesh), which the nose, mouth and chin hang off
+function faceLm(tpl) {
+  if (tpl.face) return tpl.face;
+  let eyes = null; tpl.scene.traverse((o) => { if (o.isMesh && /eye/i.test(o.material?.name || '') && !eyes) eyes = o; });
+  eyes.geometry.computeBoundingBox(); const b = eyes.geometry.boundingBox, p = eyes.geometry.attributes.position;
+  let x0 = 9, x1 = -9; for (let i = 0; i < p.count; i++) { const x = p.getX(i); if (x > 0) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); } }
+  return (tpl.face = { eyeY: (b.min.y + b.max.y) / 2, eyeZ: (b.min.z + b.max.z) / 2, eyeX: (x0 + x1) / 2 });
+}
+// your player's eyes: scaled about each eye's centre, and the iris tinted (only the darker, coloured part of the texture)
+function eyeMaterial(base) {
+  const mat = base.clone(), uni = { uEyeC: { value: new THREE.Vector3() }, uEyeS: { value: 1 }, uIris: { value: new THREE.Color() }, uIrisOn: { value: 0 } };
+  mat.userData.eye = uni;
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, uni);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uEyeC;\nuniform float uEyeS;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec3 ec = vec3(sign(position.x) * uEyeC.x, uEyeC.y, uEyeC.z);\ntransformed = ec + (transformed - ec) * uEyeS;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uIris;\nuniform float uIrisOn;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\nfloat eL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); float iris = (1.0 - smoothstep(0.32, 0.55, eL)) * smoothstep(0.015, 0.06, eL);\ndiffuseColor.rgb = mix(diffuseColor.rgb, uIris * (0.35 + eL * 2.4), iris * uIrisOn);');
+  };
+  mat.customProgramCacheKey = () => 'rp-eye';
+  return mat;
+}
 const meSlot = (me = ME) => (BEACH ? me.beachSlot : me.slot);
 const isMe = (team, i) => !!ME && ME.on && team.idx === 0 && i === meSlot();
 const sexOf = (team, i) => (isMe(team, i) ? ME.sex : genderOf(i));
@@ -1539,6 +1576,26 @@ float sculpt(vec3 p) {
   d += uBody2.x * 0.032 * bell(y, pelvisY - 0.05, 0.09) * smoothstep(0.07, 0.17, ax) * (1.0 - arm);
   d += uBody.w * 0.045 * bell(y, pelvisY - 0.08, 0.08) * bell(ax, 0.085, 0.07) * smoothstep(0.0, 0.07, -fz);
   return d * keep;
+}
+// the face (your player): moves along x/y/z near the features, measured from the eye line (uFace.x); uFaceS = lips,
+// smile, nose, jaw; uFaceS2 = cheekbones, chin, eye line z (uFace.y); each -1..1
+uniform vec4 uFace; uniform vec4 uFaceS; uniform vec4 uFaceS2;
+vec3 faceShape(vec3 p) {
+  if (dot(abs(uFaceS), vec4(1.0)) + abs(uFaceS2.x) + abs(uFaceS2.y) < 1e-4) return vec3(0.0);
+  float mY = uFace.x - 0.07, ax = abs(p.x), fy = p.y - mY, z = p.z, sx = sign(p.x);
+  float front = smoothstep(0.03, 0.07, z);
+  vec3 d = vec3(0.0);
+  d.z += uFaceS.x * 0.006 * bell(fy, 0.0, 0.011) * bell(ax, 0.0, 0.02) * front;
+  d.y += uFaceS.y * 0.0045 * bell(ax, 0.022, 0.009) * bell(fy, 0.0, 0.008) * front;
+  d.x += uFaceS.y * 0.002 * sx * bell(ax, 0.022, 0.009) * bell(fy, 0.0, 0.008) * front;
+  float nose = bell(fy, 0.032, 0.016) * bell(ax, 0.0, 0.017) * smoothstep(0.075, 0.1, z);
+  d.z += uFaceS.z * 0.008 * nose; d.x += uFaceS.z * 0.004 * sx * nose;
+  d.x += uFaceS.w * 0.008 * sx * bell(fy, -0.04, 0.025) * smoothstep(0.025, 0.06, ax) * smoothstep(-0.03, 0.02, z);
+  float ck = bell(fy, 0.05, 0.014) * bell(ax, 0.047, 0.016) * smoothstep(0.02, 0.05, z);
+  d.x += uFaceS2.x * 0.004 * sx * ck; d.z += uFaceS2.x * 0.004 * ck;
+  d.z += uFaceS2.y * 0.009 * bell(fy, -0.045, 0.014) * bell(ax, 0.0, 0.022) * front;
+  d.y -= uFaceS2.y * 0.004 * bell(fy, -0.05, 0.012) * bell(ax, 0.0, 0.022) * front;
+  return d;
 }`;
 const KIT_GLSL = `
   float y = vBind.y, ax = abs(vBind.x);
@@ -1655,6 +1712,23 @@ const KIT_GLSL = `
     }
     if (ink > 0.0) { kc = vec3(0.05, 0.07, 0.11); on = ink * 0.82; }
   }
+  // facial hair (uBeard: kind 1 stubble, 2 moustache, 3 goatee, 4 full beard's shadow; rgb the hair colour), measured from
+  // the mouth line (uFace.x is the eye line): a speckle of dark points over the beard area, solid where it's grown out
+  if (on < 0.5 && uBeard.x > 0.5) {
+    float fy = y - (uFace.x - 0.07), kind = uBeard.x, z = vBind.z;
+    bool lips = abs(fy) < 0.011 && ax < 0.024;
+    float top = 0.027 + max(0.0, ax - 0.035) * 1.3;
+    bool area = fy < top && fy > -0.07 && ax < 0.078 && z > -0.01 && !lips;
+    bool mous = fy > 0.01 && fy < 0.027 && ax < 0.03;
+    bool goat = fy < -0.012 && fy > -0.05 && ax < 0.022;
+    float speck = step(0.55, fract(sin(dot(floor(vBind * 900.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453));
+    float a = 0.0;
+    if (kind < 1.5 && area) a = 0.45 * speck + 0.12;
+    else if (kind < 2.5 && mous) a = 0.8 + 0.15 * speck;
+    else if (kind < 3.5 && (mous || goat)) a = 0.8 + 0.15 * speck;
+    else if (kind > 3.5 && area) a = 0.6 * speck + 0.25;
+    if (a > 0.0) { kc = uBeard.yzw * 0.6; on = a; }
+  }
   diffuseColor.rgb = mix(diffuseColor.rgb, kc, on);
   kitOn = on;
 `;
@@ -1732,14 +1806,15 @@ function kitMaterial(base, team, sex, tone, lm, gear = null) {
     uNum: { value: gear?.numTex || BLANK_TEX }, uMark: { value: team.kitFlag ? flagTex(team.kitFlag) : team.idx === 0 ? (lum > 0.55 ? KABOOM_KIT_MARK_DARK : KABOOM_KIT_MARK) : KIT_MARK }, uName: { value: gear?.nameTex || BLANK_TEX }, uGear: { value: new THREE.Vector4(gear?.sleeve || 0, gear?.tape || 0, gear?.tights || 0, team.kitTrim != null ? 1 : 0) }, uGear2: { value: new THREE.Vector4(gear?.fingers || 0, gear?.tattoo || 0, gear?.tattooSide || 0, 0) }, uBeach: KIT_BEACH,
     uSleeve: { value: new THREE.Color(gear?.sleeveCol ?? 0) }, uTape: { value: new THREE.Color(gear?.tapeCol ?? 0) }, uTight: { value: new THREE.Color(gear?.tightCol ?? 0) },
     uBody: { value: new THREE.Vector4(0, 0, 0, 0) }, uBody2: { value: new THREE.Vector4(0, 0, 0, 0) },
-    uStyle: { value: new THREE.Vector4(0, 0, 0, 0) }, uStyle2: { value: new THREE.Vector4(0, 0, 0, 0) } }; // your player's wardrobe (0 = team standard) // body shape (the Locker room): zero = the model as built
+    uStyle: { value: new THREE.Vector4(0, 0, 0, 0) }, uStyle2: { value: new THREE.Vector4(0, 0, 0, 0) }, // your player's wardrobe (0 = team standard)
+    uFace: { value: new THREE.Vector4(0, 0, 0, 0) }, uFaceS: { value: new THREE.Vector4(0, 0, 0, 0) }, uFaceS2: { value: new THREE.Vector4(0, 0, 0, 0) }, uBeard: { value: new THREE.Vector4(0, 0, 0, 0) } }; // and face // body shape (the Locker room): zero = the model as built
   mat.userData.kit = uni;
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uni);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBind;\n' + SCULPT_GLSL)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position;\ntransformed += objectNormal * sculpt(position);');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position;\ntransformed += objectNormal * sculpt(position) + faceShape(position);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBind;\nuniform vec3 uJersey;\nuniform vec3 uShorts;\nuniform vec4 uLm1;\nuniform vec4 uLm2;\nuniform float uMode;\n'
-      + 'uniform vec4 uLm3;\nuniform vec4 uStyle;\nuniform vec4 uStyle2;\nuniform sampler2D uNum;\nuniform sampler2D uMark;\nuniform sampler2D uName;\nuniform vec3 uTrim;\nuniform vec3 uNumFill;\nuniform vec4 uGear;\nuniform vec4 uGear2;\nuniform float uBeach;\nuniform vec3 uSleeve;\nuniform vec3 uTape;\nuniform vec3 uTight;\n'
+      + 'uniform vec4 uLm3;\nuniform vec4 uStyle;\nuniform vec4 uStyle2;\nuniform vec4 uFace;\nuniform vec4 uBeard;\nuniform sampler2D uNum;\nuniform sampler2D uMark;\nuniform sampler2D uName;\nuniform vec3 uTrim;\nuniform vec3 uNumFill;\nuniform vec4 uGear;\nuniform vec4 uGear2;\nuniform float uBeach;\nuniform vec3 uSleeve;\nuniform vec3 uTape;\nuniform vec3 uTight;\n'
       + 'bool sideOn(float s, float x) { return s > 1.5 || (abs(s) > 0.5 && sign(x) == s); }')
       .replace('#include <map_fragment>', `#include <map_fragment>\nfloat kitOn = 0.0;\nif (uMode > 0.5) {${OFFICIAL_GLSL}} else {${KIT_GLSL}}`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, kitOn * 0.85));');
@@ -1983,17 +2058,20 @@ function makeModelPlayer(team, i, me = isMe(team, i) ? ME : null) {
       sleeveCol: acc, tapeCol: acc, tightCol: acc, pierce: (x.ears ? 1 : 0) | (x.nose ? 2 : 0), belly: !!x.navel,
       shoe: sw.map((c) => teamCol(team, c)) });
   }
-  const ellie = !me && isEllie(team, i), hairCol = me ? HAIR_COLS[me.hairCol % HAIR_COLS.length] : ellie ? ELLIE_HAIR : hairColourFor(team, i, M, baseTone);
+  const ellie = !me && isEllie(team, i), hairCol = me ? HAIR_PALETTE[me.hairCol % HAIR_PALETTE.length][1] : ellie ? ELLIE_HAIR : hairColourFor(team, i, M, baseTone);
+  const tintH = (mat) => (me ? tintMeHair(mat, me) : tintHair(mat, hairCol));
   const tone = me ? skinTone(me.skin) : ellie || HAIR_BLOND.includes(hairCol) ? FAIR_TONE : baseTone; // blonds (and Ellie) are fair-skinned
   let bodyMesh = null;
   inner.traverse((o) => {
     if (!o.isSkinnedMesh) return;
     o.castShadow = true; o.frustumCulled = false;
     if (/Superhero/i.test(o.material.name)) { o.material = kitMaterial(o.material, team, sex, tone, tpl.lm, gear); bodyMesh = o; }
-    else if (/Hair/i.test(o.material.name)) { o.material = o.material.clone(); tintHair(o.material, hairCol); }
+    else if (/Hair/i.test(o.material.name)) { o.material = o.material.clone(); tintH(o.material); }
+    else if (me && /eye/i.test(o.material.name)) o.material = eyeMaterial(o.material);
   });
   // hair: skinned to the same skeleton names, so rebind it to this body's bones
-  for (const h of HAIR_STYLE[sex][me ? me.hair % 6 : (i + team.idx * 2) % 6]) {
+  const hairSet = me ? [HAIR_CHOICES[me.hair % HAIR_CHOICES.length][1], M && me.facial === 4 ? 'hair_beard' : null].filter(Boolean) : HAIR_STYLE[sex][(i + team.idx * 2) % 6];
+  for (const h of hairSet) {
     const src = HAIR[h]; if (!src) continue;
     const hc = SkeletonUtils.clone(src), found = [];
     hc.traverse((o) => { if (o.isSkinnedMesh) found.push(o); });
@@ -2001,7 +2079,7 @@ function makeModelPlayer(team, i, me = isMe(team, i) ? ME : null) {
       const sk = new THREE.Skeleton(o.skeleton.bones.map((b) => bones[b.name] || b), o.skeleton.boneInverses);
       const mesh = o; mesh.removeFromParent();
       mesh.bind(sk, mesh.bindMatrix);
-      mesh.material = mesh.material.clone(); tintHair(mesh.material, hairCol);
+      mesh.material = mesh.material.clone(); tintH(mesh.material);
       mesh.castShadow = true; mesh.frustumCulled = false;
       (bodyMesh?.parent || inner).add(mesh);
     });
@@ -2036,7 +2114,17 @@ function applyMeLook(mesh, me, beach = BEACH, undies = false) {
     u.uStyle.value.set(w.top, w.bottom, w.socks, 0); u.uStyle2.value.set(undies ? 1 : 0, w.knee, w.feet, 0);
     u.uGear.value.x = x.armSleeve; u.uGear.value.y = x.tape; u.uGear.value.z = x.legSleeve;
     u.uGear2.value.x = x.fingers; u.uGear2.value.y = x.tattoo; u.uGear2.value.z = x.tattooSide;
+    const f = me.face, fl = faceLm(mesh.rig.tpl), hc = new THREE.Color(HAIR_PALETTE[me.hairCol % HAIR_PALETTE.length][1]);
+    u.uFace.value.set(fl.eyeY, fl.eyeZ, 0, 0);
+    u.uFaceS.value.set(sv(f.lips), sv(f.smile), sv(f.nose), sv(f.jaw)); u.uFaceS2.value.set(sv(f.cheeks), sv(f.chin), 0, 0);
+    u.uBeard.value.set(me.sex === 'M' ? me.facial : 0, hc.r, hc.g, hc.b);
     o.material.map = SKIN_TEX[me.sex][tex] || o.material.map; o.material.color.setRGB(...tint);
+  });
+  mesh.g.traverse((o) => {
+    const e = o.material?.userData?.eye; if (!e) return;
+    const fl = faceLm(mesh.rig.tpl), [, ic] = EYE_COLS[me.eyeCol % EYE_COLS.length];
+    e.uEyeC.value.set(fl.eyeX, fl.eyeY, fl.eyeZ - 0.012); e.uEyeS.value = lerp(0.86, 1.14, me.face.eyes);
+    e.uIrisOn.value = ic == null ? 0 : 1; if (ic != null) e.uIris.value.setHex(ic);
   });
   const r = mesh.rig, v = r.vis?.(beach, undies);
   if (v) { for (const sh of r.shoes || []) sh.visible = v.shoes; if (r.shades) r.shades.visible = v.shades; if (r.belly) r.belly.visible = v.belly; }
@@ -5640,7 +5728,7 @@ $('#teamsMenu').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e
 // ---------------------------------------------------------------- the Locker room: your own player on a turntable in front
 // of the lockers, cycling through poses, with sliders for their body. Saved on this device (ME); on Done they take their
 // place on your team. The game waits (frame() hands the screen over) while it's open.
-const LK = { open: false, scene: null, cam: null, pl: null, yaw: 0.6, drag: null, draft: null, pose: 0, poseT: 0, tab: 'body', court: 'indoor', undies: false, beachU: { value: 0 } };
+const LK = { open: false, scene: null, cam: null, pl: null, yaw: 0.6, drag: null, draft: null, pose: 0, poseT: 0, tab: 'body', court: 'indoor', undies: false, beachU: { value: 0 }, zoom: 0, faceT: 0 };
 const LK_SLIDERS = [['height', 'Height', 'Short', 'Tall'], ['weight', 'Build', 'Thin', 'Thick'], ['muscle', 'Muscle', 'Lean', 'Muscular'],
   ['chest', 'Chest', 'Flat', 'Full'], ['shoulders', 'Shoulders', 'Narrow', 'Broad'], ['hips', 'Hips', 'Narrow', 'Wide'], ['butt', 'Butt', 'Flat', 'Full']];
 const LK_POSES = ['fold', 'peace', 'reach', 'head', 'cross', 'idle'];
@@ -5739,6 +5827,11 @@ function renderLockerTabs() {
   lkChoices(wb, 'Feet', WARDROBE.feet, () => w.feet, live((v) => { w.feet = v; }));
   lkChoices(wb, 'Shoes', SHOE_WAYS.map((c, i) => WI('shoe-' + i, ['White', 'Black', 'Team', 'Volt', 'Classic', 'Royal', 'Orange', 'Pink'][i], i)), () => d.shoe,
     rebuild((v) => { d.shoe = v; }), (it) => cssHex(home, SHOE_WAYS[it.v][0]));
+  const fb = $('#lkFace'); fb.replaceChildren();
+  lkChoices(fb, 'Hair', HAIR_CHOICES.map(([label, file], i) => WI('hair-' + i, label, i)), () => d.hair, rebuild((v) => { d.hair = v; }));
+  lkChoices(fb, 'Hair colour', HAIR_PALETTE.map(([label], i) => WI('hc-' + i, label, i)), () => d.hairCol, rebuild((v) => { d.hairCol = v; }), (it) => '#' + new THREE.Color(HAIR_PALETTE[it.v][1]).multiplyScalar(Math.min(1.3, HAIR_PALETTE[it.v][2])).getHexString());
+  if (d.sex === 'M') lkChoices(fb, 'Facial hair', FACIAL, () => d.facial, rebuild((v) => { d.facial = v; }));
+  lkChoices(fb, 'Eyes', EYE_COLS.map(([label], i) => WI('eye-' + i, label, i)), () => d.eyeCol, live((v) => { d.eyeCol = v; }), (it) => (EYE_COLS[it.v][1] == null ? 'linear-gradient(135deg, #5a3a1e, #2f74c8)' : '#' + EYE_COLS[it.v][1].toString(16).padStart(6, '0')));
   const xb = $('#lkExtras'); xb.replaceChildren();
   lkChoices(xb, 'Hat', WARDROBE.hat, () => x.hat, rebuild((v) => { x.hat = v; }));
   if (x.hat) lkChoices(xb, 'Hat colour', HAT_COLS.map((c, i) => WI('hatc-' + i, ['White', 'Black', 'Team', 'Teal', 'Orange', 'Pink'][i], i)), () => x.hatCol, rebuild((v) => { x.hatCol = v; }), (it) => cssHex(home, HAT_COLS[it.v]));
@@ -5760,9 +5853,14 @@ function lockerFrame(dt) {
   const pl = LK.pl; if (!pl) return;
   LK.poseT += dt;
   if (LK.poseT > 4.2) { LK.poseT = 0; LK.pose = (LK.pose + 1) % LK_POSES.length; }
-  if (!LK.drag && !reduceMotion) LK.yaw += dt * 0.32;
+  const faceTab = LK.tab === 'face';
+  LK.zoom += ((faceTab ? 1 : 0) - LK.zoom) * (1 - Math.exp(-5 * dt));
+  if (faceTab && !LK.drag) { // a slow look left and right, mostly toward you
+    LK.faceT += dt; const want = Math.sin(LK.faceT * 0.45) * 0.55, cur = Math.atan2(Math.sin(LK.yaw), Math.cos(LK.yaw));
+    LK.yaw = cur + (want - cur) * (1 - Math.exp(-2.5 * dt));
+  } else if (!LK.drag && !reduceMotion) LK.yaw += dt * 0.32;
   const g = pl.mesh.g; g.rotation.y = LK.yaw;
-  const { T, CT } = lockerTarget(LK_POSES[LK.pose]);
+  const { T, CT } = lockerTarget(faceTab ? 'idle' : LK_POSES[LK.pose]);
   pl.clipT = CT;
   const c = pl.cur || (pl.cur = { ...T, py: 1 }), k = 1 - Math.exp(-6 * dt);
   for (const key in T) c[key] = (c[key] ?? T[key]) + (T[key] - (c[key] ?? T[key])) * k;
@@ -5774,7 +5872,9 @@ function lockerFrame(dt) {
   const vw = W - panelW, vh = H - panelH, t = Math.tan((cam.fov * Math.PI) / 360);
   cam.aspect = W / H;
   const d = Math.max((2.4 / (2 * t)) * (H / vh), (1.3 / (2 * t * cam.aspect)) * (W / vw));
-  cam.position.set(0, 1.12, d); cam.lookAt(0, 1.0, 0);
+  const eyeH = 0.06 + faceLm(pl.mesh.rig.tpl).eyeY * g.scale.y, dF = Math.max((0.62 / (2 * t)) * (H / vh), (0.5 / (2 * t * cam.aspect)) * (W / vw));
+  const z = smooth01(LK.zoom);
+  cam.position.set(0, lerp(1.12, eyeH - 0.02, z), lerp(d, dF, z)); cam.lookAt(0, lerp(1.0, eyeH - 0.06, z), 0);
   cam.setViewOffset(W, H, panelW / 2, panelH / 2, W, H);
   cam.updateProjectionMatrix();
   renderer.render(LK.scene, cam);
@@ -5797,7 +5897,7 @@ function renderLocker() {
   chips($('#lkPos'), home.roster.length, false, 'slot'); chips($('#lkBeach'), 2, true, 'beachSlot');
 }
 function buildLockerSliders() {
-  const box = $('#lkBody'); box.replaceChildren();
+  let box = $('#lkBody'); box.replaceChildren();
   const row = (id, label, value, onInput, word, cls) => {
     const r0 = document.createElement('div'); r0.className = 'mrow';
     const lb = document.createElement('label'); lb.htmlFor = id; lb.textContent = label;
@@ -5810,6 +5910,9 @@ function buildLockerSliders() {
   const d = LK.draft;
   for (const [k, label] of LK_SLIDERS) row('lk-' + k, label, d.body[k], (v) => { d.body[k] = v; lkLook(); }, (v) => lkWord(k, v));
   row('lk-skin', 'Skin tone', d.skin, (v) => { d.skin = v; lkLook(); }, (v) => (v < 0.25 ? 'Fair' : v < 0.5 ? 'Light' : v < 0.72 ? 'Brown' : 'Deep'), 'lk-skin');
+  box = $('#lkFaceSliders'); box.replaceChildren();
+  const fw = (k) => (v) => { const q = FACE_SLIDERS.find((z) => z[0] === k); return v < 0.38 ? q[2] : v > 0.62 ? q[3] : 'Average'; };
+  for (const [k, label] of FACE_SLIDERS) row('lkf-' + k, label, d.face[k], (v) => { d.face[k] = v; lkLook(); }, fw(k));
 }
 function openLocker() {
   if (!modelsReady) return;
@@ -5835,12 +5938,12 @@ $('#lkDone').addEventListener('click', () => closeLocker(true));
 $('#lkCancel').addEventListener('click', () => closeLocker(false));
 $('#lockerMenu').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeLocker(false); } });
 $('#lkUse').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { LK.draft.on = b.dataset.v === '1'; renderLocker(); }));
-$('#lkSex').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { if (LK.draft.sex === b.dataset.v) return; LK.draft.sex = b.dataset.v; LK.pl.cur = null; makeLockerPlayer(); renderLocker(); renderLockerTabs(); }));
+$('#lkSex').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { if (LK.draft.sex === b.dataset.v) return; LK.draft.sex = b.dataset.v; LK.draft.hair = hairDefault(LK.draft.sex); if (LK.draft.sex === 'F') LK.draft.facial = 0; LK.pl.cur = null; makeLockerPlayer(); renderLocker(); renderLockerTabs(); }));
 $('#lkTabs').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { LK.tab = b.dataset.tab; renderLockerTabs(); $('.lk-panel').scrollTop = 0; }));
 $('#lkCourt').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { LK.court = b.dataset.v; lkLook(); renderLockerTabs(); }));
 $('#lkUndies').addEventListener('click', () => { LK.undies = !LK.undies; lkLook(); renderLockerTabs(); });
-$('#lkShuffle').addEventListener('click', () => { const d = LK.draft; for (const [k] of LK_SLIDERS) d.body[k] = rand(0.2, 0.8); d.skin = Math.random(); lkLook(); buildLockerSliders(); });
-$('#lkReset').addEventListener('click', () => { const d = LK.draft; d.body = { ...ME_DEFAULT.body }; d.skin = ME_DEFAULT.skin; lkLook(); buildLockerSliders(); });
+$('#lkShuffle').addEventListener('click', () => { const d = LK.draft; for (const [k] of LK_SLIDERS) d.body[k] = rand(0.2, 0.8); for (const [k] of FACE_SLIDERS) d.face[k] = rand(0.25, 0.75); d.skin = Math.random(); lkLook(); buildLockerSliders(); });
+$('#lkReset').addEventListener('click', () => { const d = LK.draft; d.body = { ...ME_DEFAULT.body }; d.face = { ...ME_DEFAULT.face }; d.skin = ME_DEFAULT.skin; lkLook(); buildLockerSliders(); });
 // drag the player round (the turntable keeps turning when you let go)
 renderer.domElement.addEventListener('pointerdown', (e) => { if (!LK.open) return; LK.drag = { x: e.clientX, yaw: LK.yaw }; renderer.domElement.setPointerCapture(e.pointerId); });
 renderer.domElement.addEventListener('pointermove', (e) => { if (LK.open && LK.drag) LK.yaw = LK.drag.yaw + (e.clientX - LK.drag.x) * 0.012; });
