@@ -1282,7 +1282,7 @@ const teamCol = (team, hex) => hex ?? (team.kitTrim ?? team.color);
 // is dark, so each colour carries the lift it needs to read true), eyes and facial hair. null = shaved.
 // [label, hair piece file, scalp shell thickness (m, 0 = none), style built here]. Saved by index, so new styles go on the
 // end; HAIR_ORDER is how the Locker room lists them.
-const HAIR_CHOICES = [['Long', 'hair_long', 0], ['Buns', 'hair_buns', 0], ['Short crop', 'hair_buzzedfemale', 0.004], ['Side part', 'hair_simpleparted', 0.006],
+const HAIR_CHOICES = [['Long', 'hair_long', 0], ['Buns', 'hair_buns', 0], ['Short crop', 'hair_buzzedfemale', 0.004], ['Side part', 'hair_simpleparted', 0.0045],
   ['Buzz cut', null, 0.0025], ['Shaved', null, 0], ['Pixie', null, 0.011, 'pixie'], ['Ponytail', null, 0.006, 'pony'], ['High ponytail', null, 0.006, 'high'],
   ['Braid', null, 0.006, 'braid'], ['Top bun', null, 0.007, 'bun']];
 const HAIR_ORDER = [0, 7, 8, 9, 1, 10, 6, 2, 3, 4, 5];
@@ -1326,6 +1326,12 @@ function scalpGeo(tpl, thick, fringe = 0) {
   }
   const out = new THREE.BufferGeometry();
   out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  // texture coordinates wrapped round the head (round it in u, down it in v), so the hair pieces' strand texture can
+  // run over the shell too: strands that flow back and down from the crown
+  let mx = 0, mz = 0; for (let k = 0; k < pos.length; k += 3) { mx += pos[k]; mz += pos[k + 2]; }
+  mx /= pos.length / 3; mz /= pos.length / 3;
+  const uv = []; for (let k = 0; k < pos.length; k += 3) uv.push(Math.atan2(pos[k] - mx, pos[k + 2] - mz) / Math.PI * 1.5, pos[k + 1] * 6);
+  out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   SCALP.set(key, out); return out;
 }
 // The bikini top's halter, as 24 points on the woman's own surface (bind pose, the +x side; the shader mirrors it):
@@ -1402,11 +1408,19 @@ function tailGeo(points, r0, r1, bumps = 0, seg = 48, rad = 12) {
   }
   geo.computeVertexNormals(); return geo;
 }
+// the hair pieces' own material (their grey strand texture, tinted like them), repeating, for a shell under a piece: the
+// side part's shell was a flat colour beside the textured piece and read as a different, helmet-like hair
+function pieceHairMat(me) {
+  let base = null; HAIR.hair_simpleparted?.traverse((o) => { if (o.isMesh && !base) base = o.material; });
+  if (!base?.map) return hairMat(me);
+  const m = base.clone(); m.map = base.map.clone(); m.map.wrapS = m.map.wrapT = THREE.RepeatWrapping; m.map.needsUpdate = true;
+  tintMeHair(m, me); return m;
+}
 function addHairStyle(inner, bones, tpl, choice, me) {
-  const [, , thick, kind] = choice; if (!thick && !kind) return null;
+  const [, piece, thick, kind] = choice; if (!thick && !kind) return null;
   inner.updateMatrixWorld(true);
   const g = new THREE.Group(), mat = hairMat(me), eyeY = faceLm(tpl).eyeY, band = new THREE.MeshStandardMaterial({ color: 0x15161b, roughness: 0.5 });
-  g.add(new THREE.Mesh(scalpGeo(tpl, thick, kind === 'pixie' ? 0.018 : 0), mat));
+  g.add(new THREE.Mesh(scalpGeo(tpl, thick, kind === 'pixie' ? 0.018 : 0), piece ? pieceHairMat(me) : mat));
   const tail = (y, pts, r0, r1, bumps) => {
     const b = headBack(tpl, y), root = b.clone().add(new V3(0, 0, 0.01));
     const P = pts.map(([dy, dz]) => root.clone().add(new V3(0, dy, dz)));
