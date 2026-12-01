@@ -245,6 +245,11 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
 .lk-skin { background: linear-gradient(90deg, #f6d9c4, #e9b996, #c98d63, #a0663f, #6e4127, #4a2a18); }
 .lk-skin input[type=range] { accent-color: #fff; }
 .lk-note { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.4; }
+.lk-tab { display: flex; flex-direction: column; gap: 14px; }
+.lk-tab[hidden] { display: none; }
+#lkWear, #lkExtras { display: flex; flex-direction: column; gap: 14px; }
+.sw { display: inline-block; width: 16px; height: 16px; border-radius: 50%; vertical-align: -3px; margin-right: 6px; border: 1px solid rgba(255,255,255,.35); }
+.chips button[disabled] { opacity: .45; }
 .chips button small { display: block; font-size: 11px; font-weight: 500; color: var(--muted); line-height: 1.1; }
 .chips button[aria-pressed="true"] small { color: #4a5470; }
 #lkPos button, #lkBeach button { padding: 4px 12px; text-align: left; }
@@ -393,13 +398,22 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
   <div class="lk-panel" role="dialog" aria-labelledby="lkTitle">
     <div class="kicker">Your player</div>
     <h2 id="lkTitle">Locker room</h2>
+    <div class="seg" id="lkTabs" role="tablist" aria-label="Locker room"><button type="button" role="tab" data-tab="body">Body</button><button type="button" role="tab" data-tab="wear">Wear</button><button type="button" role="tab" data-tab="extras">Extras</button></div>
+    <div class="lk-tab" data-tab="body">
     <div class="opt"><span class="lbl" id="lkUseLbl">In matches</span><div class="seg" id="lkUse" role="group" aria-labelledby="lkUseLbl"><button type="button" data-v="1">On my team</button><button type="button" data-v="0">Not playing</button></div></div>
     <div class="opt"><span class="lbl" id="lkSexLbl">Player</span><div class="seg" id="lkSex" role="group" aria-labelledby="lkSexLbl"><button type="button" data-v="F">Woman</button><button type="button" data-v="M">Man</button></div></div>
     <div class="opt"><span class="lbl" id="lkPosLbl">Position · indoors</span><div class="chips" id="lkPos" role="group" aria-labelledby="lkPosLbl"></div></div>
     <div class="opt"><span class="lbl" id="lkBeachLbl">Position · on the beach</span><div class="chips" id="lkBeach" role="group" aria-labelledby="lkBeachLbl"></div></div>
     <div class="opt"><span class="lbl">Body</span><div class="mixer lk-body" id="lkBody"></div></div>
     <div class="chips"><button type="button" id="lkShuffle">Shuffle</button><button type="button" id="lkReset">Reset</button></div>
-    <p class="lk-note">Drag your player to turn them. Uniforms, add-ons, face and hair are coming to the locker room next.</p>
+    </div>
+    <div class="lk-tab" data-tab="wear" hidden>
+      <div class="opt"><span class="lbl" id="lkCourtLbl">Outfit for</span><div class="seg" id="lkCourt" role="group" aria-labelledby="lkCourtLbl"><button type="button" data-v="indoor">Indoors</button><button type="button" data-v="beach">The beach</button></div></div>
+      <div class="chips"><button type="button" id="lkUndies" aria-pressed="false">Down to underwear</button></div>
+      <div id="lkWear"></div>
+    </div>
+    <div class="lk-tab" data-tab="extras" hidden><div id="lkExtras"></div></div>
+    <p class="lk-note">Drag your player to turn them. Face and hair are coming to the locker room next.</p>
     <div class="actions"><button class="play" id="lkDone" type="button">Done</button><button class="ghost" id="lkCancel" type="button">Cancel</button></div>
   </div>
 </div>
@@ -1226,10 +1240,41 @@ const genderOf = (i) => (settings.squad === 'men' ? 'M' : settings.squad === 'wo
 // Ellie: your team's number 4 (the woman in your beach pair), fair-skinned with dark brown hair; her first name on her back
 // ---- your own player (the Locker room): one player on your team, shaped by you and saved on this device. ME is null
 // until the Locker room is first saved; slot is the roster place they take indoors, beachSlot the one on the sand.
+const WEAR_DEFAULT = { top: 0, bottom: 0, socks: 0, knee: 0, feet: 0 }; // 0 = the team's standard for the court
 const ME_DEFAULT = { on: true, sex: 'F', slot: 1, beachSlot: 0, skin: 0.3, hair: 0, hairCol: 0,
-  body: { height: 0.5, weight: 0.5, muscle: 0.5, chest: 0.5, shoulders: 0.5, hips: 0.5, butt: 0.5 } };
+  body: { height: 0.5, weight: 0.5, muscle: 0.5, chest: 0.5, shoulders: 0.5, hips: 0.5, butt: 0.5 },
+  wear: { indoor: { ...WEAR_DEFAULT }, beach: { ...WEAR_DEFAULT } }, shoe: 0,
+  extras: { hat: 0, hatCol: 0, shades: 1, shadesCol: 0, tattoo: 0, tattooSide: 1, ears: 0, nose: 0, navel: 0, metal: 0,
+    armSleeve: 0, tape: 0, fingers: 0, legSleeve: 0, accCol: 0 } };
 let ME = store.get('rallypoint-me', null);
-if (ME) ME = { ...ME_DEFAULT, ...ME, body: { ...ME_DEFAULT.body, ...ME.body } }; // older saves pick up new sliders
+if (ME) ME = { ...ME_DEFAULT, ...ME, body: { ...ME_DEFAULT.body, ...ME.body }, extras: { ...ME_DEFAULT.extras, ...ME.extras }, // older saves pick up new choices
+  wear: { indoor: { ...WEAR_DEFAULT, ...ME.wear?.indoor }, beach: { ...WEAR_DEFAULT, ...ME.wear?.beach } } };
+// The wardrobe. Every item carries `free`: all of them are open today; a later release can set some to false and unlock
+// them by winning (owned() is the one check). `sex` limits an item to one player type.
+const UNLOCKED = new Set(store.get('rallypoint-unlocks', []));
+const owned = (it) => it.free !== false || UNLOCKED.has(it.id);
+const WI = (id, label, v, extra = {}) => ({ id, label, v, free: true, ...extra }); // one wardrobe item
+const WARDROBE = {
+  top: [WI('top-std', 'Team standard', 0), WI('top-cap', 'Cap sleeves', 1), WI('top-short', 'Short sleeves', 2), WI('top-sleeveless', 'Sleeveless', 3),
+    WI('top-tank', 'Muscle tank', 4), WI('top-crop', 'Crop top', 5), WI('top-bra', 'Sports bra', 6, { sex: 'F' }), WI('top-long', 'Long sleeves', 7), WI('top-none', 'No shirt', 8, { sex: 'M' })],
+  bottom: [WI('bot-std', 'Team standard', 0), WI('bot-spandex', 'Short spandex', 1), WI('bot-mid', 'Mid-thigh shorts', 2), WI('bot-long', 'Long shorts', 3),
+    WI('bot-bikini', 'Bikini bottoms', 4, { sex: 'F' }), WI('bot-leggings', 'Leggings', 5)],
+  socks: [WI('sock-std', 'Team standard', 0), WI('sock-none', 'No socks', 1), WI('sock-ankle', 'Ankle', 2), WI('sock-crew', 'Crew', 3), WI('sock-knee', 'Knee-high', 4)],
+  knee: [WI('knee-std', 'Team standard', 0), WI('knee-none', 'No pads', 1), WI('knee-pads', 'Knee pads', 2)],
+  feet: [WI('feet-std', 'Team standard', 0), WI('feet-shoes', 'Shoes', 1), WI('feet-bare', 'Barefoot', 2)],
+  hat: [WI('hat-none', 'None', 0), WI('hat-cap', 'Cap', 1), WI('hat-visor', 'Visor', 2), WI('hat-band', 'Headband', 3)],
+  shades: [WI('shades-none', 'None', 0), WI('shades-beach', 'On the beach', 1), WI('shades-always', 'Always', 2)],
+  tattoo: [WI('tat-none', 'None', 0), WI('tat-band', 'Armband', 1), WI('tat-sleeve', 'Arm sleeve', 2), WI('tat-calf', 'Calf piece', 3), WI('tat-wrist', 'Wrist script', 4)],
+  side: [WI('side-l', 'Left', 1), WI('side-r', 'Right', -1), WI('side-both', 'Both', 2)],
+  gearSide: [WI('gs-none', 'None', 0), WI('gs-l', 'Left', 1), WI('gs-r', 'Right', -1), WI('gs-both', 'Both', 2)],
+  metal: [WI('metal-silver', 'Silver', 0), WI('metal-gold', 'Gold', 1)],
+};
+// shoes (upper, sole, accent; null = the team's trim colour), hats, and the colour of sleeves and tape
+const SHOE_WAYS = [[0xf4f5f7, 0x1b1e26, null], [0x17181c, 0x0b0b0c, null], [null, 0x1b1e26, 0xf4f5f7], [0xd4f53c, 0x1b1e26, 0x17181c],
+  [0xf4f5f7, 0x8a5a2b, 0xe63946], [0x2347c9, 0x111318, 0xf4f5f7], [0xff7a1a, 0x111318, 0xf4f5f7], [0xe8508a, 0xf4f5f7, 0x17181c]];
+const HAT_COLS = [0xf4f5f7, 0x15161b, null, 0x0f8a9a, 0xff7a1a, 0xe8508a];
+const ACC_COLS = [0x111216, 0xf2f3f5, null, 0x2a5bd7, 0xe8508a, 0xd9b48f];
+const teamCol = (team, hex) => hex ?? (team.kitTrim ?? team.color);
 const meSlot = (me = ME) => (BEACH ? me.beachSlot : me.slot);
 const isMe = (team, i) => !!ME && ME.on && team.idx === 0 && i === meSlot();
 const sexOf = (team, i) => (isMe(team, i) ? ME.sex : genderOf(i));
@@ -1497,37 +1542,56 @@ float sculpt(vec3 p) {
 }`;
 const KIT_GLSL = `
   float y = vBind.y, ax = abs(vBind.x);
-  if (uBeach < 0.5 && y < uLm1.w + 0.005) discard; // the foot lives inside the shoe (bare on sand)
+  // what's worn: the team's standard kit for the court, or your own player's choices (uStyle/uStyle2, the Locker room).
+  // uStyle: top, bottom, socks; uStyle2: underwear (the Locker room's try-on view), knee pads, feet. 0 = team standard.
+  bool undies = uStyle2.x > 0.5, bare = undies || uStyle2.z > 1.5 || (uStyle2.z < 0.5 && uBeach > 0.5);
+  if (!bare && y < uLm1.w + 0.005) discard; // the foot lives inside the shoe (bare on sand)
   float pelvisY = uLm1.x + (uLm2.w > 0.5 ? 0.075 : 0.1), thighY = uLm1.y, kneeY = uLm1.z, footY = uLm1.w;
   float neckY = uLm2.x, sp2Y = uLm2.y, shX = uLm2.z; bool fem = uLm2.w > 0.5;
   float wristX = uLm3.x, zMid = uLm3.y, shZ = uLm3.z;
   vec3 kc = diffuseColor.rgb; float on = 0.0; bool jersey = false;
-  float shortsBottom = fem ? thighY - 0.1 : mix(thighY, kneeY, 0.42);
-  if (uBeach > 0.5) {} // barefoot, no socks or knee pads
-  else if (y < footY + 0.035) { kc = y < 0.022 ? vec3(0.1, 0.11, 0.15) : vec3(0.95, 0.96, 0.98); on = 1.0; }
-  else if (y < footY + 0.13) { kc = vec3(0.92, 0.93, 0.95); on = 1.0; }
-  else if (uBeach < 0.5 && abs(y - kneeY) < 0.055) { kc = vec3(0.08, 0.09, 0.12); on = 1.0; }
-  else if (sideOn(uGear.z, vBind.x) && y < shortsBottom + 0.01 && ax < 0.45) { kc = uTight; on = 1.0; } // a full-length sleeve on one leg (legs stand apart in the bind pose; the hands are far above)
+  // tops: 1 cap-sleeve jersey, 2 short sleeves, 3 sleeveless, 4 muscle tank, 5 crop top, 6 sports bra, 7 long sleeves,
+  // 8 no shirt (men; a woman's is the sports bra), 9 underwear bra. Bottoms: 1 short spandex, 2 mid-thigh, 3 long shorts,
+  // 4 bikini bottoms (women's), 5 leggings, 6 briefs, 7 boxer briefs. Socks: 1 none, 2 ankle, 3 crew, 4 knee-high.
+  float tp = uStyle.x, bt = uStyle.y, sc = uStyle.z, kp = uStyle2.y;
+  if (tp < 0.5) tp = fem ? (uBeach > 0.5 ? 6.0 : 1.0) : (uBeach > 0.5 ? 4.0 : 3.0);
+  if (!fem && tp > 5.5 && tp < 6.5) tp = 4.0;
+  if (fem && tp > 7.5 && tp < 8.5) tp = 6.0;
+  if (undies) tp = fem ? 9.0 : 8.0;
+  if (bt < 0.5) bt = fem ? 1.0 : 2.0;
+  if (!fem && bt > 3.5 && bt < 4.5) bt = 1.0;
+  if (undies) bt = fem ? 6.0 : 7.0;
+  if (sc < 0.5) sc = uBeach > 0.5 ? 1.0 : 3.0;
+  if (kp < 0.5) kp = uBeach > 0.5 ? 1.0 : 2.0;
+  if (bare) { sc = 1.0; kp = 1.0; }
+  vec3 under = vec3(0.075, 0.08, 0.1);
+  float shortsBottom = bt < 1.5 ? thighY - 0.1 : bt < 2.5 ? mix(thighY, kneeY, 0.42) : bt < 3.5 ? kneeY + 0.07 : bt < 4.5 ? thighY - 0.035
+    : bt < 5.5 ? footY + 0.1 : bt < 6.5 ? thighY - 0.045 : thighY - 0.13;
+  float sockTop = sc < 1.5 ? -1.0 : sc < 2.5 ? footY + 0.07 : sc < 3.5 ? footY + 0.13 : kneeY - 0.07;
+  if (sockTop > 0.0 && y < footY + 0.035) { kc = y < 0.022 ? vec3(0.1, 0.11, 0.15) : vec3(0.95, 0.96, 0.98); on = 1.0; }
+  else if (y < sockTop) { kc = vec3(0.92, 0.93, 0.95); on = 1.0; }
+  else if (!undies && sideOn(uGear.z, vBind.x) && y < shortsBottom + 0.01 && ax < 0.45) { kc = uTight; on = 1.0; } // a full-length sleeve on one leg (legs stand apart in the bind pose; the hands are far above)
   float shortsTop = pelvisY + (fem ? 0.045 : 0.03); // high enough to cover the model's own underwear band (it showed on the sand)
-  if (y <= shortsTop && y > shortsBottom) { kc = uShorts; on = 1.0; }
-  if (y <= shortsTop && y > shortsBottom && y < shortsBottom + 0.014 && uGear.w > 0.5) kc = uTrim; // hem piping
-  // jersey: crew neck for everyone; women's has cap sleeves and covers the shoulders, men's is sleeveless
-  // on the beach the women wear a sports bra: it ends under the bust (bare midriff), scoops at the front and
-  // carries on over the shoulders as straps
-  bool bra = fem && uBeach > 0.5;
-  float topBottom = bra ? sp2Y + 0.005 : fem ? pelvisY - 0.012 : pelvisY + 0.03;
+  if (y <= shortsTop && y > shortsBottom) { kc = undies ? under : uShorts; on = 1.0; }
+  if (!undies && y <= shortsTop && y > shortsBottom && y < shortsBottom + 0.014 && uGear.w > 0.5) kc = uTrim; // hem piping
+  if (kp > 1.5 && abs(y - kneeY) < 0.055) { kc = vec3(0.08, 0.09, 0.12); on = 1.0; } // knee pads, over shorts or leggings
+  // jersey: crew neck; a sports bra ends under the bust (bare midriff), scoops at the front and carries on over the
+  // shoulders as straps; a muscle tank is sleeveless, wide over the shoulders, with a low crew neck
+  bool bra = (tp > 5.5 && tp < 6.5) || tp > 8.5, tank = tp > 3.5 && tp < 4.5, crop = tp > 4.5 && tp < 5.5, bareTop = tp > 7.5 && tp < 8.5;
+  bool armholes = tp > 2.5 && tp < 4.5;
+  float sleeveEnd = tp < 1.5 ? shX + 0.105 : tp < 2.5 ? shX + 0.2 : (tp > 6.5 && tp < 7.5) ? wristX - 0.03 : -1.0;
+  float topBottom = bra ? sp2Y + 0.005 : crop ? pelvisY + 0.13 : fem ? pelvisY - 0.012 : pelvisY + 0.03;
   float d = neckY - y;
-  bool tank = !fem && uBeach > 0.5; // on the sand the men wear muscle shirts: sleeveless, wide over the shoulders, a low crew neck
   float neckLine = tank ? neckY - 0.045 + 0.07 * pow(min(ax / 0.1, 1.0), 2.0) : neckY - 0.03 + (fem ? 0.11 : 0.05) * pow(min(ax / 0.1, 1.0), 2.0); // a round crew opening rising to the shoulders
-  bool body = y > topBottom && y < neckLine && ax < shX + 0.005;
+  bool body = !bareTop && y > topBottom && y < neckLine && ax < shX + 0.005;
   if (bra && body && y > neckY - 0.1 && abs(ax - 0.085) > 0.024) body = false; // above the cups: just the straps
-  bool capSleeve = fem && uBeach < 0.5 && ax >= shX + 0.005 && ax < shX + 0.105 && d < 0.17 && d > -0.03;
+  bool capSleeve = !bareTop && !bra && !armholes && ax >= shX + 0.005 && ax < sleeveEnd && d < 0.17 && d > -0.03;
   if (body || capSleeve) {
-    bool skin = !fem && (tank ? ax > shX + 0.005 - max(0.0, 0.2 - d) * 0.22 && d < 0.2 : ax > shX - 0.035 - max(0.0, 0.12 - d) * 0.25 && d < 0.13); // armholes
+    bool skin = armholes && (tank ? ax > shX + 0.005 - max(0.0, 0.2 - d) * 0.22 && d < 0.2 : ax > shX - 0.035 - max(0.0, 0.12 - d) * 0.25 && d < 0.13); // armholes
     if (!skin) {
-      kc = uJersey; on = 1.0; jersey = true;
-      if (uGear.w > 0.5 && y < topBottom + 0.016) kc = uTrim; // hem piping
-      if ((capSleeve && ax > shX + 0.085) || (body && ax < 0.12 && neckLine - y < 0.022)) kc = uTrim; // cuffs and the crew collar
+      jersey = tp < 8.5; kc = jersey ? uJersey : under; on = 1.0;
+      if (jersey && uGear.w > 0.5 && y < topBottom + 0.016) kc = uTrim; // hem piping
+      if (jersey && ((capSleeve && ax > sleeveEnd - 0.02) || (body && ax < 0.12 && neckLine - y < 0.022))) kc = uTrim; // cuffs and the crew collar
     }
   }
   // numbers, printed on the jersey: big on the back, smaller on the chest
@@ -1551,7 +1615,7 @@ const KIT_GLSL = `
     vec2 mc = vec2((vBind.x + 0.085) / 0.055 + 0.5, (y - (neckY - (fem ? 0.078 : 0.07))) / 0.055 + 0.5);
     if (jersey && mc.x > 0.0 && mc.x < 1.0 && mc.y > 0.0 && mc.y < 1.0) { vec4 mk = texture2D(uMark, mc); kc = mix(kc, mk.rgb, mk.a); }
     vec2 ms = vec2((vBind.x - (fem ? 0.15 : 0.14)) / 0.048 + 0.5, (y - shortsBottom - (fem ? 0.037 : 0.055)) / 0.048 + 0.5);
-    if (y > shortsBottom && y < pelvisY && ms.x > 0.0 && ms.x < 1.0 && ms.y > 0.0 && ms.y < 1.0) { vec4 mk = texture2D(uMark, ms); kc = mix(kc, mk.rgb, 0.95 * mk.a); }
+    if (!undies && y > shortsBottom && y < pelvisY && ms.x > 0.0 && ms.x < 1.0 && ms.y > 0.0 && ms.y < 1.0) { vec4 mk = texture2D(uMark, ms); kc = mix(kc, mk.rgb, 0.95 * mk.a); }
   }
   // compression arm sleeve, wrist to above the elbow
   if (sideOn(uGear.x, vBind.x) && ax > shX + 0.12 && ax < wristX - 0.015) { kc = uSleeve; on = 1.0; }
@@ -1667,14 +1731,15 @@ function kitMaterial(base, team, sex, tone, lm, gear = null) {
     uLm3: { value: new THREE.Vector4(lm.wristX, lm.zMid, lm.shZ, 0) },
     uNum: { value: gear?.numTex || BLANK_TEX }, uMark: { value: team.kitFlag ? flagTex(team.kitFlag) : team.idx === 0 ? (lum > 0.55 ? KABOOM_KIT_MARK_DARK : KABOOM_KIT_MARK) : KIT_MARK }, uName: { value: gear?.nameTex || BLANK_TEX }, uGear: { value: new THREE.Vector4(gear?.sleeve || 0, gear?.tape || 0, gear?.tights || 0, team.kitTrim != null ? 1 : 0) }, uGear2: { value: new THREE.Vector4(gear?.fingers || 0, gear?.tattoo || 0, gear?.tattooSide || 0, 0) }, uBeach: KIT_BEACH,
     uSleeve: { value: new THREE.Color(gear?.sleeveCol ?? 0) }, uTape: { value: new THREE.Color(gear?.tapeCol ?? 0) }, uTight: { value: new THREE.Color(gear?.tightCol ?? 0) },
-    uBody: { value: new THREE.Vector4(0, 0, 0, 0) }, uBody2: { value: new THREE.Vector4(0, 0, 0, 0) } }; // body shape (the Locker room): zero = the model as built
+    uBody: { value: new THREE.Vector4(0, 0, 0, 0) }, uBody2: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uStyle: { value: new THREE.Vector4(0, 0, 0, 0) }, uStyle2: { value: new THREE.Vector4(0, 0, 0, 0) } }; // your player's wardrobe (0 = team standard) // body shape (the Locker room): zero = the model as built
   mat.userData.kit = uni;
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uni);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBind;\n' + SCULPT_GLSL)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position;\ntransformed += objectNormal * sculpt(position);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBind;\nuniform vec3 uJersey;\nuniform vec3 uShorts;\nuniform vec4 uLm1;\nuniform vec4 uLm2;\nuniform float uMode;\n'
-      + 'uniform vec4 uLm3;\nuniform sampler2D uNum;\nuniform sampler2D uMark;\nuniform sampler2D uName;\nuniform vec3 uTrim;\nuniform vec3 uNumFill;\nuniform vec4 uGear;\nuniform vec4 uGear2;\nuniform float uBeach;\nuniform vec3 uSleeve;\nuniform vec3 uTape;\nuniform vec3 uTight;\n'
+      + 'uniform vec4 uLm3;\nuniform vec4 uStyle;\nuniform vec4 uStyle2;\nuniform sampler2D uNum;\nuniform sampler2D uMark;\nuniform sampler2D uName;\nuniform vec3 uTrim;\nuniform vec3 uNumFill;\nuniform vec4 uGear;\nuniform vec4 uGear2;\nuniform float uBeach;\nuniform vec3 uSleeve;\nuniform vec3 uTape;\nuniform vec3 uTight;\n'
       + 'bool sideOn(float s, float x) { return s > 1.5 || (abs(s) > 0.5 && sign(x) == s); }')
       .replace('#include <map_fragment>', `#include <map_fragment>\nfloat kitOn = 0.0;\nif (uMode > 0.5) {${OFFICIAL_GLSL}} else {${KIT_GLSL}}`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, kitOn * 0.85));');
@@ -1912,8 +1977,12 @@ function makeModelPlayer(team, i, me = isMe(team, i) ? ME : null) {
   inner.traverse((o) => { if (o.isBone) bones[o.name] = o; });
   const baseTone = (i * 2 + team.idx * 3) % BASE_TONES;
   const gear = playerGear(team, i);
-  // your player wears the plain kit for now (the wardrobe comes later): no sleeve, tape, tattoo or piercings
-  if (me) Object.assign(gear, { sleeve: 0, tape: 0, tights: 0, fingers: 0, tattoo: 0, pierce: 0, belly: false });
+  if (me) { // your player wears what you chose in the Locker room (the shader styles are set by applyMeLook)
+    const x = me.extras, acc = teamCol(team, ACC_COLS[x.accCol % ACC_COLS.length]), sw = SHOE_WAYS[me.shoe % SHOE_WAYS.length];
+    Object.assign(gear, { sleeve: x.armSleeve, tape: x.tape, tights: x.legSleeve, fingers: x.fingers, tattoo: x.tattoo, tattooSide: x.tattooSide,
+      sleeveCol: acc, tapeCol: acc, tightCol: acc, pierce: (x.ears ? 1 : 0) | (x.nose ? 2 : 0), belly: !!x.navel,
+      shoe: sw.map((c) => teamCol(team, c)) });
+  }
   const ellie = !me && isEllie(team, i), hairCol = me ? HAIR_COLS[me.hairCol % HAIR_COLS.length] : ellie ? ELLIE_HAIR : hairColourFor(team, i, M, baseTone);
   const tone = me ? skinTone(me.skin) : ellie || HAIR_BLOND.includes(hairCol) ? FAIR_TONE : baseTone; // blonds (and Ellie) are fair-skinned
   let bodyMesh = null;
@@ -1938,24 +2007,39 @@ function makeModelPlayer(team, i, me = isMe(team, i) ? ME : null) {
     });
   }
   const shoes = addShoes(inner, bones, gear.shoe[0], gear.shoe[1], gear.shoe[2]);
-  const shades = addSunglasses(inner, bones, i * 2 + team.idx * 3); // worn on the sand
+  const shades = me && !me.extras.shades ? null : addSunglasses(inner, bones, me ? me.extras.shadesCol : i * 2 + team.idx * 3); // worn on the sand
   const bottle = addHandBottle(inner, bones, tpl), towel = addHandTowel(inner, bones, tpl);
-  addPiercings(inner, bones, gear.pierce, i + team.idx);
-  const belly = gear.belly ? addBellyPiercing(inner, bones, tpl.lm, i + team.idx * 2) : null;
+  addPiercings(inner, bones, gear.pierce, me ? me.extras.metal : i + team.idx);
+  const belly = gear.belly ? addBellyPiercing(inner, bones, tpl.lm, me ? me.extras.metal : i + team.idx * 2) : null;
+  const hat = me && me.extras.hat ? addHat(inner, bones, sex, me.extras.hat, teamCol(team, HAT_COLS[me.extras.hatCol % HAT_COLS.length])) : null;
   g.scale.setScalar(M ? 1.0 + ((i * 37 + team.idx * 11) % 5) / 100 : 0.97 + ((i * 37 + team.idx * 11) % 4) / 100);
   scene.add(g);
-  const mesh = { g, rig: { inner, bones, tpl, shoes, shades, bottle, towel, belly, anim: makeMixer(inner, sex) } };
-  if (me) applyMeLook(mesh, me);
+  const mesh = { g, rig: { inner, bones, tpl, shoes, shades, bottle, towel, belly, hat, anim: makeMixer(inner, sex) } };
+  if (me) { mesh.rig.vis = (beach, undies) => meVisibility(me, beach, undies); applyMeLook(mesh, me); }
   return mesh;
 }
-// your player's body sliders, skin and height on a built player (live, as the Locker room's sliders move)
-function applyMeLook(mesh, me) {
-  const b = me.body, sv = (v) => (v - 0.5) * 2, [tex, tint] = skinTone(me.skin);
+// what shows of your player's extras on each court: shoes unless barefoot, sunglasses as chosen, the navel ring where the
+// midriff is bare (a sports bra, a crop top, no shirt, or in underwear)
+function meVisibility(me, beach, undies = false) {
+  const w = me.wear[beach ? 'beach' : 'indoor'], fem = me.sex === 'F';
+  const top = undies ? (fem ? 6 : 8) : w.top || (fem ? (beach ? 6 : 1) : (beach ? 4 : 3));
+  const bareFeet = undies || w.feet === 2 || (w.feet === 0 && beach);
+  return { shoes: !bareFeet, shades: me.extras.shades === 2 || (me.extras.shades === 1 && beach), belly: [5, 6, 8].includes(top), hat: true };
+}
+// your player's body sliders, skin, height and wardrobe on a built player (live, as the Locker room's controls change).
+// court/undies default to the match; the Locker room passes the court being dressed and its underwear view.
+function applyMeLook(mesh, me, beach = BEACH, undies = false) {
+  const b = me.body, sv = (v) => (v - 0.5) * 2, [tex, tint] = skinTone(me.skin), w = me.wear[beach ? 'beach' : 'indoor'], x = me.extras;
   mesh.g.traverse((o) => {
     const u = o.material?.userData?.kit; if (!u) return;
     u.uBody.value.set(sv(b.chest), sv(b.weight), sv(b.muscle), sv(b.butt)); u.uBody2.value.set(sv(b.hips), sv(b.shoulders), 0, 0);
+    u.uStyle.value.set(w.top, w.bottom, w.socks, 0); u.uStyle2.value.set(undies ? 1 : 0, w.knee, w.feet, 0);
+    u.uGear.value.x = x.armSleeve; u.uGear.value.y = x.tape; u.uGear.value.z = x.legSleeve;
+    u.uGear2.value.x = x.fingers; u.uGear2.value.y = x.tattoo; u.uGear2.value.z = x.tattooSide;
     o.material.map = SKIN_TEX[me.sex][tex] || o.material.map; o.material.color.setRGB(...tint);
   });
+  const r = mesh.rig, v = r.vis?.(beach, undies);
+  if (v) { for (const sh of r.shoes || []) sh.visible = v.shoes; if (r.shades) r.shades.visible = v.shades; if (r.belly) r.belly.visible = v.belly; }
   mesh.g.scale.setScalar((me.sex === 'M' ? 1.0 : 0.97) * lerp(0.92, 1.08, b.height));
 }
 function disposeMesh(mesh) {
@@ -2858,7 +2942,28 @@ function addBeachHeadwear(inner, bones, sex, k, role) {
   inner.add(g); g.updateMatrixWorld(true); bones.Head.attach(g); g.visible = BEACH;
   return g;
 }
-const BEACH_HEAD = { y: 0.115, z: 0.01, r: 0.105, eye: 0.045 }; // skull centre above the Head bone, its radius, eyes below the centre
+const BEACH_HEAD = { y: 0.115, z: 0.01, r: 0.105, eye: 0.045 };
+// your player's hat (the Locker room): 1 a cap (crown and bill), 2 a visor (band and bill), 3 a sweatband round the forehead
+function addHat(inner, bones, sex, kind, hex) {
+  inner.updateMatrixWorld(true);
+  const head = bones.Head.getWorldPosition(new V3()), g = new THREE.Group(), fab = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.85 });
+  const c = new V3(0, head.y + BEACH_HEAD.y, head.z + BEACH_HEAD.z), R = BEACH_HEAD.r * (sex === 'M' ? 1.06 : 1.04);
+  if (kind === 1) {
+    const crown = new THREE.Mesh(new THREE.SphereGeometry(R, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), fab);
+    crown.scale.set(1, 0.86, 1.1); crown.position.copy(c).y += 0.012; crown.rotation.x = -0.12; g.add(crown);
+    const btn = new THREE.Mesh(new THREE.SphereGeometry(0.009, 8, 6), fab); btn.position.set(0, c.y + R * 0.86 + 0.006, c.z - 0.012); g.add(btn);
+  } else {
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(R * 1.01, R * 1.01, kind === 3 ? 0.03 : 0.036, 24, 1, true), fab);
+    band.material.side = THREE.DoubleSide; band.position.copy(c).y += kind === 3 ? 0.025 : 0.03; band.rotation.x = -0.12; g.add(band);
+  }
+  if (kind !== 3) {
+    const bill = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.95, R * 0.95, 0.008, 20, 1, false, -Math.PI * 0.42, Math.PI * 0.84), fab);
+    bill.scale.set(1, 1, 0.78); bill.position.set(0, c.y + 0.016, c.z + R * 0.74); bill.rotation.x = 0.1; g.add(bill);
+  }
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  inner.add(g); g.updateMatrixWorld(true); bones.Head.attach(g);
+  return g;
+} // skull centre above the Head bone, its radius, eyes below the centre
 // sport sunglasses for the beach: two curved, mirrored lenses that taper toward the temples, with a gap at the nose,
 // a thin brow bar and arms back to the ears, on the Head bone; shown only on the sand (courtVisibility)
 const SHADES_MATS = [0x2a5bd7, 0xff7a1a, 0x9aa3ad, 0x16a37c, 0x101214, 0xd4386c].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.08, metalness: 0.95, envMapIntensity: 1.6, side: THREE.DoubleSide }));
@@ -5535,7 +5640,7 @@ $('#teamsMenu').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e
 // ---------------------------------------------------------------- the Locker room: your own player on a turntable in front
 // of the lockers, cycling through poses, with sliders for their body. Saved on this device (ME); on Done they take their
 // place on your team. The game waits (frame() hands the screen over) while it's open.
-const LK = { open: false, scene: null, cam: null, pl: null, yaw: 0.6, drag: null, draft: null, pose: 0, poseT: 0 };
+const LK = { open: false, scene: null, cam: null, pl: null, yaw: 0.6, drag: null, draft: null, pose: 0, poseT: 0, tab: 'body', court: 'indoor', undies: false, beachU: { value: 0 } };
 const LK_SLIDERS = [['height', 'Height', 'Short', 'Tall'], ['weight', 'Build', 'Thin', 'Thick'], ['muscle', 'Muscle', 'Lean', 'Muscular'],
   ['chest', 'Chest', 'Flat', 'Full'], ['shoulders', 'Shoulders', 'Narrow', 'Broad'], ['hips', 'Hips', 'Narrow', 'Wide'], ['butt', 'Butt', 'Flat', 'Full']];
 const LK_POSES = ['fold', 'peace', 'reach', 'head', 'cross', 'idle'];
@@ -5589,11 +5694,67 @@ function lockerTarget(pose) {
   const pk = T.pkL; setHand(T, hand); T.pkL = pk; T.lwA = la; T.lwS = ls; T.lwL = ll;
   return { T, CT };
 }
+const lkBeach = () => LK.court === 'beach';
+const lkLook = () => { LK.beachU.value = lkBeach() ? 1 : 0; applyMeLook(LK.pl.mesh, LK.draft, lkBeach(), LK.undies); };
 function makeLockerPlayer() {
+  const cur = LK.pl?.cur, pose = LK.pl;
   if (LK.pl) disposeMesh(LK.pl.mesh);
   const d = LK.draft, mesh = makeModelPlayer(home, d.slot, d);
   mesh.g.removeFromParent(); LK.scene.add(mesh.g); mesh.g.position.set(0, 0.06, 0);
+  mesh.g.traverse((o) => { const u = o.material?.userData?.kit; if (u) u.uBeach = LK.beachU; }); // this court, not the match's
   LK.pl = { mesh, cur: null, vel: new V3(), pos: new V3(), jumpY: 0, anim: { type: 'locker', t0: 0 }, team: { idx: -1, active: null }, clipT: { idle: 1 }, trig: null, handPose: 'relaxed', idx: d.slot };
+  if (cur && pose && pose.mesh.rig.tpl === mesh.rig.tpl) LK.pl.cur = cur; // a new hat or shoes: carry on the pose, no snap
+  lkLook();
+}
+// a row of choices from the wardrobe: only what this player type wears, locked items shown but not pickable
+function lkChoices(box, label, items, get, set, swatch) {
+  const opt = document.createElement('div'); opt.className = 'opt';
+  const lb = document.createElement('span'); lb.className = 'lbl'; lb.textContent = label; lb.id = 'lk-' + label.replace(/\W+/g, '');
+  const row = document.createElement('div'); row.className = 'chips'; row.setAttribute('role', 'group'); row.setAttribute('aria-labelledby', lb.id);
+  for (const it of items) {
+    if (it.sex && it.sex !== LK.draft.sex) continue;
+    const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', String(get() === it.v));
+    if (swatch) { const dot = document.createElement('span'); dot.className = 'sw'; dot.style.background = swatch(it); b.append(dot); }
+    b.append(owned(it) ? it.label : `🔒 ${it.label}`); b.disabled = !owned(it);
+    b.addEventListener('click', () => { set(it.v); renderLockerTabs(); });
+    row.append(b);
+  }
+  opt.append(lb, row); box.append(opt);
+}
+const cssHex = (team, hex) => '#' + teamCol(team, hex).toString(16).padStart(6, '0');
+function renderLockerTabs() {
+  const d = LK.draft, w = d.wear[LK.court], x = d.extras;
+  $('#lkTabs').querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === LK.tab)));
+  $('#lkTabs').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tab === LK.tab)));
+  document.querySelectorAll('.lk-tab').forEach((t) => { t.hidden = t.dataset.tab !== LK.tab; });
+  $('#lkCourt').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === LK.court)));
+  $('#lkUndies').setAttribute('aria-pressed', String(LK.undies));
+  const live = (fn) => (v) => { fn(v); lkLook(); };          // a shader change: no rebuild
+  const rebuild = (fn) => (v) => { fn(v); makeLockerPlayer(); }; // a new piece to wear: rebuild the player
+  const wb = $('#lkWear'); wb.replaceChildren();
+  lkChoices(wb, 'Top', WARDROBE.top, () => w.top, live((v) => { w.top = v; }));
+  lkChoices(wb, 'Bottoms', WARDROBE.bottom, () => w.bottom, live((v) => { w.bottom = v; }));
+  lkChoices(wb, 'Socks', WARDROBE.socks, () => w.socks, live((v) => { w.socks = v; }));
+  lkChoices(wb, 'Knee pads', WARDROBE.knee, () => w.knee, live((v) => { w.knee = v; }));
+  lkChoices(wb, 'Feet', WARDROBE.feet, () => w.feet, live((v) => { w.feet = v; }));
+  lkChoices(wb, 'Shoes', SHOE_WAYS.map((c, i) => WI('shoe-' + i, ['White', 'Black', 'Team', 'Volt', 'Classic', 'Royal', 'Orange', 'Pink'][i], i)), () => d.shoe,
+    rebuild((v) => { d.shoe = v; }), (it) => cssHex(home, SHOE_WAYS[it.v][0]));
+  const xb = $('#lkExtras'); xb.replaceChildren();
+  lkChoices(xb, 'Hat', WARDROBE.hat, () => x.hat, rebuild((v) => { x.hat = v; }));
+  if (x.hat) lkChoices(xb, 'Hat colour', HAT_COLS.map((c, i) => WI('hatc-' + i, ['White', 'Black', 'Team', 'Teal', 'Orange', 'Pink'][i], i)), () => x.hatCol, rebuild((v) => { x.hatCol = v; }), (it) => cssHex(home, HAT_COLS[it.v]));
+  lkChoices(xb, 'Sunglasses', WARDROBE.shades, () => x.shades, rebuild((v) => { x.shades = v; }));
+  if (x.shades) lkChoices(xb, 'Lenses', SHADES_MATS.map((m, i) => WI('lens-' + i, ['Blue', 'Fire', 'Silver', 'Green', 'Black', 'Rose'][i], i)), () => x.shadesCol % SHADES_MATS.length, rebuild((v) => { x.shadesCol = v; }), (it) => '#' + SHADES_MATS[it.v].color.getHexString());
+  lkChoices(xb, 'Tattoo', WARDROBE.tattoo, () => x.tattoo, live((v) => { x.tattoo = v; }));
+  if (x.tattoo) lkChoices(xb, 'Tattoo side', WARDROBE.side, () => x.tattooSide, live((v) => { x.tattooSide = v; }));
+  lkChoices(xb, 'Earrings', [WI('ears-0', 'None', 0), WI('ears-1', 'Earrings', 1)], () => x.ears, rebuild((v) => { x.ears = v; }));
+  lkChoices(xb, 'Nose', [WI('nose-0', 'None', 0), WI('nose-1', 'Nose stud', 1)], () => x.nose, rebuild((v) => { x.nose = v; }));
+  lkChoices(xb, 'Navel', [WI('navel-0', 'None', 0), WI('navel-1', 'Navel ring', 1)], () => x.navel, rebuild((v) => { x.navel = v; }));
+  if (x.ears || x.nose || x.navel) lkChoices(xb, 'Metal', WARDROBE.metal, () => x.metal, rebuild((v) => { x.metal = v; }));
+  lkChoices(xb, 'Arm sleeve', WARDROBE.gearSide, () => x.armSleeve, live((v) => { x.armSleeve = v; }));
+  lkChoices(xb, 'Shoulder tape', WARDROBE.gearSide, () => x.tape, live((v) => { x.tape = v; }));
+  lkChoices(xb, 'Finger tape', WARDROBE.gearSide, () => x.fingers, live((v) => { x.fingers = v; }));
+  lkChoices(xb, 'Leg sleeve', WARDROBE.gearSide, () => x.legSleeve, live((v) => { x.legSleeve = v; }));
+  if (x.armSleeve || x.tape || x.fingers || x.legSleeve) lkChoices(xb, 'Sleeve & tape colour', ACC_COLS.map((c, i) => WI('acc-' + i, ['Black', 'White', 'Team', 'Blue', 'Pink', 'Tan'][i], i)), () => x.accCol, rebuild((v) => { x.accCol = v; }), (it) => cssHex(home, ACC_COLS[it.v]));
 }
 function lockerFrame(dt) {
   const pl = LK.pl; if (!pl) return;
@@ -5647,15 +5808,16 @@ function buildLockerSliders() {
     box.append(r0);
   };
   const d = LK.draft;
-  for (const [k, label] of LK_SLIDERS) row('lk-' + k, label, d.body[k], (v) => { d.body[k] = v; applyMeLook(LK.pl.mesh, d); }, (v) => lkWord(k, v));
-  row('lk-skin', 'Skin tone', d.skin, (v) => { d.skin = v; applyMeLook(LK.pl.mesh, d); }, (v) => (v < 0.25 ? 'Fair' : v < 0.5 ? 'Light' : v < 0.72 ? 'Brown' : 'Deep'), 'lk-skin');
+  for (const [k, label] of LK_SLIDERS) row('lk-' + k, label, d.body[k], (v) => { d.body[k] = v; lkLook(); }, (v) => lkWord(k, v));
+  row('lk-skin', 'Skin tone', d.skin, (v) => { d.skin = v; lkLook(); }, (v) => (v < 0.25 ? 'Fair' : v < 0.5 ? 'Light' : v < 0.72 ? 'Brown' : 'Deep'), 'lk-skin');
 }
 function openLocker() {
   if (!modelsReady) return;
   if (!LK.scene) buildLockerScene();
   LK.draft = copyMe(ME || ME_DEFAULT); LK.pose = 0; LK.poseT = 0;
   LK.open = true; $('#menu').hidden = true; $('#lockerMenu').hidden = false;
-  makeLockerPlayer(); renderLocker(); buildLockerSliders();
+  LK.tab = 'body'; LK.court = BEACH ? 'beach' : 'indoor'; LK.undies = false;
+  makeLockerPlayer(); renderLocker(); buildLockerSliders(); renderLockerTabs();
   $('.lk-panel').scrollTop = 0; $('#lkUse button').focus({ preventScroll: true });
 }
 function closeLocker(save) {
@@ -5673,9 +5835,12 @@ $('#lkDone').addEventListener('click', () => closeLocker(true));
 $('#lkCancel').addEventListener('click', () => closeLocker(false));
 $('#lockerMenu').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeLocker(false); } });
 $('#lkUse').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { LK.draft.on = b.dataset.v === '1'; renderLocker(); }));
-$('#lkSex').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { if (LK.draft.sex === b.dataset.v) return; LK.draft.sex = b.dataset.v; LK.pl.cur = null; makeLockerPlayer(); renderLocker(); }));
-$('#lkShuffle').addEventListener('click', () => { const d = LK.draft; for (const [k] of LK_SLIDERS) d.body[k] = rand(0.2, 0.8); d.skin = Math.random(); applyMeLook(LK.pl.mesh, d); buildLockerSliders(); });
-$('#lkReset').addEventListener('click', () => { const d = LK.draft; d.body = { ...ME_DEFAULT.body }; d.skin = ME_DEFAULT.skin; applyMeLook(LK.pl.mesh, d); buildLockerSliders(); });
+$('#lkSex').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { if (LK.draft.sex === b.dataset.v) return; LK.draft.sex = b.dataset.v; LK.pl.cur = null; makeLockerPlayer(); renderLocker(); renderLockerTabs(); }));
+$('#lkTabs').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { LK.tab = b.dataset.tab; renderLockerTabs(); $('.lk-panel').scrollTop = 0; }));
+$('#lkCourt').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { LK.court = b.dataset.v; lkLook(); renderLockerTabs(); }));
+$('#lkUndies').addEventListener('click', () => { LK.undies = !LK.undies; lkLook(); renderLockerTabs(); });
+$('#lkShuffle').addEventListener('click', () => { const d = LK.draft; for (const [k] of LK_SLIDERS) d.body[k] = rand(0.2, 0.8); d.skin = Math.random(); lkLook(); buildLockerSliders(); });
+$('#lkReset').addEventListener('click', () => { const d = LK.draft; d.body = { ...ME_DEFAULT.body }; d.skin = ME_DEFAULT.skin; lkLook(); buildLockerSliders(); });
 // drag the player round (the turntable keeps turning when you let go)
 renderer.domElement.addEventListener('pointerdown', (e) => { if (!LK.open) return; LK.drag = { x: e.clientX, yaw: LK.yaw }; renderer.domElement.setPointerCapture(e.pointerId); });
 renderer.domElement.addEventListener('pointermove', (e) => { if (LK.open && LK.drag) LK.yaw = LK.drag.yaw + (e.clientX - LK.drag.x) * 0.012; });
@@ -6795,9 +6960,10 @@ function courtVisibility() {
   beachVenue.visible = BEACH;
   for (const t of teams) for (const pl of t.roster) {
     if (pl.mesh?.g) pl.mesh.g.visible = !BEACH || t.players.includes(pl);
-    for (const sh of pl.mesh?.rig?.shoes || []) sh.visible = !BEACH;
-    if (pl.mesh?.rig?.shades) pl.mesh.rig.shades.visible = BEACH;
-    if (pl.mesh?.rig?.belly) pl.mesh.rig.belly.visible = BEACH; // under the jersey indoors
+    const v = pl.mesh?.rig?.vis?.(BEACH); // your player's own choices
+    for (const sh of pl.mesh?.rig?.shoes || []) sh.visible = v ? v.shoes : !BEACH;
+    if (pl.mesh?.rig?.shades) pl.mesh.rig.shades.visible = v ? v.shades : BEACH;
+    if (pl.mesh?.rig?.belly) pl.mesh.rig.belly.visible = v ? v.belly : BEACH; // under the jersey indoors
     if (pl.bottle) pl.bottle.visible = false;
     if (pl.mesh?.rig?.towel) pl.mesh.rig.towel.visible = false;
   }
@@ -6818,7 +6984,7 @@ function applyCourt() {
   clearPrints();
   if (BEACH) updateNameSigns();
   buildBallBoxes();
-  if (modelsReady && ME?.on && ME.slot !== ME.beachSlot) rebuildPlayers(); // your player takes a different place on the sand
+  if (modelsReady && ME?.on) rebuildPlayers(); // your player: their outfit for this court (and maybe a different place on the sand)
   for (const t of teams) {
     for (const pl of t.roster) if (pl.libero && t.libEntry) { const off = pl.mesh; pl.mesh = t.libEntry.mesh; t.libEntry.mesh = off; pl.libero = false; }
     t.players = BEACH ? t.roster.slice(0, 2) : t.roster;
