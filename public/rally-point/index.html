@@ -3416,27 +3416,53 @@ const OFFICIAL_SPECS = [
   { role: 'dj', sex: 'M', x: DJ_SPOT.x, z: DJ_SPOT.z, yaw: 0, top: 0x0f7fa8, bottom: 0x2a2d33, hair: ['hair_buzzed'] }, // the beach DJ (shown only on the sand)
 ];
 const OFFICIAL_BUILD = { pelvis: 1.12, spine_01: 1.24, spine_02: 1.17, spine_03: 1.06, upperarm_l: 1.06, upperarm_r: 1.06, clavicle_l: 1.04, clavicle_r: 1.04, thigh_l: 1.05, thigh_r: 1.05 };
-// a referee's whistle: hanging on a lanyard on the chest, and in the mouth while it's blown
-function addWhistle(inner, bones) {
+// a referee's whistle: hanging on a lanyard on the chest, and in the mouth while it's blown. Everything is placed from
+// the official's own skinned surface (their fuller build is baked into the mesh), measured once when they're built:
+// the cord runs round the neck and down the chest in a V to the whistle on the breastbone, and the blown whistle sits
+// at the lips (found from the nose tip on the face's profile). Fixed offsets from the bones left it inside the chest.
+function addWhistle(inner, bones, body) {
   inner.updateMatrixWorld(true);
   const metal = new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.35, metalness: 0.6 });
   const cord = new THREE.MeshStandardMaterial({ color: 0xc81e2d, roughness: 0.8 });
   const makeWhistle = () => {
     const w = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.022, 14), metal); body.rotation.z = Math.PI / 2; w.add(body);
-    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.01, 0.03), metal); mouth.position.set(0, 0.006, 0.022); w.add(mouth);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.02, 16), metal); barrel.rotation.z = Math.PI / 2; w.add(barrel);
+    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.011, 0.009, 0.028), metal); mouth.position.set(0, 0.005, 0.022); w.add(mouth);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.005, 0.0012, 6, 12), metal); ring.position.set(0, 0, -0.016); ring.rotation.y = Math.PI / 2; w.add(ring);
     return w;
   };
-  const neck = bones.neck_01.getWorldPosition(new V3()), sp3 = bones.spine_03.getWorldPosition(new V3()), head = bones.Head.getWorldPosition(new V3());
-  const chestZ = neck.z + 0.12;
-  // lanyard: a loop around the neck falling to the whistle at the breastbone
-  const loop = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.003, 6, 28), cord);
-  loop.position.set(0, neck.y - 0.02, neck.z + 0.01); loop.rotation.x = Math.PI / 2 - 0.5;
-  const drop = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.0025, 0.11, 5), cord);
-  drop.position.set(0, neck.y - 0.12, chestZ - 0.005); drop.rotation.x = 0.25;
-  const pend = makeWhistle(); pend.position.set(0, neck.y - 0.18, chestZ + 0.008); pend.rotation.x = -1.3;
-  const inMouth = makeWhistle(); inMouth.position.set(0, head.y + 0.035, head.z + 0.115); inMouth.rotation.y = Math.PI; inMouth.visible = false;
-  for (const m of [loop, drop, pend]) { inner.add(m); m.updateMatrixWorld(true); bones.spine_03.attach(m); }
+  // all in the official's own frame (inner: +z is where they face) — they may already be turned when they're built
+  const L = (o) => inner.worldToLocal(o.getWorldPosition(new V3()));
+  const neck = L(bones.neck_01), head = L(bones.Head);
+  // the body's surface as it stands (skinned), the part between the chest and the top of the head
+  const P = [], v = new V3(), pos = body.geometry.attributes.position;
+  for (let i = 0; i < pos.count; i++) { body.getVertexPosition(i, v); inner.worldToLocal(v.applyMatrix4(body.matrixWorld)); if (v.y > neck.y - 0.36 && v.y < head.y + 0.22 && Math.abs(v.x - neck.x) < 0.25) P.push(v.clone()); }
+  const frontZ = (x, y, r = 0.014) => { let z = -9; for (const q of P) if (Math.abs(q.x - x) < r && Math.abs(q.y - y) < r && q.z > z) z = q.z; return z > -9 ? z : neck.z + 0.1; };
+  // round the neck: at each angle, the furthest skin from the neck's axis, a few millimetres out
+  const yN = neck.y - 0.03, ring = [];
+  for (let k = 0; k < 28; k++) {
+    const a = (k / 28) * Math.PI * 2, dx = Math.sin(a), dz = Math.cos(a); let r = 0.05;
+    for (const q of P) { if (Math.abs(q.y - yN) > 0.012) continue; const ox = q.x - neck.x, oz = q.z - neck.z, d = Math.hypot(ox, oz); if (d > 0.02 && d < 0.12 && (ox * dx + oz * dz) / d > 0.96) r = Math.max(r, d); }
+    ring.push({ a, p: new V3(neck.x + dx * (r + 0.005), yN, neck.z + dz * (r + 0.005)) });
+  }
+  // down the chest in a V to the whistle, a little above the breastbone
+  const wy = neck.y - 0.16, W = new V3(neck.x, wy, frontZ(neck.x, wy) + 0.008);
+  const onChest = (from, to, n) => Array.from({ length: n }, (_, i) => { const t = (i + 1) / (n + 1), q = from.clone().lerp(to, t); q.z = Math.max(q.z, frontZ(q.x, q.y, 0.02) + 0.008); return q; });
+  const side = (sgn) => ring.find((r) => Math.abs(r.a - (sgn > 0 ? 0.65 : Math.PI * 2 - 0.65)) < 0.12)?.p || ring[sgn > 0 ? 2 : 26].p;
+  const R0 = side(1), L0 = side(-1);
+  const back = ring.filter((r) => r.a > 0.75 && r.a < Math.PI * 2 - 0.75).map((r) => r.p); // from the right side round the back to the left
+  const path = [R0, ...back, L0, ...onChest(L0, W, 10), W, ...onChest(W, R0, 10)];
+  for (let pass = 0; pass < 3; pass++) for (let k = 0; k < path.length; k++) { // smooth out the skin's little bumps (a cord hangs in curves)
+    const a = path[(k + path.length - 1) % path.length], c = path[(k + 1) % path.length], mid = a.clone().add(c).multiplyScalar(0.5);
+    if (path[k] !== W) path[k] = path[k].clone().lerp(mid, 0.5).setZ(Math.max(path[k].z, mid.z));
+  }
+  const lanyard = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path, true, 'centripetal'), 140, 0.0024, 5, true), cord);
+  const pend = makeWhistle(); pend.position.set(W.x, wy - 0.02, frontZ(W.x, wy - 0.02) + 0.015); pend.rotation.x = Math.PI / 2; // mouthpiece down, barrel across the chest
+  // the lips: the nose tip is the furthest-forward point down the middle of the face; the mouth is ~3 cm under it
+  let nose = null; for (const q of P) if (Math.abs(q.x - head.x) < 0.035 && q.y > head.y + 0.02 && q.y < head.y + 0.16 && (!nose || q.z > nose.z)) nose = q;
+  const mx = nose ? nose.x : head.x, lipY = (nose ? nose.y : head.y + 0.035) - 0.027, lipZ = frontZ(mx, lipY, 0.008); // (the nose marks the middle of the face)
+  const inMouth = makeWhistle(); inMouth.position.set(mx, lipY, lipZ + 0.026); inMouth.rotation.y = Math.PI; inMouth.visible = false; // mouthpiece between the lips
+  for (const m of [lanyard, pend]) { inner.add(m); m.updateMatrixWorld(true); bones.spine_03.attach(m); }
   inner.add(inMouth); inMouth.updateMatrixWorld(true); bones.Head.attach(inMouth);
   return { pend, inMouth };
 }
@@ -3593,7 +3619,7 @@ function makeOfficial(spec, k) {
   // officials aren't athletes: a fuller waist and middle, softer shoulders and arms
   slimBody(inner, OFFICIAL_BUILD);
   const shoes = addShoes(inner, bones, 0x121318, 0x070707, 0x3a3d45);
-  const whistle = spec.role === 'r1' || spec.role === 'r2' ? addWhistle(inner, bones) : null;
+  const whistle = (spec.role === 'r1' || spec.role === 'r2') && bodyMesh ? addWhistle(inner, bones, bodyMesh) : null;
   const beachGear = addBeachHeadwear(inner, bones, spec.sex, k, spec.role);
   if (spec.role === 'dj') g.visible = BEACH;
   if (spec.flag) {
