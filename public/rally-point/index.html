@@ -221,9 +221,22 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
 .play {
   min-height: 54px; padding: 0 28px; border: 0; border-radius: 10px; background: var(--home); color: var(--home-deep);
   font-family: var(--display); font-weight: 800; font-size: 24px; letter-spacing: .08em; text-transform: uppercase;
-  box-shadow: 0 6px 0 #0c8a6b;
+  box-shadow: 0 6px 0 #b36f00;
 }
-.play:active { transform: translateY(3px); box-shadow: 0 3px 0 #0c8a6b; }
+.play:active { transform: translateY(3px); box-shadow: 0 3px 0 #b36f00; }
+.hero { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
+.hero .play { flex: 1 1 220px; display: flex; flex-direction: column; justify-content: center; align-items: center; line-height: 1.05; padding-block: 8px; }
+.hero .play small { font-family: var(--body, inherit); font-size: 13px; font-weight: 600; letter-spacing: .02em; text-transform: none; opacity: .75; margin-top: 3px; }
+.hero .play small:empty { display: none; }
+.hero .ghost { flex: 1 1 140px; min-height: 60px; }
+.menu-sec { display: flex; flex-direction: column; gap: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.sec-h { margin: 0; font-family: var(--display); font-weight: 800; font-size: 20px; letter-spacing: .06em; text-transform: uppercase; color: var(--fg); }
+.menu-more { border-top: 1px solid var(--line); padding-top: 12px; }
+.menu-more > summary { cursor: pointer; list-style: none; min-height: 40px; display: flex; align-items: center; justify-content: space-between; font-family: var(--display); font-weight: 800; font-size: 20px; letter-spacing: .06em; text-transform: uppercase; }
+.menu-more > summary::-webkit-details-marker { display: none; }
+.menu-more > summary::after { content: '+'; font-size: 24px; color: var(--muted); }
+.menu-more[open] > summary::after { content: '–'; }
+.menu-more-body { display: flex; flex-direction: column; gap: 14px; padding-top: 10px; }
 .ghost {
   min-height: 54px; padding: 0 22px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,.05);
   font-family: var(--display); font-weight: 700; font-size: 20px; letter-spacing: .08em; text-transform: uppercase;
@@ -289,6 +302,13 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
 #lkWear, #lkExtras, #lkFace { display: flex; flex-direction: column; gap: 14px; }
 #lkTabs button { padding: 4px 2px; }
 .sw { display: inline-block; width: 16px; height: 16px; border-radius: 50%; vertical-align: -3px; margin-right: 6px; border: 1px solid rgba(255,255,255,.35); }
+.chips.ico-row { gap: 6px; }
+.chips button.ico { position: relative; min-height: 0; width: 48px; height: 48px; padding: 0; border-radius: 12px; display: inline-grid; place-items: center; }
+.chips button.ico svg { display: block; }
+.chips button.ico .sw { width: 28px; height: 28px; margin: 0; vertical-align: 0; }
+.chips button.ico[aria-pressed="true"] .sw { border-color: rgba(0,0,0,.35); }
+.chips button.ico .lk-lock { position: absolute; right: -3px; top: -5px; font-size: 13px; }
+.lbl .lk-pick { color: var(--fg); text-transform: none; letter-spacing: 0; font-weight: 600; }
 .chips button[disabled] { opacity: .45; }
 .chips button small { display: block; font-size: 11px; font-weight: 500; color: var(--muted); line-height: 1.1; }
 .chips button[aria-pressed="true"] small { color: #4a5470; }
@@ -374,6 +394,13 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
     <div class="kicker">Arcade volleyball · 6 on 6 · 5-1 system</div>
     <h1>Rally <span>Point</span></h1>
     <p class="lede">Bump, set and spike on timing. Read the ring, pick your hitter, and put the ball where their defence isn't.</p>
+    <div class="hero">
+      <button class="play" id="playBtn">Play match<small id="playSum"></small></button>
+      <button class="ghost" id="netBtn" hidden>Play online</button>
+    </div>
+    <p class="install-hint" id="netNote" hidden></p>
+    <section class="menu-sec" aria-labelledby="secMatch">
+      <h2 class="sec-h" id="secMatch">Match</h2>
     <div class="opt"><span class="lbl" id="courtLbl">Court</span>
       <div class="seg" role="group" aria-labelledby="courtLbl" data-key="court">
         <button id="court-indoor" data-val="indoor">Indoor<small>6 v 6</small></button><button id="court-beach" data-val="beach">Beach<small>2 v 2 on sand</small></button>
@@ -384,7 +411,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
         <button id="diff-easy" data-val="easy">Easy</button><button id="diff-normal" data-val="normal">Normal</button><button id="diff-hard" data-val="hard">Hard</button>
       </div>
     </div>
-    <div class="opt"><span class="lbl" id="squadLbl">Teams</span>
+    <div class="opt"><span class="lbl" id="squadLbl">Players</span>
       <div class="seg" role="group" aria-labelledby="squadLbl" data-key="squad">
         <button id="squad-mixed" data-val="mixed">Mixed<small>3 women, 3 men</small></button><button id="squad-women" data-val="women">Women</button><button id="squad-men" data-val="men">Men</button>
       </div>
@@ -392,11 +419,20 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
     <div class="opt"><span class="lbl" id="playAsLbl">Play as</span>
       <div class="chips" id="playAsChips" role="group" aria-labelledby="playAsLbl"></div>
     </div>
-    <div class="opt"><span class="lbl" id="matchLbl">Match</span>
+    <div class="opt"><span class="lbl" id="matchLbl">Length</span>
       <div class="seg" role="group" aria-labelledby="matchLbl" data-key="match">
         <button id="match-quick" data-val="quick">Quick<small>1 set to 11</small></button><button id="match-standard" data-val="standard">Standard<small>Best of 3, to 15</small></button><button id="match-full" data-val="full">Full<small>Best of 3, to 25</small></button>
       </div>
     </div>
+    </section>
+    <section class="menu-sec" aria-labelledby="secYou">
+      <h2 class="sec-h" id="secYou">You</h2>
+      <div class="acct" id="acct" hidden></div>
+      <div class="actions"><button class="ghost" id="lockerBtn">Locker room</button><button class="ghost" id="teamsBtn">Teams</button><button class="ghost" id="lbBtn" hidden>Leaderboard</button></div>
+    </section>
+    <details class="menu-more">
+      <summary>Settings</summary>
+      <div class="menu-more-body">
     <div class="opt"><span class="lbl" id="gfxLbl">Graphics</span>
       <div class="seg" role="group" aria-labelledby="gfxLbl" data-key="gfx">
         <button id="gfx-auto" data-val="auto">Auto<small>adjusts itself</small></button><button id="gfx-high" data-val="high">High</button><button id="gfx-medium" data-val="medium">Medium</button><button id="gfx-low" data-val="low">Low<small>older devices</small></button>
@@ -408,10 +444,13 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
       <button class="toggle" id="replayToggle" role="switch" data-key="replays"><i></i>Replays of great plays</button>
       <button class="toggle" id="soundToggle" role="switch" data-key="sound"><i></i>Sound</button>
     </div>
-    <div class="acct" id="acct" hidden></div>
-    <div class="actions"><button class="play" id="playBtn">Play match</button><button class="ghost" id="teamsBtn">Teams</button><button class="ghost" id="lockerBtn">Locker room</button><button class="ghost" id="netBtn" hidden>Play online</button><button class="ghost" id="lbBtn" hidden>Leaderboard</button><button class="ghost" id="soundBtn">Sound</button><button class="ghost" id="installBtn" hidden>Install app</button></div>
-    <p class="install-hint" id="netNote" hidden></p>
-    <p class="install-hint" id="installHint" hidden>On iPhone or iPad: tap <b>Share</b> <span aria-hidden="true">⎋</span> in Safari, then <b>Add to Home Screen</b>. It opens full screen and works offline.</p>
+        <div class="actions"><button class="ghost" id="soundBtn">Sound levels</button><button class="ghost" id="installBtn" hidden>Install app</button></div>
+        <p class="install-hint" id="installHint" hidden>On iPhone or iPad: tap <b>Share</b> <span aria-hidden="true">⎋</span> in Safari, then <b>Add to Home Screen</b>. It opens full screen and works offline.</p>
+      </div>
+    </details>
+    <details class="menu-more">
+      <summary>How to play</summary>
+      <div class="menu-more-body">
     <dl class="howto">
       <dt>Bump / set</dt><dd>Press Action as the shrinking ring meets the ball's landing circle.</dd>
       <dt>Set aim</dt><dd>You run a 5-1. When you set, steer toward any of your five hitters (or press 1–5): outside, quick, right side, pipe or a back-row attack. The gold tag gets the ball.</dd>
@@ -421,6 +460,8 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
       <dt>Play as</dt><dd>Pick one player to be only them: teammates play their own touches and serves. Press Action while a teammate is about to set to call for the ball.</dd>
       <dt>Serve</dt><dd>Pick Standing (safe), Float (knuckles and dips late) or Jump serve (three-step approach, high toss, fastest but riskiest). Hold Action and release in the green; gold is perfect. On the beach there's also the Skyball (4): underhand, twenty metres up, dropping almost straight down on the receivers.</dd>
     </dl>
+      </div>
+    </details>
   </div>
 </div>
 
@@ -560,7 +601,7 @@ let BEACH = false; // settings.court === 'beach', applied between rallies by app
 let INDOOR_ONLY = [], COURT_EDGE = [], beachVenue = null, indoorEnv = null, beachEnv = null; // filled once the arena is built
 // the beach's sea breeze: a clock in seconds for the palm sway (SWAY_GLSL) and the way it blows (off the sea, far end)
 const WIND = { value: 0 }, WIND_DIR = { value: new THREE.Vector3(0.35, 0, 1).normalize() };
-let BEACH_SEATS = [[], []], BM = null, NAME_SIGNS = [], BEACH_TAPE_MAT = null; // the chairs players sit in between sets; the ball's mark in the sand
+let BEACH_SEATS = [[], []], BM = null, NAME_SIGNS = [], BEACH_TAPE_MAT = null, CLOUDS = []; // the chairs players sit in between sets; the ball's mark in the sand
 const DJ_SPOT = { x: 4.2, z: -12.35 }; // where the beach DJ stands, behind the far end line
 // aSway = (how much of the tree's lean this vertex takes, how far along a frond it is, the tree's phase, the frond's)
 const SWAY_GLSL = `
@@ -2372,7 +2413,24 @@ function playerGear(team, i) {
 }
 // piercings, on the Head bone (placed from the model's eyes in the bind pose): bit 1 earrings, bit 2 a nose stud
 const PIERCE_MATS = [new THREE.MeshStandardMaterial({ color: 0xd9dde3, roughness: 0.2, metalness: 1 }), new THREE.MeshStandardMaterial({ color: 0xe8c069, roughness: 0.25, metalness: 1 })];
-function addPiercings(inner, bones, bits, k) {
+// the nose stud's seat: the outside of the left nostril, found by casting rays at the bind-pose face (a fixed offset
+// from the eyes put it inside the nose on both models)
+function noseStudAt(tpl) {
+  if (tpl.noseStud) return tpl.noseStud;
+  const lm = faceLm(tpl), geo = bodyOf(tpl)?.geometry; if (!geo) return null;
+  const probe = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })), rc = new THREE.Raycaster();
+  let best = null;
+  for (let k = 0; k <= 8; k++) { // down the side of the nose: the widest point of the nostril wing
+    const y = lm.eyeY - 0.034 - k * 0.002;
+    for (let x = 0.008; x <= 0.024; x += 0.002) {
+      rc.set(new V3(x, y, 0.6), new V3(0, 0, -1)); const h = rc.intersectObject(probe, false)[0];
+      if (h && h.point.z > lm.eyeZ - 0.005 && (!best || (Math.abs(x - 0.014) < 0.003 && h.point.z > best.p.z))) best = { p: h.point.clone(), n: h.face.normal.clone() };
+    }
+  }
+  probe.material.dispose();
+  return (tpl.noseStud = best ? best.p.addScaledVector(best.n, 0.0015) : null);
+}
+function addPiercings(inner, bones, bits, k, tpl) {
   if (!bits) return null;
   inner.updateMatrixWorld(true);
   let eyes = null; inner.traverse((o) => { if (o.isMesh && /eye/i.test(o.material?.name || '') && !eyes) { o.geometry.computeBoundingBox(); eyes = o.geometry.boundingBox; } });
@@ -2383,7 +2441,10 @@ function addPiercings(inner, bones, bits, k) {
     if (k % 3 === 0) { const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.009, 0.0018, 6, 16), mat); hoop.position.copy(ear).y -= 0.008; hoop.rotation.y = Math.PI / 2; g.add(hoop); }
     else { const stud = new THREE.Mesh(new THREE.SphereGeometry(0.004, 8, 6), mat); stud.position.copy(ear); g.add(stud); }
   }
-  if (bits & 2) { const stud = new THREE.Mesh(new THREE.SphereGeometry(0.0035, 8, 6), mat); stud.position.set(PIERCE.nose[0], ey + PIERCE.nose[1], fz + PIERCE.nose[2]); g.add(stud); }
+  if (bits & 2) {
+    const at = tpl && noseStudAt(tpl), stud = new THREE.Mesh(new THREE.SphereGeometry(0.0032, 10, 8), mat);
+    if (at) stud.position.copy(at); else stud.position.set(PIERCE.nose[0], ey + PIERCE.nose[1], fz + PIERCE.nose[2]); g.add(stud);
+  }
   inner.add(g); g.updateMatrixWorld(true); bones.Head.attach(g);
   return g;
 }
@@ -2449,7 +2510,7 @@ function makeModelPlayer(team, i, me = lookOf(team, i)) {
   const shoes = addShoes(inner, bones, gear.shoe[0], gear.shoe[1], gear.shoe[2]);
   const shades = me && !me.extras.shades ? null : addSunglasses(inner, bones, me ? me.extras.shadesCol : (i * 2 + team.idx * 3) % 6, me ? me.extras.shadesStyle : 0); // worn on the sand
   const bottle = addHandBottle(inner, bones, tpl), towel = addHandTowel(inner, bones, tpl);
-  addPiercings(inner, bones, gear.pierce, me ? me.extras.metal : i + team.idx);
+  addPiercings(inner, bones, gear.pierce, me ? me.extras.metal : i + team.idx, tpl);
   const belly = gear.belly ? addBellyPiercing(inner, bones, tpl.lm, me ? me.extras.metal : i + team.idx * 2) : null;
   const hat = me && me.extras.hat ? addHat(inner, bones, sex, me.extras.hat, teamCol(team, HAT_COLS[me.extras.hatCol % HAT_COLS.length])) : null;
   g.scale.setScalar(M ? 1.0 + ((i * 37 + team.idx * 11) % 5) / 100 : 0.97 + ((i * 37 + team.idx * 11) % 4) / 100);
@@ -5515,6 +5576,9 @@ function pose(pl, dt, team) {
       const press = ease((k - 0.12) / 0.16) * (1 - ease((k - 0.36) / 0.12)); // back off the net at the top of the jump, before the drop
       Object.assign(T, { shLz: -0.13, shRz: 0.13, elL: -0.04, elR: -0.04, lean: 0.1 + 0.17 * press, spine: 0.04 + 0.11 * press, headX: -0.25 + 0.2 * press });
       T.shL = T.shR = -(Math.PI - (0.22 + 0.78 * press) + T.lean + T.spine); // arm angle forward of vertical, measured in the world
+      // on the way down (the peak is at JUMP_T) the arms pull in — down to the chest, elbows bending — so they're in by touchdown
+      const drop = ease((k - (JUMP_T + 0.04)) / 0.26);
+      if (drop > 0) { T.shL = T.shR = lerp(T.shL, -1.2, drop); T.elL = T.elR = lerp(-0.04, -1.35, drop); T.shLz = lerp(-0.13, -0.32, drop); T.shRz = lerp(0.13, 0.32, drop); }
       if (air) { T.kneeL = T.kneeR = 0.2 + 0.15 * press; T.hipL = T.hipR = -0.05 - 0.2 * press; }
       rate = 30;
     } break;
@@ -5993,6 +6057,8 @@ function syncControls() {
     seg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(settings[key] === b.dataset.val)));
   });
   document.querySelectorAll('.toggle[data-key]').forEach((t) => t.setAttribute('aria-checked', String(!!settings[t.dataset.key])));
+  const sum = $('#playSum'); // what Play match will start: court · opponent · length
+  if (sum) sum.textContent = [settings.court === 'beach' ? 'Beach 2 v 2' : 'Indoor 6 v 6', { easy: 'Easy', normal: 'Normal', hard: 'Hard' }[settings.diff] || '', { quick: 'Quick', standard: 'Standard', full: 'Full' }[settings.match] || ''].filter(Boolean).join(' · ');
 }
 document.querySelectorAll('.seg[data-key] button').forEach((b) => b.addEventListener('click', () => {
   const key = b.parentElement.dataset.key, changed = settings[key] !== b.dataset.val;
@@ -6230,17 +6296,90 @@ function makeLockerPlayer() {
   if (cur && pose && pose.mesh.rig.tpl === mesh.rig.tpl) LK.pl.cur = cur; // a new hat or shoes: carry on the pose, no snap
   lkLook();
 }
-// a row of choices from the wardrobe: only what this player type wears, locked items shown but not pickable
-function lkChoices(box, label, items, get, set, swatch, off) {
+// ---- Locker room pictures: a small drawing for each piece (the name is the button's label for screen readers and
+// shows beside the row's title once picked). Outlines in currentColor, the piece itself in orange, skin faintly filled.
+const LKI = (() => {
+  const svg = (b) => `<svg viewBox="0 0 48 48" width="34" height="34" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">${b}</svg>`;
+  const G = 'fill="#ffa800"', SK = 'fill="currentColor" fill-opacity=".3"', INK = 'stroke="#5b8bd6" stroke-width="2"', DARK = 'fill="#1c2433"';
+  const body = `<path ${SK} d="M19 7Q24 10 29 7Q35 9 37 12L38 25Q37 27 35 26L34 42L14 42L13 26Q11 27 10 25L11 12Q13 9 19 7Z"/>`;
+  const tee = (ys, sl) => `<path ${G} d="M17 7Q24 11 31 7L${sl[0]} ${sl[1]}L${sl[2]} ${sl[3]}L33 ${sl[4]}L33 ${ys}L15 ${ys}L15 ${sl[4]}L${48 - sl[2]} ${sl[3]}L${48 - sl[0]} ${sl[1]}Z"/>`;
+  const legs = `<path ${SK} d="M14 5L34 5L35 14L31 44L26 44L24 22L22 44L17 44L13 14Z"/>`;
+  const shorts = (y, inner = 15) => `<path ${G} d="M14 5L34 5L35 ${y}L25 ${y}L24 ${inner}L23 ${y}L13 ${y}Z"/>`;
+  const shin = `<path ${SK} d="M20 2L28 2L28 34Q34 36 41 40L41 45L15 45L18 34Z"/>`;
+  const sock = (y) => `<path ${G} d="M20 ${y}L28 ${y}L28 34Q34 36 41 40L41 45L15 45L18 34Z"/>`;
+  const leg = `<path ${SK} d="M19 2L29 2L28 45L20 45Z"/>`;
+  const foot = (f) => `<path ${f} d="M8 31Q8 23 16 22L20 14L27 14L28 26Q38 28 41 34L41 38L8 38Z"/>`;
+  const head = `<circle ${SK} cx="24" cy="26" r="11"/>`;
+  const face = `<circle ${SK} cx="24" cy="24" r="12"/><circle cx="20" cy="22" r="1" fill="currentColor"/><circle cx="28" cy="22" r="1" fill="currentColor"/><path d="M21 30Q24 32 27 30"/>`;
+  const hairHead = `<path ${SK} d="M24 15C17 15 15 20 15 27C15 34 19 39 24 39C29 39 33 34 33 27C33 20 31 15 24 15Z"/><path d="M21 44L21 39M27 44L27 39"/>`;
+  const H = 'fill="currentColor" fill-opacity=".85"', cap = `<path ${H} d="M14 27C13 16 19 11 24 11C30 11 35 16 34 27C33 21 29 18 24 18C19 18 15 21 14 27Z"/>`;
+  const arm = `<path ${SK} d="M18 3L28 3L27 24L26 45L20 45L19 24Z"/>`;
+  const I = {
+    'top-std': body + tee(42, [39, 12, 36, 19, 17]) + '<path d="M21 23H27L23 32" stroke-width="2"/>',
+    'top-cap': body + tee(42, [36, 10, 35, 15, 14]), 'top-short': body + tee(42, [39, 12, 36, 19, 17]),
+    'top-sleeveless': body + `<path ${G} d="M18 7Q24 11 30 7L33 9Q32 14 34 17L34 42L14 42L14 17Q16 14 15 9Z"/>`,
+    'top-tank': body + `<path ${G} d="M20 7Q24 12 28 7L30 8Q30 16 34 19L34 42L14 42L14 19Q18 16 18 8Z"/>`,
+    'top-crop': body + tee(27, [39, 12, 36, 19, 17]), 'top-long': body + `<path ${G} d="M17 7Q24 11 31 7L38 11L42 31L38 32L33 18L33 42L15 42L15 18L10 32L6 31L10 11Z"/>`,
+    'top-bra': body + `<path ${G} d="M14 18Q19 13 24 18Q29 13 34 18L34 25L14 25Z"/><path d="M17 16L19 8M31 16L29 8"/>`,
+    'top-none': body, 'top-bikini': body + `<path ${G} d="M15 23L19 15L23 23ZM25 23L29 15L33 23Z"/><path d="M19 15L22 8M29 15L26 8M14 23H34"/>`,
+    'bot-std': legs + shorts(21) + `<path d="M33 6L34.4 20" stroke="#fff" stroke-width="2"/>`, 'bot-spandex': legs + shorts(12, 11), 'bot-mid': legs + shorts(23),
+    'bot-long': legs + `<path ${G} d="M14 5L34 5L33.5 29L25.5 29L24 16L22.5 29L14.5 29Z"/>`, 'bot-bikini': legs + `<path ${G} d="M14 5L34 5L31 12Q24 17 17 12Z"/>`,
+    'bot-thong': legs + `<path ${G} d="M15 5L33 5L26 10L24 14L22 10Z"/>`, 'bot-leggings': `<path ${G} d="M14 5L34 5L35 14L31 44L26 44L24 22L22 44L17 44L13 14Z"/>`,
+    'sock-std': shin + sock(8) + '<path d="M19.6 12H28.2M19.6 15H28.2" stroke="#fff" stroke-width="1.6"/>', 'sock-none': shin, 'sock-ankle': shin + sock(33), 'sock-crew': shin + sock(24), 'sock-knee': shin + sock(6),
+    'knee-std': leg + `<rect ${G} x="17.5" y="17" width="13" height="11" rx="4"/><path d="M18 22H30" stroke="#fff"/>`, 'knee-none': leg, 'knee-pads': leg + `<rect ${G} x="17.5" y="17" width="13" height="11" rx="4"/>`,
+    'feet-std': foot(G) + '<path d="M8 35H41"/><path d="M22 27L30 33" stroke="#fff" stroke-width="2"/>', 'feet-shoes': foot(G) + '<path d="M8 35H41"/>', 'feet-bare': foot(SK) + '<path d="M33 31V34M36 32V34.5M38.5 33V35"/>',
+    'hat-none': head, 'hat-cap': head + `<path ${G} d="M13 24Q13 12 24 12Q35 12 35 24Z"/><path ${G} d="M34 21L45 24L34 25Z"/>`,
+    'hat-visor': head + `<path ${G} d="M13 19H35V23H13Z"/><path ${G} d="M34 20L45 23L34 23.5Z"/>`, 'hat-band': head + `<path ${G} d="M13 19H35V23H13Z"/>`,
+    'shst-0': `<path ${DARK} d="M6 20Q24 15 42 20L40 28Q32 31 26 26L22 26Q16 31 8 28Z"/>`,
+    'shst-1': `<path ${DARK} d="M9 19L22 19Q23 30 16 30Q9 30 9 19ZM39 19L26 19Q25 30 32 30Q39 30 39 19Z"/><path d="M22 19.5H26M21 22H27M9 19L4 20M39 19L44 20"/>`,
+    'shst-2': `<circle ${DARK} cx="15" cy="24" r="6.5"/><circle ${DARK} cx="33" cy="24" r="6.5"/><path d="M21.5 23Q24 21 26.5 23M8.5 23L4 21M39.5 23L44 21"/>`,
+    'shst-3': `<path ${DARK} d="M6 18L22 18L21 28L9 28ZM42 18L26 18L27 28L39 28Z"/><path d="M22 20H26"/>`,
+    'shst-4': `<path ${DARK} d="M5 17L43 17Q42 30 30 29L26 25L22 25L18 29Q6 30 5 17Z"/>`,
+    'tat-none': arm, 'tat-band': arm + `<path ${INK} d="M18.6 12L27.4 12M18.7 15L27.3 15"/>`, 'tat-sleeve': arm + `<path ${INK} d="M19 6Q23 9 27 6M19 11Q22 15 27 11M20 17Q24 20 27 16M19.5 22Q23 24 26.6 21"/>`,
+    'tat-calf': leg + `<path ${INK} d="M21 24Q24 20 27 24Q24 30 21 26Z"/>`, 'tat-wrist': arm + `<path ${INK} d="M20.5 37Q22 35 23 37T25.5 37"/>`,
+    'tat-chest': body + `<path ${INK} d="M26 17Q31 13 33 18Q34 23 29 22Q27 21 28 19"/>`,
+    'fh-none': face, 'fh-stubble': face + `<path d="M13 27Q15 37 24 37Q33 37 35 27" stroke-dasharray="1 2.2" stroke-width="2"/>`,
+    'fh-mous': face + `<path ${H} d="M18 28Q21 26 24 28Q27 26 30 28Q27 30 24 29Q21 30 18 28Z"/>`,
+    'fh-goatee': face + `<path ${H} d="M19 28Q24 26 29 28Q27 29 24 28.5Q21 29 19 28Z"/><path ${H} d="M21 32Q24 34 27 32L26 37Q24 38 22 37Z"/>`,
+    'fh-beard': face + `<path ${H} d="M12 24Q13 38 24 39Q35 38 36 24Q34 30 30 31Q27 29 24 30Q21 29 18 31Q14 30 12 24Z"/>`,
+  };
+  const hair = { // by HAIR_CHOICES index
+    0: cap + `<path ${H} d="M14 25Q13 38 16 44L19 44Q16 34 17 24ZM34 25Q35 38 32 44L29 44Q32 34 31 24Z"/>`,
+    1: cap + `<circle ${H} cx="15" cy="13" r="4"/><circle ${H} cx="33" cy="13" r="4"/>`, 2: `<path ${H} d="M15 25C14 17 19 13 24 13C29 13 34 17 33 25C31 20 28 19 24 19C20 19 17 20 15 25Z"/>`,
+    3: cap + '<path d="M19 12Q22 16 19 21" stroke="#fff" stroke-width="1.2"/>', 4: `<path fill="currentColor" fill-opacity=".45" d="M15 25C14 17 19 14 24 14C29 14 34 17 33 25C31 21 28 20 24 20C20 20 17 21 15 25Z"/>`, 5: '',
+    6: cap + `<path ${H} d="M15 22Q20 26 26 21Q30 24 34 22L34 25Q29 27 26 24Q20 29 15 25Z"/>`,
+    7: cap + `<path ${H} d="M33 20Q42 24 39 40Q37 44 35 42Q38 30 32 24Z"/>`, 8: cap + `<path ${H} d="M27 11Q36 2 40 12Q42 24 38 34Q36 36 35 33Q38 22 33 14Z"/>`,
+    9: cap + `<g ${H}><ellipse cx="35" cy="26" rx="3" ry="3.5"/><ellipse cx="36" cy="32" rx="3" ry="3.5"/><ellipse cx="36.5" cy="38" rx="2.6" ry="3.2"/><ellipse cx="36.5" cy="43" rx="2" ry="2.4"/></g>`,
+    10: cap + `<circle ${H} cx="24" cy="9" r="5"/>`,
+  };
+  return {
+    of: (id) => (I[id] ? svg(I[id]) : null),
+    hair: (i) => svg(hairHead + (hair[i] ?? '')),
+  };
+})();
+// a row of choices from the wardrobe: only what this player type wears, locked items shown but not pickable. With a
+// picture (icon) or a colour (swatch) the buttons are compact and the picked one's name rides on the row's title.
+function lkChoices(box, label, items, get, set, swatch, off, icon, offName) {
   const opt = document.createElement('div'); opt.className = 'opt';
   const lb = document.createElement('span'); lb.className = 'lbl'; lb.textContent = label; lb.id = 'lk-' + label.replace(/\W+/g, '');
-  const row = document.createElement('div'); row.className = 'chips'; row.setAttribute('role', 'group'); row.setAttribute('aria-labelledby', lb.id);
-  for (const it of items) {
-    if (it.sex && it.sex !== LK.draft.sex) continue;
+  const compact = !!(icon || swatch), mine = items.filter((it) => !it.sex || it.sex === LK.draft.sex);
+  if (compact) { const cur = mine.find((it) => it.v === get()), pk = document.createElement('span'); pk.className = 'lk-pick';
+    pk.textContent = cur ? cur.label : off !== undefined && get() === off ? offName || 'None' : ''; if (pk.textContent) lb.append(' · ', pk); }
+  const row = document.createElement('div'); row.className = compact ? 'chips ico-row' : 'chips'; row.setAttribute('role', 'group'); row.setAttribute('aria-labelledby', lb.id);
+  for (const it of mine) {
     const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', String(get() === it.v));
-    if (swatch) { const dot = document.createElement('span'); dot.className = 'sw'; dot.style.background = swatch(it); b.append(dot); }
-    b.append(owned(it) ? it.label : `🔒 ${it.label}`); b.disabled = !owned(it);
-    if (!owned(it) && it.wins) { b.append(Object.assign(document.createElement('small'), { textContent: `${it.wins} online win${it.wins > 1 ? 's' : ''}` })); b.title = `Unlocks at ${it.wins} confirmed online win${it.wins > 1 ? 's' : ''} (signed in to Fieldday)`; }
+    const locked = !owned(it), need = it.wins ? `${it.wins} online win${it.wins > 1 ? 's' : ''}` : '';
+    if (compact) {
+      b.className = 'ico'; b.setAttribute('aria-label', locked ? `${it.label} (locked${need ? `: ${need}` : ''})` : it.label);
+      b.title = locked && need ? `${it.label} · unlocks at ${it.wins} confirmed online win${it.wins > 1 ? 's' : ''}` : it.label;
+      if (swatch) { const dot = document.createElement('span'); dot.className = 'sw'; dot.style.background = swatch(it); b.append(dot); }
+      else { const pic = icon(it); if (pic) b.insertAdjacentHTML('beforeend', pic); else b.append(it.label); } // (our own drawings, never typed text)
+      if (locked) b.append(Object.assign(document.createElement('span'), { className: 'lk-lock', textContent: '🔒' }));
+    } else {
+      b.append(locked ? `🔒 ${it.label}` : it.label);
+      if (locked && need) { b.append(Object.assign(document.createElement('small'), { textContent: need })); b.title = `Unlocks at ${it.wins} confirmed online win${it.wins > 1 ? 's' : ''} (signed in to Fieldday)`; }
+    }
+    b.disabled = locked;
     b.addEventListener('click', () => { set(off !== undefined && get() === it.v ? off : it.v); renderLockerTabs(); });
     row.append(b);
   }
@@ -6256,31 +6395,31 @@ function renderLockerTabs() {
   const live = (fn) => (v) => { fn(v); lkLook(); };          // a shader change: no rebuild
   const rebuild = (fn) => (v) => { fn(v); makeLockerPlayer(); }; // a new piece to wear: rebuild the player
   const wb = $('#lkWear'); wb.replaceChildren();
-  lkChoices(wb, 'Top', WARDROBE.top, () => w.top, live((v) => { w.top = v; }), null, -1); // -1: down to the bra (or bare-chested)
-  lkChoices(wb, 'Bottoms', WARDROBE.bottom, () => w.bottom, live((v) => { w.bottom = v; }), null, -1); // -1: down to briefs
-  lkChoices(wb, 'Socks', WARDROBE.socks, () => w.socks, live((v) => { w.socks = v; }), null, 1);
-  lkChoices(wb, 'Knee pads', WARDROBE.knee, () => w.knee, live((v) => { w.knee = v; }), null, 1);
-  lkChoices(wb, 'Feet', WARDROBE.feet, () => w.feet, live((v) => { w.feet = v; }), null, 2);
+  lkChoices(wb, 'Top', WARDROBE.top, () => w.top, live((v) => { w.top = v; }), null, -1, (it) => LKI.of(it.id), 'Underwear'); // -1: down to the bra (or bare-chested)
+  lkChoices(wb, 'Bottoms', WARDROBE.bottom, () => w.bottom, live((v) => { w.bottom = v; }), null, -1, (it) => LKI.of(it.id), 'Underwear'); // -1: down to briefs
+  lkChoices(wb, 'Socks', WARDROBE.socks, () => w.socks, live((v) => { w.socks = v; }), null, 1, (it) => LKI.of(it.id));
+  lkChoices(wb, 'Knee pads', WARDROBE.knee, () => w.knee, live((v) => { w.knee = v; }), null, 1, (it) => LKI.of(it.id));
+  lkChoices(wb, 'Feet', WARDROBE.feet, () => w.feet, live((v) => { w.feet = v; }), null, 2, (it) => LKI.of(it.id));
   lkChoices(wb, 'Shoes', SHOE_WAYS.map((c, i) => WI('shoe-' + i, ['White', 'Black', 'Team', 'Volt', 'Classic', 'Royal', 'Orange', 'Pink', 'Gold'][i], i, i === 8 ? { free: false, wins: UNLOCK_WINS.shoe } : {})), () => d.shoe,
     rebuild((v) => { d.shoe = v; }), (it) => cssHex(home, SHOE_WAYS[it.v][0]));
   const fb = $('#lkFace'); fb.replaceChildren();
-  lkChoices(fb, 'Hair', HAIR_ORDER.map((i) => WI('hair-' + i, HAIR_CHOICES[i][0], i)), () => d.hair, rebuild((v) => { d.hair = v; }));
+  lkChoices(fb, 'Hair', HAIR_ORDER.map((i) => WI('hair-' + i, HAIR_CHOICES[i][0], i)), () => d.hair, rebuild((v) => { d.hair = v; }), null, undefined, (it) => LKI.hair(it.v));
   lkChoices(fb, 'Hair colour', HAIR_PALETTE.map(([label], i) => WI('hc-' + i, label, i)), () => d.hairCol, rebuild((v) => { d.hairCol = v; }), (it) => '#' + new THREE.Color(HAIR_PALETTE[it.v][1]).multiplyScalar(Math.min(1.3, HAIR_PALETTE[it.v][2])).getHexString());
-  if (d.sex === 'M') lkChoices(fb, 'Facial hair', FACIAL, () => d.facial, rebuild((v) => { d.facial = v; }));
+  if (d.sex === 'M') lkChoices(fb, 'Facial hair', FACIAL, () => d.facial, rebuild((v) => { d.facial = v; }), null, undefined, (it) => LKI.of(it.id));
   lkChoices(fb, 'Eyes', EYE_COLS.map(([label], i) => WI('eye-' + i, label, i)), () => d.eyeCol, live((v) => { d.eyeCol = v; }), (it) => (EYE_COLS[it.v][1] == null ? 'linear-gradient(135deg, #5a3a1e, #2f74c8)' : '#' + EYE_COLS[it.v][1].toString(16).padStart(6, '0')));
   if (LK.tab === 'trophies') { renderAch(); dressMyLocker(); if (ACCT && ACCT.signedIn && (!LB.at || performance.now() - LB.at > 30000)) loadLeaderboard().then(() => { if (LK.tab === 'trophies') renderAch(); }); }
   const xb = $('#lkExtras'); xb.replaceChildren();
-  lkChoices(xb, 'Hat', WARDROBE.hat, () => x.hat, rebuild((v) => { x.hat = v; }));
+  lkChoices(xb, 'Hat', WARDROBE.hat, () => x.hat, rebuild((v) => { x.hat = v; }), null, undefined, (it) => LKI.of(it.id));
   if (x.hat) lkChoices(xb, 'Hat colour', HAT_COLS.map((c, i) => WI('hatc-' + i, ['White', 'Black', 'Team', 'Teal', 'Orange', 'Pink', 'Gold'][i], i, i === 6 ? { free: false, wins: UNLOCK_WINS.hat } : {})), () => x.hatCol, rebuild((v) => { x.hatCol = v; }), (it) => cssHex(home, HAT_COLS[it.v]));
   lkChoices(xb, 'Sunglasses', WARDROBE.shades, () => x.shades, rebuild((v) => { x.shades = v; }));
-  if (x.shades) lkChoices(xb, 'Sunglasses style', SHADES_STYLES.map((label, i) => WI('shst-' + i, label, i)), () => x.shadesStyle, rebuild((v) => { x.shadesStyle = v; }));
+  if (x.shades) lkChoices(xb, 'Sunglasses style', SHADES_STYLES.map((label, i) => WI('shst-' + i, label, i)), () => x.shadesStyle, rebuild((v) => { x.shadesStyle = v; }), null, undefined, (it) => LKI.of(it.id));
   if (x.shades) lkChoices(xb, 'Lenses', SHADES_MATS.map((m, i) => WI('lens-' + i, ['Blue', 'Fire', 'Silver', 'Green', 'Black', 'Rose', 'Gold mirror'][i], i, i === 6 ? { free: false, wins: UNLOCK_WINS.lens } : {})), () => x.shadesCol % SHADES_MATS.length, rebuild((v) => { x.shadesCol = v; }), (it) => '#' + SHADES_MATS[it.v].color.getHexString());
-  lkChoices(xb, 'Tattoo', WARDROBE.tattoo, () => x.tattoo, live((v) => { x.tattoo = v; }));
+  lkChoices(xb, 'Tattoo', WARDROBE.tattoo, () => x.tattoo, live((v) => { x.tattoo = v; }), null, undefined, (it) => LKI.of(it.id));
   if (x.tattoo) lkChoices(xb, 'Tattoo side', WARDROBE.side, () => x.tattooSide, live((v) => { x.tattooSide = v; }));
   lkChoices(xb, 'Earrings', [WI('ears-0', 'None', 0), WI('ears-1', 'Earrings', 1)], () => x.ears, rebuild((v) => { x.ears = v; }));
   lkChoices(xb, 'Nose', [WI('nose-0', 'None', 0), WI('nose-1', 'Nose stud', 1)], () => x.nose, rebuild((v) => { x.nose = v; }));
   lkChoices(xb, 'Navel', [WI('navel-0', 'None', 0), WI('navel-1', 'Navel ring', 1)], () => x.navel, rebuild((v) => { x.navel = v; }));
-  if (x.ears || x.nose || x.navel) lkChoices(xb, 'Metal', WARDROBE.metal, () => x.metal, rebuild((v) => { x.metal = v; }));
+  if (x.ears || x.nose || x.navel) lkChoices(xb, 'Metal', WARDROBE.metal, () => x.metal, rebuild((v) => { x.metal = v; }), (it) => (it.v ? 'linear-gradient(135deg, #f6dc8a, #c7901a)' : 'linear-gradient(135deg, #f4f6f8, #8d96a3)'));
   lkChoices(xb, 'Arm sleeve', WARDROBE.gearSide, () => x.armSleeve, live((v) => { x.armSleeve = v; }));
   lkChoices(xb, 'Shoulder tape', WARDROBE.gearSide, () => x.tape, live((v) => { x.tape = v; }));
   lkChoices(xb, 'Finger tape', WARDROBE.gearSide, () => x.fingers, live((v) => { x.fingers = v; }));
@@ -7191,6 +7330,7 @@ function frame(t) {
   gradePass.uniforms.uTime.value = (t % 1000) / 1000;
   WIND.value = (t / 1000) % 3600;
   ledTex.offset.x = (t / 60000) % 1;
+  if (BEACH && CLOUDS.length) for (const c of CLOUDS) { c.userData.a += rdt * 0.0025; c.position.x = Math.cos(c.userData.a) * c.userData.r; c.position.z = Math.sin(c.userData.a) * c.userData.r; } // clouds drift
   if (NET.want) netTick();
   composer.render();
 }
@@ -7399,6 +7539,87 @@ freezeStatics();
   swayMesh(PT.trunk, new THREE.MeshStandardMaterial({ map: barkTex, roughness: 0.95 }));
   swayMesh(PT.nut, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
   swayMesh(PT.frond, new THREE.MeshStandardMaterial({ map: leafTex, vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.75 }), leafTex);
+  // ---- behind the near end (what you see once the teams switch ends): a boardwalk on posts, grassy dunes behind it,
+  // and a row of beach houses and apartment blocks. Merged into a few vertex-coloured meshes; nothing casts a shadow.
+  {
+    const wood = [], walls = [], roofs = [], grass = [];
+    const box = (list, w, h, d, x, y, z, hex, ry = 0) => list.push(colAttr(new THREE.BoxGeometry(w, h, d).rotateY(ry).translate(x, y, z), hex));
+    // the boardwalk: a plank deck 3.6 m wide along x at z = 31, half a metre up, a rail on the court side, lamps and benches
+    const BZ = 31, DECK = 0x9b7a55;
+    for (let x = -76; x < 76; x += 8) box(wood, 8.02, 0.12, 3.6, x + 4, 0.55, BZ, (x / 8) % 2 ? DECK : 0x947350);
+    for (let x = -76; x <= 76; x += 4) for (const dz of [-1.6, 1.6]) box(wood, 0.16, 0.6, 0.16, x, 0.27, BZ + dz, 0x6e5539);
+    for (let x = -76; x <= 76; x += 2.5) box(wood, 0.09, 0.95, 0.09, x, 1.08, BZ - 1.72, 0x7a5d3e);
+    box(wood, 152, 0.08, 0.12, 0, 1.52, BZ - 1.72, 0x8a6a46); box(wood, 152, 0.06, 0.1, 0, 1.08, BZ - 1.72, 0x8a6a46);
+    for (let x = -66; x <= 66; x += 22) { // lamp posts: a dark pole and a white globe; a bench between each pair
+      box(wood, 0.1, 3.6, 0.1, x, 2.4, BZ + 1.5, 0x2b2f36); wood.push(colAttr(new THREE.SphereGeometry(0.22, 10, 8).translate(x, 4.3, BZ + 1.5), 0xf4f1e6));
+      box(wood, 1.8, 0.08, 0.45, x + 11, 1.05, BZ + 1.25, 0x7e5f3f); box(wood, 1.8, 0.45, 0.07, x + 11, 1.3, BZ + 1.5, 0x7e5f3f);
+      for (const e of [-0.8, 0.8]) box(wood, 0.07, 0.45, 0.4, x + 11 + e, 0.83, BZ + 1.25, 0x2b2f36);
+    }
+    for (const x of [-30, 30]) for (let k = 0; k < 4; k++) box(wood, 2.2, 0.12, 0.6, x, 0.12 + k * 0.12, BZ - 2.1 - k * 0.6, DECK); // steps down to the sand
+    // dunes: long soft mounds behind the boardwalk, sand-coloured, with tufts of marram grass on their crests
+    const dune = (x, z, sx, sy, sz) => { sy *= 0.72; const g = new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(sx, sy, sz).translate(x, -0.2, z); wood.push(colAttr(g, 0xd6bf94));
+      for (let k = 0; k < sx * 1.6; k++) { const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * 0.75, gx = x + Math.cos(a) * r * sx, gz = z + Math.sin(a) * r * sz;
+        const gy = sy * Math.sqrt(Math.max(0, 1 - r * r)) - 0.25, h = 0.5 + Math.random() * 0.5;
+        grass.push(colAttr(new THREE.ConeGeometry(0.22 + Math.random() * 0.15, h, 5).translate(gx, gy + h / 2, gz), Math.random() < 0.5 ? 0x8f9a5a : 0xa9a36b)); } };
+    for (const [x, z, sx, sy, sz] of [[-62, 40, 14, 3.2, 6], [-40, 42, 12, 4.2, 6.5], [-18, 39, 11, 2.8, 5], [2, 43, 15, 4.6, 7], [24, 40, 11, 3.0, 5.5],
+      [44, 42, 13, 4.0, 6], [66, 40, 12, 3.4, 6], [-52, 47, 16, 3.6, 6], [14, 49, 18, 3.4, 6], [56, 48, 15, 3.2, 6]]) dune(x, z, sx, sy, sz);
+    // beach houses (two storeys, pitched roofs, pastel siding) and apartment blocks (four to seven storeys) behind the dunes
+    // a box's walls tile the window texture once per 3 m bay and storey; its top and bottom take the plain corner
+    const winUV = (geo, w, h, d) => { const uv = geo.attributes.uv;
+      for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) { const i = f * 4 + k, u = uv.getX(i), v = uv.getY(i);
+        if (f === 2 || f === 3) uv.setXY(i, 0.02, 0.02); else uv.setXY(i, u * Math.max(1, Math.round((f < 2 ? d : w) / 3)), v * Math.max(1, Math.round(h / 3))); }
+      return geo; };
+    const PASTEL = [0xf4e7c6, 0xcfe6ee, 0xf3d3c4, 0xe3efd6, 0xf6f1e8, 0xd9d6f0, 0xf2dc9b, 0xbfe0dc];
+    const ROOF = [0x7d5a4a, 0x55606e, 0x9a4d3a, 0x3f5d6b, 0x8a7d6b];
+    let n = 0;
+    const house = (x, z, w, d, ry) => {
+      const h = 6.2, c = PASTEL[n++ % PASTEL.length];
+      walls.push(winUV(colAttr(new THREE.BoxGeometry(w, h, d), c), w, h, d).rotateY(ry).translate(x, h / 2, z));
+      const roof = new THREE.CylinderGeometry(0.01, 1, 1, 4, 1).rotateY(Math.PI / 4).scale(w * 0.75, 2.4, d * 0.75).translate(0, h + 1.2, 0); // a hip roof
+      roofs.push(colAttr(roof.rotateY(ry).translate(x, 0, z), ROOF[n % ROOF.length]));
+      box(roofs, 0.5, 1.6, 0.5, x + w * 0.25, h + 1.6, z, 0xd9d4cc, ry); // a chimney
+    };
+    const block = (x, z, w, d, floors) => {
+      const h = floors * 3, c = PASTEL[(n++ * 3) % PASTEL.length];
+      walls.push(winUV(colAttr(new THREE.BoxGeometry(w, h, d), c), w, h, d).translate(x, h / 2, z));
+      roofs.push(colAttr(new THREE.BoxGeometry(w + 0.4, 0.5, d + 0.4).translate(x, h + 0.25, z), 0xbfc4c9));
+      for (let f = 1; f < floors; f++) box(roofs, w + 0.6, 0.15, 1.2, x, f * 3, z - d / 2 - 0.6, 0xf2f3f4); // balconies facing the sea
+    };
+    for (let x = -82; x <= 82; x += 11 + Math.random() * 5) {
+      const z = 53 + Math.random() * 6;
+      if (Math.abs(x) > 24 && Math.random() < 0.25) block(x, z + 8, 12 + Math.random() * 6, 10, 3 + ((Math.random() * 3) | 0));
+      else house(x, z, 7 + Math.random() * 3, 7 + Math.random() * 2, (Math.random() - 0.5) * 0.3);
+    }
+    for (let x = -110; x <= 110; x += 20 + Math.random() * 12) block(x, 108 + Math.random() * 14, 14 + Math.random() * 8, 12, 5 + ((Math.random() * 5) | 0)); // the town's taller blocks, further back
+    { const town = add(new THREE.Mesh(new THREE.PlaneGeometry(300, 100), new THREE.MeshStandardMaterial({ color: 0xc4b896, roughness: 1 })), false, false); town.rotation.x = -Math.PI / 2; town.position.set(0, -0.02, 135); } // the ground they stand on, past the sand
+    const winTex = canvasTex(64, 64, (g, w, h) => { // one floor, one bay: siding with a window (white = the vertex colour shows)
+      g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h);
+      g.fillStyle = 'rgba(0,0,0,0.06)'; for (let y = 0; y < h; y += 6) g.fillRect(0, y, w, 1);
+      g.fillStyle = '#f7f7f7'; g.fillRect(14, 14, 36, 32); g.fillStyle = '#3d5466'; g.fillRect(17, 17, 30, 26);
+      g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(17, 17, 30, 8); g.fillStyle = '#f7f7f7'; g.fillRect(31, 17, 2, 26);
+    });
+    winTex.wrapS = winTex.wrapT = THREE.RepeatWrapping;
+    const M = (geoList, mat) => { if (!geoList.length) return; const m = add(new THREE.Mesh(mergeAll(geoList), mat), false, false); m.frustumCulled = false; };
+    M(walls, new THREE.MeshStandardMaterial({ map: winTex, vertexColors: true, roughness: 0.85 }));
+    M([...wood, ...roofs], new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
+    M(grass, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+  }
+  // clouds: soft white puffs drawn once and set round the sky dome, drifting slowly with the breeze (updateClouds)
+  {
+    const cloudTex = canvasTex(256, 128, (g, w, h) => {
+      for (let k = 0; k < 16; k++) { const x = 40 + Math.random() * 176, y = 70 + (Math.random() - 0.5) * 30, r = 22 + Math.random() * 30;
+        const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,0.95)'); gr.addColorStop(0.6, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); }
+      const shade = g.createLinearGradient(0, 40, 0, 128); shade.addColorStop(0, 'rgba(0,0,0,0)'); shade.addColorStop(1, 'rgba(120,140,170,0.25)');
+      g.globalCompositeOperation = 'source-atop'; g.fillStyle = shade; g.fillRect(0, 0, w, h);
+    });
+    for (let k = 0; k < 11; k++) {
+      const a = (k / 11) * Math.PI * 2 + Math.random() * 0.4, r = 150 + Math.random() * 20, s = 30 + Math.random() * 28;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudTex, fog: false, depthWrite: false, transparent: true, opacity: 0.85 + Math.random() * 0.15 }));
+      sp.scale.set(s, s * 0.45, 1); sp.position.set(Math.cos(a) * r, 34 + Math.random() * 36, Math.sin(a) * r); sp.renderOrder = -1;
+      sp.material.rotation = (Math.random() - 0.5) * 0.1; sp.userData.a = a; sp.userData.r = r; B.add(sp); CLOUDS.push(sp);
+    }
+  }
   // aluminium bleachers down both sides and behind the far end, with a summer crowd
   const alu = new THREE.MeshStandardMaterial({ color: 0xaab3bd, roughness: 0.35, metalness: 0.7 }), frame = new THREE.MeshStandardMaterial({ color: 0x5b636e, roughness: 0.5, metalness: 0.6 });
   const fans = [];
