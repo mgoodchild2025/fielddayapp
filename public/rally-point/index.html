@@ -410,7 +410,7 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
     </div>
     <div class="lk-tab" data-tab="wear" hidden>
       <div class="opt"><span class="lbl" id="lkCourtLbl">Outfit for</span><div class="seg" id="lkCourt" role="group" aria-labelledby="lkCourtLbl"><button type="button" data-v="indoor">Indoors</button><button type="button" data-v="beach">The beach</button></div></div>
-      <div class="chips"><button type="button" id="lkUndies" aria-pressed="false">Down to underwear</button></div>
+      <p class="lk-note">Tap a selected top, bottoms, socks or shoes again to take it off.</p>
       <div id="lkWear"></div>
     </div>
     <div class="lk-tab" data-tab="face" hidden><div id="lkFace"></div><div class="opt"><span class="lbl">Features</span><div class="mixer lk-body" id="lkFaceSliders"></div></div></div>
@@ -1280,7 +1280,12 @@ const ACC_COLS = [0x111216, 0xf2f3f5, null, 0x2a5bd7, 0xe8508a, 0xd9b48f];
 const teamCol = (team, hex) => hex ?? (team.kitTrim ?? team.color);
 // hair (any style on anyone: the pieces are skinned by bone name, so they follow either head), its colour (the hair texture
 // is dark, so each colour carries the lift it needs to read true), eyes and facial hair. null = shaved.
-const HAIR_CHOICES = [['Long', 'hair_long'], ['Buns', 'hair_buns'], ['Short crop', 'hair_buzzedfemale'], ['Side part', 'hair_simpleparted'], ['Buzz cut', 'hair_buzzed'], ['Shaved', null]];
+// [label, hair piece file, scalp shell thickness (m, 0 = none), style built here]. Saved by index, so new styles go on the
+// end; HAIR_ORDER is how the Locker room lists them.
+const HAIR_CHOICES = [['Long', 'hair_long', 0], ['Buns', 'hair_buns', 0], ['Short crop', 'hair_buzzedfemale', 0.004], ['Side part', 'hair_simpleparted', 0.006],
+  ['Buzz cut', null, 0.0025], ['Shaved', null, 0], ['Pixie', null, 0.011, 'pixie'], ['Ponytail', null, 0.006, 'pony'], ['High ponytail', null, 0.006, 'high'],
+  ['Braid', null, 0.006, 'braid'], ['Top bun', null, 0.007, 'bun']];
+const HAIR_ORDER = [0, 7, 8, 9, 1, 10, 6, 2, 3, 4, 5];
 const hairDefault = (sex) => (sex === 'M' ? 3 : 0);
 const HAIR_PALETTE = [['Dark brown', 0x2a1a10, 1], ['Black', 0x0f0d0c, 1], ['Brown', 0x5a3a20, 1.15], ['Auburn', 0x7a3218, 1.35], ['Light brown', 0x8a5a30, 1.3],
   ['Dark blond', 0xcfa25e, 1.8], ['Golden', 0xf0cf86, 1.9], ['Platinum', 0xf6e6b8, 1.3], ['Grey', 0xb8b8b8, 1.6], ['Red', 0xc0281e, 1.7],
@@ -1297,6 +1302,83 @@ function faceLm(tpl) {
   eyes.geometry.computeBoundingBox(); const b = eyes.geometry.boundingBox, p = eyes.geometry.attributes.position;
   let x0 = 9, x1 = -9; for (let i = 0; i < p.count; i++) { const x = p.getX(i); if (x > 0) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); } }
   return (tpl.face = { eyeY: (b.min.y + b.max.y) / 2, eyeZ: (b.min.z + b.max.z) / 2, eyeX: (x0 + x1) / 2 });
+}
+// ---- hair that fits any head: a shell cut from the model's own scalp (the body mesh's head triangles above a hairline that
+// clears the face and ears), pushed out along the normals. It fills the gaps the side-part piece leaves, is the buzz cut and
+// pixie on its own, and is the base of the ponytails, braid and top bun.
+const SCALP = new Map();
+function bodyOf(tpl) { let b = null; tpl.scene.traverse((o) => { if (o.isSkinnedMesh && /Superhero/i.test(o.material.name)) b = o; }); return b; }
+function scalpGeo(tpl, thick, fringe = 0) {
+  const key = (tpl === MODELS.M ? 'M' : 'F') + thick + ':' + fringe;
+  if (SCALP.has(key)) return SCALP.get(key);
+  const g = bodyOf(tpl).geometry, P = g.attributes.position, N = g.attributes.normal, eyeY = faceLm(tpl).eyeY;
+  const ok = (i) => {
+    const y = P.getY(i), z = P.getZ(i), ax = Math.abs(P.getX(i));
+    if (y < eyeY - 0.09 || ax > 0.12) return false;
+    let hl = lerp(eyeY + 0.05 - fringe, eyeY - 0.07, smooth01((0.05 - z) / 0.1)); // the forehead at the front, the nape at the back
+    if (ax > 0.055 && z > -0.035 && z < 0.06) hl = Math.max(hl, eyeY + 0.012);       // round the ears
+    return y > hl;
+  };
+  const tri = g.index ? g.index.array : [...Array(P.count).keys()], pos = [], nor = [];
+  for (let k = 0; k < tri.length; k += 3) {
+    if (!ok(tri[k]) || !ok(tri[k + 1]) || !ok(tri[k + 2])) continue;
+    for (const i of [tri[k], tri[k + 1], tri[k + 2]]) { pos.push(P.getX(i) + N.getX(i) * thick, P.getY(i) + N.getY(i) * thick, P.getZ(i) + N.getZ(i) * thick); nor.push(N.getX(i), N.getY(i), N.getZ(i)); }
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  SCALP.set(key, out); return out;
+}
+// the back of the head on the midline at a height (bind pose), and the top of the skull
+function headBack(tpl, y) {
+  const P = bodyOf(tpl).geometry.attributes.position; let z = 9;
+  for (let i = 0; i < P.count; i++) if (Math.abs(P.getX(i)) < 0.012 && Math.abs(P.getY(i) - y) < 0.008) z = Math.min(z, P.getZ(i));
+  return new V3(0, y, z);
+}
+// hair: the palette colour with fine strands (no texture: the shell and tails have no hair UVs)
+function hairMat(me) {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.58, metalness: 0 });
+  m.color.setHex(HAIR_PALETTE[me.hairCol % HAIR_PALETTE.length][1]).multiplyScalar(0.9);
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vHP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHP = position;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vHP;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\nfloat st = 0.5 + 0.5 * sin(atan(vHP.x, vHP.z) * 230.0 + vHP.y * 55.0 + sin(vHP.y * 90.0) * 2.0);\ndiffuseColor.rgb *= 0.78 + 0.22 * st;');
+  };
+  m.customProgramCacheKey = () => 'rp-hair';
+  return m;
+}
+// a tapered tube along points (a ponytail or braid); bumps > 0 plaits it
+function tailGeo(points, r0, r1, bumps = 0, seg = 48, rad = 12) {
+  const curve = new THREE.CatmullRomCurve3(points), geo = new THREE.TubeGeometry(curve, seg, 1, rad, false), P = geo.attributes.position, v = new V3();
+  for (let i = 0; i <= seg; i++) {
+    const u = i / seg, c = curve.getPointAt(u);
+    let r = lerp(r0, r1, Math.pow(u, 1.3)) * (u < 0.1 ? lerp(0.7, 1, u / 0.1) : 1);
+    if (bumps) r *= 1 + 0.24 * Math.abs(Math.sin(u * Math.PI * bumps));
+    for (let j = 0; j <= rad; j++) { const k = i * (rad + 1) + j; v.fromBufferAttribute(P, k).sub(c).multiplyScalar(r).add(c); P.setXYZ(k, v.x, v.y, v.z); }
+  }
+  geo.computeVertexNormals(); return geo;
+}
+function addHairStyle(inner, bones, tpl, choice, me) {
+  const [, , thick, kind] = choice; if (!thick && !kind) return null;
+  inner.updateMatrixWorld(true);
+  const g = new THREE.Group(), mat = hairMat(me), eyeY = faceLm(tpl).eyeY, band = new THREE.MeshStandardMaterial({ color: 0x15161b, roughness: 0.5 });
+  g.add(new THREE.Mesh(scalpGeo(tpl, thick, kind === 'pixie' ? 0.018 : 0), mat));
+  const tail = (y, pts, r0, r1, bumps) => {
+    const b = headBack(tpl, y), root = b.clone().add(new V3(0, 0, 0.01));
+    const P = pts.map(([dy, dz]) => root.clone().add(new V3(0, dy, dz)));
+    g.add(new THREE.Mesh(tailGeo([root, ...P], r0, r1, bumps), mat));
+    const tie = new THREE.Mesh(new THREE.TorusGeometry(r0 * 0.78, 0.006, 6, 16), band);
+    const dir = P[0].clone().sub(root).normalize(); tie.position.copy(root).addScaledVector(dir, 0.012); tie.quaternion.setFromUnitVectors(new V3(0, 0, 1), dir); g.add(tie);
+  };
+  if (kind === 'pony') tail(eyeY + 0.035, [[-0.03, -0.045], [-0.11, -0.075], [-0.22, -0.07], [-0.29, -0.05]], 0.026, 0.006);
+  else if (kind === 'high') tail(eyeY + 0.1, [[0.02, -0.04], [-0.05, -0.1], [-0.16, -0.12], [-0.25, -0.1]], 0.026, 0.006);
+  else if (kind === 'braid') tail(eyeY - 0.015, [[-0.04, -0.035], [-0.14, -0.06], [-0.26, -0.06], [-0.38, -0.04]], 0.022, 0.008, 22);
+  else if (kind === 'bun') {
+    const b = headBack(tpl, eyeY + 0.1), bun = new THREE.Mesh(new THREE.SphereGeometry(0.045, 20, 14), mat);
+    bun.scale.set(1, 0.85, 0.95); bun.position.set(0, b.y + 0.035, b.z + 0.012); g.add(bun);
+  }
+  g.traverse((o) => { if (o.isMesh) { o.castShadow = true; } });
+  inner.add(g); g.updateMatrixWorld(true); bones.Head.attach(g);
+  return g;
 }
 // your player's eyes: scaled about each eye's centre, and the iris tinted (only the darker, coloured part of the texture)
 function eyeMaterial(base) {
@@ -1600,8 +1682,9 @@ vec3 faceShape(vec3 p) {
 const KIT_GLSL = `
   float y = vBind.y, ax = abs(vBind.x);
   // what's worn: the team's standard kit for the court, or your own player's choices (uStyle/uStyle2, the Locker room).
-  // uStyle: top, bottom, socks; uStyle2: underwear (the Locker room's try-on view), knee pads, feet. 0 = team standard.
-  bool undies = uStyle2.x > 0.5, bare = undies || uStyle2.z > 1.5 || (uStyle2.z < 0.5 && uBeach > 0.5);
+  // uStyle: top, bottom, socks; uStyle2: (unused), knee pads, feet. 0 = team standard; -1 top or bottoms = taken off
+  // (underwear: a bra and bikini briefs for the women, briefs for the men).
+  bool bare = uStyle2.z > 1.5 || (uStyle2.z < 0.5 && uBeach > 0.5);
   if (!bare && y < uLm1.w + 0.005) discard; // the foot lives inside the shoe (bare on sand)
   float pelvisY = uLm1.x + (uLm2.w > 0.5 ? 0.075 : 0.1), thighY = uLm1.y, kneeY = uLm1.z, footY = uLm1.w;
   float neckY = uLm2.x, sp2Y = uLm2.y, shX = uLm2.z; bool fem = uLm2.w > 0.5;
@@ -1611,26 +1694,29 @@ const KIT_GLSL = `
   // 8 no shirt (men; a woman's is the sports bra), 9 underwear bra. Bottoms: 1 short spandex, 2 mid-thigh, 3 long shorts,
   // 4 bikini bottoms (women's), 5 leggings, 6 briefs, 7 boxer briefs. Socks: 1 none, 2 ankle, 3 crew, 4 knee-high.
   float tp = uStyle.x, bt = uStyle.y, sc = uStyle.z, kp = uStyle2.y;
-  if (tp < 0.5) tp = fem ? (uBeach > 0.5 ? 6.0 : 1.0) : (uBeach > 0.5 ? 4.0 : 3.0);
+  if (tp < -0.5) tp = fem ? 9.0 : 8.0;
+  else if (tp < 0.5) tp = fem ? (uBeach > 0.5 ? 6.0 : 1.0) : (uBeach > 0.5 ? 4.0 : 3.0);
   if (!fem && tp > 5.5 && tp < 6.5) tp = 4.0;
   if (fem && tp > 7.5 && tp < 8.5) tp = 6.0;
-  if (undies) tp = fem ? 9.0 : 8.0;
-  if (bt < 0.5) bt = fem ? 1.0 : 2.0;
+  if (bt < -0.5) bt = fem ? 6.0 : 7.0;
+  else if (bt < 0.5) bt = fem ? 1.0 : 2.0;
   if (!fem && bt > 3.5 && bt < 4.5) bt = 1.0;
-  if (undies) bt = fem ? 6.0 : 7.0;
+  bool undies = bt > 5.5; // the bottoms are underwear (no piping, maker's mark or leg sleeve)
   if (sc < 0.5) sc = uBeach > 0.5 ? 1.0 : 3.0;
   if (kp < 0.5) kp = uBeach > 0.5 ? 1.0 : 2.0;
-  if (bare) { sc = 1.0; kp = 1.0; }
+  if (bare) sc = 1.0;
   vec3 under = vec3(0.075, 0.08, 0.1);
   float shortsBottom = bt < 1.5 ? thighY - 0.1 : bt < 2.5 ? mix(thighY, kneeY, 0.42) : bt < 3.5 ? kneeY + 0.07 : bt < 4.5 ? thighY - 0.035
-    : bt < 5.5 ? footY + 0.1 : bt < 6.5 ? thighY - 0.045 : thighY - 0.13;
+    : bt < 5.5 ? footY + 0.1 : bt < 6.5 ? thighY - 0.03 : thighY - 0.04; // 6 bikini briefs, 7 men's briefs
   float sockTop = sc < 1.5 ? -1.0 : sc < 2.5 ? footY + 0.07 : sc < 3.5 ? footY + 0.13 : kneeY - 0.07;
   if (sockTop > 0.0 && y < footY + 0.035) { kc = y < 0.022 ? vec3(0.1, 0.11, 0.15) : vec3(0.95, 0.96, 0.98); on = 1.0; }
   else if (y < sockTop) { kc = vec3(0.92, 0.93, 0.95); on = 1.0; }
   else if (!undies && sideOn(uGear.z, vBind.x) && y < shortsBottom + 0.01 && ax < 0.45) { kc = uTight; on = 1.0; } // a full-length sleeve on one leg (legs stand apart in the bind pose; the hands are far above)
   float shortsTop = pelvisY + (fem ? 0.045 : 0.03); // high enough to cover the model's own underwear band (it showed on the sand)
-  if (y <= shortsTop && y > shortsBottom) { kc = undies ? under : uShorts; on = 1.0; }
-  if (!undies && y <= shortsTop && y > shortsBottom && y < shortsBottom + 0.014 && uGear.w > 0.5) kc = uTrim; // hem piping
+  // briefs and bikini bottoms: the leg opening rises from the inner thigh to the hip (bind pose: the legs stand apart)
+  float cut = (bt > 3.5 && bt < 4.5) || (bt > 5.5 && bt < 6.5) ? 0.6 * max(0.0, ax - 0.04) : bt > 6.5 ? 0.35 * max(0.0, ax - 0.04) : 0.0;
+  if (y <= shortsTop && y > shortsBottom + cut) { kc = undies ? under : uShorts; on = 1.0; }
+  if (!undies && y <= shortsTop && y > shortsBottom + cut && y < shortsBottom + cut + 0.014 && uGear.w > 0.5) kc = uTrim; // hem piping
   if (kp > 1.5 && abs(y - kneeY) < 0.055) { kc = vec3(0.08, 0.09, 0.12); on = 1.0; } // knee pads, over shorts or leggings
   // jersey: crew neck; a sports bra ends under the bust (bare midriff), scoops at the front and carries on over the
   // shoulders as straps; a muscle tank is sleeveless, wide over the shoulders, with a low crew neck
@@ -2084,6 +2170,7 @@ function makeModelPlayer(team, i, me = isMe(team, i) ? ME : null) {
       (bodyMesh?.parent || inner).add(mesh);
     });
   }
+  if (me) addHairStyle(inner, bones, tpl, HAIR_CHOICES[me.hair % HAIR_CHOICES.length], me);
   const shoes = addShoes(inner, bones, gear.shoe[0], gear.shoe[1], gear.shoe[2]);
   const shades = me && !me.extras.shades ? null : addSunglasses(inner, bones, me ? me.extras.shadesCol : i * 2 + team.idx * 3); // worn on the sand
   const bottle = addHandBottle(inner, bones, tpl), towel = addHandTowel(inner, bones, tpl);
@@ -2093,25 +2180,25 @@ function makeModelPlayer(team, i, me = isMe(team, i) ? ME : null) {
   g.scale.setScalar(M ? 1.0 + ((i * 37 + team.idx * 11) % 5) / 100 : 0.97 + ((i * 37 + team.idx * 11) % 4) / 100);
   scene.add(g);
   const mesh = { g, rig: { inner, bones, tpl, shoes, shades, bottle, towel, belly, hat, anim: makeMixer(inner, sex) } };
-  if (me) { mesh.rig.vis = (beach, undies) => meVisibility(me, beach, undies); applyMeLook(mesh, me); }
+  if (me) { mesh.rig.vis = (beach) => meVisibility(me, beach); applyMeLook(mesh, me); }
   return mesh;
 }
 // what shows of your player's extras on each court: shoes unless barefoot, sunglasses as chosen, the navel ring where the
 // midriff is bare (a sports bra, a crop top, no shirt, or in underwear)
-function meVisibility(me, beach, undies = false) {
+function meVisibility(me, beach) {
   const w = me.wear[beach ? 'beach' : 'indoor'], fem = me.sex === 'F';
-  const top = undies ? (fem ? 6 : 8) : w.top || (fem ? (beach ? 6 : 1) : (beach ? 4 : 3));
-  const bareFeet = undies || w.feet === 2 || (w.feet === 0 && beach);
+  const top = w.top === -1 ? (fem ? 6 : 8) : w.top || (fem ? (beach ? 6 : 1) : (beach ? 4 : 3)); // -1: down to underwear
+  const bareFeet = w.feet === 2 || (w.feet === 0 && beach);
   return { shoes: !bareFeet, shades: me.extras.shades === 2 || (me.extras.shades === 1 && beach), belly: [5, 6, 8].includes(top), hat: true };
 }
 // your player's body sliders, skin, height and wardrobe on a built player (live, as the Locker room's controls change).
-// court/undies default to the match; the Locker room passes the court being dressed and its underwear view.
-function applyMeLook(mesh, me, beach = BEACH, undies = false) {
+// the court defaults to the match's; the Locker room passes the court being dressed.
+function applyMeLook(mesh, me, beach = BEACH) {
   const b = me.body, sv = (v) => (v - 0.5) * 2, [tex, tint] = skinTone(me.skin), w = me.wear[beach ? 'beach' : 'indoor'], x = me.extras;
   mesh.g.traverse((o) => {
     const u = o.material?.userData?.kit; if (!u) return;
     u.uBody.value.set(sv(b.chest), sv(b.weight), sv(b.muscle), sv(b.butt)); u.uBody2.value.set(sv(b.hips), sv(b.shoulders), 0, 0);
-    u.uStyle.value.set(w.top, w.bottom, w.socks, 0); u.uStyle2.value.set(undies ? 1 : 0, w.knee, w.feet, 0);
+    u.uStyle.value.set(w.top, w.bottom, w.socks, 0); u.uStyle2.value.set(0, w.knee, w.feet, 0);
     u.uGear.value.x = x.armSleeve; u.uGear.value.y = x.tape; u.uGear.value.z = x.legSleeve;
     u.uGear2.value.x = x.fingers; u.uGear2.value.y = x.tattoo; u.uGear2.value.z = x.tattooSide;
     const f = me.face, fl = faceLm(mesh.rig.tpl), hc = new THREE.Color(HAIR_PALETTE[me.hairCol % HAIR_PALETTE.length][1]);
@@ -2126,7 +2213,7 @@ function applyMeLook(mesh, me, beach = BEACH, undies = false) {
     e.uEyeC.value.set(fl.eyeX, fl.eyeY, fl.eyeZ - 0.012); e.uEyeS.value = lerp(0.86, 1.14, me.face.eyes);
     e.uIrisOn.value = ic == null ? 0 : 1; if (ic != null) e.uIris.value.setHex(ic);
   });
-  const r = mesh.rig, v = r.vis?.(beach, undies);
+  const r = mesh.rig, v = r.vis?.(beach);
   if (v) { for (const sh of r.shoes || []) sh.visible = v.shoes; if (r.shades) r.shades.visible = v.shades; if (r.belly) r.belly.visible = v.belly; }
   mesh.g.scale.setScalar((me.sex === 'M' ? 1.0 : 0.97) * lerp(0.92, 1.08, b.height));
 }
@@ -5728,7 +5815,7 @@ $('#teamsMenu').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e
 // ---------------------------------------------------------------- the Locker room: your own player on a turntable in front
 // of the lockers, cycling through poses, with sliders for their body. Saved on this device (ME); on Done they take their
 // place on your team. The game waits (frame() hands the screen over) while it's open.
-const LK = { open: false, scene: null, cam: null, pl: null, yaw: 0.6, drag: null, draft: null, pose: 0, poseT: 0, tab: 'body', court: 'indoor', undies: false, beachU: { value: 0 }, zoom: 0, faceT: 0 };
+const LK = { open: false, scene: null, cam: null, pl: null, yaw: 0.6, drag: null, draft: null, pose: 0, poseT: 0, tab: 'body', court: 'indoor', beachU: { value: 0 }, zoom: 0, faceT: 0 };
 const LK_SLIDERS = [['height', 'Height', 'Short', 'Tall'], ['weight', 'Build', 'Thin', 'Thick'], ['muscle', 'Muscle', 'Lean', 'Muscular'],
   ['chest', 'Chest', 'Flat', 'Full'], ['shoulders', 'Shoulders', 'Narrow', 'Broad'], ['hips', 'Hips', 'Narrow', 'Wide'], ['butt', 'Butt', 'Flat', 'Full']];
 const LK_POSES = ['fold', 'peace', 'reach', 'head', 'cross', 'idle'];
@@ -5783,7 +5870,7 @@ function lockerTarget(pose) {
   return { T, CT };
 }
 const lkBeach = () => LK.court === 'beach';
-const lkLook = () => { LK.beachU.value = lkBeach() ? 1 : 0; applyMeLook(LK.pl.mesh, LK.draft, lkBeach(), LK.undies); };
+const lkLook = () => { LK.beachU.value = lkBeach() ? 1 : 0; applyMeLook(LK.pl.mesh, LK.draft, lkBeach()); };
 function makeLockerPlayer() {
   const cur = LK.pl?.cur, pose = LK.pl;
   if (LK.pl) disposeMesh(LK.pl.mesh);
@@ -5795,7 +5882,7 @@ function makeLockerPlayer() {
   lkLook();
 }
 // a row of choices from the wardrobe: only what this player type wears, locked items shown but not pickable
-function lkChoices(box, label, items, get, set, swatch) {
+function lkChoices(box, label, items, get, set, swatch, off) {
   const opt = document.createElement('div'); opt.className = 'opt';
   const lb = document.createElement('span'); lb.className = 'lbl'; lb.textContent = label; lb.id = 'lk-' + label.replace(/\W+/g, '');
   const row = document.createElement('div'); row.className = 'chips'; row.setAttribute('role', 'group'); row.setAttribute('aria-labelledby', lb.id);
@@ -5804,7 +5891,7 @@ function lkChoices(box, label, items, get, set, swatch) {
     const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', String(get() === it.v));
     if (swatch) { const dot = document.createElement('span'); dot.className = 'sw'; dot.style.background = swatch(it); b.append(dot); }
     b.append(owned(it) ? it.label : `🔒 ${it.label}`); b.disabled = !owned(it);
-    b.addEventListener('click', () => { set(it.v); renderLockerTabs(); });
+    b.addEventListener('click', () => { set(off !== undefined && get() === it.v ? off : it.v); renderLockerTabs(); });
     row.append(b);
   }
   opt.append(lb, row); box.append(opt);
@@ -5816,19 +5903,18 @@ function renderLockerTabs() {
   $('#lkTabs').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tab === LK.tab)));
   document.querySelectorAll('.lk-tab').forEach((t) => { t.hidden = t.dataset.tab !== LK.tab; });
   $('#lkCourt').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === LK.court)));
-  $('#lkUndies').setAttribute('aria-pressed', String(LK.undies));
   const live = (fn) => (v) => { fn(v); lkLook(); };          // a shader change: no rebuild
   const rebuild = (fn) => (v) => { fn(v); makeLockerPlayer(); }; // a new piece to wear: rebuild the player
   const wb = $('#lkWear'); wb.replaceChildren();
-  lkChoices(wb, 'Top', WARDROBE.top, () => w.top, live((v) => { w.top = v; }));
-  lkChoices(wb, 'Bottoms', WARDROBE.bottom, () => w.bottom, live((v) => { w.bottom = v; }));
-  lkChoices(wb, 'Socks', WARDROBE.socks, () => w.socks, live((v) => { w.socks = v; }));
-  lkChoices(wb, 'Knee pads', WARDROBE.knee, () => w.knee, live((v) => { w.knee = v; }));
-  lkChoices(wb, 'Feet', WARDROBE.feet, () => w.feet, live((v) => { w.feet = v; }));
+  lkChoices(wb, 'Top', WARDROBE.top, () => w.top, live((v) => { w.top = v; }), null, -1); // -1: down to the bra (or bare-chested)
+  lkChoices(wb, 'Bottoms', WARDROBE.bottom, () => w.bottom, live((v) => { w.bottom = v; }), null, -1); // -1: down to briefs
+  lkChoices(wb, 'Socks', WARDROBE.socks, () => w.socks, live((v) => { w.socks = v; }), null, 1);
+  lkChoices(wb, 'Knee pads', WARDROBE.knee, () => w.knee, live((v) => { w.knee = v; }), null, 1);
+  lkChoices(wb, 'Feet', WARDROBE.feet, () => w.feet, live((v) => { w.feet = v; }), null, 2);
   lkChoices(wb, 'Shoes', SHOE_WAYS.map((c, i) => WI('shoe-' + i, ['White', 'Black', 'Team', 'Volt', 'Classic', 'Royal', 'Orange', 'Pink'][i], i)), () => d.shoe,
     rebuild((v) => { d.shoe = v; }), (it) => cssHex(home, SHOE_WAYS[it.v][0]));
   const fb = $('#lkFace'); fb.replaceChildren();
-  lkChoices(fb, 'Hair', HAIR_CHOICES.map(([label, file], i) => WI('hair-' + i, label, i)), () => d.hair, rebuild((v) => { d.hair = v; }));
+  lkChoices(fb, 'Hair', HAIR_ORDER.map((i) => WI('hair-' + i, HAIR_CHOICES[i][0], i)), () => d.hair, rebuild((v) => { d.hair = v; }));
   lkChoices(fb, 'Hair colour', HAIR_PALETTE.map(([label], i) => WI('hc-' + i, label, i)), () => d.hairCol, rebuild((v) => { d.hairCol = v; }), (it) => '#' + new THREE.Color(HAIR_PALETTE[it.v][1]).multiplyScalar(Math.min(1.3, HAIR_PALETTE[it.v][2])).getHexString());
   if (d.sex === 'M') lkChoices(fb, 'Facial hair', FACIAL, () => d.facial, rebuild((v) => { d.facial = v; }));
   lkChoices(fb, 'Eyes', EYE_COLS.map(([label], i) => WI('eye-' + i, label, i)), () => d.eyeCol, live((v) => { d.eyeCol = v; }), (it) => (EYE_COLS[it.v][1] == null ? 'linear-gradient(135deg, #5a3a1e, #2f74c8)' : '#' + EYE_COLS[it.v][1].toString(16).padStart(6, '0')));
@@ -5919,7 +6005,7 @@ function openLocker() {
   if (!LK.scene) buildLockerScene();
   LK.draft = copyMe(ME || ME_DEFAULT); LK.pose = 0; LK.poseT = 0;
   LK.open = true; $('#menu').hidden = true; $('#lockerMenu').hidden = false;
-  LK.tab = 'body'; LK.court = BEACH ? 'beach' : 'indoor'; LK.undies = false;
+  LK.tab = 'body'; LK.court = BEACH ? 'beach' : 'indoor';
   makeLockerPlayer(); renderLocker(); buildLockerSliders(); renderLockerTabs();
   $('.lk-panel').scrollTop = 0; $('#lkUse button').focus({ preventScroll: true });
 }
@@ -5941,7 +6027,6 @@ $('#lkUse').querySelectorAll('button').forEach((b) => b.addEventListener('click'
 $('#lkSex').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { if (LK.draft.sex === b.dataset.v) return; LK.draft.sex = b.dataset.v; LK.draft.hair = hairDefault(LK.draft.sex); if (LK.draft.sex === 'F') LK.draft.facial = 0; LK.pl.cur = null; makeLockerPlayer(); renderLocker(); renderLockerTabs(); }));
 $('#lkTabs').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { LK.tab = b.dataset.tab; renderLockerTabs(); $('.lk-panel').scrollTop = 0; }));
 $('#lkCourt').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { LK.court = b.dataset.v; lkLook(); renderLockerTabs(); }));
-$('#lkUndies').addEventListener('click', () => { LK.undies = !LK.undies; lkLook(); renderLockerTabs(); });
 $('#lkShuffle').addEventListener('click', () => { const d = LK.draft; for (const [k] of LK_SLIDERS) d.body[k] = rand(0.2, 0.8); for (const [k] of FACE_SLIDERS) d.face[k] = rand(0.25, 0.75); d.skin = Math.random(); lkLook(); buildLockerSliders(); });
 $('#lkReset').addEventListener('click', () => { const d = LK.draft; d.body = { ...ME_DEFAULT.body }; d.face = { ...ME_DEFAULT.face }; d.skin = ME_DEFAULT.skin; lkLook(); buildLockerSliders(); });
 // drag the player round (the turntable keeps turning when you let go)
