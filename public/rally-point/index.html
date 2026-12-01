@@ -294,7 +294,7 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
   <div id="tip" hidden></div>
   <div id="keysHint"><b>WASD / arrows</b> move · <b>Space</b> bump, set, block · hold <b>Space</b> to power a spike, release to swing · <b>Shift</b> tip, <b>E</b> roll · hold <b>Space</b> to serve · <b>P</b> pause</div>
   <div id="serveTypes" hidden role="group" aria-label="Serve type">
-    <button data-serve="standing" id="serve-standing">Standing</button><button data-serve="float" id="serve-float">Float</button><button data-serve="jump" id="serve-jump">Jump serve</button>
+    <button data-serve="standing" id="serve-standing">Standing</button><button data-serve="float" id="serve-float">Float</button><button data-serve="jump" id="serve-jump">Jump serve</button><button data-serve="sky" id="serve-sky" hidden>Skyball</button>
   </div>
   <div id="power" hidden><div id="powerZone"></div><div id="powerSweet"></div><div id="powerFill"></div></div>
   <div id="stickZone" class="touch-only"><div id="stickBase" hidden><div id="stickKnob"></div></div></div>
@@ -351,7 +351,7 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
       <dt>Block</dt><dd>At the net, press to jump with their hitter. Teammates join you for double and triple blocks against big hitters.</dd>
       <dt>Dig</dt><dd>Your player dives for balls just out of reach. You still have to press on time.</dd>
       <dt>Play as</dt><dd>Pick one player to be only them: teammates play their own touches and serves. Press Action while a teammate is about to set to call for the ball.</dd>
-      <dt>Serve</dt><dd>Pick Standing (safe), Float (knuckles and dips late) or Jump serve (three-step approach, high toss, fastest but riskiest). Hold Action and release in the green; gold is perfect.</dd>
+      <dt>Serve</dt><dd>Pick Standing (safe), Float (knuckles and dips late) or Jump serve (three-step approach, high toss, fastest but riskiest). Hold Action and release in the green; gold is perfect. On the beach there's also the Skyball (4): underhand, twenty metres up, dropping almost straight down on the receivers.</dd>
     </dl>
   </div>
 </div>
@@ -2012,7 +2012,7 @@ const ACT = { roll: [0.5, 1, 1, 1], tip: [0.45, 1, 1, 1], huddle: [2.4, 1, 0.9, 
   block: [0.9, 1, 1, 1], serveReady: [99, 1, 0.5, 0.45], serveToss: [0.9, 1, 1, 0.7], jumpToss: [0.5, 1, 0.8, 0.3], serve: [0.5, 1, 1, 0.7],
   floatHit: [0.6, 1, 1, 0.6], dive: [2.0, 1, 1, 1], celebrate: [1.6, 1, 0.35, 0], dejected: [1.8, 0.5, 0.4, 0],
   whistle: [0.8, 1, 0.1, 0], signalL: [1.9, 1, 0.1, 0], signalR: [1.9, 1, 0.1, 0], beckonL: [1.4, 1, 0.1, 0], beckonR: [1.4, 1, 0.1, 0], flagUp: [1.7, 1, 0.1, 0], flagDown: [1.7, 1, 0.15, 0],
-  sit: [1e9, 1, 1, 1], dj: [1e9, 1, 0.7, 0.5], introPose: [1e9, 0, 0.15, 0] }; // the folded-arms clip does the pose
+  sit: [1e9, 1, 1, 1], dj: [1e9, 1, 0.7, 0.5], skyToss: [0.6, 1, 1, 1], skyServe: [0.8, 1, 0.8, 0.6], introPose: [1e9, 0, 0.15, 0] }; // the folded-arms clip does the pose
 const smooth01 = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 // eyes on the ball while hitting and serving: the shoulders and body turn hard away from it, so measure where the
 // head really faces (from its bind-pose orientation) and turn it back by the difference
@@ -4012,10 +4012,12 @@ const SERVES = {
   standing: { label: 'Standing', back: 0.9, zone: [0.55, 0.87], sweet: [0.7, 0.86] },
   float: { label: 'Float', back: 1.5, zone: [0.55, 0.87], sweet: [0.72, 0.84] },
   jump: { label: 'Jump serve', back: 3.3, zone: [0.6, 0.86], sweet: [0.76, 0.82] },
+  sky: { label: 'Skyball', back: 0.6, zone: [0.5, 0.88], sweet: [0.66, 0.84] }, // beach only: underhand, 20 m up, drops almost straight down
 };
 let serveSeq = null;
 function aiServeType() {
   const r = Math.random(), d = demo ? 'normal' : settings.diff;
+  if (BEACH && d !== 'easy' && Math.random() < 0.14) return 'sky'; // now and then a skyball on the sand
   if (d === 'easy') return r < 0.6 ? 'standing' : 'float';
   if (d === 'hard') return r < 0.6 ? 'jump' : r < 0.9 ? 'float' : 'standing';
   return r < 0.35 ? 'jump' : r < 0.75 ? 'float' : 'standing';
@@ -4025,7 +4027,7 @@ function startServe() {
   for (const t of teams) { t.active = null; t.blockPlan = null; updateLibero(t); t.formation = serveFormation(t); }
   const team = teams[servingTeam];
   server = playerAtSpot(team, 5);
-  server.serveType = youServe() && !demo ? settings.serveType : aiServeType();
+  server.serveType = youServe() && !demo ? (settings.serveType === 'sky' && !BEACH ? 'float' : settings.serveType) : aiServeType(); // no skyball indoors
   server.pos.set(2.6 * team.side, 0, team.side * (HALF_L + SERVES[server.serveType].back));
   server.vel.set(0, 0, 0);
   setAnim(server, 'serveReady');
@@ -4044,6 +4046,11 @@ function beginServe(type, p, aimX) {
     seq.take = new V3(x, 0, s * (HALF_L + 0.45));
     seq.contact = new V3(x + 0.18 * s, 3.2, s * (HALF_L - 0.2));
     setAnim(server, 'jumpToss');
+  } else if (type === 'sky') {
+    // a little toss out in front, then an underhand swing from low behind: contact at the hip
+    seq.tToss = now + 0.08; seq.tContact = now + 0.55;
+    seq.contact = new V3(x + 0.2 * s, 0.95, server.pos.z - s * 0.45);
+    setAnim(server, 'skyToss');
   } else {
     seq.tToss = now + 0.08; seq.tContact = now + 0.68;
     seq.contact = new V3(x + 0.18 * s, 2.75, server.pos.z - s * 0.25);
@@ -4075,6 +4082,11 @@ function performServe(p, aimX, type = 'standing', from = null) {
     let T = perfect ? 0.97 : 1.06;
     v = launchSpin(from, to, T, spinAcc);
     if (p >= cfg.zone[0] && p <= cfg.zone[1]) for (let i = 0; i < 10 && !clearsNetSpin(from, v, spinAcc); i++) { T += 0.05; v = launchSpin(from, to, T, spinAcc); }
+  } else if (type === 'sky') {
+    // straight up into the sun: a 20 m apex, four seconds in the air, and a gentle drift on the breeze
+    v = launchApex(from, to, perfect ? 22 : 18 + rand(0, 3));
+    spinAcc = new V3(gauss() * 0.12, 0, gauss() * 0.08);
+    skyBall = now;
   } else if (type === 'float') {
     v = launchApex(from, to, perfect ? 3.25 : 3.45 + rand(0, 0.2));
   } else {
@@ -4099,11 +4111,12 @@ function performServe(p, aimX, type = 'standing', from = null) {
   highlight.reset(); highlight.mark('serve', from, server, { perfect, serve: type });
   recContact(server, 'hit', from);
   lastActor = server;
-  setAnim(server, type === 'float' ? 'floatHit' : type === 'jump' ? 'swing' : 'serve');
+  setAnim(server, type === 'float' ? 'floatHit' : type === 'jump' ? 'swing' : type === 'sky' ? 'skyServe' : 'serve');
+  if (type === 'sky' && !demo) djSay('Skyball!');
   sfxContact(type === 'float' ? 'float' : 'serve', type === 'jump' ? 1.1 : perfect ? 0.95 : 0.7, ball.pos);
   if (BEACH && type === 'jump' && server) sfxGrunt(server, ball.pos, 1);
   if (isHuman(server)) {
-    if (perfect) feedback(type === 'jump' ? 'Perfect jump serve' : type === 'float' ? 'Nasty float' : 'Perfect serve', 'c-gold');
+    if (perfect) feedback(type === 'jump' ? 'Perfect jump serve' : type === 'float' ? 'Nasty float' : type === 'sky' ? 'Perfect skyball' : 'Perfect serve', 'c-gold');
     if (p >= cfg.zone[0] && p <= cfg.zone[1]) tipSeen.serve++;
   }
   plan();
@@ -4111,7 +4124,7 @@ function performServe(p, aimX, type = 'standing', from = null) {
 
 function aiServe() {
   const type = server.serveType;
-  const err = (demo ? 0.07 : servingTeam === 1 ? diff().serveErr : 0.07) * (type === 'jump' ? 1.35 : type === 'float' ? 1.1 : 0.9);
+  const err = (demo ? 0.07 : servingTeam === 1 ? diff().serveErr : 0.07) * (type === 'jump' ? 1.35 : type === 'float' ? 1.1 : type === 'sky' ? 0.8 : 0.9);
   let p = (type === 'jump' ? 0.75 : 0.73) + gauss() * err;
   if (Math.random() < 0.04) p += (Math.random() < 0.5 ? -1 : 1) * 0.25;
   beginServe(type, clamp(p, 0.2, 1), rand(-3.2, 3.2));
@@ -4715,6 +4728,19 @@ function pose(pl, dt, team) {
       else Object.assign(T, { shL: -0.55, shLz: 0.5, elL: -0.3, shR: -0.4, elR: -1.1, twist: 0.4, lean: 0.35, spine: 0.15, headX: 0.25 });
       rate = 50;
     } break;
+    case 'skyToss': if (k < 0.6) {
+      // underhand: crouched, hitting arm swinging back low and then through, toss arm holding the ball out in front
+      const back = smooth01(k / 0.3), through = smooth01((k - 0.3) / 0.25);
+      Object.assign(T, { shL: lerp(lerp(-0.2, 0.95, back), -0.65, through), shLz: -0.1, elL: -0.12, shR: -0.95, shRz: 0.15, elR: -0.35,
+        lean: 0.35, spine: 0.1, kneeL: 0.55, kneeR: 0.4, hipL: -0.45, hipR: -0.25, headX: 0.25 });
+      rate = 30;
+    } break;
+    case 'skyServe': if (k < 0.8) {
+      // the follow-through: the arm carries on up and the server straightens, watching the ball climb
+      Object.assign(T, { shL: lerp(-0.65, -2.3, smooth01(k / 0.25)), shLz: -0.1, elL: -0.1, shR: -0.5, elR: -0.6,
+        lean: lerp(0.3, -0.05, smooth01(k / 0.3)), kneeL: 0.2, kneeR: 0.2, hipL: -0.15, hipR: -0.1, headX: -0.7 });
+      rate = 24;
+    } break;
     case 'floatHit': if (k < 0.6) {
       // float: firm wrist, the arm stops at contact (no follow-through) so the ball doesn't spin
       Object.assign(T, { shL: -2.85, shLz: -0.2, elL: -0.05, shR: -1.0, elR: -0.9, twist: 0.1, lean: 0.12, headX: -0.25 });
@@ -4991,9 +5017,10 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (state === 'replay' && (e.code === 'Escape' || e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); endReplay(); return; }
   if ((e.code === 'KeyP' || e.code === 'Escape') && !demo && state !== 'over') { togglePause(); return; }
-  if (state === 'serve' && youServe() && !demo && !serveSeq && !charging && (/^Digit[1-3]$/.test(e.code) || e.code === 'KeyQ')) {
-    const order = ['standing', 'float', 'jump'];
-    setServeType(e.code === 'KeyQ' ? order[(order.indexOf(settings.serveType) + 1) % 3] : order[+e.code.slice(5) - 1]); return;
+  if (state === 'serve' && youServe() && !demo && !serveSeq && !charging && (/^Digit[1-4]$/.test(e.code) || e.code === 'KeyQ')) {
+    const order = BEACH ? ['standing', 'float', 'jump', 'sky'] : ['standing', 'float', 'jump'], i = +e.code.slice(5) - 1;
+    if (e.code === 'KeyQ') setServeType(order[(order.indexOf(settings.serveType) + 1) % order.length]); else if (order[i]) setServeType(order[i]);
+    return;
   }
   if (/^Digit[1-5]$/.test(e.code) && !demo) { pickKey = +e.code.slice(5); return; }
   if (e.target.closest && e.target.closest('button') && (e.code === 'Space' || e.code === 'Enter') && (demo || paused)) return;
@@ -5096,6 +5123,7 @@ function updateHud() {
   const a = home.active;
   let label = 'JUMP', tip = null, idle = true;
   $('#serveTypes').hidden = !(state === 'serve' && youServe() && !serveSeq && !charging);
+  $('#serve-sky').hidden = !BEACH; // the skyball is a beach serve
   if (state === 'serve' && youServe()) { label = 'SERVE'; tip = 'serve'; idle = false; }
   else if (state === 'rally' && a && !a.done && a.player === humanPlayer) {
     label = { pass: 'BUMP', bumpset: 'BUMP', set: 'SET', free: 'PASS', spike: 'SPIKE' }[a.type];
