@@ -73,3 +73,24 @@ function pruneJson(v: unknown, depth: number): unknown {
   }
   return null
 }
+
+/** A leaderboard name: first name and last initial ("Sam L."), never an email or a full name. */
+export function leaderboardName(fullName: string | null | undefined): string {
+  const parts = (fullName || '').trim().split(/\s+/).filter(Boolean)
+  if (!parts.length) return 'Player'
+  const first = parts[0].slice(0, 16)
+  const last = parts.length > 1 ? parts[parts.length - 1] : ''
+  return last ? `${first} ${last[0].toUpperCase()}.` : first
+}
+
+export type RankRow = { user_id: string; wins: number; losses: number; matches: number }
+
+/** Competition ranking (1, 2, 2, 4) by wins, then fewer losses. */
+export function rankRows<T extends RankRow>(rows: T[]): (T & { rank: number })[] {
+  let rank = 0
+  return rows.map((r, i) => {
+    const prev = rows[i - 1]
+    if (!prev || prev.wins !== r.wins || prev.losses !== r.losses) rank = i + 1
+    return { ...r, rank }
+  })
+}

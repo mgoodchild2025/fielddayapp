@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { cleanFinal, cleanLook, cleanStats, cleanTeamSet, isUuid } from './rally-point'
+import { cleanFinal, cleanLook, cleanStats, cleanTeamSet, isUuid, leaderboardName, rankRows } from './rally-point'
 
 describe('cleanFinal', () => {
   it('keeps a real result', () => expect(cleanFinal([1, 0, 11, 7])).toEqual([1, 0, 11, 7]))
@@ -42,5 +42,26 @@ describe('isUuid', () => {
   it('accepts only a uuid', () => {
     expect(isUuid('7f9c2a1e-1b2c-4d3e-8f90-123456789abc')).toBe(true)
     expect(isUuid('7f9c2a1e')).toBe(false)
+  })
+})
+
+
+describe('leaderboardName', () => {
+  it('is first name and last initial', () => {
+    expect(leaderboardName('Sam Lee')).toBe('Sam L.')
+    expect(leaderboardName('  Avery  van  Stone ')).toBe('Avery S.')
+    expect(leaderboardName('Cher')).toBe('Cher')
+    expect(leaderboardName(null)).toBe('Player')
+  })
+})
+
+describe('rankRows', () => {
+  it('shares a rank on the same record', () => {
+    const r = rankRows([
+      { user_id: 'a', wins: 5, losses: 1, matches: 6 },
+      { user_id: 'b', wins: 5, losses: 1, matches: 6 },
+      { user_id: 'c', wins: 5, losses: 2, matches: 7 },
+    ])
+    expect(r.map((x) => x.rank)).toEqual([1, 1, 3])
   })
 })

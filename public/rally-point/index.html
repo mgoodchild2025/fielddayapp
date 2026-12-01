@@ -253,6 +253,25 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
 .acct span { flex: 1 1 220px; min-width: 0; }
 .acct button { min-height: 40px; }
 .chips button small { display: block; font-size: 11px; font-weight: 500; color: var(--muted); }
+.lb { list-style: none; margin: 12px 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.lb li { display: grid; grid-template-columns: 2.6em 1fr auto 3.4em; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 8px; background: rgba(255,255,255,.05); font-size: 15px; }
+.lb li.me { background: rgba(255,168,0,.16); outline: 1px solid rgba(255,168,0,.5); }
+.lb li b { font-family: var(--display); font-size: 18px; }
+.lb li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb li small { color: var(--muted); text-align: right; }
+.lb-empty { color: var(--muted); font-size: 15px; }
+.ach { display: flex; flex-direction: column; gap: 10px; }
+.ach-row { display: grid; grid-template-columns: 40px 1fr; gap: 10px; align-items: center; }
+.ach-medal { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 22px; background: rgba(255,255,255,.06); border: 1px dashed rgba(255,255,255,.2); }
+.ach-medal.t1 { background: radial-gradient(circle at 35% 30%, #f0b27a, #a0522d); border: 0; }
+.ach-medal.t2 { background: radial-gradient(circle at 35% 30%, #f4f6f8, #8d96a3); border: 0; }
+.ach-medal.t3 { background: radial-gradient(circle at 35% 30%, #ffe28a, #c7901a); border: 0; }
+.ach-row b { display: block; font-size: 15px; }
+.ach-row small { display: block; color: var(--muted); font-size: 13px; }
+.ach-bar { height: 5px; border-radius: 3px; background: rgba(255,255,255,.1); margin-top: 5px; overflow: hidden; }
+.ach-bar i { display: block; height: 100%; background: var(--home); border-radius: 3px; }
+.ach-head { font-size: 15px; color: var(--muted); }
+.ach-head b { color: var(--fg); font-family: var(--display); font-size: 22px; }
 #netWait { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 86px); transform: translateX(-50%); max-width: calc(100% - 32px); background: rgba(7,11,24,.88); border: 1px solid var(--line); color: var(--fg); padding: 9px 16px; border-radius: 999px; font-weight: 600; font-size: 15px; z-index: 30; pointer-events: none; text-align: center; }
 /* the Locker room: the 3D player fills the screen; the panel sits on the right (on phones, the lower half) */
 #lockerMenu { position: fixed; inset: 0; pointer-events: none; z-index: 20; }
@@ -390,7 +409,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
       <button class="toggle" id="soundToggle" role="switch" data-key="sound"><i></i>Sound</button>
     </div>
     <div class="acct" id="acct" hidden></div>
-    <div class="actions"><button class="play" id="playBtn">Play match</button><button class="ghost" id="teamsBtn">Teams</button><button class="ghost" id="lockerBtn">Locker room</button><button class="ghost" id="netBtn" hidden>Play online</button><button class="ghost" id="soundBtn">Sound</button><button class="ghost" id="installBtn" hidden>Install app</button></div>
+    <div class="actions"><button class="play" id="playBtn">Play match</button><button class="ghost" id="teamsBtn">Teams</button><button class="ghost" id="lockerBtn">Locker room</button><button class="ghost" id="netBtn" hidden>Play online</button><button class="ghost" id="lbBtn" hidden>Leaderboard</button><button class="ghost" id="soundBtn">Sound</button><button class="ghost" id="installBtn" hidden>Install app</button></div>
     <p class="install-hint" id="netNote" hidden></p>
     <p class="install-hint" id="installHint" hidden>On iPhone or iPad: tap <b>Share</b> <span aria-hidden="true">⎋</span> in Safari, then <b>Add to Home Screen</b>. It opens full screen and works offline.</p>
     <dl class="howto">
@@ -406,6 +425,17 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
 </div>
 
 <p id="netWait" role="status" aria-live="polite" hidden></p>
+<div id="lbMenu" class="overlay" hidden>
+  <div class="panel">
+    <div class="kicker">Online</div>
+    <h2>Leaderboard</h2>
+    <p class="net-lead">Confirmed online records. A match counts once a player on each team reports the same score.</p>
+    <p class="net-status" id="lbMe"></p>
+    <ol class="lb" id="lbList" aria-label="Top online records"></ol>
+    <button class="toggle" id="lbShow" role="switch" type="button" aria-checked="true" hidden><i></i>Show me on the leaderboard</button>
+    <div class="actions"><button class="ghost" id="lbBack" type="button">Back</button></div>
+  </div>
+</div>
 <div id="netMenu" class="overlay" hidden>
   <div class="panel">
     <div class="kicker">Online</div>
@@ -444,7 +474,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
   <div class="lk-panel" role="dialog" aria-labelledby="lkTitle">
     <div class="kicker">Your player</div>
     <h2 id="lkTitle">Locker room</h2>
-    <div class="seg" id="lkTabs" role="tablist" aria-label="Locker room"><button type="button" role="tab" data-tab="body">Body</button><button type="button" role="tab" data-tab="face">Face</button><button type="button" role="tab" data-tab="wear">Wear</button><button type="button" role="tab" data-tab="extras">Extras</button></div>
+    <div class="seg" id="lkTabs" role="tablist" aria-label="Locker room"><button type="button" role="tab" data-tab="body">Body</button><button type="button" role="tab" data-tab="face">Face</button><button type="button" role="tab" data-tab="wear">Wear</button><button type="button" role="tab" data-tab="extras">Extras</button><button type="button" role="tab" data-tab="trophies">Trophies</button></div>
     <div class="lk-tab" data-tab="body">
     <div class="opt"><span class="lbl" id="lkUseLbl">In matches</span><div class="seg" id="lkUse" role="group" aria-labelledby="lkUseLbl"><button type="button" data-v="1">On my team</button><button type="button" data-v="0">Not playing</button></div></div>
     <div class="opt"><span class="lbl" id="lkSexLbl">Player</span><div class="seg" id="lkSex" role="group" aria-labelledby="lkSexLbl"><button type="button" data-v="F">Woman</button><button type="button" data-v="M">Man</button></div></div>
@@ -460,6 +490,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
     </div>
     <div class="lk-tab" data-tab="face" hidden><div id="lkFace"></div><div class="opt"><span class="lbl">Features</span><div class="mixer lk-body" id="lkFaceSliders"></div></div></div>
     <div class="lk-tab" data-tab="extras" hidden><div id="lkExtras"></div></div>
+    <div class="lk-tab" data-tab="trophies" hidden><div id="lkAch"></div></div>
     <p class="lk-note">Drag your player to turn them.</p>
     <div class="actions"><button class="play" id="lkDone" type="button">Done</button><button class="ghost" id="lkCancel" type="button">Cancel</button></div>
   </div>
@@ -5961,7 +5992,7 @@ function syncControls() {
     const key = seg.dataset.key;
     seg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(settings[key] === b.dataset.val)));
   });
-  document.querySelectorAll('.toggle').forEach((t) => t.setAttribute('aria-checked', String(!!settings[t.dataset.key])));
+  document.querySelectorAll('.toggle[data-key]').forEach((t) => t.setAttribute('aria-checked', String(!!settings[t.dataset.key])));
 }
 document.querySelectorAll('.seg[data-key] button').forEach((b) => b.addEventListener('click', () => {
   const key = b.parentElement.dataset.key, changed = settings[key] !== b.dataset.val;
@@ -5970,7 +6001,7 @@ document.querySelectorAll('.seg[data-key] button').forEach((b) => b.addEventList
   if (key === 'court' && changed) { applyCourt(); if (demo && state !== 'replay') { placeTeams(true); startServe(); } }
   if (key === 'gfx' && changed) applyGfx(...gfxStart());
 }));
-document.querySelectorAll('.toggle').forEach((t) => t.addEventListener('click', () => {
+document.querySelectorAll('.toggle[data-key]').forEach((t) => t.addEventListener('click', () => {
   settings[t.dataset.key] = !settings[t.dataset.key]; store.set('rallypoint-settings', settings); syncControls();
   if (t.dataset.key === 'sound' && master) applyVolumes();
 }));
@@ -6162,7 +6193,8 @@ function buildLockerScene() {
     g.fillStyle = '#2a323e'; for (let k = 0; k < 5; k++) g.fillRect(28, 200 + k * 9, 72, 4);
   });
   const lockerMat = new THREE.MeshStandardMaterial({ map: doorTex, roughness: 0.45, metalness: 0.55 });
-  for (let k = -6; k <= 6; k++) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.6, 2.0, 0.5), lockerMat); l.position.set(k * 0.62, 1.0, -2.4); l.receiveShadow = true; s.add(l); }
+  for (let k = -6; k <= 6; k++) { if (k === 1) continue; const l = new THREE.Mesh(new THREE.BoxGeometry(0.6, 2.0, 0.5), lockerMat); l.position.set(k * 0.62, 1.0, -2.4); l.receiveShadow = true; s.add(l); }
+  buildMyLocker(s, 0.62, new THREE.MeshStandardMaterial({ color: 0x3c4757, roughness: 0.45, metalness: 0.55 })); // yours: it opens
   const wall = new THREE.Mesh(new THREE.PlaneGeometry(16, 6), new THREE.MeshStandardMaterial({ color: 0x1a1f29, roughness: 0.9 })); wall.position.set(0, 3, -2.66); s.add(wall);
   const stripe = new THREE.Mesh(new THREE.PlaneGeometry(16, 0.12), new THREE.MeshBasicMaterial({ color: 0xff8a00, toneMapped: false })); stripe.position.set(0, 2.28, -2.64); s.add(stripe);
   const mark = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: KABOOM_KIT_MARK, transparent: true, toneMapped: false })); mark.position.set(0, 3.0, -2.63); s.add(mark);
@@ -6236,6 +6268,7 @@ function renderLockerTabs() {
   lkChoices(fb, 'Hair colour', HAIR_PALETTE.map(([label], i) => WI('hc-' + i, label, i)), () => d.hairCol, rebuild((v) => { d.hairCol = v; }), (it) => '#' + new THREE.Color(HAIR_PALETTE[it.v][1]).multiplyScalar(Math.min(1.3, HAIR_PALETTE[it.v][2])).getHexString());
   if (d.sex === 'M') lkChoices(fb, 'Facial hair', FACIAL, () => d.facial, rebuild((v) => { d.facial = v; }));
   lkChoices(fb, 'Eyes', EYE_COLS.map(([label], i) => WI('eye-' + i, label, i)), () => d.eyeCol, live((v) => { d.eyeCol = v; }), (it) => (EYE_COLS[it.v][1] == null ? 'linear-gradient(135deg, #5a3a1e, #2f74c8)' : '#' + EYE_COLS[it.v][1].toString(16).padStart(6, '0')));
+  if (LK.tab === 'trophies') { renderAch(); dressMyLocker(); if (ACCT && ACCT.signedIn && (!LB.at || performance.now() - LB.at > 30000)) loadLeaderboard().then(() => { if (LK.tab === 'trophies') renderAch(); }); }
   const xb = $('#lkExtras'); xb.replaceChildren();
   lkChoices(xb, 'Hat', WARDROBE.hat, () => x.hat, rebuild((v) => { x.hat = v; }));
   if (x.hat) lkChoices(xb, 'Hat colour', HAT_COLS.map((c, i) => WI('hatc-' + i, ['White', 'Black', 'Team', 'Teal', 'Orange', 'Pink', 'Gold'][i], i, i === 6 ? { free: false, wins: UNLOCK_WINS.hat } : {})), () => x.hatCol, rebuild((v) => { x.hatCol = v; }), (it) => cssHex(home, HAT_COLS[it.v]));
@@ -6256,6 +6289,131 @@ function renderLockerTabs() {
   lkChoices(xb, 'Knee tape', WARDROBE.gearSide, () => x.kneeTape, live((v) => { x.kneeTape = v; }), null, 0);
   if (x.armSleeve || x.tape || x.fingers || x.legSleeve || x.kneeTape) lkChoices(xb, 'Sleeve & tape colour', ACC_COLS.map((c, i) => WI('acc-' + i, ['Black', 'White', 'Team', 'Blue', 'Pink', 'Tan', 'Gold'][i], i, i === 6 ? { free: false, wins: UNLOCK_WINS.acc } : {})), () => x.accCol, rebuild((v) => { x.accCol = v; }), (it) => cssHex(home, ACC_COLS[it.v]));
 }
+// ---- your locker: the one beside the turntable opens (tap it, or the Trophies tab) on your achievements — medals
+// earned from your confirmed online record (ACCT.record), bronze → silver → gold at each kind's three marks
+const ACH = [
+  { k: 'wins', name: 'Winner', unit: 'wins', at: [1, 10, 50], icon: '🏆' },
+  { k: 'matches', name: 'Regular', unit: 'matches', at: [5, 25, 100], icon: '📅' },
+  { k: 'aces', name: 'Ace', unit: 'aces', at: [10, 50, 200], icon: '🎯' },
+  { k: 'kills', name: 'Hammer', unit: 'kills', at: [25, 100, 500], icon: '💥' },
+  { k: 'blocks', name: 'Wall', unit: 'blocks', at: [10, 50, 200], icon: '🧱' },
+  { k: 'perfects', name: 'Clean hands', unit: 'perfect touches', at: [50, 250, 1000], icon: '✨' },
+];
+const TIER = ['', 'Bronze', 'Silver', 'Gold'];
+const achTier = (a, v) => a.at.filter((n) => v >= n).length; // 0 = not yet, 1 bronze, 2 silver, 3 gold
+const MEDAL_COL = [0x3a404a, 0xb8733a, 0xc9d0d8, 0xe8b23a];
+function renderAch() {
+  const box = $('#lkAch'); box.replaceChildren();
+  const p = (text, cls) => { const e = document.createElement('p'); e.className = cls || 'net-lead'; e.textContent = text; box.append(e); return e; };
+  if (!ACCT) { p('Achievements come from your online record, which needs the game at fielddayapp.ca/rally-point.'); return; }
+  if (!ACCT.signedIn) {
+    p('Sign in with your Fieldday account and every confirmed online match fills this locker: medals for wins, aces, kills, blocks and more.');
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'play'; b.textContent = 'Sign in'; b.addEventListener('click', acctSignIn);
+    const act = document.createElement('div'); act.className = 'actions'; act.append(b); box.append(act); return;
+  }
+  const r = ACCT.record || {}, played = r.matches | 0, pct = played ? Math.round((100 * (r.wins | 0)) / played) : 0;
+  const head = document.createElement('div'); head.className = 'ach-head';
+  const big = document.createElement('b'); big.textContent = `${r.wins | 0}–${r.losses | 0}`;
+  head.append(big, ` online${played ? ` · ${pct}% won` : ''}`);
+  if (LB.me?.rank) head.append(` · #${LB.me.rank} on the leaderboard`);
+  if (ACCT.unconfirmed) head.append(` · ${ACCT.unconfirmed} waiting to be confirmed`);
+  box.append(head);
+  const list = document.createElement('div'); list.className = 'ach opt';
+  for (const a of ACH) {
+    const v = r[a.k] | 0, t = achTier(a, v), next = a.at[t];
+    const row = document.createElement('div'); row.className = 'ach-row';
+    const m = document.createElement('span'); m.className = `ach-medal t${t}`; m.textContent = a.icon; m.setAttribute('aria-hidden', 'true');
+    const txt = document.createElement('div');
+    const b = document.createElement('b'); b.textContent = t ? `${a.name} · ${TIER[t]}` : a.name;
+    const sm = document.createElement('small');
+    sm.textContent = next ? `${v} of ${next} ${a.unit} for ${TIER[t + 1].toLowerCase()}` : `${v} ${a.unit} · every medal won`;
+    const bar = document.createElement('div'); bar.className = 'ach-bar'; const fill = document.createElement('i');
+    fill.style.width = `${Math.min(100, (100 * v) / (next || v || 1))}%`; bar.append(fill);
+    txt.append(b, sm, bar); row.append(m, txt); list.append(row);
+  }
+  box.append(list);
+  const gold = Object.entries(UNLOCK_WINS).map(([k, w]) => `${{ shoe: 'Gold shoes', lens: 'Gold mirror lenses', hat: 'Gold hat', acc: 'Gold sleeves & tape', kit: 'Champions kit' }[k]}${(r.wins | 0) >= w ? ' ✓' : ` (${w} wins)`}`);
+  p(`Gold pieces: ${gold.join(' · ')}`, 'net-status');
+}
+// the locker itself: a carcass with an inside, a door on a hinge, your name on the card and a medal per kind
+function buildMyLocker(s, x0, steelMat) {
+  const g = new THREE.Group(); s.add(g);
+  const dark = new THREE.MeshStandardMaterial({ color: 0x161a21, roughness: 0.8, metalness: 0.3 });
+  const shell = [[0.6, 2.0, 0.02, 0, 1.0, -2.64, dark], [0.02, 2.0, 0.5, -0.29, 1.0, -2.4, steelMat], [0.02, 2.0, 0.5, 0.29, 1.0, -2.4, steelMat],
+    [0.6, 0.02, 0.5, 0, 1.99, -2.4, steelMat], [0.6, 0.02, 0.5, 0, 0.01, -2.4, steelMat], [0.56, 0.02, 0.44, 0, 1.92 - 0.25, -2.42, steelMat]];
+  for (const [w, h, d, x, y, z, m] of shell) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x0 + x, y, z); b.receiveShadow = true; g.add(b); }
+  const canvas = document.createElement('canvas'); canvas.width = 128; canvas.height = 256;
+  const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace;
+  const front = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, metalness: 0.55 });
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.58, 1.96, 0.025), [steelMat, steelMat, steelMat, steelMat, front, steelMat]);
+  const hinge = new THREE.Group(); hinge.position.set(x0 + 0.29, 1.0, -2.15 + 0.0125); door.position.x = -0.29; door.castShadow = true; hinge.add(door); g.add(hinge); // hinged on the right, away from your player
+  const light = new THREE.PointLight(0xffe2b8, 0, 1.6, 1.5); light.position.set(x0, 1.55, -2.3); g.add(light);
+  const medals = [];
+  ACH.forEach((a, i) => { // two columns, three rows, on the back wall
+    const x = x0 + (i % 2 ? 0.12 : -0.12), y = 1.48 - Math.floor(i / 2) * 0.3;
+    const hook = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.05, 8), steelMat); hook.rotation.x = Math.PI / 2; hook.position.set(x, y + 0.1, -2.6); g.add(hook);
+    const ribbon = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.1), new THREE.MeshStandardMaterial({ color: 0xff8a00, roughness: 0.8, side: THREE.DoubleSide }));
+    ribbon.position.set(x, y + 0.06, -2.595); g.add(ribbon);
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.012, 32), new THREE.MeshStandardMaterial({ color: MEDAL_COL[0], roughness: 0.25, metalness: 0.9 }));
+    disc.rotation.x = Math.PI / 2; disc.position.set(x, y, -2.59); g.add(disc);
+    medals.push({ disc, ribbon });
+  });
+  LK.mine = { g, x0, hinge, door, light, medals, canvas, tex, open: 0 };
+}
+function dressMyLocker() { // your name and number on the card, a medal on each hook you've earned
+  const L = LK.mine; if (!L) return;
+  const c = L.canvas.getContext('2d');
+  c.fillStyle = '#3c4757'; c.fillRect(0, 0, 128, 256);
+  c.fillStyle = '#2a323e'; c.fillRect(0, 0, 3, 256); c.fillRect(125, 0, 3, 256);
+  for (let k = 0; k < 6; k++) { c.fillStyle = '#1b2029'; c.fillRect(28, 22 + k * 9, 72, 4); }
+  c.fillStyle = '#c9ced6'; c.fillRect(94, 120, 8, 30);
+  for (let k = 0; k < 5; k++) { c.fillStyle = '#2a323e'; c.fillRect(28, 200 + k * 9, 72, 4); }
+  c.fillStyle = '#ffa800'; c.fillRect(20, 80, 88, 26);
+  const d = LK.draft || ME || {}, slot = d.slot ?? 1;
+  c.fillStyle = '#15171c'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  const label = `#${numOf(home, slot)} ${String(nameOf(home, slot)).slice(0, 12)}`;
+  let fs = 16; do { c.font = `800 ${fs}px "Barlow Condensed", system-ui, sans-serif`; } while (c.measureText(label).width > 80 && --fs > 8); // shrink to fit the card
+  c.fillText(label, 64, 94);
+  L.tex.needsUpdate = true;
+  const r = ACCT?.signedIn ? ACCT.record || {} : {};
+  ACH.forEach((a, i) => { const t = achTier(a, r[a.k] | 0); L.medals[i].disc.material.color.setHex(MEDAL_COL[t]); L.medals[i].disc.visible = L.medals[i].ribbon.visible = t > 0; });
+}
+async function loadLeaderboard() {
+  try { const r = await fetch('/api/rally-point/leaderboard', { cache: 'no-store', credentials: 'same-origin' }); if (!r.ok) return null; const j = await r.json(); LB.top = Array.isArray(j.top) ? j.top : []; LB.me = j.me || null; LB.at = performance.now(); return j; } catch { return null; }
+}
+const LB = { top: null, me: null, at: 0 };
+async function openLeaderboard() {
+  $('#menu').hidden = true; $('#lbMenu').hidden = false; $('#lbBack').focus();
+  $('#lbMe').textContent = 'Loading…'; $('#lbList').replaceChildren(); $('#lbShow').hidden = true;
+  const j = await loadLeaderboard();
+  renderLeaderboard(!j);
+}
+function renderLeaderboard(failed) {
+  const list = $('#lbList'); list.replaceChildren();
+  if (failed) { $('#lbMe').textContent = 'Couldn’t load the leaderboard. Check your connection and try again.'; return; }
+  for (const r of LB.top.slice(0, 50)) {
+    const li = document.createElement('li'); if (r.me) { li.className = 'me'; li.setAttribute('aria-current', 'true'); }
+    const pct = r.matches ? Math.round((100 * r.wins) / r.matches) : 0;
+    const rk = document.createElement('b'), nm = document.createElement('span'), wl = document.createElement('span'), pc = document.createElement('small');
+    rk.textContent = String(r.rank | 0); nm.textContent = String(r.name || 'Player').slice(0, 24) + (r.me ? ' (you)' : ''); wl.textContent = `${r.wins | 0}–${r.losses | 0}`; pc.textContent = `${pct}%`;
+    li.append(rk, nm, wl, pc); list.append(li);
+  }
+  if (!LB.top.length) { const li = document.createElement('li'); li.className = 'lb-empty'; li.style.display = 'block'; li.textContent = 'No confirmed online records yet. Win one and you’re on it.'; list.append(li); }
+  const me = LB.me, sw = $('#lbShow');
+  if (!ACCT || !ACCT.signedIn) $('#lbMe').textContent = 'Sign in with your Fieldday account (main menu) and your online record goes on the board.';
+  else if (!me || !me.matches) $('#lbMe').textContent = 'You’re not on the board yet: play a confirmed online match to get a record.';
+  else $('#lbMe').textContent = me.shown ? `You: #${me.rank} · ${me.wins}–${me.losses}` : `You: ${me.wins}–${me.losses} · hidden from the leaderboard`;
+  sw.hidden = !(ACCT && ACCT.signedIn); sw.setAttribute('aria-checked', String(!me || me.shown !== false));
+}
+$('#lbShow').addEventListener('click', async () => {
+  const on = $('#lbShow').getAttribute('aria-checked') !== 'true';
+  $('#lbShow').setAttribute('aria-checked', String(on));
+  try { await fetch('/api/rally-point/me', { method: 'PUT', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ leaderboard: on }) }); } catch {}
+  const j = await loadLeaderboard(); renderLeaderboard(!j);
+});
+$('#lbBtn').addEventListener('click', openLeaderboard);
+$('#lbBack').addEventListener('click', () => { $('#lbMenu').hidden = true; $('#menu').hidden = false; $('#lbBtn').focus(); });
+$('#lbMenu').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); $('#lbBack').click(); } });
 function lockerFrame(dt) {
   const pl = LK.pl; if (!pl) return;
   LK.poseT += dt;
@@ -6282,6 +6440,16 @@ function lockerFrame(dt) {
   const eyeH = 0.06 + faceLm(pl.mesh.rig.tpl).eyeY * g.scale.y, dF = Math.max((0.62 / (2 * t)) * (H / vh), (0.5 / (2 * t * cam.aspect)) * (W / vw));
   const z = smooth01(LK.zoom);
   cam.position.set(0, lerp(1.12, eyeH - 0.02, z), lerp(d, dF, z)); cam.lookAt(0, lerp(1.0, eyeH - 0.06, z), 0);
+  const L = LK.mine, tro = LK.tab === 'trophies';
+  if (L) { // your locker: the door swings open and the camera steps in to the medals; your player steps out of the way
+    L.open += ((tro ? 1 : 0) - L.open) * (1 - Math.exp(-(reduceMotion ? 30 : 4) * dt));
+    const o = smooth01(L.open);
+    L.hinge.rotation.y = 1.95 * o; L.light.intensity = 1.6 * o;
+    const dL = Math.max((2.25 / (2 * t)) * (H / vh), (1.7 / (2 * t * cam.aspect)) * (W / vw)); // the whole locker, its door open beside it
+    const at = new V3(L.x0 + 0.12, 1.05, -2.45), from = new V3(L.x0 - 0.45, 1.25, -2.45 + dL);
+    if (o > 0.001) { cam.position.lerp(from, o); const look = new V3(0, lerp(1.0, eyeH - 0.06, z), 0).lerp(at, o); cam.lookAt(look); }
+    g.visible = o < 0.5;
+  }
   cam.setViewOffset(W, H, panelW / 2, panelH / 2, W, H);
   cam.updateProjectionMatrix();
   renderer.render(LK.scene, cam);
@@ -6327,7 +6495,7 @@ function openLocker() {
   LK.draft = copyMe(ME || ME_DEFAULT); LK.pose = 0; LK.poseT = 0;
   LK.open = true; $('#menu').hidden = true; $('#lockerMenu').hidden = false;
   LK.tab = 'body'; LK.court = BEACH ? 'beach' : 'indoor';
-  makeLockerPlayer(); renderLocker(); buildLockerSliders(); renderLockerTabs();
+  makeLockerPlayer(); renderLocker(); buildLockerSliders(); renderLockerTabs(); dressMyLocker();
   $('.lk-panel').scrollTop = 0; $('#lkUse button').focus({ preventScroll: true });
 }
 function closeLocker(save) {
@@ -6351,7 +6519,14 @@ $('#lkCourt').querySelectorAll('button').forEach((b) => b.addEventListener('clic
 $('#lkShuffle').addEventListener('click', () => { const d = LK.draft; for (const [k] of LK_SLIDERS) d.body[k] = rand(0.2, 0.8); for (const [k] of FACE_SLIDERS) d.face[k] = rand(0.25, 0.75); d.skin = Math.random(); lkLook(); buildLockerSliders(); });
 $('#lkReset').addEventListener('click', () => { const d = LK.draft; d.body = { ...ME_DEFAULT.body }; d.face = { ...ME_DEFAULT.face }; d.skin = ME_DEFAULT.skin; lkLook(); buildLockerSliders(); });
 // drag the player round (the turntable keeps turning when you let go)
-renderer.domElement.addEventListener('pointerdown', (e) => { if (!LK.open) return; LK.drag = { x: e.clientX, yaw: LK.yaw }; renderer.domElement.setPointerCapture(e.pointerId); });
+renderer.domElement.addEventListener('pointerdown', (e) => { if (!LK.open) return; LK.drag = { x: e.clientX, y: e.clientY, yaw: LK.yaw }; renderer.domElement.setPointerCapture(e.pointerId); });
+renderer.domElement.addEventListener('pointerup', (e) => { // a tap (not a turn of the player) on your locker opens it; on it again, closes it
+  if (!LK.open || !LK.drag || !LK.mine || Math.hypot(e.clientX - LK.drag.x, e.clientY - LK.drag.y) > 6) return;
+  const r = renderer.domElement.getBoundingClientRect(), ray = new THREE.Raycaster();
+  ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), LK.cam);
+  if (!ray.intersectObject(LK.mine.g, true).length) return;
+  LK.tab = LK.tab === 'trophies' ? LK.prevTab || 'body' : (LK.prevTab = LK.tab, 'trophies'); renderLockerTabs(); $('.lk-panel').scrollTop = 0;
+});
 renderer.domElement.addEventListener('pointermove', (e) => { if (LK.open && LK.drag) LK.yaw = LK.drag.yaw + (e.clientX - LK.drag.x) * 0.012; });
 for (const ev of ['pointerup', 'pointercancel']) renderer.domElement.addEventListener(ev, () => { LK.drag = null; });
 // ------------------------------------------------------------------ sound (synthesised, starts on first tap)
@@ -8173,7 +8348,7 @@ $('#netMode').querySelectorAll('button').forEach((b) => b.addEventListener('clic
 $('#netStart').addEventListener('click', netStartMatch);
 $('#netMenu').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeNet(); } });
 $('#netCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(NET.code); $('#netCopy').textContent = 'Copied'; setTimeout(() => { $('#netCopy').textContent = 'Copy code'; }, 1500); } catch {} });
-netConfig().then((c) => { $('#netBtn').hidden = !c; if (c && !c.local) acctLoad(); }); // only where online play can reach the server (not in the artifact viewer)
+netConfig().then((c) => { $('#netBtn').hidden = $('#lbBtn').hidden = !c; if (c && !c.local) acctLoad(); }); // only where online play can reach the server (not in the artifact viewer)
 
 function applyCourt() {
   BEACH = settings.court === 'beach';
