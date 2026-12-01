@@ -2042,6 +2042,19 @@ function lerpPose(T, A, B, u) { for (const k in B) T[k] = lerp(A[k] ?? B[k], B[k
 // shoulder out, elbow), measured on the skeleton and weighted to peak at the instant of contact. The pose alone put
 // the palm about 25 cm short of the ball.
 const _jm = new THREE.Matrix3(), _ja3 = new THREE.Matrix3(), _jy = new V3();
+// one setting motion, by how far through it the setter is: e = -1 loaded (the ball taken down to the forehead, elbows
+// and knees bent), 0 the ready window, 1 fully extended (arms straight up, knees straight, up on the toes). dir is the
+// set's direction (+1 in front, -1 a back set: the arms finish up and back and the chest arches). In the air (a jump set)
+// only the arms and trunk move.
+function setPose(T, e, dir, air) {
+  const L = Math.max(0, -e), X = Math.max(0, e), back = dir < 0;
+  const sh = -2.78 + 0.18 * L - (back ? 0.42 : -0.08) * X;
+  Object.assign(T, { shL: sh, shR: sh, shLz: -0.34 - 0.08 * L + 0.22 * X, shRz: 0.34 + 0.08 * L - 0.22 * X,
+    elL: -1.45 - 0.4 * L + 1.4 * X, elR: -1.45 - 0.4 * L + 1.4 * X,
+    lean: -0.04 + 0.06 * L + (back ? -0.24 : 0.06) * X, headX: -0.55 - 0.15 * L + (back ? -0.2 : 0.1) * X });
+  if (!air) Object.assign(T, { kneeL: 0.55 + 0.3 * L - 0.5 * X, kneeR: 0.5 + 0.3 * L - 0.46 * X, hipL: -0.4 - 0.25 * L + 0.4 * X, hipR: -0.35 - 0.25 * L + 0.35 * X,
+    ankleL: 0.3 * X, ankleR: 0.3 * X });
+}
 function reachBall(pl, m, r, c, full, P, w) {
   const keys = ['shL', 'shLz', 'elL'], h = 0.04;
   for (let it = 0; it < 2; it++) {
@@ -4684,16 +4697,21 @@ function pose(pl, dt, team) {
     // the player about to touch it shapes up early: a platform for a bump, hands up for a set
     if (act.player === pl && act.tc - now < 0.45 && act.type !== 'spike' && !pl.dive) {
       if (act.type === 'set' || (act.type === 'free' && act.h > 2)) {
-        // setter's window: hands above the forehead, elbows out, knees soft
-        Object.assign(T, { shL: -2.78, shR: -2.78, shLz: -0.34, shRz: 0.34, elL: -1.45, elR: -1.45, kneeL: 0.55, kneeR: 0.5, hipL: -0.4, hipR: -0.35, lean: -0.04, headX: -0.55 });
+        // setter's window: hands above the forehead, elbows out, knees soft; then the ball is taken down into the hands
+        // (elbows and knees bend) and the push starts just before it leaves, so it goes with the arms, not the wrists
+        const tl = act.tc - now, hit = act.suggested?.pl;
+        const dir = hit ? Math.sign((hit.pos.x - pl.pos.x) * fx + (hit.pos.z - pl.pos.z) * fz) || 1 : 1;
+        const e = tl > 0.2 ? 0 : tl > 0.06 ? -smooth01((0.2 - tl) / 0.14) : lerp(-1, 0.3, smooth01((0.06 - tl) / 0.06));
+        setPose(T, e, dir, pl.jumpY > 0.02);
+        rate = tl < 0.2 ? 34 : 16;
       } else {
         // platform: arms straight and together, low, behind the ball; digs go lower still
         const dig = act.inSpeed > 13;
         Object.assign(T, { shLz: 0.42, shRz: -0.42, elL: 0, elR: 0,
           kneeL: dig ? 1.3 : 0.95, kneeR: dig ? 1.2 : 0.95, hipL: dig ? -1.15 : -0.8, hipR: dig ? -1.05 : -0.8, lean: dig ? 0.75 : 0.5, headX: 0.1 });
         platformArms(T, dig ? 0.95 : 0.85);
+        rate = 16;
       }
-      rate = 16;
     }
   }
   const blockMine = team.blockPlan && team.blockPlan.blockers && team.blockPlan.blockers.some((b) => b.pl === pl);
@@ -4719,12 +4737,12 @@ function pose(pl, dt, team) {
       platformArms(T, 0.88 + 0.22 * x);
       rate = 20;
     } break;
-    case 'set': if (k < 0.5) {
-      // extend arms and legs together toward the target
-      const x = ease(k / 0.14);
-      Object.assign(T, { shL: lerp(-2.78, -2.95, x), shR: lerp(-2.78, -2.95, x), shLz: lerp(-0.34, -0.16, x), shRz: lerp(0.34, 0.16, x), elL: lerp(-1.45, -0.12, x), elR: lerp(-1.45, -0.12, x),
-        kneeL: lerp(0.55, 0.05, x), kneeR: lerp(0.5, 0.05, x), hipL: lerp(-0.4, 0, x), hipR: lerp(-0.35, 0, x), lean: -0.06, headX: -0.5 });
-      rate = 26;
+    case 'set': if (k < 0.42) {
+      // the push carries on through the release to full extension, arms finishing toward where the ball went (up and back
+      // over the head for a back set), held a moment, then let go
+      if (pl.anim.dir == null) { const v = velAt(now); pl.anim.dir = Math.sign(v.x * fx + v.z * fz) || 1; }
+      setPose(T, lerp(0.3, 1, smooth01(k / 0.16)), pl.anim.dir, pl.jumpY > 0.02);
+      rate = 34;
     } break;
     case 'approachRun': {
       // three-step approach: relaxed first step, arms swing back on the long second step, plant and load on the close
