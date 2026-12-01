@@ -2469,18 +2469,21 @@ export type Database = {
       }
       rally_point_players: {
         Row: {
+          hide_from_leaderboard: boolean
           look: Json | null
           team: Json | null
           updated_at: string
           user_id: string
         }
         Insert: {
+          hide_from_leaderboard?: boolean
           look?: Json | null
           team?: Json | null
           updated_at?: string
           user_id: string
         }
         Update: {
+          hide_from_leaderboard?: boolean
           look?: Json | null
           team?: Json | null
           updated_at?: string
