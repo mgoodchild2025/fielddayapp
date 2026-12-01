@@ -314,6 +314,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
 .chips button.ico[aria-pressed="true"] .sw { border-color: rgba(0,0,0,.35); }
 .chips button.ico .lk-lock { position: absolute; right: -3px; top: -5px; font-size: 13px; }
 .lbl .lk-pick { color: var(--fg); text-transform: none; letter-spacing: 0; font-weight: 600; }
+.chips button.ico img.ballpic { width: 36px; height: 36px; display: block; }
 .chips button.ico img.flag { width: 34px; height: 23px; border-radius: 3px; display: block; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
 #ctryGrid { max-height: 168px; overflow-y: auto; padding: 2px; }
 .prow.you { background: rgba(255,168,0,.12); border-radius: 10px; outline: 1px solid rgba(255,168,0,.45); }
@@ -536,13 +537,15 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
   <div class="lk-panel" role="dialog" aria-labelledby="lkTitle">
     <div class="kicker">Your player</div>
     <h2 id="lkTitle">Locker room</h2>
-    <div class="seg" id="lkTabs" role="tablist" aria-label="Locker room"><button type="button" role="tab" data-tab="body">Body</button><button type="button" role="tab" data-tab="face">Face</button><button type="button" role="tab" data-tab="wear">Wear</button><button type="button" role="tab" data-tab="extras">Extras</button><button type="button" role="tab" data-tab="trophies">Trophies</button></div>
-    <div class="lk-tab" data-tab="body">
+    <div class="seg" id="lkTabs" role="tablist" aria-label="Locker room"><button type="button" role="tab" data-tab="you">You</button><button type="button" role="tab" data-tab="body">Body</button><button type="button" role="tab" data-tab="face">Face</button><button type="button" role="tab" data-tab="wear">Wear</button><button type="button" role="tab" data-tab="extras">Extras</button><button type="button" role="tab" data-tab="trophies">Trophies</button></div>
+    <div class="lk-tab" data-tab="you">
     <div class="opt"><span class="lbl">On your jersey · number and name</span><div class="net-join lk-id"><input id="lkNum" class="tin num" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="Your number"><input id="lkName" class="tin" maxlength="12" autocomplete="off" spellcheck="false" aria-label="Your name"></div></div>
     <div class="opt"><span class="lbl" id="lkUseLbl">In matches</span><div class="seg" id="lkUse" role="group" aria-labelledby="lkUseLbl"><button type="button" data-v="1">On my team</button><button type="button" data-v="0">Not playing</button></div></div>
     <div class="opt"><span class="lbl" id="lkSexLbl">Player</span><div class="seg" id="lkSex" role="group" aria-labelledby="lkSexLbl"><button type="button" data-v="F">Woman</button><button type="button" data-v="M">Man</button></div></div>
     <div class="opt"><span class="lbl" id="lkPosLbl">Position · indoors</span><div class="chips" id="lkPos" role="group" aria-labelledby="lkPosLbl"></div></div>
     <div class="opt"><span class="lbl" id="lkBeachLbl">Position · on the beach</span><div class="chips" id="lkBeach" role="group" aria-labelledby="lkBeachLbl"></div></div>
+    </div>
+    <div class="lk-tab" data-tab="body" hidden>
     <div class="opt"><span class="lbl">Body</span><div class="mixer lk-body" id="lkBody"></div></div>
     <div class="chips"><button type="button" id="lkShuffle">Shuffle</button><button type="button" id="lkReset">Reset</button></div>
     </div>
@@ -1225,7 +1228,15 @@ for (const z of [-9, -3, 3, 9]) {
   const up = new THREE.PointLight(0xfff1d8, 60, 30, 1.6); up.position.set(0, 19.2, 0); scene.add(up); // spill from the rigs onto the deck
 }
 // ------------------------------------------------------------------ the match ball: 18-panel blue/yellow pattern, dimpled surface
-function makeBallTextures() {
+// match balls: the classic and four to unlock by confirmed online wins (BALLS; ME.ball picks one, setMatchBall puts it in play)
+const BALLS = [
+  { id: 'classic', label: 'Classic', print: 'PRO MATCH  V5' },
+  { id: 'spiral', label: 'Spiral pro', wins: 2, print: 'SPIRAL PRO' },
+  { id: 'beach', label: 'Beach pro', wins: 4, print: 'BEACH PRO' },
+  { id: 'night', label: 'Night', wins: 8, print: 'NIGHT MATCH' },
+  { id: 'gold', label: 'Gold', wins: 20, print: 'CHAMPIONS' },
+];
+function makeBallTextures(kind = 'classic') {
   const W = 1024, H = 512;
   const col = document.createElement('canvas'); col.width = W; col.height = H;
   const nrm = document.createElement('canvas'); nrm.width = W; nrm.height = H;
@@ -1247,7 +1258,17 @@ function makeBallTextures() {
       const edge = Math.min(Math.abs(curved + 0.36), Math.abs(curved - 0.36), 1 - Math.max(Math.abs(u), Math.abs(v)));
       let c = (strip === 1) === (face === 1) ? yellow : blue;
       if (face === 2 && strip !== 1) c = yellow;
-      if (edge < 0.018) c = seam;
+      let seamEdge = edge;
+      if (kind === 'spiral') { // a wide blue band twisting round a yellow ball, three times over
+        const bc = 0.52 * Math.sin(2 * lon + 0.6 * Math.sin(lon)), d = Math.abs(py - bc) - 0.3;
+        c = d < 0 ? blue : yellow; seamEdge = Math.min(Math.abs(d) * 1.3, edge < 0.018 && face !== 1 ? edge : 1);
+      } else if (kind === 'beach') { // white top and bottom panels, a yellow band, blue and coral on the sides
+        const lonD = (lon / (Math.PI * 2)) % 1;
+        c = py > 0.34 ? [246, 246, 242] : py < -0.42 ? [246, 246, 242] : py > -0.05 ? (lonD < 0.5 ? [252, 205, 22] : [30, 84, 190]) : (lonD < 0.25 || lonD > 0.75 ? [30, 84, 190] : [240, 112, 96]);
+        seamEdge = Math.min(Math.abs(py - 0.34), Math.abs(py + 0.42), Math.abs(py + 0.05), Math.abs(((lonD * 4) % 1) - 0.5) < 0.02 && Math.abs(py) < 0.4 ? 0 : 1) * 1.2;
+      } else if (kind === 'night') c = (strip === 1) === (face === 1) || (face === 2 && strip !== 1) ? [24, 26, 30] : [120, 255, 60];
+      else if (kind === 'gold') c = (strip === 1) === (face === 1) || (face === 2 && strip !== 1) ? [238, 236, 228] : [214, 162, 38];
+      if (seamEdge < 0.018) c = seam;
       const o = (y * W + x) * 4;
       ci.data[o] = c[0]; ci.data[o + 1] = c[1]; ci.data[o + 2] = c[2]; ci.data[o + 3] = 255;
       // dimples: a fine hex-ish pattern plus a groove along the seams
@@ -1264,18 +1285,29 @@ function makeBallTextures() {
     const lw = drawLockup(cg, ob, 0, 0, 34, { tag: false, draw: false }), x0 = lon0 * W - lw / 2;
     cg.save(); cg.shadowColor = 'rgba(255,255,255,0.95)'; cg.shadowBlur = 5;
     for (let k = 0; k < 2; k++) drawLockup(cg, ob, x0, H / 2 - 6, 34, { tag: false, mark: '#0c1f4a', text: '#0c1f4a' });
-    cg.font = BRAND_FONT(13, false); cg.textAlign = 'center'; cg.fillStyle = '#0c1f4a'; cg.fillText('PRO MATCH  V5', lon0 * W, H / 2 + 20);
+    cg.font = BRAND_FONT(13, false); cg.textAlign = 'center'; cg.fillStyle = '#0c1f4a'; cg.fillText((BALLS.find((b) => b.id === kind) || BALLS[0]).print, lon0 * W, H / 2 + 20);
     cg.restore();
   }
   const map = new THREE.CanvasTexture(col); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
   const normalMap = new THREE.CanvasTexture(nrm); normalMap.anisotropy = 8;
-  return { map, normalMap };
+  // a small picture of it for the Locker room: the face around one print, in a circle
+  const th = document.createElement('canvas'); th.width = th.height = 64; const tg = th.getContext('2d');
+  tg.beginPath(); tg.arc(32, 32, 30, 0, Math.PI * 2); tg.clip(); tg.drawImage(col, W * 0.12, H * 0.2, W * 0.26, H * 0.6, 0, 0, 64, 64);
+  const sh = tg.createRadialGradient(24, 22, 4, 32, 32, 32); sh.addColorStop(0, 'rgba(255,255,255,0.25)'); sh.addColorStop(1, 'rgba(0,0,0,0.35)'); tg.fillStyle = sh; tg.fillRect(0, 0, 64, 64);
+  return { map, normalMap, thumb: th.toDataURL() };
 }
-const ballTex = makeBallTextures();
+const BALL_TEX = {};
+const ballTexOf = (kind) => BALL_TEX[kind] || (BALL_TEX[kind] = makeBallTextures(kind));
+const ballTex = ballTexOf('classic');
 const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(BALL_R * 1.1, 48, 32),
   new THREE.MeshPhysicalMaterial({ map: ballTex.map, normalMap: ballTex.normalMap, normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.48, clearcoat: 0.2, clearcoatRoughness: 0.5, sheen: 0.3, sheenRoughness: 0.8 }));
 ballMesh.castShadow = true;
 scene.add(ballMesh);
+function setMatchBall(i) { // the ball in play (and on the Locker room bench): your choice, if it's unlocked
+  const b = BALLS[i] && (!BALLS[i].wins || acctWins() >= BALLS[i].wins) ? BALLS[i] : BALLS[0], t = ballTexOf(b.id), m = ballMesh.material;
+  if (m.map === t.map) return;
+  m.map = t.map; m.normalMap = t.normalMap; m.metalness = b.id === 'gold' ? 0.35 : 0; m.needsUpdate = true;
+}
 const blob = new THREE.Mesh(new THREE.CircleGeometry(0.26, 24), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45, depthWrite: false }));
 blob.rotation.x = -Math.PI / 2; blob.position.y = 0.012; scene.add(blob);
 
@@ -1383,7 +1415,7 @@ const genderOf = (i) => (settings.squad === 'men' ? 'M' : settings.squad === 'wo
 // ---- your own player (the Locker room): one player on your team, shaped by you and saved on this device. ME is null
 // until the Locker room is first saved; slot is the roster place they take indoors, beachSlot the one on the sand.
 const WEAR_DEFAULT = { top: 0, bottom: 0, socks: 0, knee: 0, feet: 0 }; // 0 = the team's standard for the court
-const ME_DEFAULT = { on: true, name: '', num: null, sex: 'F', slot: 1, beachSlot: 0, skin: 0.3, hair: 0, hairCol: 0,
+const ME_DEFAULT = { on: true, name: '', num: null, ball: 0, sex: 'F', slot: 1, beachSlot: 0, skin: 0.3, hair: 0, hairCol: 0,
   body: { height: 0.5, weight: 0.5, muscle: 0.5, chest: 0.5, shoulders: 0.5, hips: 0.5, butt: 0.5 },
   wear: { indoor: { ...WEAR_DEFAULT }, beach: { ...WEAR_DEFAULT } }, shoe: 0,
   extras: { hat: 0, hatCol: 0, shades: 1, shadesCol: 0, tattoo: 0, tattooSide: 1, ears: 0, nose: 0, navel: 0, metal: 0,
@@ -2056,7 +2088,7 @@ const KIT_GLSL = `
       kc = mix(kc, mix(uTrim, uNumFill, nt.g), nt.a);
     }
     if (back) { // the name, in an arc-free bar just above the number
-      float nh = bra ? 0.032 : fem ? 0.032 : 0.038, nw = nh * 6.67, ny = cy + h * 0.5 + nh * 0.5 + 0.012;
+      float nh = bra ? 0.042 : fem ? 0.05 : 0.06, nw = nh * 6.67, ny = cy + h * 0.5 + nh * 0.5 + 0.008; // (bigger: it was too small to read)
       vec2 nu = vec2(-vBind.x / nw + 0.5, (y - ny) / nh + 0.5);
       if (nu.x > 0.0 && nu.x < 1.0 && nu.y > 0.0 && nu.y < 1.0) { vec4 nt = texture2D(uName, nu); kc = mix(kc, mix(uTrim, uNumFill, nt.g), nt.a); }
     }
@@ -2261,8 +2293,8 @@ const flagTex = (id) => FLAG_TEX[id] || (FLAG_TEX[id] = canvasTex(128, 128, (g) 
 function numberTexture(n) {
   const c = document.createElement('canvas'); c.width = 160; c.height = 128;
   const g = c.getContext('2d');
-  g.font = '800 118px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.lineJoin = 'round'; g.lineWidth = 12; g.strokeStyle = 'rgba(0,0,0,1)'; g.strokeText(String(n), 80, 70);
+  g.font = '600 116px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; // (800 with a thick edge read as a blob)
+  g.lineJoin = 'round'; g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,1)'; g.strokeText(String(n), 80, 70);
   g.fillStyle = 'rgba(0,255,0,1)'; g.fillText(String(n), 80, 70);
   const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
 }
@@ -2270,8 +2302,8 @@ function numberTexture(n) {
 function nameTexture(name) {
   const c = document.createElement('canvas'); c.width = 320; c.height = 48;
   const g = c.getContext('2d');
-  g.font = '700 38px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  if ('letterSpacing' in g) g.letterSpacing = '2px';
+  g.font = '700 40px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  if ('letterSpacing' in g) g.letterSpacing = '1px';
   const w = g.measureText(name).width, sx = Math.min(1, 300 / w);
   g.translate(160, 26); g.scale(sx, 1);
   g.lineJoin = 'round'; g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,1)'; g.strokeText(name, 0, 0);
@@ -6442,7 +6474,7 @@ $('#teamsMenu').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e
 // ---------------------------------------------------------------- the Locker room: your own player on a turntable in front
 // of the lockers, cycling through poses, with sliders for their body. Saved on this device (ME); on Done they take their
 // place on your team. The game waits (frame() hands the screen over) while it's open.
-const LK = { open: false, scene: null, cam: null, pl: null, yaw: 0.6, drag: null, draft: null, pose: 0, poseT: 0, tab: 'body', court: 'indoor', beachU: { value: 0 }, zoom: 0, faceT: 0 };
+const LK = { open: false, scene: null, cam: null, pl: null, yaw: 0.6, drag: null, draft: null, pose: 0, poseT: 0, tab: 'you', court: 'indoor', beachU: { value: 0 }, zoom: 0, faceT: 0 };
 const LK_SLIDERS = [['height', 'Height', 'Short', 'Tall'], ['weight', 'Build', 'Thin', 'Thick'], ['muscle', 'Muscle', 'Lean', 'Muscular'],
   ['chest', 'Chest', 'Flat', 'Full'], ['shoulders', 'Shoulders', 'Narrow', 'Broad'], ['hips', 'Hips', 'Narrow', 'Wide'], ['butt', 'Butt', 'Flat', 'Full']];
 const LK_POSES = ['fold', 'peace', 'reach', 'head', 'cross', 'idle'];
@@ -6622,6 +6654,8 @@ function renderLockerTabs() {
   lkChoices(fb, 'Eyes', EYE_COLS.map(([label], i) => WI('eye-' + i, label, i)), () => d.eyeCol, live((v) => { d.eyeCol = v; }), (it) => (EYE_COLS[it.v][1] == null ? 'linear-gradient(135deg, #5a3a1e, #2f74c8)' : '#' + EYE_COLS[it.v][1].toString(16).padStart(6, '0')));
   if (LK.tab === 'trophies') { renderAch(); dressMyLocker(); if (ACCT && ACCT.signedIn && (!LB.at || performance.now() - LB.at > 30000)) loadLeaderboard().then(() => { if (LK.tab === 'trophies') renderAch(); }); }
   const xb = $('#lkExtras'); xb.replaceChildren();
+  lkChoices(xb, 'Match ball', BALLS.map((b, i) => WI('ball-' + b.id, b.label, i, b.wins ? { free: false, wins: b.wins } : {})), () => d.ball | 0,
+    (v) => { d.ball = v; setMatchBall(v); }, null, undefined, (it) => `<img class="ballpic" src="${ballTexOf(BALLS[it.v].id).thumb}" alt="">`);
   lkChoices(xb, 'Hat', WARDROBE.hat, () => x.hat, rebuild((v) => { x.hat = v; }), null, undefined, (it) => LKI.of(it.id));
   if (x.hat) lkChoices(xb, 'Hat colour', HAT_COLS.map((c, i) => WI('hatc-' + i, ['White', 'Black', 'Team', 'Teal', 'Orange', 'Pink', 'Gold'][i], i, i === 6 ? { free: false, wins: UNLOCK_WINS.hat } : {})), () => x.hatCol, rebuild((v) => { x.hatCol = v; }), (it) => cssHex(home, HAT_COLS[it.v]));
   lkChoices(xb, 'Sunglasses', WARDROBE.shades, () => x.shades, rebuild((v) => { x.shades = v; }));
@@ -6815,7 +6849,7 @@ function renderLocker() {
     box.replaceChildren();
     for (let i = 0; i < n; i++) {
       const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', String(d[key] === i));
-      const sm = document.createElement('small'); sm.textContent = `in place of #${numOf(home, i)} ${spokenName(nameOf(home, i))}`;
+      const sm = document.createElement('small'); sm.textContent = `in place of #${rosterNum(home, i)} ${spokenName(rosterName(home, i))}`; // (the place's own player, not you)
       b.append(posName(i, beach), sm);
       b.addEventListener('click', () => { d[key] = i; renderLocker(); });
       box.append(b);
@@ -6851,7 +6885,7 @@ function openLocker() {
   if (!LK.scene) buildLockerScene();
   LK.draft = copyMe(ME || ME_DEFAULT); LK.pose = 0; LK.poseT = 0; ME_EDIT = LK.draft;
   LK.open = true; $('#menu').hidden = true; $('#lockerMenu').hidden = false;
-  LK.tab = 'body'; LK.court = BEACH ? 'beach' : 'indoor';
+  LK.tab = 'you'; LK.court = BEACH ? 'beach' : 'indoor';
   makeLockerPlayer(); renderLocker(); buildLockerSliders(); renderLockerTabs(); dressMyLocker(); lkIdFields();
   $('.lk-panel').scrollTop = 0; $('#lkUse button').focus({ preventScroll: true });
 }
@@ -6864,6 +6898,7 @@ function closeLocker(save) {
     rebuildPlayers(); if (BEACH) updateNameSigns(); renderPlayAs();
   }
   LK.open = false; if (LK.pl) { disposeMesh(LK.pl.mesh); LK.pl = null; } LK.drag = null;
+  setMatchBall(ME?.ball | 0); // (a ball tried on and cancelled goes back)
   $('#lockerMenu').hidden = true; $('#menu').hidden = false; $('#lockerBtn').focus();
 }
 $('#lockerBtn').addEventListener('click', openLocker);
@@ -8217,6 +8252,7 @@ function cleanMe(m) {
   const num = (v, lo, hi, d) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, lo, hi) : d), int = (v, lo, hi, d) => Math.round(num(v, lo, hi, d));
   const o = copyMe(ME_DEFAULT); o.on = true; o.sex = m.sex === 'M' ? 'M' : 'F';
   o.name = cleanName(String(m.name || '')).trim(); o.num = Number.isInteger(m.num) && m.num >= 0 && m.num < 100 ? m.num : null;
+  o.ball = int(m.ball, 0, BALLS.length - 1, 0);
   o.slot = int(m.slot, 0, 5, 1); o.beachSlot = int(m.beachSlot, 0, 1, 0); o.skin = num(m.skin, 0, 1, 0.3);
   o.hair = int(m.hair, 0, HAIR_CHOICES.length - 1, 0); o.hairCol = int(m.hairCol, 0, HAIR_PALETTE.length - 1, 0);
   o.eyeCol = int(m.eyeCol, 0, EYE_COLS.length - 1, 0); o.facial = int(m.facial, 0, 4, 0); o.shoe = int(m.shoe, 0, SHOE_WAYS.length - 1, 0);
@@ -8776,6 +8812,7 @@ async function acctLoad() {
   let a;
   try { const r = await fetch('/api/rally-point/me', { cache: 'no-store', credentials: 'same-origin' }); if (!r.ok) return; a = await r.json(); } catch { return; }
   ACCT = a && a.signedIn ? { signedIn: true, name: String(a.name || 'Player').slice(0, 40), record: a.record || {}, unconfirmed: a.unconfirmed | 0 } : { signedIn: false };
+  setMatchBall(ME?.ball | 0); // (an unlocked ball comes with the record)
   if (ACCT.signedIn && !acctAdopted) {
     acctAdopted = true; // the account's player and team win over this device's (they follow you from device to device)
     const look = cleanMe(a.look);
@@ -8866,9 +8903,10 @@ async function sendReport(rep, quiet) {
     duplicate: 'Already saved.',
   }[j.result] || 'This match couldn’t be saved to your record.') + (unlocked.length ? ` Unlocked: ${unlocked.join(', ')} 🎉` : ''));
 }
-function unlocksBetween(a, b) { // the gold pieces a new win total opens
+function unlocksBetween(a, b) { // the gold pieces and balls a new win total opens
   const names = { shoe: 'Gold shoes', lens: 'Gold mirror lenses', hat: 'Gold hat', acc: 'Gold sleeves & tape', kit: 'the Champions kit' };
-  return Object.entries(UNLOCK_WINS).filter(([, w]) => a < w && b >= w).map(([k]) => names[k]);
+  return [...Object.entries(UNLOCK_WINS).filter(([, w]) => a < w && b >= w).map(([k]) => names[k]),
+    ...BALLS.filter((x) => x.wins && a < x.wins && b >= x.wins).map((x) => `the ${x.label} ball`)];
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ACCT && !NET.on && performance.now() - acctAt > 20000) acctLoad(); });
 $('#netBtn').addEventListener('click', openNet);
@@ -8882,7 +8920,8 @@ $('#netMode').querySelectorAll('button').forEach((b) => b.addEventListener('clic
 $('#netStart').addEventListener('click', netStartMatch);
 $('#netMenu').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeNet(); } });
 $('#netCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(NET.code); $('#netCopy').textContent = 'Copied'; setTimeout(() => { $('#netCopy').textContent = 'Copy code'; }, 1500); } catch {} });
-netConfig().then((c) => { $('#netBtn').hidden = $('#lbBtn').hidden = !c; if (c && !c.local) acctLoad(); }); // only where online play can reach the server (not in the artifact viewer)
+netConfig().then((c) => { $('#netBtn').hidden = $('#lbBtn').hidden = !c; if (c && !c.local) acctLoad(); });
+setMatchBall(ME?.ball | 0); // your ball in play from the start // only where online play can reach the server (not in the artifact viewer)
 
 function applyCourt() {
   BEACH = settings.court === 'beach';
