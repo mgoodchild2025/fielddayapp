@@ -1247,7 +1247,7 @@ const ME_DEFAULT = { on: true, sex: 'F', slot: 1, beachSlot: 0, skin: 0.3, hair:
   body: { height: 0.5, weight: 0.5, muscle: 0.5, chest: 0.5, shoulders: 0.5, hips: 0.5, butt: 0.5 },
   wear: { indoor: { ...WEAR_DEFAULT }, beach: { ...WEAR_DEFAULT } }, shoe: 0,
   extras: { hat: 0, hatCol: 0, shades: 1, shadesCol: 0, tattoo: 0, tattooSide: 1, ears: 0, nose: 0, navel: 0, metal: 0,
-    armSleeve: 0, tape: 0, fingers: 0, legSleeve: 0, accCol: 0, kneeBrace: 0, kneeTape: 0 },
+    armSleeve: 0, tape: 0, fingers: 0, legSleeve: 0, accCol: 0, kneeBrace: 0, kneeTape: 0, shadesStyle: 0 },
   face: { eyes: 0.5, nose: 0.5, lips: 0.5, smile: 0.5, cheeks: 0.5, jaw: 0.5, chin: 0.5 }, eyeCol: 0, facial: 0 };
 let ME = store.get('rallypoint-me', null);
 if (ME) ME = { ...ME_DEFAULT, ...ME, body: { ...ME_DEFAULT.body, ...ME.body }, extras: { ...ME_DEFAULT.extras, ...ME.extras }, face: { ...ME_DEFAULT.face, ...ME.face }, // older saves pick up new choices
@@ -1409,7 +1409,7 @@ function addHairStyle(inner, bones, tpl, choice, me) {
 // A ponytail or braid hangs on a spring: its tip is a point that lags behind as the head moves, held at the tail's length
 // from the root, pulled toward where it would hang (mostly straight down, a little toward its rest direction), and never
 // swung more than ~70° from rest (or it would go through the head or back). The pivot then turns the whole tail to point at it.
-const _tw = new V3(), _tq = new THREE.Quaternion(), _tr = new V3(), _tg = new V3(), _td = new V3();
+const _tw = new V3(), _tq = new THREE.Quaternion(), _tq2 = new THREE.Quaternion(), _tr = new V3(), _tg = new V3(), _td = new V3();
 function swingTail(m, dt) {
   const T = m.rig.tail; if (!T || dt <= 0) return;
   const piv = T.pivot, par = piv.parent;
@@ -1427,7 +1427,10 @@ function swingTail(m, dt) {
   }
   const dir = _td.copy(T.p).sub(root).normalize(), ang = dir.angleTo(rest);
   if (ang > 1.2) { dir.lerp(rest, 1 - 1.2 / ang).normalize(); T.p.copy(root).addScaledVector(dir, L); }
-  dir.applyQuaternion(qp.invert());
+  // in the head's own frame the neck is in front of the tail (+z): it may swing back and to the sides, but never further
+  // forward than it hangs at rest, or it goes into the neck when the head tilts back
+  const qw = _tq2.copy(qp); dir.applyQuaternion(qp.invert());
+  if (dir.z > T.rest.z) { dir.z = T.rest.z; dir.normalize(); T.p.copy(root).add(_tg.copy(dir).applyQuaternion(qw).multiplyScalar(L)); T.v.multiplyScalar(0.4); }
   piv.quaternion.setFromUnitVectors(T.rest, dir);
 }
 // your player's eyes: scaled about each eye's centre, and the iris tinted (only the darker, coloured part of the texture)
@@ -1796,14 +1799,20 @@ const KIT_GLSL = `
   bool bikini = tp > 9.5;                            // 10 bikini top, 11 the same as underwear
   bool bra = (tp > 5.5 && tp < 6.5) || (tp > 8.5 && tp < 9.5), tank = tp > 3.5 && tp < 4.5, crop = tp > 4.5 && tp < 5.5, bareTop = (tp > 7.5 && tp < 8.5) || bikini;
   if (bikini) {
-    // a band under the bust, a triangle over each breast narrowing to a halter strap that runs up to the neck
-    float b0 = sp2Y + 0.004, h = 0.118, u = (y - b0 - 0.016) / h, fr = smoothstep(zMid - 0.01, zMid + 0.02, vBind.z);
-    bool bandB = y > b0 && y < b0 + 0.016 && ax < shX;
-    bool cup = fr > 0.5 && u > 0.0 && u < 1.0 && abs(ax - 0.086) < 0.058 * (1.0 - pow(u, 1.4)) + 0.004;
-    vec2 a = vec2(0.088, b0 + 0.016 + h), n2 = vec2(0.042, neckY - 0.015), q = vec2(ax, y) - a, e = n2 - a;
+    // placed from the bust, measured on the model as fractions of the torso between the spine landmark and the neck: the
+    // breast runs from 25% to 69% of the way up, fullest at 47%, about 0.6 of the shoulder half-width out. A band under
+    // it all the way round, a triangle cup over each breast, and a halter from the top of each cup up to the neck and
+    // round the back of it.
+    float span = neckY - sp2Y, lowY = sp2Y + 0.25 * span, topY = sp2Y + 0.69 * span, cx = shX * 0.6;
+    float fr = smoothstep(zMid - 0.01, zMid + 0.02, vBind.z);
+    bool bandB = y > lowY - 0.016 && y < lowY + 0.002 && ax < shX;
+    float u = (y - lowY) / (topY - lowY);
+    bool cup = fr > 0.5 && u > 0.0 && u < 1.0 && abs(ax - cx) < 0.064 * (1.0 - pow(u, 1.25)) + 0.005;
+    vec2 a = vec2(cx - 0.004, topY), n2 = vec2(0.052, neckY + 0.012), q = vec2(ax, y) - a, e = n2 - a;
     float t = clamp(dot(q, e) / dot(e, e), 0.0, 1.0);
-    bool strap = fr > 0.5 && length(q - e * t) < 0.005;
-    if (bandB || cup || strap) { kc = tp > 10.5 ? under : uJersey; on = 1.0; }
+    bool strap = fr > 0.5 && length(q - e * t) < 0.0045;
+    bool neckTie = y > neckY + 0.005 && y < neckY + 0.018 && ax < 0.085; // round the neck
+    if (bandB || cup || strap || neckTie) { kc = tp > 10.5 ? under : uJersey; on = 1.0; }
   }
   bool armholes = tp > 2.5 && tp < 4.5;
   float sleeveEnd = tp < 1.5 ? shX + 0.105 : tp < 2.5 ? shX + 0.2 : (tp > 6.5 && tp < 7.5) ? wristX - 0.03 : -1.0;
@@ -1913,10 +1922,17 @@ const KIT_GLSL = `
     vec2 s2 = (mx2 - vec2(min(t3.r, min(t3.g, t3.b)), min(t4.r, min(t4.g, t4.b)))) / max(mx2, vec2(1e-3));
     float sat = min(min(s3.x, min(s3.y, s3.z)), min(s2.x, s2.y));
     gm = 1.0 - smoothstep(0.22, 0.4, sat);
-    diffuseColor.rgb = mix(diffuseColor.rgb, uSkin.rgb * diffuse, gm);
+    // the cloth carries the texture's baked shading (darker toward the spine, under the shoulder blades): keep it, as a
+    // brightness against the cloth's average grey (~0.3 linear), or the skin there reads as a flat patch
+    // only the broad shading, never the cloth's seams and stripes: averaged over a wide area, and at half strength
+    vec3 L3 = vec3(0.2126, 0.7152, 0.0722); vec2 w1 = vec2(0.03, 0.0), w2 = vec2(0.0, 0.03);
+    float lb = (dot(t0, L3) + dot(texture2D(map, vMapUv + w1).rgb, L3) + dot(texture2D(map, vMapUv - w1).rgb, L3)
+      + dot(texture2D(map, vMapUv + w2).rgb, L3) + dot(texture2D(map, vMapUv - w2).rgb, L3)) / 5.0;
+    float shade = clamp(1.0 + 0.5 * (lb / 0.3 - 1.0), 0.86, 1.08);
+    diffuseColor.rgb = mix(diffuseColor.rgb, uSkin.rgb * diffuse * shade, gm);
   }
   diffuseColor.rgb = mix(diffuseColor.rgb, kc, on);
-  kitOn = max(on, gm);
+  kitOn = max(on, gm * 0.3); // keep most of the skin's relief where the painted cloth was (flattening it all left a flat patch)
 `;
 const KIT_BEACH = { value: 0 }; // shared by every player's kit material
 const BLANK_TEX = new THREE.DataTexture(new Uint8Array(4), 1, 1); BLANK_TEX.needsUpdate = true;
@@ -2273,7 +2289,7 @@ function makeModelPlayer(team, i, me = isMe(team, i) ? ME : null) {
   }
   const hairStyle = me ? addHairStyle(inner, bones, tpl, HAIR_CHOICES[me.hair % HAIR_CHOICES.length], me) : null;
   const shoes = addShoes(inner, bones, gear.shoe[0], gear.shoe[1], gear.shoe[2]);
-  const shades = me && !me.extras.shades ? null : addSunglasses(inner, bones, me ? me.extras.shadesCol : i * 2 + team.idx * 3); // worn on the sand
+  const shades = me && !me.extras.shades ? null : addSunglasses(inner, bones, me ? me.extras.shadesCol : i * 2 + team.idx * 3, me ? me.extras.shadesStyle : 0); // worn on the sand
   const bottle = addHandBottle(inner, bones, tpl), towel = addHandTowel(inner, bones, tpl);
   addPiercings(inner, bones, gear.pierce, me ? me.extras.metal : i + team.idx);
   const belly = gear.belly ? addBellyPiercing(inner, bones, tpl.lm, me ? me.extras.metal : i + team.idx * 2) : null;
@@ -3258,12 +3274,53 @@ function lensGeo(R, side) { // one lens on a cylinder of radius R round the head
   }
   geo.computeVertexNormals(); LENS_GEO.set(key, geo); return geo;
 }
-function addSunglasses(inner, bones, k) {
+// sunglasses styles (your player picks; everyone else wears the sport wrap): 0 sport wrap, 1 aviator, 2 round, 3 classic, 4 shield
+const SHADES_STYLES = ['Sport wrap', 'Aviator', 'Round', 'Classic', 'Shield'];
+const SHADES_METAL = new THREE.MeshStandardMaterial({ color: 0xd8b25a, roughness: 0.25, metalness: 1 });
+function addSunglasses(inner, bones, k, style = 0) {
   inner.updateMatrixWorld(true);
   // sit them on the eyes: the model's own eye mesh (bind pose) says where they are
   let eyes = null; inner.traverse((o) => { if (o.isMesh && /eye/i.test(o.material?.name || '') && !eyes) { o.geometry.computeBoundingBox(); eyes = o.geometry.boundingBox; } });
   const head = bones.Head.getWorldPosition(new V3()), g = new THREE.Group(), R = 0.1;
   const cy = eyes ? (eyes.min.y + eyes.max.y) / 2 + 0.004 : head.y + 0.1, front = eyes ? eyes.max.z + 0.02 : head.z + 0.11, cz = front - R;
+  if (style > 0) {
+    const ex = eyes ? eyes.max.x - 0.017 : 0.034, lensMat = SHADES_MATS[k % SHADES_MATS.length], z = front - 0.004;
+    const add = (geo, mat, x, y, zz, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, zz); m.rotation.z = rz; g.add(m); return m; };
+    const disc = (r) => new THREE.CylinderGeometry(r, r, 0.003, 28).rotateX(Math.PI / 2);
+    const frameMat = style === 1 || style === 2 ? SHADES_METAL : SHADES_FRAME;
+    if (style === 4) { // shield: one lens wrapped round from temple to temple, deep in the middle with a notch for the nose
+      const geo = new THREE.CylinderGeometry(R, R, 0.046, 40, 4, true, -1.05, 2.1), pp = geo.attributes.position;
+      for (let i = 0; i < pp.count; i++) {
+        const th = Math.atan2(pp.getX(i), pp.getZ(i)), u = Math.min(1, Math.abs(th) / 1.05), yy = pp.getY(i);
+        let ny = yy * (1 - 0.45 * u * u); if (yy < 0) ny += 0.014 * Math.exp(-((th / 0.16) ** 2)); // narrower at the temples; the nose notch
+        pp.setY(i, ny);
+      }
+      geo.computeVertexNormals();
+      add(geo, lensMat, 0, cy - 0.002, cz);
+      add(new THREE.CylinderGeometry(R + 0.002, R + 0.002, 0.005, 40, 1, true, -1.0, 2.0), SHADES_FRAME, 0, cy + 0.022, cz);
+      g.scale.x = 0.8;
+    } else for (const sx of [-1, 1]) {
+      if (style === 1) { // aviator: teardrops, wider at the bottom outside, gold wire
+        const l = add(disc(0.024), lensMat, sx * ex, cy - 0.004, z, sx * 0.18); l.scale.set(1.12, 0.95, 1);
+        const rim = add(new THREE.TorusGeometry(0.024, 0.0015, 6, 28), frameMat, sx * ex, cy - 0.004, z + 0.002, sx * 0.18); rim.scale.set(1.12, 0.95, 1);
+      } else if (style === 2) { // round: small circles in thin gold rims
+        add(disc(0.019), lensMat, sx * ex, cy, z);
+        add(new THREE.TorusGeometry(0.019, 0.0018, 6, 28), frameMat, sx * ex, cy, z + 0.002);
+      } else { // classic: squared lenses in a thick black frame, heavier along the top
+        add(new THREE.BoxGeometry(0.052, 0.038, 0.004), SHADES_FRAME, sx * ex, cy, z - 0.001);
+        add(new THREE.BoxGeometry(0.044, 0.03, 0.004), lensMat, sx * ex, cy - 0.001, z + 0.001);
+        add(new THREE.BoxGeometry(0.054, 0.008, 0.006), SHADES_FRAME, sx * ex, cy + 0.017, z);
+      }
+      const arm = add(new THREE.BoxGeometry(0.003, 0.004, 0.11), frameMat, sx * (ex + 0.03), cy + 0.008, z - 0.055); arm.rotation.y = sx * 0.12;
+    }
+    if (style !== 4) { // the bridge over the nose (aviators have two)
+      add(new THREE.BoxGeometry(ex * 2 - 0.045, 0.003, 0.003), frameMat, 0, cy + (style === 1 ? 0.012 : 0.006), z + 0.002);
+      if (style === 1) add(new THREE.BoxGeometry(ex * 2 - 0.05, 0.002, 0.002), frameMat, 0, cy + 0.002, z + 0.002);
+    }
+    g.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+    inner.add(g); g.updateMatrixWorld(true); bones.Head.attach(g); g.visible = BEACH;
+    return g;
+  }
   for (const sd of [-1, 1]) { const lens = new THREE.Mesh(lensGeo(R, sd), SHADES_MATS[k % SHADES_MATS.length]); lens.position.set(0, cy, cz); g.add(lens); }
   const brow = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.002, R + 0.002, 0.008, 20, 1, true, -1.0, 2.0), SHADES_FRAME);
   brow.position.set(0, cy + 0.024, cz); g.add(brow);
@@ -6026,6 +6083,7 @@ function renderLockerTabs() {
   lkChoices(xb, 'Hat', WARDROBE.hat, () => x.hat, rebuild((v) => { x.hat = v; }));
   if (x.hat) lkChoices(xb, 'Hat colour', HAT_COLS.map((c, i) => WI('hatc-' + i, ['White', 'Black', 'Team', 'Teal', 'Orange', 'Pink'][i], i)), () => x.hatCol, rebuild((v) => { x.hatCol = v; }), (it) => cssHex(home, HAT_COLS[it.v]));
   lkChoices(xb, 'Sunglasses', WARDROBE.shades, () => x.shades, rebuild((v) => { x.shades = v; }));
+  if (x.shades) lkChoices(xb, 'Sunglasses style', SHADES_STYLES.map((label, i) => WI('shst-' + i, label, i)), () => x.shadesStyle, rebuild((v) => { x.shadesStyle = v; }));
   if (x.shades) lkChoices(xb, 'Lenses', SHADES_MATS.map((m, i) => WI('lens-' + i, ['Blue', 'Fire', 'Silver', 'Green', 'Black', 'Rose'][i], i)), () => x.shadesCol % SHADES_MATS.length, rebuild((v) => { x.shadesCol = v; }), (it) => '#' + SHADES_MATS[it.v].color.getHexString());
   lkChoices(xb, 'Tattoo', WARDROBE.tattoo, () => x.tattoo, live((v) => { x.tattoo = v; }));
   if (x.tattoo) lkChoices(xb, 'Tattoo side', WARDROBE.side, () => x.tattooSide, live((v) => { x.tattooSide = v; }));
