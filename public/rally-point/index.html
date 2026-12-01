@@ -1511,15 +1511,6 @@ const KIT_GLSL = `
     }
     if (ink > 0.0) { kc = vec3(0.05, 0.07, 0.11); on = ink * 0.82; }
   }
-  // a small tattoo across the lower back (uGear2.w): mirrored wave lines tapering out from a centre dot, just above
-  // the shorts, on bare skin only
-  if (on < 0.5 && uGear2.w > 0.5 && fem && vBind.z < zMid) {
-    float lu = ax / 0.085, lv = (y - pelvisY - 0.06) / 0.05;
-    if (lu < 1.0 && lv > 0.0 && lv < 1.0) {
-      float ink = step(abs(lv - (0.5 + 0.32 * cos(lu * 3.6))), 0.09 * (1.15 - lu)) + step(length(vec2(lu * 1.7, (lv - 0.5) * 1.0)), 0.16);
-      if (ink > 0.0) { kc = vec3(0.05, 0.07, 0.11); on = 0.8; }
-    }
-  }
   diffuseColor.rgb = mix(diffuseColor.rgb, kc, on);
   kitOn = on;
 `;
@@ -1593,7 +1584,7 @@ function kitMaterial(base, team, sex, tone, lm, gear = null) {
     uLm1: { value: new THREE.Vector4(lm.pelvisY, lm.thighY, lm.kneeY, lm.footY) }, uLm2: { value: new THREE.Vector4(lm.neckY, lm.sp2Y, lm.shX, sex === 'F' ? 1 : 0) },
     uMode: { value: team.mode || 0 },
     uLm3: { value: new THREE.Vector4(lm.wristX, lm.zMid, lm.shZ, 0) },
-    uNum: { value: gear?.numTex || BLANK_TEX }, uMark: { value: team.kitFlag ? flagTex(team.kitFlag) : team.idx === 0 ? (lum > 0.55 ? KABOOM_KIT_MARK_DARK : KABOOM_KIT_MARK) : KIT_MARK }, uName: { value: gear?.nameTex || BLANK_TEX }, uGear: { value: new THREE.Vector4(gear?.sleeve || 0, gear?.tape || 0, gear?.tights || 0, team.kitTrim != null ? 1 : 0) }, uGear2: { value: new THREE.Vector4(gear?.fingers || 0, gear?.tattoo || 0, gear?.tattooSide || 0, gear?.lowBack ? 1 : 0) }, uBeach: KIT_BEACH,
+    uNum: { value: gear?.numTex || BLANK_TEX }, uMark: { value: team.kitFlag ? flagTex(team.kitFlag) : team.idx === 0 ? (lum > 0.55 ? KABOOM_KIT_MARK_DARK : KABOOM_KIT_MARK) : KIT_MARK }, uName: { value: gear?.nameTex || BLANK_TEX }, uGear: { value: new THREE.Vector4(gear?.sleeve || 0, gear?.tape || 0, gear?.tights || 0, team.kitTrim != null ? 1 : 0) }, uGear2: { value: new THREE.Vector4(gear?.fingers || 0, gear?.tattoo || 0, gear?.tattooSide || 0, 0) }, uBeach: KIT_BEACH,
     uSleeve: { value: new THREE.Color(gear?.sleeveCol ?? 0) }, uTape: { value: new THREE.Color(gear?.tapeCol ?? 0) }, uTight: { value: new THREE.Color(gear?.tightCol ?? 0) } };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uni);
@@ -1791,9 +1782,8 @@ function playerGear(team, i) {
     tattoo: [1, 0, 0, 3, 0, 2, 0, 0, 4, 0, 3, 0][(i * 5 + team.idx * 7 + 2) % 12], tattooSide: (i + team.idx) % 2 ? 1 : -1,
     // piercings: bit 1 earrings (studs or hoops), bit 2 a nose stud
     pierce: [1, 0, 0, 2, 0, 0, 3, 0, 0, 1, 0, 0][(i * 7 + team.idx * 5) % 12],
-    // some of the women: a navel piercing and/or a small tattoo across the lower back (seen on the sand, under the jersey indoors)
+    // some of the women: a navel piercing (seen on the sand, under the jersey indoors)
     belly: genderOf(i) === 'F' && [1, 0, 1, 0, 0, 1, 0, 1][(i * 3 + team.idx * 5) % 8] === 1,
-    lowBack: genderOf(i) === 'F' && [0, 1, 0, 0, 1, 1, 0, 0][(i * 5 + team.idx * 3) % 8] === 1,
   };
 }
 // piercings, on the Head bone (placed from the model's eyes in the bind pose): bit 1 earrings, bit 2 a nose stud
