@@ -1328,6 +1328,29 @@ function scalpGeo(tpl, thick, fringe = 0) {
   out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   SCALP.set(key, out); return out;
 }
+// The bikini top's halter, as 24 points on the woman's own surface (bind pose, the +x side; the shader mirrors it):
+// from the top of the cup (the same fractions of the torso the cups use) up the front of the chest to the base of the
+// neck, then up and round the side of the neck to the back of it at the middle. Each point is a real vertex position,
+// so the strap the shader draws within 5 mm of the path lies on the skin and never breaks.
+function halterPath(tpl) {
+  if (tpl.halter) return tpl.halter;
+  const geo = bodyOf(tpl).geometry, lm = tpl.lm, span = lm.neckY - lm.sp2Y;
+  const topY = lm.sp2Y + 0.69 * span, cx = lm.shX * 0.6 - 0.004, nY = lm.neckY + 0.022;
+  // find the skin by casting rays at the bind-pose mesh (nearest-vertex lookups fell through the sparse mesh)
+  const probe = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })), rc = new THREE.Raycaster();
+  const hit = (o, d) => { rc.set(o, d.normalize()); const h = rc.intersectObject(probe, false)[0]; return h ? h.point.clone() : null; };
+  const front = (x, y) => hit(new V3(x, y, 0.6), new V3(0, 0, -1));
+  // the neck at a height: in from outside toward its axis (angle 0 = out to the side, +pi/2 = the throat, -pi/2 = the nape)
+  const P = geo.attributes.position, axisZ = (y) => { let z0 = 9, z1 = -9; for (let i = 0; i < P.count; i++) if (Math.abs(P.getY(i) - y) < 0.004 && Math.abs(P.getX(i)) < 0.07) { z0 = Math.min(z0, P.getZ(i)); z1 = Math.max(z1, P.getZ(i)); } return (z0 + z1) / 2; };
+  const around = (y, ang) => { const cz = axisZ(y), d = new V3(Math.cos(ang), 0, Math.sin(ang)); return hit(new V3(d.x * 0.3, y, cz + d.z * 0.3), d.clone().negate()); };
+  const pts = [], y0 = lm.neckY - 0.008, a0 = 0.3, base = around(y0, a0);
+  for (let k = 0; k < 10; k++) { const t = k / 10, q = front(lerp(cx, base.x, t), lerp(topY, base.y, t)); if (q) pts.push(q); }
+  for (let k = 1; k <= 14; k++) { const t = k / 14, q = around(lerp(y0, nY, smooth01(Math.min(1, t * 1.5))), lerp(a0, -Math.PI / 2, t)); if (q) pts.push(q); }
+  while (pts.length < 24) pts.push(pts[pts.length - 1].clone());
+  for (let pass = 0; pass < 2; pass++) for (let k = 1; k < pts.length - 1; k++) pts[k].lerp(pts[k - 1].clone().add(pts[k + 1]).multiplyScalar(0.5), 0.5); // smooth the turn onto the neck
+  probe.material.dispose();
+  return (tpl.halter = pts.slice(0, 24));
+}
 // a skin texture's own skin colour (linear), read once at the back of the thigh, below its painted briefs
 const SKIN_SAMPLE = new Map();
 function skinSample(tpl, sex, tex) {
@@ -1811,11 +1834,15 @@ const KIT_GLSL = `
     float u = (y - lowY) / (topY - lowY);
     // the cups lie on the breasts themselves (their front, well forward of the flank), not round the side of the ribs
     bool cup = vBind.z > 0.058 && u > 0.0 && u < 1.0 && abs(ax - cx) < 0.062 * (1.0 - pow(u, 1.25)) + 0.005;
-    float nY = neckY + 0.025, nZ = -0.04;
-    vec2 a = vec2(cx - 0.004, topY), n2 = vec2(0.058, nY), q = vec2(ax, y) - a, e = n2 - a;
-    float t = clamp(dot(q, e) / dot(e, e), 0.0, 1.0);
-    bool strap = vBind.z > nZ - 0.004 && length(q - e * t) < 0.0045;       // the front half, up over the top of the shoulder
-    bool neckTie = abs(y - nY) < 0.0055 && vBind.z < nZ + 0.004 && ax < 0.075; // round the back of the neck
+    // the halter is one strap along a path laid on her own surface (halterPath: up the chest from the top of the cup, up
+    // the side of the neck and round the back of it), mirrored to the other side; within 5 mm of it is strap
+    vec3 hp = vec3(ax, y, vBind.z); float hd = 1.0;
+    for (int i = 0; i < 23; i++) {
+      vec3 h0 = uHalter[i], h1 = uHalter[i + 1], e3 = h1 - h0;
+      float t3 = clamp(dot(hp - h0, e3) / max(dot(e3, e3), 1e-8), 0.0, 1.0);
+      hd = min(hd, length(hp - h0 - e3 * t3));
+    }
+    bool strap = hd < 0.005, neckTie = false;
     if (bandB || cup || strap || neckTie) { kc = tp > 10.5 ? under : uJersey; on = 1.0; }
   }
   bool armholes = tp > 2.5 && tp < 4.5;
@@ -2037,14 +2064,15 @@ function kitMaterial(base, team, sex, tone, lm, gear = null) {
     uBody: { value: new THREE.Vector4(0, 0, 0, 0) }, uBody2: { value: new THREE.Vector4(0, 0, 0, 0) },
     uStyle: { value: new THREE.Vector4(0, 0, 0, 0) }, uStyle2: { value: new THREE.Vector4(0, 0, 0, 0) }, // your player's wardrobe (0 = team standard)
     uFace: { value: new THREE.Vector4(0, 0, 0, 0) }, uFaceS: { value: new THREE.Vector4(0, 0, 0, 0) }, uFaceS2: { value: new THREE.Vector4(0, 0, 0, 0) }, uBeard: { value: new THREE.Vector4(0, 0, 0, 0) },
-    uGear3: { value: new THREE.Vector4(0, 0, 0, 0) }, uSkin: { value: new THREE.Vector4(0, 0, 0, 0) } }; // and face; knee brace/tape; bare-hip skin // body shape (the Locker room): zero = the model as built
+    uGear3: { value: new THREE.Vector4(0, 0, 0, 0) }, uSkin: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uHalter: { value: Array.from({ length: 24 }, () => new V3(9, 9, 9)) } }; // and face; knee brace/tape; bare-hip skin; the bikini halter's path // body shape (the Locker room): zero = the model as built
   mat.userData.kit = uni;
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uni);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBind;\n' + SCULPT_GLSL)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position;\ntransformed += objectNormal * sculpt(position) + faceShape(position);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBind;\nuniform vec3 uJersey;\nuniform vec3 uShorts;\nuniform vec4 uLm1;\nuniform vec4 uLm2;\nuniform float uMode;\n'
-      + 'uniform vec4 uLm3;\nuniform vec4 uGear3;\nuniform vec4 uSkin;\nuniform vec4 uStyle;\nuniform vec4 uStyle2;\nuniform vec4 uFace;\nuniform vec4 uBeard;\nuniform sampler2D uNum;\nuniform sampler2D uMark;\nuniform sampler2D uName;\nuniform vec3 uTrim;\nuniform vec3 uNumFill;\nuniform vec4 uGear;\nuniform vec4 uGear2;\nuniform float uBeach;\nuniform vec3 uSleeve;\nuniform vec3 uTape;\nuniform vec3 uTight;\n'
+      + 'uniform vec4 uLm3;\nuniform vec4 uGear3;\nuniform vec4 uSkin;\nuniform vec3 uHalter[24];\nuniform vec4 uStyle;\nuniform vec4 uStyle2;\nuniform vec4 uFace;\nuniform vec4 uBeard;\nuniform sampler2D uNum;\nuniform sampler2D uMark;\nuniform sampler2D uName;\nuniform vec3 uTrim;\nuniform vec3 uNumFill;\nuniform vec4 uGear;\nuniform vec4 uGear2;\nuniform float uBeach;\nuniform vec3 uSleeve;\nuniform vec3 uTape;\nuniform vec3 uTight;\n'
       + 'bool sideOn(float s, float x) { return s > 1.5 || (abs(s) > 0.5 && sign(x) == s); }')
       .replace('#include <map_fragment>', `#include <map_fragment>\nfloat kitOn = 0.0;\nfloat kitGm = 0.0;\nif (uMode > 0.5) {${OFFICIAL_GLSL}} else {${KIT_GLSL}}`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + CLOTH_NORMAL_GLSL + '\nnormal = normalize(mix(normal, nonPerturbedNormal, kitOn * 0.85));');
@@ -2347,6 +2375,7 @@ function applyMeLook(mesh, me, beach = BEACH) {
     u.uGear2.value.x = x.fingers; u.uGear2.value.y = x.tattoo; u.uGear2.value.z = x.tattooSide;
     const kn = kneeLm(mesh.rig.tpl); u.uGear3.value.set(x.kneeBrace, x.kneeTape, kn.x, kn.z);
     const sk = skinSample(mesh.rig.tpl, me.sex, tex); if (sk) u.uSkin.value.set(sk.r, sk.g, sk.b, 1);
+    if (me.sex === 'F') halterPath(mesh.rig.tpl).forEach((pt, k) => u.uHalter.value[k].copy(pt));
     const f = me.face, fl = faceLm(mesh.rig.tpl), hc = new THREE.Color(HAIR_PALETTE[me.hairCol % HAIR_PALETTE.length][1]);
     u.uFace.value.set(fl.eyeY, fl.eyeZ, 0, 0);
     u.uFaceS.value.set(sv(f.lips), sv(f.smile), sv(f.nose), sv(f.jaw)); u.uFaceS2.value.set(sv(f.cheeks), sv(f.chin), 0, 0);
