@@ -1555,7 +1555,7 @@ function addHairStyle(inner, bones, tpl, choice, me) {
   const [, piece, thick, kind] = choice; if (!thick && !kind) return null;
   inner.updateMatrixWorld(true);
   const g = new THREE.Group(), mat = hairMat(me), eyeY = faceLm(tpl).eyeY, band = new THREE.MeshStandardMaterial({ color: 0x15161b, roughness: 0.5 });
-  g.add(new THREE.Mesh(scalpGeo(tpl, thick, kind === 'pixie' ? 0.018 : 0), piece ? pieceHairMat(me) : mat));
+  g.add(Object.assign(new THREE.Mesh(scalpGeo(tpl, thick, kind === 'pixie' ? 0.018 : 0), piece ? pieceHairMat(me) : mat), { userData: { hair: true } }));
   const tail = (y, pts, r0, r1, bumps) => {
     const b = headBack(tpl, y), root = b.clone().add(new V3(0, 0, 0.01));
     const P = pts.map(([dy, dz]) => root.clone().add(new V3(0, dy, dz)));
@@ -1572,7 +1572,7 @@ function addHairStyle(inner, bones, tpl, choice, me) {
   else if (kind === 'braid') tail(eyeY - 0.015, [[-0.04, -0.035], [-0.14, -0.06], [-0.26, -0.06], [-0.38, -0.04]], 0.022, 0.008, 22);
   else if (kind === 'bun') {
     const b = headBack(tpl, eyeY + 0.1), bun = new THREE.Mesh(new THREE.SphereGeometry(0.045, 20, 14), mat);
-    bun.scale.set(1, 0.85, 0.95); bun.position.set(0, b.y + 0.035, b.z + 0.012); g.add(bun);
+    bun.scale.set(1, 0.85, 0.95); bun.position.set(0, b.y + 0.035, b.z + 0.012); bun.userData.bun = true; g.add(bun);
   }
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; } });
   inner.add(g); g.updateMatrixWorld(true); bones.Head.attach(g);
@@ -1955,8 +1955,13 @@ const KIT_GLSL = `
   // briefs and bikini bottoms: the leg opening rises from the inner thigh to the hip (bind pose: the legs stand apart)
   float cut = (bt > 3.5 && bt < 4.5) || (bt > 5.5 && bt < 6.5) || thong ? 0.6 * max(0.0, ax - 0.04) : bt > 6.5 ? 0.35 * max(0.0, ax - 0.04) : 0.0;
   bool inB = y <= shortsTop && y > shortsBottom + cut;
+  // briefs, bikini bottoms and thongs cover the crotch right down to its lowest point between the legs (the leg openings'
+  // line alone stopped short of it and left a strip of skin): a gusset down the middle, narrowing at the bottom
+  float crotchY = uLm3.w;
+  bool brief = (bt > 3.5 && bt < 4.5) || bt > 5.5;
+  if (brief && !inB && y <= shortsTop && y > crotchY - 0.012 && ax < mix(0.028, 0.05, smoothstep(crotchY, shortsBottom + 0.01, y))) inB = true;
   // a thong: at the back, only the waistband and a strip down the middle that narrows from a small triangle at the top
-  if (thong && vBind.z < zMid) inB = y <= shortsTop && y > thighY - 0.035 && (y > shortsTop - 0.014 || ax < mix(0.006, 0.032, smoothstep(thighY - 0.035, shortsTop - 0.02, y)));
+  if (thong && vBind.z < zMid) inB = y <= shortsTop && y > crotchY - 0.012 && (y > shortsTop - 0.014 || ax < mix(0.006, 0.032, smoothstep(thighY - 0.035, shortsTop - 0.02, y)));
   if (inB) { kc = underB ? under : uShorts; on = 1.0; }
   if (!undies && inB && y < shortsBottom + cut + 0.014 && uGear.w > 0.5) kc = uTrim; // hem piping
   if (kp > 1.5 && abs(y - kneeY) < 0.055) { kc = vec3(0.08, 0.09, 0.12); on = 1.0; } // knee pads, over shorts or leggings
@@ -2216,7 +2221,7 @@ function kitMaterial(base, team, sex, tone, lm, gear = null) {
   const uni = { uJersey: { value: jersey }, uShorts: { value: shorts }, uTrim: { value: trim }, uNumFill: { value: numFill },
     uLm1: { value: new THREE.Vector4(lm.pelvisY, lm.thighY, lm.kneeY, lm.footY) }, uLm2: { value: new THREE.Vector4(lm.neckY, lm.sp2Y, lm.shX, sex === 'F' ? 1 : 0) },
     uMode: { value: team.mode || 0 },
-    uLm3: { value: new THREE.Vector4(lm.wristX, lm.zMid, lm.shZ, 0) },
+    uLm3: { value: new THREE.Vector4(lm.wristX, lm.zMid, lm.shZ, lm.crotchY ?? lm.thighY - 0.06) },
     uNum: { value: gear?.numTex || BLANK_TEX }, uMark: { value: team.kitFlag ? flagTex(team.kitFlag) : team.idx === 0 ? (lum > 0.55 ? KABOOM_KIT_MARK_DARK : KABOOM_KIT_MARK) : KIT_MARK }, uName: { value: gear?.nameTex || BLANK_TEX }, uGear: { value: new THREE.Vector4(gear?.sleeve || 0, gear?.tape || 0, gear?.tights || 0, team.kitTrim != null ? 1 : 0) }, uGear2: { value: new THREE.Vector4(gear?.fingers || 0, gear?.tattoo || 0, gear?.tattooSide || 0, 0) }, uBeach: KIT_BEACH,
     uSleeve: { value: new THREE.Color(gear?.sleeveCol ?? 0) }, uTape: { value: new THREE.Color(gear?.tapeCol ?? 0) }, uTight: { value: new THREE.Color(gear?.tightCol ?? 0) },
     uBody: { value: new THREE.Vector4(0, 0, 0, 0) }, uBody2: { value: new THREE.Vector4(0, 0, 0, 0) },
@@ -2271,6 +2276,14 @@ function prepTemplate(sceneRoot, sex) {
     }
   });
   if (zhi > zlo) lm.zMid = (zlo + zhi) / 2;
+  // the bottom of the crotch: the lowest point down the middle between the legs (underwear runs down to it)
+  lm.crotchY = lm.thighY - 0.06;
+  sceneRoot.traverse((o) => {
+    if (!o.isSkinnedMesh || !/Superhero/i.test(o.material.name)) return;
+    const P = o.geometry.attributes.position; let lo = Infinity;
+    for (let i = 0; i < P.count; i++) { const y = P.getY(i); if (Math.abs(P.getX(i)) < 0.005 && y > lm.kneeY + 0.12 && y < lm.pelvisY) lo = Math.min(lo, y); } // (exactly on the midline: inner thighs come close to it lower down)
+    if (lo < lm.thighY) lm.crotchY = lo;
+  });
   const legScale = (wp('thigh_l').distanceTo(wp('calf_l')) + wp('calf_l').distanceTo(wp('foot_l'))) / (L_THIGH + L_SHIN);
   const hands = prepHands(bones, wp);
   return { scene: sceneRoot, sex, L, R, restQc, restLocal, parent, A, lm, legScale, hands, pelvisRest: bones.pelvis.position.clone(),
@@ -2502,7 +2515,7 @@ function makeModelPlayer(team, i, me = lookOf(team, i)) {
     if (!o.isSkinnedMesh) return;
     o.castShadow = true; o.frustumCulled = false;
     if (/Superhero/i.test(o.material.name)) { o.material = kitMaterial(o.material, team, sex, tone, tpl.lm, gear); bodyMesh = o; }
-    else if (/Hair/i.test(o.material.name)) { o.material = o.material.clone(); tintH(o.material); }
+    else if (/Hair/i.test(o.material.name)) { o.material = o.material.clone(); tintH(o.material); o.userData.hair = true; }
     else if (me && /eye/i.test(o.material.name)) o.material = eyeMaterial(o.material);
   });
   // hair: skinned to the same skeleton names, so rebind it to this body's bones
@@ -2516,7 +2529,7 @@ function makeModelPlayer(team, i, me = lookOf(team, i)) {
       const mesh = o; mesh.removeFromParent();
       mesh.bind(sk, mesh.bindMatrix);
       mesh.material = mesh.material.clone(); tintH(mesh.material);
-      mesh.castShadow = true; mesh.frustumCulled = false;
+      mesh.castShadow = true; mesh.frustumCulled = false; mesh.userData.hair = h !== 'hair_beard'; // (tucked under a hat)
       (bodyMesh?.parent || inner).add(mesh);
     });
   }
@@ -2526,7 +2539,7 @@ function makeModelPlayer(team, i, me = lookOf(team, i)) {
   const bottle = addHandBottle(inner, bones, tpl), towel = addHandTowel(inner, bones, tpl);
   addPiercings(inner, bones, gear.pierce, me ? me.extras.metal : i + team.idx, tpl);
   const belly = gear.belly ? addBellyPiercing(inner, bones, tpl.lm, me ? me.extras.metal : i + team.idx * 2) : null;
-  const hat = me && me.extras.hat ? addHat(inner, bones, sex, me.extras.hat, teamCol(team, HAT_COLS[me.extras.hatCol % HAT_COLS.length])) : null;
+  const hat = me && me.extras.hat ? addHat(inner, bones, sex, me.extras.hat, teamCol(team, HAT_COLS[me.extras.hatCol % HAT_COLS.length]), tpl) : null;
   g.scale.setScalar(M ? 1.0 + ((i * 37 + team.idx * 11) % 5) / 100 : 0.97 + ((i * 37 + team.idx * 11) % 4) / 100);
   scene.add(g);
   const mesh = { g, rig: { inner, bones, tpl, shoes, shades, bottle, towel, belly, hat, tail: hairStyle?.userData.tail || null, anim: makeMixer(inner, sex) } };
@@ -3499,24 +3512,53 @@ function addBeachHeadwear(inner, bones, sex, k, role) {
 }
 const BEACH_HEAD = { y: 0.115, z: 0.01, r: 0.105, eye: 0.045 };
 // your player's hat (the Locker room): 1 a cap (crown and bill), 2 a visor (band and bill), 3 a sweatband round the forehead
-function addHat(inner, bones, sex, kind, hex) {
-  inner.updateMatrixWorld(true);
-  const head = bones.Head.getWorldPosition(new V3()), g = new THREE.Group(), fab = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.85 });
-  const c = new V3(0, head.y + BEACH_HEAD.y, head.z + BEACH_HEAD.z), R = BEACH_HEAD.r * (sex === 'M' ? 1.06 : 1.04);
-  if (kind === 1) {
-    const crown = new THREE.Mesh(new THREE.SphereGeometry(R, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), fab);
-    crown.scale.set(1, 0.86, 1.1); crown.position.copy(c).y += 0.012; crown.rotation.x = -0.12; g.add(crown);
-    const btn = new THREE.Mesh(new THREE.SphereGeometry(0.009, 8, 6), fab); btn.position.set(0, c.y + R * 0.86 + 0.006, c.z - 0.012); g.add(btn);
-  } else {
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(R * 1.01, R * 1.01, kind === 3 ? 0.03 : 0.036, 24, 1, true), fab);
-    band.material.side = THREE.DoubleSide; band.position.copy(c).y += kind === 3 ? 0.025 : 0.03; band.rotation.x = -0.12; g.add(band);
+// your hat, fitted to the head in the model's rest coordinates (like the hair styles): the skull above a rim a little
+// over the eyes, plus room for hair. Hair that would poke through is pulled inside it (capTuck): the whole crown for a
+// cap; for a visor or headband, only the strip the band covers. kind 1 cap, 2 visor, 3 headband.
+function capFit(tpl) {
+  if (tpl.capFit) return tpl.capFit;
+  const rimY = faceLm(tpl).eyeY + 0.03, p = bodyOf(tpl).geometry.attributes.position;
+  let x1 = 0, z0 = 9, z1 = -9, y1 = rimY;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    if (y < rimY || Math.abs(x) > 0.15 || Math.abs(z) > 0.25) continue;
+    x1 = Math.max(x1, Math.abs(x)); z0 = Math.min(z0, z); z1 = Math.max(z1, z); y1 = Math.max(y1, y);
   }
-  if (kind !== 3) {
-    const bill = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.95, R * 0.95, 0.008, 20, 1, false, -Math.PI * 0.42, Math.PI * 0.84), fab);
-    bill.scale.set(1, 1, 0.78); bill.position.set(0, c.y + 0.016, c.z + R * 0.74); bill.rotation.x = 0.1; g.add(bill);
+  return (tpl.capFit = { C: new V3(0, rimY, (z0 + z1) / 2), R: new V3(x1 + 0.014, y1 - rimY + 0.016, (z1 - z0) / 2 + 0.014) });
+}
+function capTuck(mat, cap, kind) { // in the vertex shader, before skinning: hair beyond the hat goes inside it
+  const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey ? mat.customProgramCacheKey() : '';
+  mat.onBeforeCompile = (sh, r) => {
+    prev?.call(mat, sh, r);
+    sh.uniforms.uCapC = { value: cap.C }; sh.uniforms.uCapR = { value: cap.R };
+    const body = kind === 1
+      ? 'if (transformed.y > uCapC.y - 0.004) { vec3 cd = (transformed - uCapC) / uCapR; float cq = length(cd); if (cq > 0.9) transformed = uCapC + (transformed - uCapC) * (0.9 / cq); }'
+        + ' else if (transformed.y > uCapC.y - 0.09 && transformed.z < uCapC.z + 0.3 * uCapR.z) { vec2 cd = (transformed.xz - uCapC.xz) / uCapR.xz; float cq = length(cd); float lim = mix(0.98, 0.88, smoothstep(uCapC.y - 0.09, uCapC.y, transformed.y)); if (cq > lim) transformed.xz = uCapC.xz + (transformed.xz - uCapC.xz) * (lim / cq); }' // (and no flare under the sides and back)
+      : 'float by = uCapC.y + 0.25 * (transformed.z - uCapC.z); if (transformed.y > by - 0.03 && transformed.y < by + 0.05) { vec2 cd = (transformed.xz - uCapC.xz) / uCapR.xz; float cq = length(cd); if (cq > 0.88) transformed.xz = uCapC.xz + (transformed.xz - uCapC.xz) * (0.88 / cq); }'; // the band's strip, lower at the back
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uCapC;\nuniform vec3 uCapR;').replace('#include <skinning_vertex>', '{ ' + body + ' }\n#include <skinning_vertex>');
+  };
+  mat.customProgramCacheKey = () => key + '|cap' + kind;
+  mat.needsUpdate = true;
+}
+function addHat(inner, bones, sex, kind, hex, tpl) {
+  inner.updateMatrixWorld(true);
+  const { C, R: Rr } = capFit(tpl), g = new THREE.Group(), fab = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.85 });
+  if (kind === 1) {
+    const crown = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), fab);
+    crown.scale.copy(Rr); crown.position.copy(C); g.add(crown);
+    const btn = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), fab); btn.position.set(C.x, C.y + Rr.y + 0.003, C.z); g.add(btn);
+  } else {
+    const h = kind === 3 ? 0.03 : 0.036, band = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, h, 32, 1, true), fab);
+    band.material.side = THREE.DoubleSide; band.scale.set(Rr.x * 0.92, 1, Rr.z * 0.92); band.position.set(C.x, C.y + h / 2 - 0.006, C.z); band.rotation.x = -0.25; g.add(band); // snug, lower at the back
+  }
+  if (kind !== 3) { // the bill, out over the eyes
+    const bill = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.008, 24, 1, false, -Math.PI * 0.42, Math.PI * 0.84), fab);
+    bill.scale.set(Rr.x * 0.95, 1, Rr.z * 0.78); bill.position.set(C.x, C.y + 0.008, C.z + Rr.z * 0.62); bill.rotation.x = 0.1; g.add(bill);
   }
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   inner.add(g); g.updateMatrixWorld(true); bones.Head.attach(g);
+  // the hair goes under it
+  inner.traverse((o) => { if (o.isMesh && o.userData.hair) capTuck(o.material, { C, R: Rr }, kind); if (o.userData.bun && kind === 1) o.visible = false; });
   return g;
 } // skull centre above the Head bone, its radius, eyes below the centre
 // sport sunglasses for the beach: two curved, mirrored lenses that taper toward the temples, with a gap at the nose,
