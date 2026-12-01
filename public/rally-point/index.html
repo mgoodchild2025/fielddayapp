@@ -258,6 +258,11 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
 .net-chip.cpu { color: var(--muted); font-weight: 500; border-style: dashed; background: transparent; }
 button.net-chip::after { content: ' ⇄'; color: var(--muted); }
 #netStart:disabled { opacity: .45; }
+.net-found { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 18%); transform: translateX(-50%); z-index: 31; pointer-events: none; text-align: center;
+  background: rgba(7,11,24,.9); border: 1px solid rgba(255,168,0,.6); border-radius: 16px; padding: 14px 26px 16px; max-width: calc(100% - 32px); box-shadow: 0 12px 40px rgba(0,0,0,.45); animation: pop 1.5s cubic-bezier(.2,.9,.2,1) both; }
+.net-found small { display: block; font-family: var(--display); font-weight: 700; font-size: 13px; letter-spacing: .18em; text-transform: uppercase; color: var(--home); }
+.net-found b { display: block; font-family: var(--display); font-weight: 800; font-size: clamp(28px, 7vw, 46px); line-height: 1.05; text-transform: uppercase; color: var(--fg); margin: 4px 0; }
+.net-found span { display: block; font-size: 15px; color: var(--muted); }
 .net-lead b { color: var(--fg); }
 #netNew > * + * { margin-top: 12px; }
 #netNew > .net-status { margin-top: 6px; }
@@ -466,6 +471,15 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
 </div>
 
 <p id="netWait" role="status" aria-live="polite" hidden></p>
+<div id="netFound" class="net-found" role="status" aria-live="assertive" hidden><small></small><b></b><span></span></div>
+<div id="netGone" class="overlay" hidden>
+  <div class="panel">
+    <div class="kicker">Online</div>
+    <h2>Match over</h2>
+    <p class="net-lead" id="netGoneMsg"></p>
+    <div class="actions"><button class="play" id="netGoneQuick" type="button">Find another match</button><button class="ghost" id="netGoneMenu" type="button">Menu</button></div>
+  </div>
+</div>
 <div id="lbMenu" class="overlay" hidden>
   <div class="panel">
     <div class="kicker">Online</div>
@@ -5911,8 +5925,8 @@ addEventListener('keyup', (e) => {
   keys.delete(e.code);
   if (e.code === 'Space' || e.code === 'KeyJ' || e.code === 'KeyK') actionUp();
 });
-addEventListener('blur', () => { keys.clear(); actionHeld = false; if (!demo && state !== 'over') pause(true); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && !demo && state !== 'over') pause(true); });
+addEventListener('blur', () => { keys.clear(); actionHeld = false; if (!demo && state !== 'over' && !NET.on) pause(true); }); // (online: switching away is its own pause, below)
+document.addEventListener('visibilitychange', () => { if (document.hidden && !demo && state !== 'over' && !NET.on) pause(true); });
 
 addEventListener('touchstart', () => document.body.classList.add('touch'), { once: true, passive: true });
 if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
@@ -6130,7 +6144,7 @@ function endMatch() {
   $('#againBtn').focus({ preventScroll: true });
 }
 function pause(on) {
-  if (NET.on) { $('#pauseMenu').hidden = !on; if (on) $('#resumeBtn').focus({ preventScroll: true }); return; } // the match can't stop for one of you
+  if (NET.on) { $('#pauseMenu').hidden = !on; if (on) $('#resumeBtn').focus({ preventScroll: true }); if (state !== 'over') netPause(on); return; } // online: everyone waits, and sees who paused
   if (demo || state === 'over' || state === 'replay') return;
   paused = on;
   $('#pauseMenu').hidden = !on;
@@ -7332,6 +7346,7 @@ function frame(t) {
   ledTex.offset.x = (t / 60000) % 1;
   if (BEACH && CLOUDS.length) for (const c of CLOUDS) { c.userData.a += rdt * 0.0025; c.position.x = Math.cos(c.userData.a) * c.userData.r; c.position.z = Math.sin(c.userData.a) * c.userData.r; } // clouds drift
   if (NET.want) netTick();
+  if (NET_TAGS.length || NET.on) updateNetTags();
   composer.render();
 }
 // One draw call per material for the arena's static furniture: light housings, benches, posts, carts, tables...
@@ -8019,14 +8034,30 @@ function setNetMode(m) { NET.mode = m; for (const b of $('#netMode').querySelect
 function netRoomUI(inRoom) { $('#netNew').hidden = inRoom; $('#netRoom').hidden = !inRoom; if (!inRoom) { $('#netPlayers').hidden = true; $('#netStartRow').hidden = true; } }
 function openNet() { $('#menu').hidden = true; $('#netMenu').hidden = false; netRoomUI(false); netStatus(''); netButtons(true); setNetMode(NET.mode); renderAcct(); $('#netQuick').focus(); }
 function netButtons(on) { for (const id of ['#netQuick', '#netCreate', '#netJoin', '#netCodeIn']) $(id).disabled = !on; }
-function closeNet() { netLeave(); $('#netMenu').hidden = true; $('#menu').hidden = false; $('#netBtn').focus(); }
+function closeNet() { NET.quickSince = null; quickUI(false); netLeave(); $('#netMenu').hidden = true; $('#menu').hidden = false; $('#netBtn').focus(); }
+// a phone's first try often fails (the network waking up, a switch between wifi and mobile data): try four times
+async function netOpenTry(code, what) {
+  let err;
+  for (let k = 0; k < 4; k++) {
+    try { await netOpen(code); return; } catch (e) { err = e; }
+    if (k < 3) { netStatus(`${what} (trying again, ${k + 2} of 4)…`); await new Promise((r) => setTimeout(r, 700 * (k + 1))); }
+  }
+  throw err;
+}
+// your name to other players: "Sam L." from your Fieldday account when you're signed in, else your player's name
+const netWho = () => (ACCT?.signedIn ? shortName(ACCT.name) : '') || netName();
+const shortName = (full) => { const p = String(full || '').trim().split(/\s+/).filter(Boolean); return p.length ? cleanName(p.length > 1 ? `${p[0]} ${p[p.length - 1][0]}.` : p[0]) : ''; };
 async function netCreate(fixed) {
-  netButtons(false); netStatus('Opening a room…');
+  netButtons(false); netStatus(NET.quick ? 'Found a player · starting…' : 'Opening a room…');
   const code = typeof fixed === 'string' ? fixed : genCode();
-  try { await netOpen(code); } catch (e) { netClose(); netStatus(e.message); netButtons(true); return; }
+  try { await netOpenTry(code, 'Opening a room'); } catch (e) { netClose(); if (NET.quick) { quickAgain(); return; } netStatus(e.message); netButtons(true); return; }
   NET.code = code; NET.waiting = true; NET.mine = myTeamPayload();
-  NET.lobby = [{ id: NET.id, nm: netName(), num: netNum(), team: 0, me: ME && ME.on ? ME : null, host: true }];
-  if (NET.quick) { netStatus('Found a player · starting…'); return; }
+  NET.lobby = [{ id: NET.id, nm: netWho(), num: netNum(), team: 0, me: ME && ME.on ? ME : null, host: true }];
+  if (NET.quick) { // they should arrive within seconds; if not, back to looking
+    NET.quickAt = performance.now(); quickUI(true);
+    setTimeout(() => { if (NET.quick && NET.waiting && performance.now() - NET.quickAt >= 14000) { netClose(); NET.waiting = false; quickAgain(); } }, 14500);
+    return;
+  }
   $('#netCodeOut').textContent = code; netRoomUI(true); renderLobby();
   netStatus(NET.mode === '2v2' ? 'Send your friends this code, then start when everyone’s in. An empty place is played by the computer.'
     : 'Send your friend this code. The match starts as soon as they join.');
@@ -8035,13 +8066,13 @@ async function netJoin(fixed) {
   const code = typeof fixed === 'string' ? fixed : $('#netCodeIn').value.toUpperCase().replace(/[^A-Z]/g, '');
   if (code.length !== 4) { netStatus('Enter the four letters of your friend’s code.'); $('#netCodeIn').focus(); return; }
   netButtons(false); netStatus(NET.quick ? 'Found a player · starting…' : `Joining ${code}…`);
-  try { await netOpen(code); } catch (e) { netClose(); netStatus(e.message); netButtons(true); return; }
+  try { await netOpenTry(code, `Joining ${code}`); } catch (e) { netClose(); if (NET.quick) { quickAgain(); return; } netStatus(e.message); netButtons(true); return; }
   NET.code = code; NET.joining = true; NET.inLobby = false; NET.lobbyView = null; NET.mine = myTeamPayload();
   let tries = 0;
   const hello = () => { // until the host answers; then it's how the host knows you're still here
     if (!NET.joining) return;
-    if (!NET.inLobby && ++tries > 12) { NET.joining = false; netClose(); netStatus(NET.quick ? 'That player dropped out. Try Find a match again.' : 'No room with that code. Check the letters, or ask your friend to create the room again.'); NET.quick = false; netButtons(true); return; }
-    netSend({ t: 'hello', team: NET.mine, me: ME && ME.on ? ME : null, nm: netName(), num: netNum() });
+    if (!NET.inLobby && ++tries > 12) { NET.joining = false; netClose(); if (NET.quick) { quickAgain(); return; } netStatus('No room with that code. Check the letters, or ask your friend to create the room again.'); netButtons(true); return; }
+    netSend({ t: 'hello', team: NET.mine, me: ME && ME.on ? ME : null, nm: netWho(), num: netNum() });
   };
   hello(); netHelloTimer = setInterval(hello, 1500);
 }
@@ -8137,8 +8168,14 @@ function netOnMsg(m) {
     const r = NET.remotes.find((x) => x.id === m.f); if (!r) return;
     r.lastRx = performance.now();
     if (m.t === 'bye') {
-      if (NET.mode === '1v1') netLost('Your friend left the match.');
+      NET.pauses.delete(r.id);
+      if (NET.mode === '1v1') netLost(`${r.nm} left the match.`);
       else if (!r.gone) { r.gone = true; netInfo(`${r.nm} left · the computer plays for them`); if (state === 'over') netVotes(); }
+      return;
+    }
+    if (m.t === 'pz') { // a friend paused (or switched away from the game), or carried on
+      if (!m.on) { NET.pauses.delete(r.id); NET.pzExpired.delete(r.id); }
+      else if (!NET.pzExpired.has(r.id) && !NET.pauses.has(r.id)) NET.pauses.set(r.id, { nm: r.nm, at: performance.now(), away: !!m.away });
       return;
     }
     if (r.gone) { r.gone = false; netInfo(`${r.nm} is back`); }
@@ -8151,7 +8188,7 @@ function netOnMsg(m) {
   } else {
     if (m.f !== NET.host) return; // other guests' messages are for the host
     NET.lastRx = performance.now();
-    if (m.t === 'bye') netLost('The host left the match.');
+    if (m.t === 'bye') netLost(`${NET.hostNm} left the match.`);
     else if (m.t === 's') applySnap(m);
     else if (m.t === 'rmv') showVotes(m.n | 0, m.of | 0);
   }
@@ -8171,15 +8208,25 @@ function netBegin(role, s) {
   NET.remotes = role !== 'host' ? [] : s.seats.filter((x) => x.id !== NET.id).map((x) => ({ id: x.id, nm: x.nm, team: x.team, seat: x.seat,
     stick: { x: 0, y: 0 }, pendingTouch: null, pendingServe: null, lastRx: performance.now(), pl: null, gone: false }));
   applyTeamKits(); rebuildPlayers(); if (BEACH) updateNameSigns(); updateScorebug();
-  $('#netMenu').hidden = true; $('#netNote').hidden = true;
+  $('#netMenu').hidden = true; $('#netNote').hidden = true; NET.quickSince = null; quickUI(false);
+  NET.pauses = new Map(); NET.pzExpired = new Set(); NET.myPause = null; NET.humans = [];
   if (role === 'host') newMatch(); else guestNewMatch(true);
+  netAnnounce(s);
+}
+function netAnnounce(s) { // "Match found · vs Sam L." for a few seconds as it starts
+  const mine = s.seats.find((x) => x.id === NET.id), opp = s.seats.filter((x) => x.team !== mine.team).map((x) => x.nm);
+  const mates = s.seats.filter((x) => x.team === mine.team && x.id !== NET.id).map((x) => x.nm), el = $('#netFound');
+  el.querySelector('small').textContent = NET.quick ? 'Match found' : 'Game on';
+  el.querySelector('b').textContent = opp.length ? `vs ${opp.join(' & ')}` : 'vs the computer';
+  el.querySelector('span').textContent = [mates.length ? `With ${mates.join(' & ')}` : '', `${teamName(0)} v ${teamName(1)}`].filter(Boolean).join(' · ');
+  el.hidden = false; clearTimeout(NET.foundT); NET.foundT = setTimeout(() => { el.hidden = true; }, 3800);
 }
 function guestNewMatch(first) { // the guest's screen: a match is starting (the host's snapshots fill it in)
   audioInit(); demo = false; paused = false; resetStats(); NET.voted = false;
   $('#menu').hidden = true; $('#endMenu').hidden = true; $('#pauseMenu').hidden = true; $('#hud').hidden = false;
   if (first) { humanPlayer = null; for (const t of teams) { t.score = 0; t.sets = 0; } setNo = 1; state = 'serve'; serveSeq = null; placeTeams(true); }
   clearPrints(); updateScorebug(); // (the menu's demo match left its score on the board)
-  callout('Game on', 'c-gold', NET.mode === '2v2' ? 'Online · 2 v 2' : `Online · ${teamName(1)}`);
+  if (!first) callout('Game on', 'c-gold', NET.mode === '2v2' ? 'Online · 2 v 2' : `Online · ${teamName(1)}`); // (the first one: netAnnounce)
 }
 function netLeave() {
   const wasOn = NET.on;
@@ -8192,17 +8239,60 @@ function netLeave() {
   if (was) { TEAMSET = was.teamset; settings.court = was.court; settings.match = was.match; settings.playAs = was.playAs; NET.saved = null; }
   if (wasOn) { applyCourt(); applyTeamKits(); rebuildPlayers(); if (BEACH) updateNameSigns(); updateScorebug(); renderPlayAs(); syncControls(); }
 }
-function netLost(why) {
+function netLost(why) { // the match is over because someone left or the line went: say so, then the menu or another match
   if (!NET.on) return;
-  netLeave(); showMenu();
-  const note = $('#netNote'); note.textContent = `${why} The online match has ended.`; note.hidden = false;
+  const quick = NET.quick;
+  netLeave(); showMenu(); $('#menu').hidden = true; $('#netFound').hidden = true;
+  $('#netGoneMsg').textContent = why; $('#netGoneQuick').hidden = !quick; $('#netGone').hidden = false;
+  (quick ? $('#netGoneQuick') : $('#netGoneMenu')).focus({ preventScroll: true });
 }
-// a line across the top of the match: who the match is waiting for, or a short note ("Sam is back")
-function netHold(on, who) {
+$('#netGoneMenu').addEventListener('click', () => { $('#netGone').hidden = true; $('#menu').hidden = false; $('#playBtn').focus({ preventScroll: true }); });
+$('#netGoneQuick').addEventListener('click', () => { $('#netGone').hidden = true; openNet(); netQuick(); });
+addEventListener('pagehide', () => { if (NET.on || NET.waiting || NET.joining) netSend({ t: 'bye' }); }); // closing the game tells the others at once
+document.addEventListener('visibilitychange', () => { // switching apps mid-match pauses it for everyone, with a word why
+  if (!NET.on || state === 'over') return;
+  if (document.visibilityState === 'hidden') { netPause(true, true); if (NET.role === 'host') { netSnapAt = 0; netTick(); } } // (the host's last word before its page sleeps)
+  else if (NET.myPause?.away || NET.pauses?.get(NET.id)?.away) netPause(false);
+});
+// a line across the top of the match: why it's waiting ("Waiting for Sam…", "Sam paused the match"), or a short note
+function netHold(on, text) {
   NET.hold = on;
   const el = $('#netWait');
-  if (on) { el.textContent = !netLinkUp() || who?.id === NET.id ? 'Reconnecting…' : `Waiting for ${who?.nm || 'your friend'}…`; el.hidden = false; }
+  if (on) { el.textContent = !netLinkUp() ? 'Reconnecting…' : text || 'Waiting…'; el.hidden = false; }
   else if (!netInfoT) el.hidden = true;
+}
+// a pause online holds the match for everyone (the host's match stops); NET.pauses on the host = who's paused. A pause
+// runs out after two minutes; switching away from the game counts as one until you're back.
+const PAUSE_MAX_MS = 120000;
+const holdText = (w) => !w ? 'Waiting…' : w.id === NET.id ? { wait: 'Reconnecting…', pause: 'You paused the match', away: 'Paused while you were away' }[w.kind]
+  : { wait: `Waiting for ${w.nm}…`, pause: `${w.nm} paused the match`, away: `${w.nm} switched away from the game · waiting…` }[w.kind];
+// the other online players' initials over their player (your team orange, theirs blue), so you can tell who's who
+const initials = (nm) => { const w = String(nm || '').replace(/[^\p{L}\p{N} ]/gu, ' ').trim().split(/\s+/).filter(Boolean); return (w.length > 1 ? w[0][0] + w[1][0] : (w[0] || '?').slice(0, 2)).toUpperCase(); };
+const NET_TAGS = [], netTagCache = new Map();
+function netTagTex(ini, ours) {
+  const key = ini + (ours ? 1 : 0); if (netTagCache.has(key)) return netTagCache.get(key);
+  const t = canvasTex(128, 76, (g, w, h) => {
+    g.fillStyle = ours ? '#ffa800' : '#2f6fe0'; g.strokeStyle = '#ffffff'; g.lineWidth = 5;
+    g.beginPath(); g.roundRect(6, 6, w - 12, h - 22, 18); g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(w / 2 - 10, h - 17); g.lineTo(w / 2, h - 4); g.lineTo(w / 2 + 10, h - 17); g.closePath(); g.fill(); // a little pointer down at the player
+    g.fillStyle = ours ? '#1a1300' : '#ffffff'; g.font = '800 40px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(ini, w / 2, (h - 16) / 2 + 3);
+  });
+  netTagCache.set(key, t); return t;
+}
+function updateNetTags() {
+  const list = NET.on && state !== 'replay' && !LK.open ? NET.humans || [] : [];
+  while (NET_TAGS.length < list.length) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, toneMapped: false, sizeAttenuation: false })); sp.renderOrder = 11; sp.userData.both = true; scene.add(sp); NET_TAGS.push(sp); } // (the same size on screen near or far)
+  NET_TAGS.forEach((sp, i) => {
+    const h = list[i]; sp.visible = !!h; if (!h) return;
+    const tex = netTagTex(h.ini, h.pl.team === home); if (sp.material.map !== tex) { sp.material.map = tex; sp.material.needsUpdate = true; }
+    sp.position.set(h.pl.pos.x, 2.25 + (h.pl.jumpY || 0), h.pl.pos.z); sp.scale.set(0.062, 0.037, 1);
+  });
+}
+function netPause(on, away = false) {
+  if (!NET.on) return;
+  if (NET.role === 'host') { if (on) { if (!NET.pauses.has(NET.id)) NET.pauses.set(NET.id, { nm: netWho(), at: performance.now(), away }); } else NET.pauses.delete(NET.id); }
+  else { NET.myPause = on ? { away, at: 0 } : null; netSend({ t: 'pz', on: !!on, away: !!away }); }
 }
 function netInfo(text) {
   const el = $('#netWait'); el.textContent = text; el.hidden = false;
@@ -8250,13 +8340,19 @@ function netTick() {
       }
       if (q > NET_WAIT_MS && !wait) wait = r;
     }
-    netHold(!!wait && state !== 'over', wait);
-    if (t - netSnapAt >= NET_SNAP_MS) { netSnapAt = t; netSend(snapState(wait)); }
+    for (const [id, pz] of NET.pauses) if (!pz.away && t - pz.at > PAUSE_MAX_MS) { NET.pauses.delete(id); NET.pzExpired.add(id); if (id === NET.id) { $('#pauseMenu').hidden = true; } netInfo(`${id === NET.id ? 'Your' : `${pz.nm}’s`} pause ran out`); }
+    const [pzId, pz] = [...NET.pauses][0] || [];
+    const why = wait ? { id: wait.id, kind: 'wait', nm: wait.nm } : pz ? { id: pzId, kind: pz.away ? 'away' : 'pause', nm: pz.nm } : null;
+    netHold(!!why && state !== 'over', holdText(why));
+    // whose player is whose: initials over everyone else's
+    NET.humans = NET.remotes.filter((r) => !r.gone && r.pl).map((r) => ({ pl: r.pl, ini: initials(r.nm), id: r.id }));
+    if (t - netSnapAt >= NET_SNAP_MS) { netSnapAt = t; netSend(snapState(why)); }
   } else {
     const q = t - NET.lastRx;
     if (q > NET_GONE_MS) { netLost('Lost the connection to the host.'); return; }
-    if (q > NET_WAIT_MS) netHold(state !== 'over', { nm: NET.hostNm });
-    else netHold(NET.hostHold && state !== 'over', NET.waitWho);
+    if (q > NET_WAIT_MS) netHold(state !== 'over', `Waiting for ${NET.hostNm}…`);
+    else netHold(NET.hostHold && state !== 'over', holdText(NET.waitWho));
+    if (NET.myPause && t - NET.myPause.at > 2000) { NET.myPause.at = t; netSend({ t: 'pz', on: true, away: !!NET.myPause.away }); } // (until the host hears it)
     const st = stick(), key = `${st.x.toFixed(1)},${st.y.toFixed(1)}`; // your stick when it moves, and a beat every half second
     if ((key !== netLastIn && t - netInAt > 60) || t - netInAt > 500) { netInAt = t; netLastIn = key; netSend({ t: 'in', x: +st.x.toFixed(2), y: +st.y.toFixed(2) }); }
     if (NET.voted && state === 'over' && t - (NET.rmAt || 0) > 2000) { NET.rmAt = t; netSend({ t: 'rm' }); }
@@ -8299,7 +8395,8 @@ function snapState(wait) {
     b: [...P(ball.p0), ...P(ball.v0), ball.t0, ...P(ball.acc), ball.inPlay ? 1 : 0, ...P(ball.pos), ...P(ball.dv)],
     svr: who(server), sq, dt: deadT0, be: breakEnd, bk: breakKind, rh: who(whole?.pl), ac: [act(home), act(away)], bp: [bp(home), bp(away)],
     hd: [home.huddle ? [home.huddle.t0, ...P(home.huddle.c)] : null, away.huddle ? [away.huddle.t0, ...P(away.huddle.c)] : null], pt: NET.lastPoint,
-    ho: NET.hold ? 1 : 0, wi: wait?.id || null, wn: wait?.nm || null, mid: NET.matchId || null,
+    ho: NET.hold ? 1 : 0, hi: wait?.id || null, hk: wait?.kind || null, hn: wait?.nm || null, mid: NET.matchId || null,
+    hu: [...(humanPlayer && !demo ? [[humanPlayer.team.idx, humanPlayer.idx, initials(netWho()), NET.id]] : []), ...NET.humans.map((h) => [h.pl.team.idx, h.pl.idx, h.ini, h.id])],
     stt: state === 'over' ? { t: stats, p: [...plStats].map(([k, o]) => [...k.split(':').map(Number), o.aces, o.kills, o.blocks, o.perfects]) } : null,
     pl: teams.flatMap((t) => t.roster.map((pl) => [t.idx, pl.idx, +pl.pos.x.toFixed(3), +pl.pos.z.toFixed(3), +pl.vel.x.toFixed(2), +pl.vel.z.toFixed(2), +pl.yaw.toFixed(3),
       +pl.jumpY.toFixed(3), pl.jumpT0, pl.landT ?? null, pl.anim.type, pl.anim.t0, pl.dive ? [pl.dive.t0, ...P(pl.dive.dir), pl.dive.speed, pl.dive.pancake ? 1 : 0] : null,
@@ -8312,7 +8409,7 @@ function applySnap(s) {
   const F = NET.flip, K = (k) => (F ? 1 - k : k), T = (k) => teams[K(k)], sx = F ? -1 : 1, first = !NET.snapSeen;
   const mv = (a, i = 0, out = new V3()) => out.set(sx * a[i], a[i + 1], sx * a[i + 2]);
   NET.snapSeen = true;
-  NET.hostHold = !!s.ho; NET.waitWho = s.ho ? { id: s.wi, nm: cleanName(String(s.wn || '')) } : null;
+  NET.hostHold = !!s.ho; NET.waitWho = s.ho ? { id: s.hi, kind: ['wait', 'pause', 'away'].includes(s.hk) ? s.hk : 'wait', nm: cleanName(String(s.hn || '')) || 'your friend' } : null;
   now = Math.abs(s.n - now) > 0.4 || first ? s.n : now + (s.n - now) * 0.3; // follow the host's clock (as last heard)
   const prevState = state, H = K(0), A = K(1);
   servingTeam = K(s.sv); setNo = s.sn;
@@ -8334,6 +8431,7 @@ function applySnap(s) {
   } else serveSeq = null;
   deadT0 = s.dt; breakEnd = s.be; breakKind = s.bk;
   humanPlayer = NET.seat != null ? lockedPl() : s.rh ? T(s.rh[0]).roster[s.rh[1]] : null;
+  NET.humans = Array.isArray(s.hu) ? s.hu.slice(0, 4).filter((h) => Array.isArray(h) && h[3] !== NET.id).map((h) => ({ pl: T(h[0] ? 1 : 0).roster[h[1] | 0], ini: String(h[2] || '').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2).toUpperCase() })).filter((h) => h.pl) : [];
   for (const r of s.pl) {
     const pl = T(r[0]).roster[r[1]]; if (!pl) continue;
     const tx = sx * r[2], tz = sx * r[3];
@@ -8431,17 +8529,30 @@ function guestPoint(winner, reason, landPos) { // the host scored a point: the o
 // 2 s; of two who see each other, the one with the lower id proposes a room code, the other accepts, and they meet in
 // that room as host and guest (the usual 1 v 1). NET_VER keeps different releases of the game apart.
 const NET_VER = 3;
-async function netQuick() {
-  netButtons(false); netStatus('Looking for a player…');
-  try { await netOpen('MATCH'); } catch (e) { netClose(); netStatus(e.message); netButtons(true); return; }
-  NET.queue = { pair: null, lookAt: 0, since: performance.now() };
+// It looks until you tap Stop (a timer shows how long); a pairing that falls through goes straight back to looking.
+async function netQuick(since) {
+  NET.quickSince = typeof since === 'number' ? since : performance.now(); NET.quick = false;
+  quickUI(true); netStatus('Connecting…');
+  try { await netOpenTry('MATCH', 'Connecting'); } catch (e) { netClose(); quickUI(false); netStatus(`${e.message} Tap Find a match to try again.`); return; }
+  if (NET.quickSince == null) { netClose(); return; } // stopped while connecting
+  NET.queue = { pair: null, lookAt: 0, shownAt: 0 };
   queueTick(performance.now());
 }
+function quickAgain() { NET.quick = false; NET.waiting = NET.joining = false; netQuick(NET.quickSince ?? performance.now()); }
+function stopQuick() { NET.queue = null; NET.quick = false; NET.quickSince = null; NET.waiting = NET.joining = false; netClose(); quickUI(false); netStatus(''); }
+function quickUI(on) { // Find a match becomes Stop while it looks; the rest waits
+  netButtons(!on); const b = $('#netQuick'); b.disabled = false; b.textContent = on ? 'Stop looking' : 'Find a match';
+  b.classList.toggle('ghost', on); b.classList.toggle('play', !on);
+}
+const mmss = (ms) => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 function queueTick(t) {
   const q = NET.queue;
   if (q.pair && t - q.pair.at > 4000) q.pair = null; // they never answered: keep looking
   if (t - q.lookAt > 2000) { q.lookAt = t; netSend({ t: 'look', v: NET_VER }); }
-  if (t - q.since > 20000 && !q.slow) { q.slow = true; netStatus('Still looking… Nobody else is looking right now; keep this open, or play friends with a code.'); }
+  if (t - q.shownAt > 500) { // the timer, and a word once it's been a while
+    q.shownAt = t; const el = t - NET.quickSince;
+    netStatus(`Looking for a player… ${mmss(el)}` + (el > 30000 ? ' · Nobody else is looking right now. Keep this open and the match starts as soon as someone does.' : ''));
+  }
 }
 function queueMsg(m) {
   const q = NET.queue;
@@ -8450,7 +8561,7 @@ function queueMsg(m) {
   else if (m.t === 'ok' && m.to === NET.id && q.pair && q.pair.id === m.f && m.code === q.pair.code) quickGo(q.pair.code, true);
 }
 function quickGo(code, host) { // leave the queue and meet in the room
-  NET.queue = null; netClose(); NET.mode = '1v1'; NET.quick = true;
+  NET.queue = null; netClose(); NET.mode = '1v1'; NET.quick = true; netStatus('Found a player · starting…');
   if (host) netCreate(code); else setTimeout(() => { if (NET.quick && !NET.on) netJoin(code); }, 500); // (the host opens the room first)
 }
 
@@ -8561,7 +8672,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 $('#netBtn').addEventListener('click', openNet);
 $('#netCreate').addEventListener('click', () => netCreate());
 $('#netJoin').addEventListener('click', () => netJoin());
-$('#netQuick').addEventListener('click', netQuick);
+$('#netQuick').addEventListener('click', () => (NET.quickSince != null && !NET.on ? stopQuick() : netQuick()));
 $('#netCodeIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') netJoin(); });
 $('#netCodeIn').addEventListener('input', (e) => { const v = e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); if (v !== e.target.value) e.target.value = v; });
 $('#netCancel').addEventListener('click', closeNet);
