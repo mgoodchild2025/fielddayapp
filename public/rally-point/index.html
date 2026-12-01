@@ -1805,9 +1805,10 @@ const KIT_GLSL = `
     // round the back of it.
     float span = neckY - sp2Y, lowY = sp2Y + 0.25 * span, topY = sp2Y + 0.69 * span, cx = shX * 0.6;
     float fr = smoothstep(zMid - 0.01, zMid + 0.02, vBind.z);
-    bool bandB = y > lowY - 0.016 && y < lowY + 0.002 && ax < shX;
+    bool bandB = y > lowY - 0.011 && y < lowY + 0.001 && ax < shX; // a slim band right at the crease under the bust
     float u = (y - lowY) / (topY - lowY);
-    bool cup = fr > 0.5 && u > 0.0 && u < 1.0 && abs(ax - cx) < 0.064 * (1.0 - pow(u, 1.25)) + 0.005;
+    // the cups lie on the breasts themselves (their front, well forward of the flank), not round the side of the ribs
+    bool cup = vBind.z > 0.07 && u > 0.0 && u < 1.0 && abs(ax - cx) < 0.062 * (1.0 - pow(u, 1.25)) + 0.005;
     vec2 a = vec2(cx - 0.004, topY), n2 = vec2(0.052, neckY + 0.012), q = vec2(ax, y) - a, e = n2 - a;
     float t = clamp(dot(q, e) / dot(e, e), 0.0, 1.0);
     bool strap = fr > 0.5 && length(q - e * t) < 0.0045;
@@ -1911,7 +1912,7 @@ const KIT_GLSL = `
   // the skin texture has a light-grey sports bra and briefs painted on. On your player (uSkin set) they're picked out by
   // colour — the cloth is grey, skin is warm — and shown as skin wherever nothing is worn over them, with the cloth's folds
   // flattened (uSkin: that texture's own skin colour, sampled from the back of the thigh)
-  float gm = 0.0;
+  float gm = 0.0, cg = 0.0;
   if (uSkin.a > 0.5 && y > thighY - 0.2 && y < neckY - 0.005 && ax < shX + 0.03) {
     // grey cloth here or a few texels away (so its edges and stitching, which are only half grey, go too)
     vec2 o1 = vec2(0.004, 0.0), o2 = vec2(0.0, 0.004);
@@ -1922,19 +1923,32 @@ const KIT_GLSL = `
     vec2 s2 = (mx2 - vec2(min(t3.r, min(t3.g, t3.b)), min(t4.r, min(t4.g, t4.b)))) / max(mx2, vec2(1e-3));
     float sat = min(min(s3.x, min(s3.y, s3.z)), min(s2.x, s2.y));
     gm = 1.0 - smoothstep(0.22, 0.4, sat);
-    // the cloth carries the texture's baked shading (darker toward the spine, under the shoulder blades): keep it, as a
-    // brightness against the cloth's average grey (~0.3 linear), or the skin there reads as a flat patch
-    // only the broad shading, never the cloth's seams and stripes: averaged over a wide area, and at half strength
-    vec3 L3 = vec3(0.2126, 0.7152, 0.0722); vec2 w1 = vec2(0.03, 0.0), w2 = vec2(0.0, 0.03);
-    float lb = (dot(t0, L3) + dot(texture2D(map, vMapUv + w1).rgb, L3) + dot(texture2D(map, vMapUv - w1).rgb, L3)
-      + dot(texture2D(map, vMapUv + w2).rgb, L3) + dot(texture2D(map, vMapUv - w2).rgb, L3)) / 5.0;
-    float shade = clamp(1.0 + 0.5 * (lb / 0.3 - 1.0), 0.86, 1.08);
-    diffuseColor.rgb = mix(diffuseColor.rgb, uSkin.rgb * diffuse * shade, gm);
+    // a ring of samples round it (two radii): the skin among them fills the colour (so it carries the texture's own
+    // shading), and how much of the ring is cloth (cg) softens the surface detail in a halo round the cloth (below)
+    vec3 acc = vec3(0.0); float ws = 0.0, gs = 0.0;
+    for (int i = 0; i < 8; i++) {
+      float a = float(i) * 0.7854;
+      for (int r = 1; r <= 2; r++) {
+        vec3 c = texture2D(map, vMapUv + vec2(cos(a), sin(a)) * 0.026 * float(r)).rgb;
+        float m = max(c.r, max(c.g, c.b)), sa = (m - min(c.r, min(c.g, c.b))) / max(m, 1e-3);
+        float w = smoothstep(0.3, 0.45, sa) / float(r);
+        acc += c * w; ws += w; gs += 1.0 - smoothstep(0.22, 0.4, sa);
+      }
+    }
+    cg = gs / 16.0;
+    float gc = max(gm, smoothstep(0.12, 0.45, cg)); // the colour fill reaches a little past the cloth too, so its edge blends
+    if (gc > 0.01) diffuseColor.rgb = mix(diffuseColor.rgb, (ws > 0.2 ? acc / ws : uSkin.rgb) * diffuse, gc);
   }
   diffuseColor.rgb = mix(diffuseColor.rgb, kc, on);
-  kitOn = max(on, gm * 0.3); // keep most of the skin's relief where the painted cloth was (flattening it all left a flat patch)
+  kitOn = on; kitGm = max(gm, smoothstep(0.0, 0.22, cg)); // the normal map fades out over the cloth and a halo round it (its hems' ridges reach past the painted edge)
 `;
 const KIT_BEACH = { value: 0 }; // shared by every player's kit material
+// where the skin texture's painted cloth was shown as skin, its normal map still carries the cloth's seams and stitching
+// (the lines left on her back). Fade the normal map out over the cloth and a soft halo round it (kitGm, from how much of a
+// ring of samples is cloth), so there's no hard edge: flattening only the cloth itself left a patch; filling or blurring
+// its normals didn't remove the lines.
+const CLOTH_NORMAL_GLSL = `
+if (kitGm > 0.001) { normal = normalize(mix(normal, nonPerturbedNormal, kitGm * 0.95)); diffuseColor.rgb *= 1.0 - 0.07 * kitGm; } // flat skin catches more light than the relief round it`;
 const BLANK_TEX = new THREE.DataTexture(new Uint8Array(4), 1, 1); BLANK_TEX.needsUpdate = true;
 const KIT_MARK = canvasTex(64, 64, (g) => drawMark(g, 'vantra', 32, 32, 52, '#ffffff'));
 const KABOOM_KIT_MARK = canvasTex(128, 128, (g) => drawMark(g, 'kaboom', 64, 64, 112, '#ffffff'));
@@ -2019,8 +2033,8 @@ function kitMaterial(base, team, sex, tone, lm, gear = null) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBind;\nuniform vec3 uJersey;\nuniform vec3 uShorts;\nuniform vec4 uLm1;\nuniform vec4 uLm2;\nuniform float uMode;\n'
       + 'uniform vec4 uLm3;\nuniform vec4 uGear3;\nuniform vec4 uSkin;\nuniform vec4 uStyle;\nuniform vec4 uStyle2;\nuniform vec4 uFace;\nuniform vec4 uBeard;\nuniform sampler2D uNum;\nuniform sampler2D uMark;\nuniform sampler2D uName;\nuniform vec3 uTrim;\nuniform vec3 uNumFill;\nuniform vec4 uGear;\nuniform vec4 uGear2;\nuniform float uBeach;\nuniform vec3 uSleeve;\nuniform vec3 uTape;\nuniform vec3 uTight;\n'
       + 'bool sideOn(float s, float x) { return s > 1.5 || (abs(s) > 0.5 && sign(x) == s); }')
-      .replace('#include <map_fragment>', `#include <map_fragment>\nfloat kitOn = 0.0;\nif (uMode > 0.5) {${OFFICIAL_GLSL}} else {${KIT_GLSL}}`)
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, kitOn * 0.85));');
+      .replace('#include <map_fragment>', `#include <map_fragment>\nfloat kitOn = 0.0;\nfloat kitGm = 0.0;\nif (uMode > 0.5) {${OFFICIAL_GLSL}} else {${KIT_GLSL}}`)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + CLOTH_NORMAL_GLSL + '\nnormal = normalize(mix(normal, nonPerturbedNormal, kitOn * 0.85));');
   };
   mat.customProgramCacheKey = () => 'rp-kit';
   return mat;
