@@ -4133,6 +4133,72 @@ function aiServe() {
   beginServe(type, clamp(p, 0.2, 1), rand(-3.2, 3.2));
 }
 
+// ---- what the ball bounces off once it leaves the court: boards, banners, benches, tables, the ref stand, posts, camera rigs,
+// umbrellas, the DJ booth and the stands. Boxes [x0, y0, z0, x1, y1, z1], rebuilt for each court by applyCourt.
+let BALL_BOXES = [];
+function buildBallBoxes() {
+  const B = [], box = (x0, y0, z0, x1, y1, z1) => B.push([Math.min(x0, x1), y0, Math.min(z0, z1), Math.max(x0, x1), y1, Math.max(z0, z1)]);
+  const across = (axis, sign, a0, a1, y1, c0, len) => axis === 'x' ? box(sign * a0, 0, c0 - len / 2, sign * a1, y1, c0 + len / 2) : box(c0 - len / 2, 0, sign * a0, c0 + len / 2, y1, sign * a1);
+  for (const sx of [-1, 1]) box(sx * 5.33, 0, -0.17, sx * 5.67, 2.7, 0.17);                    // net posts and their pads
+  box(REF_STAND.x - 0.4, 0, -0.4, REF_STAND.x + 0.4, 1.5, 0.4);                               // the first referee's stand
+  if (BEACH) {
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(sx * 9.15, 0.1, sz * 0.05, sx * 9.25, 1.0, sz * 9);   // sponsor fence down the sides
+    box(-9, 0.1, -13.35, 9, 1.0, -13.25);                                                       // and behind the far end
+    for (const s of [1, -1]) {
+      box(6.85, 0, 3.2 * s - 0.8, 7.8, 1.25, 3.2 * s + 0.8);                                    // the pair's chairs, cooler and name boards
+      box(5.7, 2.35, 3.2 * s - 1.4, 8.7, 2.7, 3.2 * s + 1.4);                                   // the umbrella over them
+    }
+    box(DJ_SPOT.x - 1.0, 0, DJ_SPOT.z + 0.2, DJ_SPOT.x + 1.0, 1.0, DJ_SPOT.z + 0.8);            // the DJ's table
+    for (const [axis, sign, start, len, rows] of [['x', -1, 10.5, 22, 7], ['x', 1, 10.5, 22, 7], ['z', -1, 14.5, 18, 6]])
+      for (let r = 0; r < rows; r++) { const out = start + r * 0.85; across(axis, sign, out - 0.25, out + 0.6, 0.35 + r * 0.42 + 0.45, 0, len); }
+  } else {
+    box(-9, 0, -12.85, 9, 0.9, -12.75);                                                         // LED boards behind the far end
+    for (const sx of [-1, 1]) box(sx * 9.35, 0, -11, sx * 9.45, 0.9, 9);                       // and down both sides
+    for (const sz of [-1, 1]) box(BENCH_X - 0.24, 0, sz * 4.15 - 2.3, BENCH_X + 0.25, 0.9, sz * 4.15 + 2.3); // team benches
+    box(SCORER_X - 0.32, 0, -1.3, SCORER_X + 0.31, 0.75, 1.3);                                  // scorer's table
+    for (const sz of [-1, 1]) box(BENCH_X - 0.55, 0, sz * 7.1 - 0.35, BENCH_X + 0.15, 1.0, sz * 7.1 + 0.35); // ball carts
+    for (const [x, z] of [[-8.6, -11.7], [8.6, -11.7], [-8.6, 11.7]]) box(x - 0.3, 0, z - 0.3, x + 0.3, 1.8, z + 0.3); // TV cameras
+    for (const sp of STAND_SPECS) for (let r = 0; r < sp.rows; r++) { const out = sp.start + r * 0.95; across(sp.axis, sp.sign, out - 0.475, out + 0.475, 0.6 + r * 0.42, sp.c0, sp.len); }
+  }
+  BALL_BOXES = B;
+}
+// the box the ball is touching (or null), with the way out of it
+const _bn = new V3();
+function ballBoxHit(p) {
+  for (const b of BALL_BOXES) {
+    const cx = clamp(p.x, b[0], b[3]), cy = clamp(p.y, b[1], b[4]), cz = clamp(p.z, b[2], b[5]);
+    const dx = p.x - cx, dy = p.y - cy, dz = p.z - cz, d2 = dx * dx + dy * dy + dz * dz;
+    if (d2 >= BALL_R * BALL_R) continue;
+    if (d2 > 1e-8) { const d = Math.sqrt(d2); _bn.set(dx / d, dy / d, dz / d); return { n: _bn, depth: BALL_R - d }; }
+    // centre inside the box: leave by the nearest face
+    const f = [p.x - b[0], b[3] - p.x, p.y - b[1], b[4] - p.y, p.z - b[2], b[5] - p.z], i = f.indexOf(Math.min(...f));
+    _bn.set(i === 0 ? -1 : i === 1 ? 1 : 0, i === 2 ? -1 : i === 3 ? 1 : 0, i === 4 ? -1 : i === 5 ? 1 : 0);
+    return { n: _bn, depth: f[i] + BALL_R };
+  }
+  return null;
+}
+// a dead ball bounces off what it hits: pushed back out, the speed into the face reversed and halved, a little scrubbed off along it
+function bounceOffBoxes() {
+  const h = ballBoxHit(ball.pos); if (!h) return false;
+  ball.pos.addScaledVector(h.n, h.depth + 0.002);
+  const vn = ball.dv.dot(h.n);
+  if (vn < 0) {
+    ball.dv.addScaledVector(h.n, -vn).multiplyScalar(0.85).addScaledVector(h.n, -vn * 0.5);
+    if (-vn > 1.5) sfxBounce(clamp(-vn / 12, 0.25, 0.8));
+    rollSpin(0.5);
+  }
+  return true;
+}
+// the ball picks up spin from whatever it rubs along: toward rolling with its speed along the surface (a knuckling float
+// serve, which has hardly turned, starts to spin the moment it lands)
+function rollSpin(k = 1) {
+  const hx = ball.dv.x, hz = ball.dv.z, sp = Math.hypot(hx, hz);
+  if (sp < 0.05) { ball.spin *= 0.9; return; }
+  ball.spinAxis.set(hz / sp, 0, -hx / sp);
+  ball.spin = lerp(ball.spin, sp / (BALL_R * 1.1), k);
+  ball.knuckle = 0;
+}
+
 function land() {
   const p = ball.pos;
   const inCourt = Math.abs(p.x) <= HALF_W + BALL_R && Math.abs(p.z) <= HALF_L + BALL_R;
@@ -4159,7 +4225,8 @@ function endRally(winner, reason) {
   const v = velAt(now);
   if (BEACH && landPos) ballMark(landPos, v);
   ball.dv.copy(v);
-  if (ball.pos.y <= BALL_R) { ball.pos.y = BALL_R; ball.dv.y = Math.abs(v.y) * 0.55; ball.dv.x *= 0.7; ball.dv.z *= 0.7; sfxBounce(); }
+  if (ball.pos.y <= BALL_R) { ball.pos.y = BALL_R; ball.dv.y = Math.abs(v.y) * 0.55; ball.dv.x *= 0.7; ball.dv.z *= 0.7; sfxBounce(); rollSpin(0.8); }
+  bounceOffBoxes(); // flown into a board, the stands, a bench…
   for (const t of teams) { t.active = null; t.blockPlan = null; }
   charging = false; $('#power').hidden = true;
   const W_ = teams[winner];
@@ -4221,7 +4288,8 @@ const clipDelay = (c) => Math.max(teams.some((t) => t.huddle) ? 2.4 : 0.95, c.t1
 function updateDead(dt) {
   ball.dv.y -= G * dt;
   ball.pos.addScaledVector(ball.dv, dt);
-  if (ball.pos.y < BALL_R) { ball.pos.y = BALL_R; ball.dv.y = -ball.dv.y * 0.5; ball.dv.x *= 0.8; ball.dv.z *= 0.8; if (Math.abs(ball.dv.y) > 1.2) sfxBounce(0.5); }
+  if (ball.pos.y < BALL_R) { ball.pos.y = BALL_R; ball.dv.y = -ball.dv.y * 0.5; ball.dv.x *= 0.8; ball.dv.z *= 0.8; if (Math.abs(ball.dv.y) > 1.2) sfxBounce(0.5); rollSpin(0.8); }
+  bounceOffBoxes();
   if (now - deadT0 > Math.max(teams.some((t) => t.huddle) ? 2.6 : 2.1, pendingClip ? clipDelay(pendingClip) + 0.05 : 0)) {
     for (const t of teams) t.huddle = null;
     if (afterDead === 'match') { endMatch(); return; }
@@ -5944,7 +6012,7 @@ function step(dt) {
     }
     if (state === 'rally') {
       for (const t of teams) processActive(t);
-      if (ball.pos.y <= BALL_R || Math.abs(ball.pos.z) > 40 || Math.abs(ball.pos.x) > 40) land();
+      if (ball.pos.y <= BALL_R || Math.abs(ball.pos.z) > 40 || Math.abs(ball.pos.x) > 40 || ballBoxHit(ball.pos)) land();
     }
   } else if (state === 'intro') {
     updateIntro();
@@ -6474,6 +6542,7 @@ function applyCourt() {
   setEnds(false);
   clearPrints();
   if (BEACH) updateNameSigns();
+  buildBallBoxes();
   for (const t of teams) {
     for (const pl of t.roster) if (pl.libero && t.libEntry) { const off = pl.mesh; pl.mesh = t.libEntry.mesh; t.libEntry.mesh = off; pl.libero = false; }
     t.players = BEACH ? t.roster.slice(0, 2) : t.roster;
