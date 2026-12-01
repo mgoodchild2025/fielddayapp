@@ -193,6 +193,6 @@ export const config = {
   matcher: [
     // rally-point: the static volleyball game (public/rally-point) needs no org or session, and its ~20 model files
     // would otherwise each cost a Supabase auth round trip here
-    '/((?!_next/static|_next/image|favicon.ico|api/health|rally-point(?:/|$|-sw\\.js$)|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    '/((?!_next/static|_next/image|favicon.ico|api/health|api/rally-point|rally-point(?:/|$|-sw\\.js$)|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
   ],
 }

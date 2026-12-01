@@ -234,6 +234,11 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
 .mrow output { text-align: right; font-variant-numeric: tabular-nums; color: var(--fg); font-weight: 600; }
 .mrow input[type=range] { width: 100%; accent-color: var(--home); min-height: 40px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.net-lead, .net-status { margin: 0; font-size: 15px; line-height: 1.45; color: var(--muted); }
+.net-status:empty { display: none; }
+.net-code { font-family: var(--display); font-weight: 800; font-size: 64px; letter-spacing: .18em; line-height: 1.1; color: var(--fg); }
+.net-join { display: flex; gap: 8px; }
+.net-join .tin { flex: 1; font-size: 22px; letter-spacing: .2em; text-align: center; }
 /* the Locker room: the 3D player fills the screen; the panel sits on the right (on phones, the lower half) */
 #lockerMenu { position: fixed; inset: 0; pointer-events: none; z-index: 20; }
 .lk-panel { pointer-events: auto; position: absolute; top: 16px; bottom: 16px; right: max(16px, env(safe-area-inset-right, 0px)); width: min(400px, 45vw);
@@ -369,7 +374,8 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
       <button class="toggle" id="replayToggle" role="switch" data-key="replays"><i></i>Replays of great plays</button>
       <button class="toggle" id="soundToggle" role="switch" data-key="sound"><i></i>Sound</button>
     </div>
-    <div class="actions"><button class="play" id="playBtn">Play match</button><button class="ghost" id="teamsBtn">Teams</button><button class="ghost" id="lockerBtn">Locker room</button><button class="ghost" id="soundBtn">Sound</button><button class="ghost" id="installBtn" hidden>Install app</button></div>
+    <div class="actions"><button class="play" id="playBtn">Play match</button><button class="ghost" id="teamsBtn">Teams</button><button class="ghost" id="lockerBtn">Locker room</button><button class="ghost" id="netBtn" hidden>Play a friend</button><button class="ghost" id="soundBtn">Sound</button><button class="ghost" id="installBtn" hidden>Install app</button></div>
+    <p class="install-hint" id="netNote" hidden></p>
     <p class="install-hint" id="installHint" hidden>On iPhone or iPad: tap <b>Share</b> <span aria-hidden="true">⎋</span> in Safari, then <b>Add to Home Screen</b>. It opens full screen and works offline.</p>
     <dl class="howto">
       <dt>Bump / set</dt><dd>Press Action as the shrinking ring meets the ball's landing circle.</dd>
@@ -380,6 +386,19 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
       <dt>Play as</dt><dd>Pick one player to be only them: teammates play their own touches and serves. Press Action while a teammate is about to set to call for the ball.</dd>
       <dt>Serve</dt><dd>Pick Standing (safe), Float (knuckles and dips late) or Jump serve (three-step approach, high toss, fastest but riskiest). Hold Action and release in the green; gold is perfect. On the beach there's also the Skyball (4): underhand, twenty metres up, dropping almost straight down on the receivers.</dd>
     </dl>
+  </div>
+</div>
+
+<div id="netMenu" class="overlay" hidden>
+  <div class="panel">
+    <div class="kicker">Online</div>
+    <h2>Play a friend</h2>
+    <p class="net-lead">One on one: you each run your own team, against each other. One of you creates a room and sends the code; the other joins with it. The room creator's court and match length are used.</p>
+    <div class="actions"><button class="play" id="netCreate" type="button">Create a room</button></div>
+    <div id="netRoom" hidden><span class="lbl">Your room code</span><div class="net-code" id="netCodeOut" aria-live="polite">----</div><button class="ghost" id="netCopy" type="button">Copy code</button></div>
+    <div class="opt"><label for="netCodeIn">Or join with a code</label><div class="net-join"><input id="netCodeIn" class="tin" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"><button class="ghost" id="netJoin" type="button">Join</button></div></div>
+    <p class="net-status" id="netStatus" role="status" aria-live="polite"></p>
+    <div class="actions"><button class="ghost" id="netCancel" type="button">Back</button></div>
   </div>
 </div>
 
@@ -1484,9 +1503,14 @@ function eyeMaterial(base) {
   mat.customProgramCacheKey = () => 'rp-eye';
   return mat;
 }
+// ---- online play (Play a friend): the state here, the code in the NET section near the end. role 'host' runs the match;
+// 'guest' draws the host's match from its own end and sends its touches. On both, team 0 (home) is your own team.
+const NET = { on: false, role: null, code: null, rStick: { x: 0, y: 0 }, rHuman: null, applyingRemote: false, inOverride: null, rPick: 0, rShot: 'hit',
+  contactAt: null, pendingTouch: null, pendingServe: null, opp: null, oppMe: null, lastRx: 0 };
 const meSlot = (me = ME) => (BEACH ? me.beachSlot : me.slot);
-const isMe = (team, i) => !!ME && ME.on && team.idx === 0 && i === meSlot();
-const sexOf = (team, i) => (isMe(team, i) ? ME.sex : genderOf(i));
+const meOf = (team) => (team.idx === 0 ? ME : NET.on ? NET.oppMe : null); // your player on your team; online, your friend's on theirs
+const isMe = (team, i) => { const m = meOf(team); return !!m && m.on && i === meSlot(m); };
+const sexOf = (team, i) => (isMe(team, i) ? meOf(team).sex : genderOf(i));
 const isEllie = (team, i) => team.idx === 0 && i === 1 && genderOf(i) === 'F' && !isMe(team, i);
 const ELLIE_HAIR = 0x2a1a10;
 // ---- team set-up (the Teams screen): team names, uniforms, player names and numbers, saved on this device
@@ -2316,7 +2340,7 @@ function addBellyPiercing(inner, bones, lm, k) {
   inner.add(g); g.updateMatrixWorld(true); bones.spine_01.attach(g); g.visible = BEACH;
   return g;
 }
-function makeModelPlayer(team, i, me = isMe(team, i) ? ME : null) {
+function makeModelPlayer(team, i, me = isMe(team, i) ? meOf(team) : null) {
   const sex = me ? me.sex : genderOf(i), tpl = MODELS[sex], M = sex === 'M';
   const inner = SkeletonUtils.clone(tpl.scene);
   const g = new THREE.Group(); g.add(inner);
@@ -3711,6 +3735,7 @@ function stinger() {
 }
 const STINGER_LEAD = 0.36;
 function startReplay(clip, fromReel = false) {
+  if (NET.on) return false;
   clip.frames = clip.frames || rec.frames.filter((f) => f[0] >= clip.t0 - 0.1 && f[0] <= clip.t1 + 0.1);
   clip.contacts = clip.contacts || rec.contacts.filter((c) => c.t >= clip.frames[0]?.[0] && c.t <= clip.t1).map((c) => ({ ...c }));
   if (clip.frames.length < 10) return false;
@@ -3970,7 +3995,8 @@ function aiPickHitter(opts, lowBall) {
 let pickKey = 0;
 // The setter's choice: a number key, else the stick's direction from the setting spot, else the suggestion.
 function currentPick(team, a, opts) {
-  if (pickKey && pickKey <= opts.length) return opts[pickKey - 1];
+  const pk = NET.applyingRemote ? NET.rPick : pickKey;
+  if (pk && pk <= opts.length) return opts[pk - 1];
   const st = stick();
   if (Math.hypot(st.x, st.y) > 0.35) {
     let best = null, bc = -2;
@@ -3999,7 +4025,7 @@ const tipSeen = { pass: 0, set: 0, spike: 0, block: 0, serve: 0, free: 0 };
 const ball = { p0: new V3(), v0: new V3(), t0: 0, pos: new V3(0, 1, 0), dv: new V3(), inPlay: false, spinAxis: new V3(1, 0, 0), spin: 0, acc: new V3() };
 const diff = () => DIFF[settings.diff];
 const W = () => (demo ? 1 : diff().window);
-const isHuman = (pl) => !demo && pl === humanPlayer;
+const isHuman = (pl) => !demo && (pl === humanPlayer || (NET.role === 'host' && pl === NET.rHuman));
 // Play as one player (settings.playAs = a roster index, null = the whole team): control stays on that player; teammates
 // play their own touches and serves, and Action while a teammate is about to set calls for the ball
 // playing as your own player follows them to their beach place
@@ -4062,7 +4088,7 @@ function clearsNet(from, v) {
 let jumpSetRoll = 1, skyBall = -9;
 const _kn = new V3();
 function setBall(p, v, acc = null) {
-  ball.p0.copy(p); ball.v0.copy(v); ball.t0 = now; ball.pos.copy(p);
+  ball.p0.copy(p); ball.v0.copy(v); ball.t0 = NET.contactAt ?? now; ball.pos.copy(p);
   if (acc) ball.acc.copy(acc); else ball.acc.set(0, 0, 0); // every touch takes the spin off unless it puts some on
   ball.knuckle = 0;
   jumpSetRoll = Math.random(); // decided once per flight, so re-planning can't flip a jump set on and off
@@ -4275,7 +4301,7 @@ function spikeTarget(team, pl, humanAim) {
   const opp = -team.side;
   if (humanAim) {
     const st = stick();
-    const tx = (Math.abs(st.x) > 0.2 ? st.x * 3.9 * home.side : -Math.sign(pl.pos.x || 1) * 2.8) * CX();
+    const tx = (Math.abs(st.x) > 0.2 ? st.x * 3.9 * team.side : -Math.sign(pl.pos.x || 1) * 2.8) * CX();
     const depth = (st.y > 0.35 ? 8.2 : st.y < -0.35 ? 3.0 : 6.2) * CZ();
     return new V3(tx, BALL_R, opp * depth);
   }
@@ -4292,6 +4318,7 @@ function spikeTarget(team, pl, humanAim) {
 }
 
 function resolveContact(team, a, q) {
+  if (NET.role === 'guest') { netGuestTouch(team, a, q); return; } // the host plays it out
   ball.floatKicks = null;
   lastActor = a.player;
   const pl = a.player, s = team.side, human = isHuman(pl);
@@ -4347,7 +4374,7 @@ function resolveContact(team, a, q) {
     const foe = teams[1 - team.idx], bp = foe.blockPlan, nBlock = bp ? bp.blockers.filter((b) => b.attempt && !b.fooled).length : 0;
     const tight = Math.abs(from.z) < 1.5, offNet = Math.abs(from.z) > 2.2;
     let shot = 'hit';
-    if (human) shot = a.early ? 'roll' : a.late ? 'hit' : keys.has('ShiftLeft') || keys.has('ShiftRight') ? 'tip' : keys.has('KeyE') ? 'roll' : 'hit';
+    if (human) shot = a.early ? 'roll' : a.late ? 'hit' : NET.applyingRemote ? NET.rShot : keys.has('ShiftLeft') || keys.has('ShiftRight') ? 'tip' : keys.has('KeyE') ? 'roll' : 'hit';
     else if (q !== 'poor' || offNet) {
       const r = Math.random();
       if (offNet) shot = r < 0.5 ? 'roll' : 'hit';
@@ -4446,7 +4473,7 @@ function judgeHuman(team, a) {
     // hold = power, release = the swing. More power, tighter timing. Late: the ball has dropped past your hand, into the net.
     // Early: the arm is through before the ball gets there, so all you can do is push a soft roll shot.
     const pw = a.power ?? 0.5, ws = W() * (1.15 - 0.4 * pw);
-    if (dist > REACH + 0.2) { feedback('Too far', 'c-bad'); return; }
+    if (dist > REACH + 0.2) { feedback('Too far', 'c-bad'); netMiss(); return; }
     if (off < -0.1 * W()) { a.late = true; q = 'poor'; }
     else if (off > 0.26 * ws) { a.early = true; q = 'poor'; }
     else q = Math.abs(off) <= 0.055 * ws ? 'perfect' : Math.abs(off) <= 0.12 * ws ? 'good' : 'poor';
@@ -4454,7 +4481,7 @@ function judgeHuman(team, a) {
     if (q === 'whiff' || (q === 'poor' && a.inSpeed > 14 && Math.random() < 0.4)) q = 'shank';
     if (dist > REACH) {
       if (dist <= DIVE_REACH) { q = downgrade(q); if (a.inSpeed > 13) q = downgrade(q); setAnim(pl, 'dive'); }
-      else { feedback('Too far', 'c-bad'); return; }
+      else { feedback('Too far', 'c-bad'); netMiss(); return; }
     }
   }
   resolveContact(team, a, q);
@@ -4473,6 +4500,12 @@ function processActive(team) {
   const pl = a.player;
   if (isHuman(pl)) {
     maybeDive(pl, a);
+    if (NET.role === 'host' && pl === NET.rHuman) { // your friend's touch: judged on their screen, sent as the result
+      if (a.type === 'spike' && pl.jumpT0 < 0 && now >= a.jumpAt) startJump(pl, 'spike');
+      if (NET.pendingTouch && now >= a.tc) applyRemoteTouch(team, a);
+      else if (now > a.tc + 0.14 * W() + NET_GRACE) { a.done = true; NET.pendingTouch = null; } // nothing came in time: missed
+      return;
+    }
     if (a.type === 'spike') {
       if (pl.jumpT0 < 0 && now >= a.jumpAt) startJump(pl, 'spike'); // the approach and jump are automatic; you control the swing
       if (a.hold == null && a.press == null && actionHeld) startSpikeHold(a);  // already holding when the set went up
@@ -4849,6 +4882,7 @@ const REASONS = { tip: 'Tip', tooled: 'Off the block', ace: 'Ace', kill: 'Kill',
 function endRally(winner, reason) {
   state = 'dead'; deadT0 = now; ball.inPlay = false;
   const landPos = ball.pos.y <= BALL_R + 0.05 ? ball.pos.clone() : null;
+  if (NET.role === 'host') NET.lastPoint = { id: (NET.lastPoint?.id || 0) + 1, w: winner, r: reason, lp: landPos ? [landPos.x, landPos.y, landPos.z] : null };
   officialsOnPoint(winner, reason, landPos);
   reactActor = lastActor && lastActor.team.idx === winner ? lastActor
     : teams[winner].players.reduce((b, p) => (hdist(p.pos, ball.pos) < hdist(b.pos, ball.pos) ? p : b));
@@ -5131,6 +5165,8 @@ function updatePlayers(dt) {
     const desired = new V3();
     const human = isHuman(pl);
     const engaged = human && ((team.active && team.active.player === pl && !team.active.done) || (team.blockPlan && team.blockPlan.blocker === pl));
+    // whose stick moves this player: yours, or (on the host) your friend's; each from behind their own end (team.side)
+    const pst = NET.role === 'host' && pl === NET.rHuman ? NET.rStick : st, pin = human && Math.hypot(pst.x, pst.y) > 0.15;
     if (state === 'intro') { // the introductions: stand on the spot, turning where the intro says
       pl.vel.set(0, 0, 0); if (pl.introYaw != null) pl.yaw += angleDiff(pl.introYaw, pl.yaw) * (1 - Math.exp(-10 * dt));
       pose(pl, dt, team); continue;
@@ -5156,11 +5192,11 @@ function updatePlayers(dt) {
     }
     if (state === 'serve' && pl === server) {
       if (!serveSeq) {
-        if (human && !charging && hasInput) desired.set(st.x * 3 * home.side, 0, 0);
+        if (pin && !(pl === humanPlayer && charging)) desired.set(pst.x * 3 * team.side, 0, 0);
         desired.z = clamp((team.side * (HALF_L + SERVES[pl.serveType || 'standing'].back) - pl.pos.z) * 4, -3, 3);
       }
-    } else if (human && hasInput) {
-      desired.set(st.x * SPEED * home.side, 0, -st.y * SPEED * home.side); // screen directions: the camera sits behind your end
+    } else if (pin) {
+      desired.set(pst.x * SPEED * team.side, 0, -pst.y * SPEED * team.side); // screen directions: the camera sits behind your end
     } else if (!(human && engaged && !settings.assist)) {
       const tgt = aiTarget(team, pl);
       if (tgt) {
@@ -5191,7 +5227,7 @@ function updatePlayers(dt) {
     if (pl.fakeSwingAt && now >= pl.fakeSwingAt) { pl.fakeSwingAt = null; pl.hitP = null; if (pl.anim.type === 'spikeAir') setAnim(pl, 'swing'); }
     const dc = pl.decoy;
     if (dc && (now > dc.t1 + 0.3 || ac !== team.active || !ac || ac.type !== 'spike' || ac.done)) pl.decoy = null;
-    else if (dc && pl.jumpT0 < 0 && now >= dc.t0 && !(human && hasInput)) {
+    else if (dc && pl.jumpT0 < 0 && now >= dc.t0 && !pin) {
       if (!dc.from) {
         dc.from = pl.pos.clone(); pl.appr = { t0: dc.t0, t1: dc.t1 }; setAnim(pl, 'approachRun');
         // a real approach, not a sprint: on a fast set there's less run-up, so the decoy takes off further from the net
@@ -5670,6 +5706,7 @@ const keys = new Set();
 const touch = { x: 0, y: 0, id: null, ox: 0, oy: 0 };
 const pad = { x: 0, y: 0, btn: false, start: false };
 function stick() {
+  if (NET.inOverride) return NET.inOverride; // the friend's stick, while their touch is played on the host
   let x = 0, y = 0;
   if (keys.has('ArrowLeft') || keys.has('KeyA')) x -= 1;
   if (keys.has('ArrowRight') || keys.has('KeyD')) x += 1;
@@ -5686,7 +5723,7 @@ function actionDown() {
   if (state === 'break') { endBreak(true); return; } // skip the rest
   if (state === 'intro') { endIntro(); return; }     // skip the introductions
   $('#actionBtn').classList.add('down');
-  if (state === 'serve' && youServe() && !charging && !serveSeq) { charging = true; chargeT0 = now; $('#power').hidden = false; return; }
+  if (state === 'serve' && youServe() && !charging && !serveSeq && !(NET.role === 'guest' && now - (NET.served ?? -9) < 2)) { charging = true; chargeT0 = now; $('#power').hidden = false; return; }
   if (state !== 'rally') return;
   const a = home.active;
   const pl = humanPlayer;
@@ -5703,7 +5740,7 @@ function actionDown() {
     if (lockedPl() && now - callAt > 1) { callAt = now; feedback('Mine! Set me', 'c-home'); } // playing as one player: call for the set
     return;
   }
-  if (pl && pl.jumpT0 < 0 && Math.abs(pl.pos.z) < 2.2) startJump(pl, 'block');
+  if (pl && pl.jumpT0 < 0 && Math.abs(pl.pos.z) < 2.2) { if (NET.role === 'guest') netSend({ t: 'block' }); else startJump(pl, 'block'); }
 }
 function actionUp() {
   actionHeld = false;
@@ -5713,6 +5750,7 @@ function actionUp() {
   if (charging && state === 'serve' && youServe()) {
     charging = false; $('#power').hidden = true;
     const st = stick();
+    if (NET.role === 'guest') { netSend({ t: 'serve', type: server.serveType || settings.serveType, p: servePower(), st: { x: st.x, y: st.y } }); NET.served = now; return; }
     beginServe(server.serveType || settings.serveType, servePower(), Math.abs(st.x) > 0.2 ? st.x * 3.8 * home.side : -server.pos.x * 0.45 + rand(-0.6, 0.6));
   }
 }
@@ -5814,6 +5852,7 @@ function callout(text, cls, sub) {
   void el.offsetWidth; el.className = `show ${cls || ''}`;
 }
 function feedback(text, cls) {
+  if (NET.applyingRemote) return; // your friend's touch: theirs to see
   const el = $('#feedback');
   el.className = ''; el.textContent = text; void el.offsetWidth; el.className = `show ${cls || ''}`;
 }
@@ -5919,7 +5958,7 @@ function newMatch() {
   clearPrints(); // a raked court for every match
   setEnds(false); ttoSet = 0; // back to your own end
   placeTeams(true); updateScorebug();
-  if (BEACH) startIntro(); // on the sand the players are introduced first
+  if (BEACH && !NET.on) startIntro(); // on the sand the players are introduced first (not online: straight to it)
   else { callout('Game on', 'c-gold', `First to ${MATCH[settings.match].points}`); startServe(); }
   abtn.focus?.({ preventScroll: true });
 }
@@ -5927,7 +5966,8 @@ function endMatch() {
   state = 'over';
   const won = home.sets > away.sets;
   $('#endKicker').textContent = won ? 'Final · you take it' : 'Final · they take it';
-  $('#endTitle').textContent = won ? 'You win' : 'CPU wins';
+  $('#endTitle').textContent = won ? 'You win' : NET.on ? `${teamName(1)} wins` : 'CPU wins';
+  $('#againBtn').hidden = NET.on;
   $('#endTitle').className = won ? 'c-home' : 'c-away';
   const m = MATCH[settings.match];
   $('#endScore').textContent = m.sets > 1 ? `Sets ${home.sets}–${away.sets}` : `${home.score}–${away.score}`;
@@ -5951,6 +5991,7 @@ function endMatch() {
   $('#againBtn').focus({ preventScroll: true });
 }
 function pause(on) {
+  if (NET.on) { $('#pauseMenu').hidden = !on; if (on) $('#resumeBtn').focus({ preventScroll: true }); return; } // the match can't stop for one of you
   if (demo || state === 'over' || state === 'replay') return;
   paused = on;
   $('#pauseMenu').hidden = !on;
@@ -5960,11 +6001,11 @@ function pause(on) {
 const togglePause = () => pause(!paused);
 $('#playBtn').addEventListener('click', newMatch);
 $('#againBtn').addEventListener('click', newMatch);
-$('#menuBtn').addEventListener('click', showMenu);
+$('#menuBtn').addEventListener('click', () => { if (NET.on) netLeave(); showMenu(); });
 $('#reelBtn').addEventListener('click', () => { reel.sort((a, b) => a.keyT - b.keyT); playReel(); });
 renderer.domElement.addEventListener('pointerdown', () => { if (state === 'replay') endReplay(); });
 $('#resumeBtn').addEventListener('click', () => pause(false));
-$('#quitBtn').addEventListener('click', showMenu);
+$('#quitBtn').addEventListener('click', () => { if (NET.on) netLeave(); showMenu(); });
 $('#pauseBtn').addEventListener('click', () => pause(true));
 
 // ---- the Sound screen: a slider per kind of sound, applied as you drag and saved on this device
@@ -6727,7 +6768,7 @@ let focus = null;
 function cinematic(pt, kind, strength) {
   if (!settings.zoom || reduceMotion) return;
   focus = { pt: pt.clone(), kind, strength, t0: performance.now(), dur: kind === 'block' ? 1150 : 1000, leaving: false };
-  slowUntil = performance.now() + (kind === 'block' ? 450 : 380);
+  if (!NET.on) slowUntil = performance.now() + (kind === 'block' ? 450 : 380);
 }
 // floating tags: roles before the serve, hitter choices while you set
 const tagCache = new Map();
@@ -6840,6 +6881,11 @@ function updateVisuals(dt) {
 // ------------------------------------------------------------------ main loop
 function updateHumanSelection() {
   if (demo) { humanPlayer = null; return; }
+  if (NET.role === 'host') { // your friend runs their whole team: the player on the ball, else the blocker, else the last one
+    const ra = away.active, prev = NET.rHuman && NET.rHuman.team === away ? NET.rHuman : null;
+    NET.rHuman = state === 'serve' ? (servingTeam === 1 ? server : prev || playerAtSpot(away, 4))
+      : ra && !ra.done ? ra.player : away.blockPlan ? away.blockPlan.blocker : prev || playerAtSpot(away, 4);
+  }
   const lk = lockedPl(); if (lk) { humanPlayer = lk; return; }
   if (state === 'serve') { humanPlayer = servingTeam === 0 ? server : (humanPlayer && humanPlayer.team === home ? humanPlayer : playerAtSpot(home, 4)); return; }
   const a = home.active;
@@ -6854,6 +6900,9 @@ function step(dt) {
     if (serveSeq) {
       if (serveSeq.type === 'jump' && server.jumpT0 < 0 && now >= serveSeq.a1) { startJump(server, 'spike'); server.vel.multiplyScalar(0.3); }
       if (now >= serveSeq.tContact) { const q = serveSeq; serveSeq = null; performServe(q.p, q.aimX, q.type, tossPos(q, now)); }
+    } else if (NET.role === 'host' && server === NET.rHuman) {
+      if (NET.pendingServe) { const m = NET.pendingServe; NET.pendingServe = null; remoteServe(m); }
+      else if (now > aiServeAt + 15) aiServe(); // they've gone quiet: serve for them
     } else if (!isHuman(server) && now >= aiServeAt) aiServe();
   } else if (state === 'rally') {
     if (ball.floatKicks && ball.floatKicks.length && now >= ball.floatKicks[0]) {
@@ -6897,6 +6946,9 @@ function frame(t) {
   timeScale = performance.now() < slowUntil ? 0.35 : lerp(timeScale, 1, 0.2);
   if (state === 'replay') {
     updateReplay(rdt);
+  } else if (NET.role === 'guest' && state !== 'over') {
+    guestStep(rdt); updateHud();                 // the host plays the match; this screen follows it
+    if (modelsReady) for (const a of allActors()) animateActor(a, rdt);
   } else if (!paused && state !== 'over') {
     const dt = rdt * timeScale;
     const n = Math.ceil(dt / 0.008);
@@ -6915,6 +6967,7 @@ function frame(t) {
   gradePass.uniforms.uTime.value = (t % 1000) / 1000;
   WIND.value = (t / 1000) % 3600;
   ledTex.offset.x = (t / 60000) % 1;
+  if (NET.on) netTick();
   composer.render();
 }
 // One draw call per material for the arena's static furniture: light housings, benches, posts, carts, tables...
@@ -7397,6 +7450,345 @@ function courtVisibility() {
   floorMirror.visible = gfx.mirror && !BEACH;
 }
 const hemi = scene.children.find((o) => o.isHemisphereLight);
+// ================================================================== online: Play a friend
+// One of you creates a room (a four-letter code) and runs the match: the HOST. The other joins with the code: the GUEST,
+// whose screen follows the host's match from their own end (everything mirrored; their team is 'home' there) and who
+// judges their own touches, serves and blocks on their own screen. The result goes to the host, which plays it out from
+// the moment it happened — so lag costs a small jump on the host's screen rather than a missed pass. Messages go over
+// Supabase Realtime broadcast (a public channel per room); ?net=local uses a BroadcastChannel (two tabs, one machine).
+const NET_GRACE = 0.45;               // how long the host waits past the moment for a friend's touch
+const NET_SNAP_MS = 1000 / 12;        // host → guest snapshots
+const ROOM_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+NET.id = Math.random().toString(36).slice(2, 10);
+let netCfg = null, netWs = null, netBc = null, netRef = 0, netBeat = null, netSnapAt = 0, netInAt = 0, netLastIn = '', netHelloTimer = null;
+const netLocal = new URLSearchParams(location.search).get('net') === 'local';
+async function netConfig() {
+  if (netLocal) return { local: true };
+  if (netCfg) return netCfg;
+  try {
+    const r = await fetch('/api/rally-point/realtime', { cache: 'no-store' });
+    if (!r.ok) return null;
+    const c = await r.json(); netCfg = c.url && c.key ? c : null; return netCfg;
+  } catch { return null; }
+}
+function netOpen(code) {
+  return new Promise(async (resolve, reject) => {
+    const cfg = await netConfig(); if (!cfg) { reject(new Error('Online play isn’t available here.')); return; }
+    if (cfg.local) { netBc = new BroadcastChannel('rally-' + code); netBc.onmessage = (e) => { if (e.data && e.data.f !== NET.id) netOnMsg(e.data); }; resolve(); return; }
+    const topic = 'realtime:rally-point-' + code, jwt = cfg.key.split('.').length === 3;
+    let settled = false;
+    const fail = (msg) => { if (settled) return; settled = true; reject(new Error(msg)); };
+    const ws = netWs = new WebSocket(`${cfg.url.replace(/^http/, 'ws').replace(/\/$/, '')}/realtime/v1/websocket?apikey=${encodeURIComponent(cfg.key)}&vsn=1.0.0`);
+    NET.topic = topic;
+    ws.onopen = () => {
+      ws.send(JSON.stringify({ topic, event: 'phx_join', payload: { config: { broadcast: { ack: false, self: false } }, ...(jwt ? { access_token: cfg.key } : {}) }, ref: String(++netRef), join_ref: '1' }));
+      clearInterval(netBeat);
+      netBeat = setInterval(() => { if (ws.readyState === 1) ws.send(JSON.stringify({ topic: 'phoenix', event: 'heartbeat', payload: {}, ref: String(++netRef) })); }, 25000);
+    };
+    ws.onmessage = (e) => {
+      let m; try { m = JSON.parse(e.data); } catch { return; }
+      if (m.topic !== topic) return;
+      if (m.event === 'phx_reply' && !settled) { if (m.payload?.status === 'ok') { settled = true; resolve(); } else fail('Couldn’t open the room.'); return; }
+      if (m.event === 'broadcast' && m.payload?.payload && m.payload.payload.f !== NET.id) netOnMsg(m.payload.payload);
+    };
+    ws.onerror = () => fail('Couldn’t connect. Check your connection and try again.');
+    ws.onclose = () => { if (!settled) fail('Couldn’t connect. Check your connection and try again.'); else if (netWs === ws && NET.on) netLost('The connection dropped.'); };
+    setTimeout(() => { if (!settled) { fail('Couldn’t connect. Check your connection and try again.'); try { ws.close(); } catch {} } }, 10000);
+  });
+}
+function netSend(msg) {
+  msg.f = NET.id;
+  if (netBc) { netBc.postMessage(msg); return; }
+  if (netWs && netWs.readyState === 1) netWs.send(JSON.stringify({ topic: NET.topic, event: 'broadcast', payload: { type: 'broadcast', event: 'm', payload: msg }, ref: String(++netRef), join_ref: '1' }));
+}
+function netClose() {
+  clearInterval(netBeat); netBeat = null; clearInterval(netHelloTimer); netHelloTimer = null;
+  if (netBc) { netBc.close(); netBc = null; }
+  if (netWs) { const w = netWs; netWs = null; w.onclose = null; try { w.close(1000); } catch {} }
+}
+const genCode = () => Array.from({ length: 4 }, () => ROOM_LETTERS[(Math.random() * ROOM_LETTERS.length) | 0]).join('');
+// what you bring to a match: your team (name, kit, names and numbers) and your Locker room player
+const myTeamPayload = () => ({ name: teamName(0), kit: kitOf(0).id, players: home.roster.map((pl, i) => ({ name: nameOf(home, i), num: numOf(home, i) })) });
+function cleanTeam(t) { // what a friend sends is data: names through the same filters as the Teams screen, numbers in range
+  const kit = KITS.some((k) => k.id === t?.kit) ? t.kit : DEFAULT_TEAM[1].kit;
+  const name = String(t?.name || '').toUpperCase().replace(/[^\p{L}\p{N} '.&-]/gu, '').slice(0, 14) || 'FRIENDS';
+  const players = Array.from({ length: 6 }, (_, i) => { const p = t?.players?.[i] || {};
+    return { name: cleanName(String(p.name || '')) || NAMES[1][i], num: Number.isInteger(p.num) && p.num >= 0 && p.num < 100 ? p.num : NUMBERS[1][i] }; });
+  return { name, kit, players };
+}
+function cleanMe(m) {
+  if (!m || typeof m !== 'object' || !m.on) return null;
+  const num = (v, lo, hi, d) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, lo, hi) : d), int = (v, lo, hi, d) => Math.round(num(v, lo, hi, d));
+  const o = copyMe(ME_DEFAULT); o.on = true; o.sex = m.sex === 'M' ? 'M' : 'F';
+  o.slot = int(m.slot, 0, 5, 1); o.beachSlot = int(m.beachSlot, 0, 1, 0); o.skin = num(m.skin, 0, 1, 0.3);
+  o.hair = int(m.hair, 0, HAIR_CHOICES.length - 1, 0); o.hairCol = int(m.hairCol, 0, HAIR_PALETTE.length - 1, 0);
+  o.eyeCol = int(m.eyeCol, 0, EYE_COLS.length - 1, 0); o.facial = int(m.facial, 0, 4, 0); o.shoe = int(m.shoe, 0, SHOE_WAYS.length - 1, 0);
+  for (const k in o.body) o.body[k] = num(m.body?.[k], 0, 1, 0.5);
+  for (const k in o.face) o.face[k] = num(m.face?.[k], 0, 1, 0.5);
+  for (const c of ['indoor', 'beach']) for (const k in o.wear[c]) o.wear[c][k] = int(m.wear?.[c]?.[k], -1, 12, 0);
+  for (const k in o.extras) o.extras[k] = int(m.extras?.[k], -1, 10, o.extras[k]);
+  return o;
+}
+// both teams in the same kit: the guest's team changes (the same rule on both screens, so they agree)
+const altKit = (hostKit) => (KITS.find((k) => k.id !== hostKit && k.id !== 'kaboom') || KITS[1]).id;
+
+// ---- the lobby
+function netStatus(text) { $('#netStatus').textContent = text; }
+function openNet() { $('#menu').hidden = true; $('#netMenu').hidden = false; $('#netRoom').hidden = true; netStatus(''); netButtons(true); $('#netCreate').focus(); }
+function netButtons(on) { for (const id of ['#netCreate', '#netJoin', '#netCodeIn']) $(id).disabled = !on; }
+function closeNet() { netClose(); NET.waiting = NET.joining = false; $('#netMenu').hidden = true; $('#menu').hidden = false; $('#netBtn').focus(); }
+async function netCreate() {
+  netButtons(false); netStatus('Opening a room…');
+  const code = genCode();
+  try { await netOpen(code); } catch (e) { netStatus(e.message); netButtons(true); return; }
+  NET.code = code; NET.waiting = true; NET.mine = myTeamPayload();
+  $('#netCodeOut').textContent = code; $('#netRoom').hidden = false;
+  netStatus('Send your friend this code. The match starts as soon as they join.');
+}
+async function netJoin() {
+  const code = $('#netCodeIn').value.toUpperCase().replace(/[^A-Z]/g, '');
+  if (code.length !== 4) { netStatus('Enter the four letters of your friend’s code.'); $('#netCodeIn').focus(); return; }
+  netButtons(false); netStatus(`Joining ${code}…`);
+  try { await netOpen(code); } catch (e) { netStatus(e.message); netButtons(true); return; }
+  NET.code = code; NET.joining = true; NET.mine = myTeamPayload();
+  let tries = 0;
+  const hello = () => {
+    if (!NET.joining) return;
+    if (++tries > 15) { NET.joining = false; netClose(); netStatus('No room with that code. Check the letters, or ask your friend to create the room again.'); netButtons(true); return; }
+    netSend({ t: 'hello', team: NET.mine, me: ME && ME.on ? ME : null });
+  };
+  hello(); netHelloTimer = setInterval(hello, 1000);
+}
+
+// ---- messages
+function netOnMsg(m) {
+  if (!m || typeof m !== 'object') return;
+  if (NET.on && m.f !== NET.peer) return; // only from the friend you're playing
+  NET.lastRx = performance.now();
+  if (m.t === 'hello' && NET.waiting) { // host: a friend has joined: start
+    NET.waiting = false; NET.peer = m.f;
+    const mine = NET.mine, theirs = cleanTeam(m.team);
+    if (theirs.kit === mine.kit) theirs.kit = altKit(mine.kit);
+    netSend({ t: 'start', to: m.f, court: settings.court, match: settings.match, team: mine, me: ME && ME.on ? ME : null });
+    netBegin('host', theirs, cleanMe(m.me));
+  } else if (m.t === 'start' && NET.joining && m.to === NET.id) { // guest: the host has started
+    NET.joining = false; clearInterval(netHelloTimer); NET.peer = m.f;
+    const theirs = cleanTeam(m.team), mine = NET.mine;
+    if (mine.kit === theirs.kit) mine.kit = altKit(theirs.kit);
+    netBegin('guest', theirs, cleanMe(m.me), { court: m.court === 'beach' ? 'beach' : 'indoor', match: MATCH[m.match] ? m.match : 'quick' });
+  } else if (!NET.on) return;
+  else if (m.t === 'bye') netLost('Your friend left the match.');
+  else if (NET.role === 'host') {
+    if (m.t === 'in') NET.rStick = { x: clamp(+m.x || 0, -1, 1), y: clamp(+m.y || 0, -1, 1) };
+    else if (m.t === 'touch') NET.pendingTouch = m;
+    else if (m.t === 'serve') NET.pendingServe = m;
+    else if (m.t === 'block') { const pl = NET.rHuman; if (state === 'rally' && pl && pl.jumpT0 < 0 && Math.abs(pl.pos.z) < 2.2) startJump(pl, 'block'); }
+  } else if (m.t === 's') applySnap(m);
+}
+function netBegin(role, theirs, oppMe, opts = {}) {
+  NET.saved = { teamset: TEAMSET, court: settings.court, match: settings.match, playAs: settings.playAs };
+  TEAMSET = { teams: [NET.mine, theirs] };
+  NET.on = true; NET.role = role; NET.opp = theirs; NET.oppMe = oppMe; NET.lastRx = performance.now();
+  NET.rStick = { x: 0, y: 0 }; NET.rHuman = null; NET.pendingTouch = NET.pendingServe = null; NET.lastPoint = null; NET.ptSeen = 0; NET.snapSeen = false;
+  settings.playAs = null; // online you run your whole team
+  if (role === 'guest') { settings.court = opts.court; settings.match = opts.match; }
+  applyCourt(); applyTeamKits(); rebuildPlayers(); if (BEACH) updateNameSigns(); updateScorebug();
+  $('#netMenu').hidden = true;
+  if (role === 'host') newMatch();
+  else { // the guest's screen waits for the host's first snapshot
+    audioInit(); demo = false; paused = false; resetStats(); humanPlayer = null;
+    $('#menu').hidden = true; $('#endMenu').hidden = true; $('#pauseMenu').hidden = true; $('#hud').hidden = false;
+    for (const t of teams) { t.score = 0; t.sets = 0; } setNo = 1; state = 'serve'; serveSeq = null;
+    clearPrints(); placeTeams(true); callout('Game on', 'c-gold', `Online · ${teamName(1)}`);
+  }
+}
+function netLeave() {
+  if (!NET.on && !NET.waiting && !NET.joining) return;
+  if (NET.on) netSend({ t: 'bye' });
+  netClose();
+  const was = NET.saved;
+  NET.on = false; NET.role = null; NET.rHuman = null; NET.waiting = NET.joining = false; NET.oppMe = null; NET.opp = null;
+  if (was) { TEAMSET = was.teamset; settings.court = was.court; settings.match = was.match; settings.playAs = was.playAs; NET.saved = null; }
+  applyCourt(); applyTeamKits(); rebuildPlayers(); if (BEACH) updateNameSigns(); updateScorebug(); renderPlayAs(); syncControls();
+}
+function netLost(why) {
+  if (!NET.on) return;
+  netLeave(); showMenu();
+  const note = $('#netNote'); note.textContent = `${why} The online match has ended.`; note.hidden = false;
+}
+// every frame: the host sends a snapshot ~12 times a second; the guest sends its stick when it moves (and a beat every
+// half second so the host knows it's there); either gives up after 8 s of silence
+function netTick() {
+  const t = performance.now();
+  if (t - NET.lastRx > 8000) { netLost(NET.role === 'host' ? 'Your friend’s connection dropped.' : 'Lost the connection to your friend.'); return; }
+  if (NET.role === 'host' && t - netSnapAt >= NET_SNAP_MS) { netSnapAt = t; netSend(snapState()); }
+  if (NET.role === 'guest') {
+    const st = stick(), key = `${st.x.toFixed(1)},${st.y.toFixed(1)}`;
+    if ((key !== netLastIn && t - netInAt > 60) || t - netInAt > 500) { netInAt = t; netLastIn = key; netSend({ t: 'in', x: +st.x.toFixed(2), y: +st.y.toFixed(2) }); }
+  }
+}
+
+// ---- the host: the friend's touches and serves, played out on the host's match
+function applyRemoteTouch(team, a) {
+  const m = NET.pendingTouch; NET.pendingTouch = null;
+  if (!m || m.miss || Math.abs((+m.tc || 0) - a.tc) > 0.35 || m.p !== a.player.idx) { a.done = !m || m.miss ? true : a.done; return; }
+  if (!['perfect', 'good', 'poor', 'shank', 'whiff'].includes(m.q)) { a.done = true; return; }
+  a.done = true;
+  const at = Math.min(now, a.tc);
+  posAt(at, ball.pos); // the touch happened at the moment, on the friend's screen
+  if (typeof m.power === 'number') a.power = clamp(m.power, 0, 1);
+  a.late = !!m.late; a.early = !!m.early;
+  NET.inOverride = { x: clamp(+m.st?.x || 0, -1, 1), y: clamp(+m.st?.y || 0, -1, 1) };
+  NET.rPick = Number.isInteger(m.pick) ? m.pick : 0; NET.rShot = ['hit', 'tip', 'roll'].includes(m.shot) ? m.shot : 'hit';
+  NET.applyingRemote = true; NET.contactAt = at;
+  try { resolveContact(team, a, m.q); } finally { NET.inOverride = null; NET.applyingRemote = false; NET.contactAt = null; }
+}
+function remoteServe(m) {
+  const type = ['standing', 'float', 'jump', 'sky'].includes(m.type) && (BEACH || m.type !== 'sky') ? m.type : 'float';
+  server.serveType = type;
+  const st = { x: clamp(+m.st?.x || 0, -1, 1), y: clamp(+m.st?.y || 0, -1, 1) };
+  beginServe(type, clamp(+m.p || 0.5, 0, 1), Math.abs(st.x) > 0.2 ? st.x * 3.8 * away.side : -server.pos.x * 0.45 + rand(-0.6, 0.6));
+}
+// the host's match as data, in the host's frame (the guest mirrors it)
+function snapState() {
+  const P = (v) => [+v.x.toFixed(3), +v.y.toFixed(3), +v.z.toFixed(3)], who = (pl) => (pl ? [pl.team.idx, pl.idx] : null);
+  const act = (t) => { const a = t.active; if (!a) return null;
+    return { p: a.player.idx, ty: a.type, tc: a.tc, P: P(a.P), h: a.h, is: a.inSpeed, d: a.done ? 1 : 0, js: a.jumpSet ? 1 : 0, pc: a.pancake ? 1 : 0, ra: a.reactAt, ja: a.jumpAt,
+      dv: a.dive ? 1 : 0, lg: a.letGo ? 1 : 0, sg: a.suggested ? a.suggested.pl.idx : -1, ap: a.appr ? [a.appr.t0, a.appr.t1, ...P(a.appr.take)] : null }; };
+  const bp = (t) => { const b = t.blockPlan; return b ? { x: b.x, n: b.n, tc: b.tc, bl: b.blocker ? b.blocker.idx : -1, bs: (b.blockers || []).map((o) => o.pl.idx) } : null; };
+  const sq = serveSeq ? { ty: serveSeq.type, tt: serveSeq.tToss, tcn: serveSeq.tContact, a0: serveSeq.a0, a1: serveSeq.a1, tk: serveSeq.take ? P(serveSeq.take) : null, c: P(serveSeq.contact),
+    tp: P(serveSeq.toss.p0), tv: P(serveSeq.toss.v0), t0: serveSeq.toss.t0 } : null;
+  return { t: 's', n: now, st: state, sv: servingTeam, sn: setNo, sc: [home.score, away.score], ss: [home.sets, away.sets], sd: [home.side, away.side],
+    sp: [home.spot, away.spot], sr: [home.srv || 0, away.srv || 0], la: lastAction?.type || '', lt: lastTeam,
+    b: [...P(ball.p0), ...P(ball.v0), ball.t0, ...P(ball.acc), ball.inPlay ? 1 : 0, ...P(ball.pos), ...P(ball.dv)],
+    svr: who(server), sq, dt: deadT0, be: breakEnd, bk: breakKind, rh: who(NET.rHuman), ac: [act(home), act(away)], bp: [bp(home), bp(away)],
+    hd: [home.huddle ? [home.huddle.t0, ...P(home.huddle.c)] : null, away.huddle ? [away.huddle.t0, ...P(away.huddle.c)] : null], pt: NET.lastPoint,
+    pl: teams.flatMap((t) => t.roster.map((pl) => [t.idx, pl.idx, +pl.pos.x.toFixed(3), +pl.pos.z.toFixed(3), +pl.vel.x.toFixed(2), +pl.vel.z.toFixed(2), +pl.yaw.toFixed(3),
+      +pl.jumpY.toFixed(3), pl.jumpT0, pl.landT ?? null, pl.anim.type, pl.anim.t0, pl.dive ? [pl.dive.t0, ...P(pl.dive.dir), pl.dive.speed, pl.dive.pancake ? 1 : 0] : null,
+      pl.appr ? [pl.appr.t0, pl.appr.t1] : null, pl.cel || null, pl.celPh || 0, pl.hitP ? P(pl.hitP) : null])) };
+}
+
+// ---- the guest: the host's match, mirrored so your team plays from your end
+const mirror = (a, i = 0, out = new V3()) => out.set(-a[i], a[i + 1], -a[i + 2]);
+function applySnap(s) {
+  const T = (k) => teams[1 - k], first = !NET.snapSeen;
+  NET.snapSeen = true;
+  now = Math.abs(s.n - now) > 0.4 || first ? s.n : now + (s.n - now) * 0.3; // follow the host's clock (as last heard)
+  const prevState = state;
+  servingTeam = 1 - s.sv; setNo = s.sn;
+  const scoreChanged = home.score !== s.sc[1] || away.score !== s.sc[0] || home.sets !== s.ss[1] || away.sets !== s.ss[0];
+  home.score = s.sc[1]; away.score = s.sc[0]; home.sets = s.ss[1]; away.sets = s.ss[0];
+  home.side = -s.sd[1]; away.side = -s.sd[0];
+  home.spot = s.sp[1]; away.spot = s.sp[0]; home.srv = s.sr[1]; away.srv = s.sr[0];
+  lastTeam = s.lt >= 0 ? 1 - s.lt : s.lt; lastAction = { ...(lastAction || {}), type: s.la, team: lastTeam };
+  const b = s.b, t0Changed = ball.t0 !== b[6];
+  mirror(b, 0, ball.p0); mirror(b, 3, ball.v0); ball.t0 = b[6]; mirror(b, 7, ball.acc); ball.inPlay = !!b[10];
+  if (s.st === 'dead' || s.st !== 'rally') { mirror(b, 11, ball.pos); mirror(b, 14, ball.dv); }
+  if (t0Changed && !first && (s.st === 'rally')) guestContactSfx(s.la);
+  server = s.svr ? T(s.svr[0]).roster[s.svr[1]] : null;
+  if (s.sq) {
+    const q = s.sq, keep = serveSeq && serveSeq.tContact === q.tcn ? serveSeq : null;
+    serveSeq = keep || { type: q.ty, tToss: q.tt, tContact: q.tcn, a0: q.a0, a1: q.a1, take: q.tk ? mirror(q.tk) : null, contact: mirror(q.c),
+      toss: { p0: mirror(q.tp), v0: mirror(q.tv), t0: q.t0 } };
+    if (!keep && server && q.ty) setAnim(server, q.ty === 'jump' ? 'jumpToss' : q.ty === 'sky' ? 'skyToss' : 'serveToss');
+  } else serveSeq = null;
+  deadT0 = s.dt; breakEnd = s.be; breakKind = s.bk;
+  humanPlayer = s.rh ? T(s.rh[0]).roster[s.rh[1]] : null;
+  for (const r of s.pl) {
+    const pl = T(r[0]).roster[r[1]]; if (!pl) continue;
+    const tx = -r[2], tz = -r[3];
+    if (first || Math.hypot(pl.pos.x - tx, pl.pos.z - tz) > 0.8) pl.pos.set(tx, 0, tz); else { pl.pos.x += (tx - pl.pos.x) * 0.5; pl.pos.z += (tz - pl.pos.z) * 0.5; }
+    pl.vel.set(-r[4], 0, -r[5]); pl.yaw = r[6] + Math.PI; pl.jumpY = r[7]; pl.jumpT0 = r[8]; pl.landT = r[9];
+    if (pl.anim.type !== r[10] || Math.abs(pl.anim.t0 - r[11]) > 1e-3) pl.anim = { type: r[10], t0: r[11] };
+    pl.dive = r[12] ? { t0: r[12][0], dir: mirror(r[12], 1), speed: r[12][4], pancake: !!r[12][5] } : null;
+    pl.appr = r[13] ? { t0: r[13][0], t1: r[13][1] } : null; pl.cel = r[14]; pl.celPh = r[15]; pl.hitP = r[16] ? mirror(r[16]) : null;
+  }
+  for (const k of [0, 1]) {
+    const team = T(k), a = s.ac[k], prev = team.active;
+    if (!a) team.active = null;
+    else {
+      const player = team.roster[a.p], same = prev && prev.player === player && prev.type === a.ty && Math.abs(prev.tc - a.tc) < 0.3;
+      const na = { player, type: a.ty, tc: a.tc, P: mirror(a.P), h: a.h, inSpeed: a.is, done: !!a.d, jumpSet: !!a.js, pancake: !!a.pc, reactAt: a.ra, jumpAt: a.ja,
+        dive: !!a.dv, letGo: !!a.lg, suggested: a.sg >= 0 ? { pl: team.roster[a.sg] } : null, press: null,
+        appr: a.ap ? { t0: a.ap[0], t1: a.ap[1], take: mirror(a.ap, 2) } : null };
+      if (same) for (const f of ['press', 'hold', 'power', 'late', 'early', 'sent']) if (prev[f] != null) na[f] = prev[f]; // your own press stays yours
+      if (same && prev.done) na.done = true;
+      team.active = na;
+    }
+    const bpl = s.bp[k];
+    team.blockPlan = bpl ? { x: -bpl.x, n: bpl.n, tc: bpl.tc, blocker: bpl.bl >= 0 ? team.roster[bpl.bl] : null, blockers: bpl.bs.map((i) => ({ pl: team.roster[i] })), offset: 0 } : null;
+    const hd = s.hd[k]; team.huddle = hd ? { t0: hd[0], c: mirror(hd, 1) } : null;
+  }
+  if (s.pt && s.pt.id !== NET.ptSeen) { NET.ptSeen = s.pt.id; if (!first) guestPoint(1 - s.pt.w, s.pt.r, s.pt.lp ? mirror(s.pt.lp) : null); }
+  if (scoreChanged) updateScorebug();
+  state = s.st;
+  if (state === 'over' && prevState !== 'over') endMatch();
+}
+function guestStep(dt) {
+  now += dt;
+  if (!NET.snapSeen) return;
+  if (state === 'rally') posAt(now, ball.pos);
+  else if (state === 'dead') { // the ball bounces on, as on the host
+    ball.dv.y -= G * dt; ball.pos.addScaledVector(ball.dv, dt);
+    if (ball.pos.y < BALL_R) { ball.pos.y = BALL_R; ball.dv.y = -ball.dv.y * 0.5; ball.dv.x *= 0.8; ball.dv.z *= 0.8; rollSpin(0.8); }
+    bounceOffBoxes();
+  }
+  // your touch: judged here, on your screen, exactly as in a match against the computer
+  const a = home.active;
+  if (state === 'rally' && a && !a.done && a.player === humanPlayer) {
+    if (a.type === 'spike') {
+      if (a.hold == null && a.press == null && actionHeld) startSpikeHold(a);
+      if (a.hold != null && a.press == null && now > a.tc + 0.1 * W()) releaseSpike(a);
+    }
+    if (!a.done && a.press != null && now >= a.tc) judgeHuman(home, a);
+    else if (!a.done && a.press == null && now > a.tc + 0.14 * W()) { a.done = true; feedback('Missed', 'c-bad'); netMiss(a); }
+  }
+  for (const team of teams) for (const pl of team.players) {
+    pl.pos.x += pl.vel.x * dt; pl.pos.z += pl.vel.z * dt;
+    if (pl.jumpT0 >= 0) { const jt = now - pl.jumpT0; pl.jumpY = Math.max(0, VJ * jt - 0.5 * GJ * jt * jt); }
+    pose(pl, dt, team);
+  }
+  updateOfficials(dt);
+}
+function netGuestTouch(team, a, q) { // the guest's judged touch, sent to the host to play out
+  a.done = true; a.sent = true;
+  const st = stick();
+  netSend({ t: 'touch', p: a.player.idx, tc: a.tc, q, power: a.power ?? null, late: !!a.late, early: !!a.early, st: { x: +st.x.toFixed(2), y: +st.y.toFixed(2) }, pick: pickKey,
+    shot: keys.has('ShiftLeft') || keys.has('ShiftRight') ? 'tip' : keys.has('KeyE') ? 'roll' : 'hit' });
+  pickKey = 0;
+  if (q === 'perfect') feedback('Perfect', 'c-gold');
+  else if (q === 'good') feedback('Good', 'c-home');
+  else if (a.type === 'spike' && a.late) feedback('Swung late · into the net', 'c-bad');
+  else if (a.type === 'spike' && a.early) feedback('Swung early · pushed it', 'c-bad');
+  else if (q === 'poor') feedback(a.press != null && a.tc - a.press - LEAD[a.type] > 0 ? 'Early' : 'Late', 'c-bad');
+  else if (q === 'shank') feedback('Shanked', 'c-bad');
+}
+function netMiss(a = home.active) { if (NET.role === 'guest' && a) netSend({ t: 'touch', p: a.player.idx, tc: a.tc, miss: 1 }); }
+function guestContactSfx(type) {
+  const kind = { serve: 'serve', spike: 'spike', block: 'block', blocktouch: 'block', set: 'set', tip: 'tip', roll: 'tip', pass: 'bump', bumpset: 'bump', dig: 'bump', free: 'bump' }[type] || 'bump';
+  sfxContact(kind, kind === 'spike' ? 1 : 0.7, ball.p0);
+}
+function guestPoint(winner, reason, landPos) { // the host scored a point: the officials, the call and the crowd, here too
+  deadT0 = now;
+  officialsOnPoint(winner, reason, landPos);
+  reactActor = teams[winner].players.reduce((b, p) => (hdist(p.pos, ball.pos) < hdist(b.pos, ball.pos) ? p : b));
+  if (BEACH && landPos) ballMark(landPos, velAt(now));
+  const who = winner === 0 ? 'c-home' : 'c-away';
+  const sub = ['out', 'net', 'antenna', 'down'].includes(reason) ? (winner === 0 ? 'Their error' : 'Your error') : (winner === 0 ? 'Your point' : 'Their point');
+  callout(REASONS[reason] || 'Point', who, sub);
+  sfxWhistle(); cheer = winner === 0 ? 1 : 0.45; crowdPoint(winner, reason);
+  updateScorebug();
+}
+$('#netBtn').addEventListener('click', openNet);
+$('#netCreate').addEventListener('click', netCreate);
+$('#netJoin').addEventListener('click', netJoin);
+$('#netCodeIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') netJoin(); });
+$('#netCodeIn').addEventListener('input', (e) => { const v = e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); if (v !== e.target.value) e.target.value = v; });
+$('#netCancel').addEventListener('click', closeNet);
+$('#netMenu').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeNet(); } });
+$('#netCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(NET.code); $('#netCopy').textContent = 'Copied'; setTimeout(() => { $('#netCopy').textContent = 'Copy code'; }, 1500); } catch {} });
+netConfig().then((c) => { $('#netBtn').hidden = !c; }); // only where online play can reach the server (not in the artifact viewer)
+
 function applyCourt() {
   BEACH = settings.court === 'beach';
   HALF_W = BEACH ? 4 : 4.5; HALF_L = BEACH ? 8 : 9;
