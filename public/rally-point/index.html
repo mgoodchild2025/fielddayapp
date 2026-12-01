@@ -4191,7 +4191,8 @@ function updateDead(dt) {
     if (afterDead === 'tto') { startBreak('tto'); return; }
     if (afterDead === 'set') {
       setNo++; home.score = away.score = 0; firstServer = 1 - firstServer; servingTeam = firstServer;
-      if (BEACH && !demo) { startBreak(); return; } // a rest in the shade first
+      if (BEACH && !demo) { startBreak(); return; } // a rest in the shade first (ends switch there)
+      if (!demo) setEnds(true); // a new set: the teams switch ends
       callout(`Set ${setNo}`, 'c-gold', `${home.sets}–${away.sets}`);
       placeTeams(true);
       updateScorebug();
@@ -4203,21 +4204,27 @@ function updateDead(dt) {
 // Between sets on the beach: both pairs walk to their umbrella, sit in the shade with a bottle of water, and come
 // back out for the next set. A tap skips it.
 const BREAK_S = 15, BREAK_BACK = 4.6;
+// ends: each team keeps its end for a whole set and the two swap when a set finishes (indoors and on the sand);
+// the indoor benches move with their teams
+function setEnds(swap) {
+  for (const t of teams) t.side = swap ? -t.side : (t.idx ? -1 : 1);
+  if (modelsReady && !BEACH && typeof buildBenches === 'function') buildBenches();
+}
 let breakEnd = 0, breakKind = 'set', ttoSet = 0;
 // kind 'set' (between sets) or 'tto' (the technical timeout halfway through a set: a drink, a wipe with the towel,
 // and both pairs come back out at the other end)
 function startBreak(kind = 'set') {
   breakKind = kind; state = 'break'; breakEnd = now + (kind === 'tto' ? 13 : BREAK_S);
-  if (kind === 'tto') for (const t of teams) t.side = -t.side;
+  if (kind === 'set') setEnds(true); // the set is over: they come back out at the other end
   for (const t of teams) { t.active = null; t.blockPlan = null; t.huddle = null; t.formation = serveFormation(t); t.players.forEach((pl, j) => { pl.rest = BEACH_SEATS[t.idx][j]; pl.decoy = null; if (pl.jumpT0 < 0 && pl.anim.type !== 'dive') setAnim(pl, 'idle'); }); }
-  if (kind === 'tto') { callout('Technical timeout', 'c-gold', `${home.score}–${away.score} · then switch ends · tap to skip`); djSay('Technical timeout! Grab some water, then switch ends.', true); }
-  else callout('Set break', 'c-gold', `${home.sets}–${away.sets} · tap to skip`);
+  if (kind === 'tto') { callout('Technical timeout', 'c-gold', `${home.score}–${away.score} · tap to skip`); djSay('Technical timeout! Grab some water.', true); }
+  else callout('Set break', 'c-gold', `${home.sets}–${away.sets} · then switch ends · tap to skip`);
   updateScorebug();
 }
 function endBreak(skip) {
   for (const t of teams) for (const pl of t.players) { if (pl.anim.type === 'sit') setAnim(pl, 'idle'); if (pl.bottle) pl.bottle.visible = false; if (pl.towel) pl.towel.visible = false; pl.rest = null; }
   placeTeams(!!skip || teams.some((t) => t.players.some((pl) => pl.pos.z * t.side < 0.2))); // anyone still walking round is put on their end
-  if (breakKind === 'tto') { callout('Switch ends', 'c-gold', `${home.score}–${away.score}`); djSay('And we are back!', true); }
+  if (breakKind === 'tto') { callout('Back to it', 'c-gold', `${home.score}–${away.score}`); djSay('And we are back!', true); }
   else { callout(`Set ${setNo}`, 'c-gold', `${home.sets}–${away.sets}`); djSay(`Here we go, set ${setNo === 3 ? 'three' : 'two'}!`, true); }
   startServe();
 }
@@ -5154,7 +5161,7 @@ function newMatch() {
   setNo = 1; firstServer = 0; servingTeam = 0;
   for (const k in tipSeen) if (settings.diff === 'easy') tipSeen[k] = Math.min(tipSeen[k], 1);
   clearPrints(); // a raked court for every match
-  for (const t of teams) t.side = t.idx ? -1 : 1; ttoSet = 0; // back to your own end
+  setEnds(false); ttoSet = 0; // back to your own end
   placeTeams(true); updateScorebug();
   if (BEACH) startIntro(); // on the sand the players are introduced first
   else { callout('Game on', 'c-gold', `First to ${MATCH[settings.match].points}`); startServe(); }
@@ -6402,7 +6409,7 @@ function applyCourt() {
   HALF_W = BEACH ? 4 : 4.5; HALF_L = BEACH ? 8 : 9;
   SET_SPOT = BEACH ? [0.2, 1.7] : [1.3, 0.85];
   KIT_BEACH.value = BEACH ? 1 : 0;
-  for (const t of teams) t.side = t.idx ? -1 : 1;
+  setEnds(false);
   clearPrints();
   if (BEACH) updateNameSigns();
   for (const t of teams) {
