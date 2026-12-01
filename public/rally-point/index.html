@@ -1518,6 +1518,10 @@ function kneeLm(tpl) {
 function headBack(tpl, y) {
   const P = bodyOf(tpl).geometry.attributes.position; let z = 9;
   for (let i = 0; i < P.count; i++) if (Math.abs(P.getX(i)) < 0.012 && Math.abs(P.getY(i) - y) < 0.008) z = Math.min(z, P.getZ(i));
+  if (z > 0) { // the mesh is sparse low on the back of the head (no vertex right on the middle there): look wider, behind the ears
+    z = 9; for (let i = 0; i < P.count; i++) if (Math.abs(P.getX(i)) < 0.035 && Math.abs(P.getY(i) - y) < 0.02 && P.getZ(i) < 0) z = Math.min(z, P.getZ(i));
+    if (z > 0) z = -0.08;
+  }
   return new V3(0, y, z);
 }
 // hair: the palette colour with fine strands (no texture: the shell and tails have no hair UVs)
@@ -1555,7 +1559,7 @@ function addHairStyle(inner, bones, tpl, choice, me) {
   const [, piece, thick, kind] = choice; if (!thick && !kind) return null;
   inner.updateMatrixWorld(true);
   const g = new THREE.Group(), mat = hairMat(me), eyeY = faceLm(tpl).eyeY, band = new THREE.MeshStandardMaterial({ color: 0x15161b, roughness: 0.5 });
-  g.add(Object.assign(new THREE.Mesh(scalpGeo(tpl, thick, kind === 'pixie' ? 0.018 : 0), piece ? pieceHairMat(me) : mat), { userData: { hair: true } }));
+  g.add(Object.assign(new THREE.Mesh(scalpGeo(tpl, thick, kind === 'pixie' ? 0.018 : 0), piece ? pieceHairMat(me) : mat), { userData: { hair: true, shell: true } }));
   const tail = (y, pts, r0, r1, bumps) => {
     const b = headBack(tpl, y), root = b.clone().add(new V3(0, 0, 0.01));
     const P = pts.map(([dy, dz]) => root.clone().add(new V3(0, dy, dz)));
@@ -1568,6 +1572,7 @@ function addHairStyle(inner, bones, tpl, choice, me) {
     g.userData.tail = { pivot: piv, rest: tip.clone().normalize(), len: tip.length() };
   };
   if (kind === 'pony') tail(eyeY + 0.035, [[-0.03, -0.045], [-0.11, -0.075], [-0.22, -0.07], [-0.29, -0.05]], 0.026, 0.006);
+  else if (kind === 'high' && me?.extras?.hat === 1) tail(eyeY + 0.042, [[0.025, -0.05], [-0.04, -0.105], [-0.15, -0.115], [-0.25, -0.095]], 0.026, 0.006); // under a cap: out through the back of it, just under its edge
   else if (kind === 'high') tail(eyeY + 0.1, [[0.02, -0.04], [-0.05, -0.1], [-0.16, -0.12], [-0.25, -0.1]], 0.026, 0.006);
   else if (kind === 'braid') tail(eyeY - 0.015, [[-0.04, -0.035], [-0.14, -0.06], [-0.26, -0.06], [-0.38, -0.04]], 0.022, 0.008, 22);
   else if (kind === 'bun') {
@@ -3526,18 +3531,18 @@ function capFit(tpl) {
   }
   return (tpl.capFit = { C: new V3(0, rimY, (z0 + z1) / 2), R: new V3(x1 + 0.014, y1 - rimY + 0.016, (z1 - z0) / 2 + 0.014) });
 }
-function capTuck(mat, cap, kind) { // in the vertex shader, before skinning: hair beyond the hat goes inside it
+function capTuck(mat, cap, kind, shell = false) { // in the vertex shader, before skinning: hair beyond the hat goes inside it
   const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey ? mat.customProgramCacheKey() : '';
   mat.onBeforeCompile = (sh, r) => {
     prev?.call(mat, sh, r);
     sh.uniforms.uCapC = { value: cap.C }; sh.uniforms.uCapR = { value: cap.R };
     const body = kind === 1
       ? 'if (transformed.y > uCapC.y - 0.004) { vec3 cd = (transformed - uCapC) / uCapR; float cq = length(cd); if (cq > 0.9) transformed = uCapC + (transformed - uCapC) * (0.9 / cq); }'
-        + ' else if (transformed.y > uCapC.y - 0.09 && transformed.z < uCapC.z + 0.3 * uCapR.z) { vec2 cd = (transformed.xz - uCapC.xz) / uCapR.xz; float cq = length(cd); float lim = mix(0.98, 0.88, smoothstep(uCapC.y - 0.09, uCapC.y, transformed.y)); if (cq > lim) transformed.xz = uCapC.xz + (transformed.xz - uCapC.xz) * (lim / cq); }' // (and no flare under the sides and back)
+        + (shell ? '' : ' else if (transformed.y > uCapC.y - 0.09 && transformed.z < uCapC.z + 0.3 * uCapR.z) { vec2 cd = (transformed.xz - uCapC.xz) / uCapR.xz; float cq = length(cd); float lim = mix(0.98, 0.88, smoothstep(uCapC.y - 0.09, uCapC.y, transformed.y)); if (cq > lim) transformed.xz = uCapC.xz + (transformed.xz - uCapC.xz) * (lim / cq); }') // no flare under the sides and back (not the thin shell: it would go under the skin)
       : 'float by = uCapC.y + 0.25 * (transformed.z - uCapC.z); if (transformed.y > by - 0.03 && transformed.y < by + 0.05) { vec2 cd = (transformed.xz - uCapC.xz) / uCapR.xz; float cq = length(cd); if (cq > 0.88) transformed.xz = uCapC.xz + (transformed.xz - uCapC.xz) * (0.88 / cq); }'; // the band's strip, lower at the back
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uCapC;\nuniform vec3 uCapR;').replace('#include <skinning_vertex>', '{ ' + body + ' }\n#include <skinning_vertex>');
   };
-  mat.customProgramCacheKey = () => key + '|cap' + kind;
+  mat.customProgramCacheKey = () => key + '|cap' + kind + (shell ? 's' : '');
   mat.needsUpdate = true;
 }
 function addHat(inner, bones, sex, kind, hex, tpl) {
@@ -3558,7 +3563,7 @@ function addHat(inner, bones, sex, kind, hex, tpl) {
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   inner.add(g); g.updateMatrixWorld(true); bones.Head.attach(g);
   // the hair goes under it
-  inner.traverse((o) => { if (o.isMesh && o.userData.hair) capTuck(o.material, { C, R: Rr }, kind); if (o.userData.bun && kind === 1) o.visible = false; });
+  inner.traverse((o) => { if (o.isMesh && o.userData.hair) capTuck(o.material, { C, R: Rr }, kind, !!o.userData.shell); if (o.userData.bun && kind === 1) o.visible = false; });
   return g;
 } // skull centre above the Head bone, its radius, eyes below the centre
 // sport sunglasses for the beach: two curved, mirrored lenses that taper toward the temples, with a gap at the nose,
