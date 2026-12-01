@@ -242,7 +242,7 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
 .lk-panel h2 { margin: 0; }
 .lk-body .mrow { grid-template-columns: 92px 1fr 70px; }
 .lk-body .mrow output { color: var(--muted); font-size: 13px; }
-.lk-skin { background: linear-gradient(90deg, #f6d9c4, #e9b996, #c98d63, #a0663f, #6e4127, #4a2a18); }
+.lk-skin { background: linear-gradient(90deg, #f6d9c4, #e9b996, #c98d63, #a0663f, #7a4a2c, #5a3420, #3d2214, #2a170e); }
 .lk-skin input[type=range] { accent-color: #fff; }
 .lk-note { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.4; }
 .lk-tab { display: flex; flex-direction: column; gap: 14px; }
@@ -935,7 +935,7 @@ const dummy = new THREE.Object3D(), tmpColor = new THREE.Color(), _m4 = new THRE
 const _unNeck = new THREE.Matrix4().makeTranslation(0, -1.25, 0), _zero = new THREE.Matrix4().makeScale(0, 0, 0);
 // the forearm bends about the elbow, 0.22 below the shoulder
 const _elb = new THREE.Matrix4(), _elbUp = new THREE.Matrix4().makeTranslation(0, -0.22, 0), _elbDown = new THREE.Matrix4().makeTranslation(0, 0.22, 0);
-const SKINS = [0xf1c9a5, 0xd8a47f, 0xb27650, 0x8a5a3b, 0x5e3b25];
+const SKINS = [0xf1c9a5, 0xd8a47f, 0xb27650, 0x8a5a3b, 0x5e3b25, 0x3e2618];
 const FAN_HOME = [0x141518, 0xffa800, 0x141518, 0xe9edf5], FAN_AWAY = [0x2f6fe0, 0x2f6fe0, 0xe9edf5, 0x0d1f4a];
 const FAN_MIX = [0x26304f, 0x5b6684, 0x323d63, 0xc43d58, 0x111318, 0x7a2a2a, 0x2c5e8a, 0xe9edf5, 0xffcf3a];
 const CROWD_HAIR = [0x1a1410, 0x2a1a10, 0x5a3a20, 0xb08850, 0x0f0d0c, 0x8a8a8a, 0xe8c983, 0xf2dca6, 0xd6aa66];
@@ -1267,7 +1267,7 @@ const WARDROBE = {
   feet: [WI('feet-std', 'Team standard', 0), WI('feet-shoes', 'Shoes', 1), WI('feet-bare', 'Barefoot', 2)],
   hat: [WI('hat-none', 'None', 0), WI('hat-cap', 'Cap', 1), WI('hat-visor', 'Visor', 2), WI('hat-band', 'Headband', 3)],
   shades: [WI('shades-none', 'None', 0), WI('shades-beach', 'On the beach', 1), WI('shades-always', 'Always', 2)],
-  tattoo: [WI('tat-none', 'None', 0), WI('tat-band', 'Armband', 1), WI('tat-sleeve', 'Arm sleeve', 2), WI('tat-calf', 'Calf piece', 3), WI('tat-wrist', 'Wrist script', 4)],
+  tattoo: [WI('tat-none', 'None', 0), WI('tat-band', 'Armband', 1), WI('tat-sleeve', 'Arm sleeve', 2), WI('tat-calf', 'Calf piece', 3), WI('tat-wrist', 'Wrist script', 4), WI('tat-chest', 'Chest piece', 5, { sex: 'M' })],
   side: [WI('side-l', 'Left', 1), WI('side-r', 'Right', -1), WI('side-both', 'Both', 2)],
   gearSide: [WI('gs-none', 'None', 0), WI('gs-l', 'Left', 1), WI('gs-r', 'Right', -1), WI('gs-both', 'Both', 2)],
   metal: [WI('metal-silver', 'Silver', 0), WI('metal-gold', 'Gold', 1)],
@@ -1640,11 +1640,13 @@ function hairColourFor(team, i, M, tone) {
 const tintHair = (mat, hex) => { mat.color.setHex(hex); const b = HAIR_BLOND.indexOf(hex); if (b >= 0) mat.color.multiplyScalar(HAIR_BLOND_GAIN[b]); };
 // skin tone: which texture (0 light, 1 dark) and a tint
 const TONES = [[0, [1, 1, 1]], [0, [0.96, 0.86, 0.78]], [1, [1.25, 1.12, 1.02]], [1, [1, 1, 1]], [1, [0.8, 0.76, 0.74]], [0, [0.9, 0.76, 0.64]],
-  [0, [1.3, 1.78, 2.35]]]; // the last is fair: the light texture is orange-tan (~205,140,100) and the tint multiplies in linear light,
+  [1, [0.34, 0.3, 0.33]], [0, [1.3, 1.78, 2.35]]]; // the second last is deep brown // the last is fair: the light texture is orange-tan (~205,140,100) and the tint multiplies in linear light,
   // so green and blue need ~2x to reach a fair peach (~240,200,170); only blond players get it
-const BASE_TONES = 6, FAIR_TONE = 6;
+const BASE_TONES = 7, FAIR_TONE = 7;
 // the Locker room's skin slider: fair to deep along these stops (texture, tint); the tint blends, the texture switches halfway
-const SKIN_STOPS = [[0, [1.3, 1.78, 2.35]], [0, [1, 1, 1]], [0, [0.96, 0.86, 0.78]], [0, [0.9, 0.76, 0.64]], [1, [1.25, 1.12, 1.02]], [1, [1, 1, 1]], [1, [0.8, 0.76, 0.74]], [1, [0.62, 0.58, 0.58]]];
+// (the textures are a warm tan, ~(173,124,85); a deep brown ~(85,55,40) is about 0.21 of it in linear light)
+const SKIN_STOPS = [[0, [1.3, 1.78, 2.35]], [0, [1, 1, 1]], [0, [0.96, 0.86, 0.78]], [0, [0.9, 0.76, 0.64]], [1, [1.25, 1.12, 1.02]], [1, [1, 1, 1]], [1, [0.8, 0.76, 0.74]],
+  [1, [0.6, 0.55, 0.56]], [1, [0.44, 0.39, 0.42]], [1, [0.31, 0.27, 0.3]], [1, [0.21, 0.19, 0.22]]];
 function skinTone(t) {
   const f = clamp(t, 0, 1) * (SKIN_STOPS.length - 1), i = Math.min(SKIN_STOPS.length - 2, Math.floor(f)), u = f - i, a = SKIN_STOPS[i], b = SKIN_STOPS[i + 1];
   if (a[0] !== b[0]) return u < 0.5 ? a : b;
@@ -1800,19 +1802,20 @@ const KIT_GLSL = `
   bool bra = (tp > 5.5 && tp < 6.5) || (tp > 8.5 && tp < 9.5), tank = tp > 3.5 && tp < 4.5, crop = tp > 4.5 && tp < 5.5, bareTop = (tp > 7.5 && tp < 8.5) || bikini;
   if (bikini) {
     // placed from the bust, measured on the model as fractions of the torso between the spine landmark and the neck: the
-    // breast runs from 25% to 69% of the way up, fullest at 47%, about 0.6 of the shoulder half-width out. A band under
-    // it all the way round, a triangle cup over each breast, and a halter from the top of each cup up to the neck and
-    // round the back of it.
-    float span = neckY - sp2Y, lowY = sp2Y + 0.25 * span, topY = sp2Y + 0.69 * span, cx = shX * 0.6;
-    float fr = smoothstep(zMid - 0.01, zMid + 0.02, vBind.z);
-    bool bandB = y > lowY - 0.011 && y < lowY + 0.001 && ax < shX; // a slim band right at the crease under the bust
+    // crease under the breast is 29% of the way up, the top 69%, fullest at 47%, about 0.6 of the shoulder half-width out.
+    // A band right under it all the way round, a triangle cup over each breast, and a halter from the top of each cup up
+    // the front to the side of the neck (where the neck is 6 cm either side, its middle at z = -0.04), where it meets a
+    // strap that goes round the back of the neck only.
+    float span = neckY - sp2Y, lowY = sp2Y + 0.293 * span, topY = sp2Y + 0.69 * span, cx = shX * 0.6;
+    bool bandB = y > lowY - 0.012 && y < lowY + 0.001 && ax < shX; // a slim band right at the crease under the bust
     float u = (y - lowY) / (topY - lowY);
     // the cups lie on the breasts themselves (their front, well forward of the flank), not round the side of the ribs
-    bool cup = vBind.z > 0.07 && u > 0.0 && u < 1.0 && abs(ax - cx) < 0.062 * (1.0 - pow(u, 1.25)) + 0.005;
-    vec2 a = vec2(cx - 0.004, topY), n2 = vec2(0.052, neckY + 0.012), q = vec2(ax, y) - a, e = n2 - a;
+    bool cup = vBind.z > 0.058 && u > 0.0 && u < 1.0 && abs(ax - cx) < 0.062 * (1.0 - pow(u, 1.25)) + 0.005;
+    float nY = neckY + 0.025, nZ = -0.04;
+    vec2 a = vec2(cx - 0.004, topY), n2 = vec2(0.058, nY), q = vec2(ax, y) - a, e = n2 - a;
     float t = clamp(dot(q, e) / dot(e, e), 0.0, 1.0);
-    bool strap = fr > 0.5 && length(q - e * t) < 0.0045;
-    bool neckTie = y > neckY + 0.005 && y < neckY + 0.018 && ax < 0.085; // round the neck
+    bool strap = vBind.z > nZ - 0.004 && length(q - e * t) < 0.0045;       // the front half, up over the top of the shoulder
+    bool neckTie = abs(y - nY) < 0.0055 && vBind.z < nZ + 0.004 && ax < 0.075; // round the back of the neck
     if (bandB || cup || strap || neckTie) { kc = tp > 10.5 ? under : uJersey; on = 1.0; }
   }
   bool armholes = tp > 2.5 && tp < 4.5;
@@ -1866,7 +1869,7 @@ const KIT_GLSL = `
     float f = ax - wristX - (fem ? 0.088 : 0.128);
     if ((f > 0.006 && f < 0.03) || (f > 0.044 && f < 0.06)) { kc = vec3(0.93, 0.93, 0.9); on = 1.0; }
   }
-  // tattoos, on bare skin only (uGear2.y: 1 armband, 2 upper-arm sleeve, 3 calf piece, 4 wrist script; uGear2.z: the side).
+  // tattoos, on bare skin only (uGear2.y: 1 armband, 2 upper-arm sleeve, 3 calf piece, 4 wrist script, 5 chest piece (men); uGear2.z: the side).
   // The bind pose holds the arms out along x, so a distance out along the arm (ax) rings it all the way round.
   if (on < 0.5 && uGear2.y > 0.5 && sideOn(uGear2.z, vBind.x)) {
     float ink = 0.0, tk = uGear2.y, a = ax - shX;
@@ -1883,11 +1886,21 @@ const KIT_GLSL = `
         float f = sin(y * 85.0 + 3.0 * sin(vBind.x * 90.0)) * sin(vBind.z * 110.0 + 2.0 * sin(y * 40.0));
         ink = smoothstep(0.28, 0.4, f);
       }
-    } else {
+    } else if (tk < 4.5) {
       float w = wristX - ax;
       if (w > 0.055 && w < 0.09) { // a line of script round the wrist: strokes broken into letters
         float line = step(abs(fract((vBind.y - vBind.z) * 34.0) - 0.5), 0.1);
         ink = line * step(0.1, sin(ax * 420.0) * sin(ax * 133.0 + 1.3) + 0.3);
+      }
+    } else {
+      // a chest piece across the pec (5): flowing tribal curves (the arm sleeve's style) in a wide, soft-edged shape that
+      // sweeps up toward the shoulder
+      float cyy = mix(sp2Y, neckY, 0.6) + (ax - 0.07) * 0.35, ex = (ax - 0.075) / 0.075, ey = (y - cyy) / 0.048;
+      float r = length(vec2(ex, ey));
+      if (vBind.z > zMid + 0.03 && r < 1.0) {
+        // a swirl: curved arms spiralling out from the middle of the pec, thinning toward their tips
+        float th = atan(ey, ex), sw = sin(r * 15.0 - th * 3.0);
+        ink = smoothstep(0.35 + 0.4 * r, 0.5 + 0.4 * r, sw) * (1.0 - smoothstep(0.8, 1.0, r)) * step(0.12, r);
       }
     }
     if (ink > 0.0) { kc = vec3(0.05, 0.07, 0.11); on = ink * 0.82; }
@@ -6173,7 +6186,7 @@ function buildLockerSliders() {
   };
   const d = LK.draft;
   for (const [k, label] of LK_SLIDERS) row('lk-' + k, label, d.body[k], (v) => { d.body[k] = v; lkLook(); }, (v) => lkWord(k, v));
-  row('lk-skin', 'Skin tone', d.skin, (v) => { d.skin = v; lkLook(); }, (v) => (v < 0.25 ? 'Fair' : v < 0.5 ? 'Light' : v < 0.72 ? 'Brown' : 'Deep'), 'lk-skin');
+  row('lk-skin', 'Skin tone', d.skin, (v) => { d.skin = v; lkLook(); }, (v) => (v < 0.15 ? 'Fair' : v < 0.35 ? 'Light' : v < 0.55 ? 'Tan' : v < 0.72 ? 'Brown' : v < 0.88 ? 'Dark' : 'Deep'), 'lk-skin');
   box = $('#lkFaceSliders'); box.replaceChildren();
   const fw = (k) => (v) => { const q = FACE_SLIDERS.find((z) => z[0] === k); return v < 0.38 ? q[2] : v > 0.62 ? q[3] : 'Average'; };
   for (const [k, label] of FACE_SLIDERS) row('lkf-' + k, label, d.face[k], (v) => { d.face[k] = v; lkLook(); }, fw(k));
@@ -6202,7 +6215,7 @@ $('#lkDone').addEventListener('click', () => closeLocker(true));
 $('#lkCancel').addEventListener('click', () => closeLocker(false));
 $('#lockerMenu').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeLocker(false); } });
 $('#lkUse').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { LK.draft.on = b.dataset.v === '1'; renderLocker(); }));
-$('#lkSex').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { if (LK.draft.sex === b.dataset.v) return; LK.draft.sex = b.dataset.v; LK.draft.hair = hairDefault(LK.draft.sex); if (LK.draft.sex === 'F') LK.draft.facial = 0; LK.pl.cur = null; makeLockerPlayer(); renderLocker(); renderLockerTabs(); }));
+$('#lkSex').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { if (LK.draft.sex === b.dataset.v) return; LK.draft.sex = b.dataset.v; LK.draft.hair = hairDefault(LK.draft.sex); if (LK.draft.sex === 'F') { LK.draft.facial = 0; if (LK.draft.extras.tattoo === 5) LK.draft.extras.tattoo = 0; } LK.pl.cur = null; makeLockerPlayer(); renderLocker(); renderLockerTabs(); }));
 $('#lkTabs').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { LK.tab = b.dataset.tab; renderLockerTabs(); $('.lk-panel').scrollTop = 0; }));
 $('#lkCourt').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { LK.court = b.dataset.v; lkLook(); renderLockerTabs(); }));
 $('#lkShuffle').addEventListener('click', () => { const d = LK.draft; for (const [k] of LK_SLIDERS) d.body[k] = rand(0.2, 0.8); for (const [k] of FACE_SLIDERS) d.face[k] = rand(0.25, 0.75); d.skin = Math.random(); lkLook(); buildLockerSliders(); });
