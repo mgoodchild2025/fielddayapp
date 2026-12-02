@@ -14,6 +14,9 @@ const PRECACHE = [
   ...['anim_f.json', 'anim_m.json', 'eye.jpg', 'f_dark.jpg', 'f_light.jpg', 'f_normal.png', 'female.json', 'hair1.png', 'hair2.png',
     'hair_beard.json', 'hair_buns.json', 'hair_buzzed.json', 'hair_buzzedfemale.json', 'hair_long.json', 'hair_simpleparted.json',
     'm_dark.jpg', 'm_light.jpg', 'm_normal.png', 'male.json'].map((f) => `/rally-point/models/${f}`),
+  // the short recordings (the two music tracks are left to stream: offline, the synthesised beach music plays instead)
+  ...['hit.wav', 'floor1.wav', 'floor2.wav', 'floor3.wav', 'sand.wav', 'whistle.wav', 'cheer1.mp4', 'cheer2.mp4', 'cheer3.mp4', 'cheer4.mp4', 'waves.mp4']
+    .map((f) => `/rally-point/sounds/${f}`),
 ];
 
 self.addEventListener('install', (e) => {
@@ -55,6 +58,8 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin === self.location.origin) {
     if (req.mode === 'navigate' && (url.pathname === PAGE || url.pathname === PAGE + '/')) { e.respondWith(networkFirst(req)); return; }
+    // an <audio> element streams the music with Range requests: a partial response can't be cached, so leave those alone
+    if (req.headers.has('range')) return;
     if (url.pathname.startsWith('/rally-point/')) { e.respondWith(staleWhileRevalidate(req, e)); return; }
     return;
   }
