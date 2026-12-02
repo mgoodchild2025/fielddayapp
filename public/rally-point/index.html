@@ -7201,7 +7201,7 @@ function audioSetup(ctx) {
 // ---- the recordings: decoded once into buffers (short, so memory is small); a missing one leaves the synth in its place
 const SND = {};
 const SND_FILES = { hit: 'hit.wav', floor1: 'floor1.wav', floor2: 'floor2.wav', floor3: 'floor3.wav', sand: 'sand.wav', whistle: 'whistle.wav',
-  cheer1: 'cheer1.m4a', cheer2: 'cheer2.m4a', cheer3: 'cheer3.m4a', cheer4: 'cheer4.m4a', waves: 'waves.m4a' };
+  cheer1: 'cheer1.mp4', cheer2: 'cheer2.mp4', cheer3: 'cheer3.mp4', cheer4: 'cheer4.mp4', waves: 'waves.mp4' };
 function loadSounds() {
   for (const [k, f] of Object.entries(SND_FILES)) {
     fetch('sounds/' + f).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(f))))
@@ -7498,7 +7498,7 @@ let music = null, speaking = false;
 // the DJ's records: two tracks taking turns, streamed through an <audio> element into the music channel (a decoded
 // three-minute track would hold ~60 MB). Made on a tap while the beach is picked (iPhones only let an element play
 // after a tap has played it once); if one can't be made or won't play, the synthesised loop below stands in.
-const MUSIC_TRACKS = ['sounds/paradise-found.m4a', 'sounds/tropical-cocktail.m4a'];
+const MUSIC_TRACKS = ['sounds/paradise-found.mp4', 'sounds/tropical-cocktail.mp4'];
 const RECS = { el: null, gain: null, track: (Math.random() * 2) | 0, failed: false, offAt: 0 };
 function musicUnlock() {
   if (RECS.el || RECS.failed || !actx || settings.court !== 'beach' || !actx.createMediaElementSource) return;
