@@ -362,6 +362,9 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
 .howto { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 14px; line-height: 1.4; color: var(--muted); }
 .howto dt { font-family: var(--display); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--fg); }
 .howto dd { margin: 0; }
+.credits { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 13px; line-height: 1.4; color: var(--muted); }
+.credits b { color: var(--fg); font-weight: 600; }
+.credits a { color: inherit; }
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .stat { background: rgba(255,255,255,.05); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
 .stat b { display: block; font-family: var(--display); font-size: 30px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -490,6 +493,18 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
       <dt>Play as</dt><dd>Pick one player to be only them: teammates play their own touches and serves. Press Action while a teammate is about to set to call for the ball.</dd>
       <dt>Serve</dt><dd>Pick Standing (safe), Float (knuckles and dips late) or Jump serve (three-step approach, high toss, fastest but riskiest). Hold Action and release in the green; gold is perfect. On the beach there's also the Skyball (4): underhand, twenty metres up, dropping almost straight down on the receivers.</dd>
     </dl>
+      </div>
+    </details>
+    <details class="menu-more">
+      <summary>Sound credits</summary>
+      <div class="menu-more-body">
+    <ul class="credits">
+      <li><b>"Paradise Found"</b> Kevin MacLeod (<a href="https://incompetech.com" target="_blank" rel="noopener">incompetech.com</a>). Licensed under Creative Commons: By Attribution 4.0 License <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">creativecommons.org/licenses/by/4.0</a></li>
+      <li><b>"Volleyball hit"</b> by designerschoice (<a href="https://freesound.org/s/845535/" target="_blank" rel="noopener">freesound.org</a>), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Trimmed, and played at different pitches and filtered for different touches.</li>
+      <li><b>"Tropical Cocktail"</b> by The_Mountain (<a href="https://pixabay.com/music/pop-tropical-cocktail-159121/" target="_blank" rel="noopener">Pixabay</a>).</li>
+      <li>Ball bounce by Rinus_Marais, sand impact by Elements-Library, referee whistle by SpliceSound, crowd by stefgaz and Bahamas surf by TRP, all on <a href="https://freesound.org" target="_blank" rel="noopener">freesound.org</a> (CC0), cut and looped for the game.</li>
+      <li>Everything else you hear is synthesised in the game.</li>
+    </ul>
       </div>
     </details>
   </div>
@@ -7124,11 +7139,13 @@ renderer.domElement.addEventListener('pointerup', (e) => { // a tap (not a turn 
 });
 renderer.domElement.addEventListener('pointermove', (e) => { if (LK.open && LK.drag) LK.yaw = LK.drag.yaw + (e.clientX - LK.drag.x) * 0.012; });
 for (const ev of ['pointerup', 'pointercancel']) renderer.domElement.addEventListener(ev, () => { LK.drag = null; });
-// ------------------------------------------------------------------ sound (synthesised, starts on first tap)
+// ------------------------------------------------------------------ sound (starts on first tap)
+// Recordings (sounds/: ball hits, the floor, sand, the whistle, cheers, the surf, two beach tracks) play where they're
+// loaded; everything else, and anything that hasn't loaded or can't (offline), is synthesised below.
 // A gym: everything goes through a short hall reverb and is placed left/right and near/far from the camera.
 // Contacts are shaped by what touched the ball (forearms thump, fingers pat, a spike cracks); shoes squeak on hard
 // plants and cuts; a crowd bed breathes with the rally and the fans ooh, aah, groan and cheer.
-let surfBed = null, BUS = null, BUS_SEND = null;
+let surfBed = null, surfRec = null, BUS = null, BUS_SEND = null;
 // the sliders: the master level, and each channel (the DJ's voice is read when it speaks)
 function applyVolumes() {
   if (!actx || !master) return;
@@ -7179,6 +7196,33 @@ function audioSetup(ctx) {
   // iPhones park the context ("interrupted") whenever the device speaks (the DJ's announcements) and leave it there;
   // nudge it back as soon as it stops running, and keep nudging from audioTick while it stays down
   actx.onstatechange = () => { if (actx.state !== 'running') setTimeout(audioRevive, 250); };
+  surfRec = null; loadSounds();
+}
+// ---- the recordings: decoded once into buffers (short, so memory is small); a missing one leaves the synth in its place
+const SND = {};
+const SND_FILES = { hit: 'hit.wav', floor1: 'floor1.wav', floor2: 'floor2.wav', floor3: 'floor3.wav', sand: 'sand.wav', whistle: 'whistle.wav',
+  cheer1: 'cheer1.m4a', cheer2: 'cheer2.m4a', cheer3: 'cheer3.m4a', cheer4: 'cheer4.m4a', waves: 'waves.m4a' };
+function loadSounds() {
+  for (const [k, f] of Object.entries(SND_FILES)) {
+    fetch('sounds/' + f).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(f))))
+      .then((b) => new Promise((res, rej) => actx.decodeAudioData(b, res, rej))) // the callback form: older Safari has no promise
+      .then((buf) => { SND[k] = buf; }).catch(() => {});
+  }
+}
+// play a recording into dest at time t; null when it isn't loaded (the caller falls back to the synth)
+function playSnd(name, dest, t, { rate = 1, gain = 1, dur } = {}) {
+  const b = SND[name]; if (!b) return null;
+  const s = actx.createBufferSource(); s.buffer = b; s.playbackRate.value = rate;
+  const g = actx.createGain(); g.gain.value = gain; s.connect(g).connect(dest);
+  if (dur) s.start(t, 0, dur); else s.start(t);
+  return { s, g };
+}
+// one of several takes, never the same one twice running
+let lastTake = '';
+function pickTake(...names) {
+  const ok = names.filter((n) => SND[n]); if (!ok.length) return null;
+  const pool = ok.length > 1 ? ok.filter((n) => n !== lastTake) : ok;
+  return (lastTake = pool[(Math.random() * pool.length) | 0]);
 }
 let reviveAt = 0;
 function audioRevive() {
@@ -7202,11 +7246,12 @@ function iosAudioSession() {
 }
 function audioInit() {
   iosAudioSession(); djUnlock();
-  if (actx) { if (actx.state !== 'running') actx.resume().catch(() => {}); return; }
+  if (actx) { if (actx.state !== 'running') actx.resume().catch(() => {}); musicUnlock(); return; }
   try {
     audioSetup(new (window.AudioContext || window.webkitAudioContext)());
     const one = actx.createBufferSource(); one.buffer = actx.createBuffer(1, 1, 22050); one.connect(actx.destination); one.start(0); // unlock inside the tap
     if (actx.state !== 'running') actx.resume().catch(() => {});
+    musicUnlock();
   } catch { actx = null; }
 }
 // any tap or key wakes the sound (Safari wants touchend/click, not just pointerdown); coming back to the tab resumes it
@@ -7254,7 +7299,11 @@ function gymSlap(dest, t, peak) { // indoors only: the hit coming back off the f
 function sfxContact(kind, strength = 0.6, pos = null) {
   if (!audible()) return;
   const t = actx.currentTime, s = clamp(strength, 0.2, 1.3), v = rand(0.93, 1.07); // v: no two contacts quite alike
-  if (kind === 'bump') { // forearms: a deep, round thump, a dull slap of skin and the ball's body
+  if (kind === 'bump' && SND.hit) { // forearms: the recorded hit pitched down and dulled, over a deep thump
+    const o = outAt(pos, 0.3), lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1500 * v; lp.connect(o);
+    playSnd('hit', lp, t, { rate: 0.7 * v, gain: 0.36 * s + 0.1 });
+    tone(o, t, { f0: 160 * v, f1: 70, glide: 0.09, peak: 0.3 * s + 0.08, d: 0.12 });
+  } else if (kind === 'bump') { // forearms: a deep, round thump, a dull slap of skin and the ball's body
     const o = outAt(pos, 0.3);
     tone(o, t, { f0: 160 * v, f1: 70, glide: 0.09, peak: 0.5 * s + 0.15, d: 0.13 });
     burst(o, t, { type: 'lowpass', f: 1000 * v, q: 0.7, peak: 0.38 * s + 0.1, d: 0.05 });
@@ -7265,12 +7314,21 @@ function sfxContact(kind, strength = 0.6, pos = null) {
     burst(o, t, { f: 1700 * v, q: 1.1, peak: 0.36 * k, a: 0.001, d: 0.045 });
     burst(o, t + 0.006, { f: 2400 * v, q: 1.4, peak: 0.14 * k, a: 0.001, d: 0.03 });
     ballBody(o, t, 520 * v, 0.1 * k, 0.04);
+  } else if (kind === 'block' && SND.hit) { // two hands at once: the hit and a second, higher slap, and a boom
+    const o = outAt(pos, 0.35);
+    playSnd('hit', o, t, { rate: 0.9 * v, gain: 0.42 * s + 0.05 }); playSnd('hit', o, t + 0.011, { rate: 1.12 * v, gain: 0.18 * s });
+    tone(o, t, { f0: 220 * v, f1: 85, glide: 0.08, peak: 0.22 * s, d: 0.1 }); gymSlap(o, t, 0.05 * s);
   } else if (kind === 'block') { // hands against the ball: a hard double slap and a boom
     const o = outAt(pos, 0.35);
     burst(o, t, { type: 'highpass', f: 1500, q: 0.8, peak: 0.5 * s, a: 0.001, d: 0.04 });
     burst(o, t + 0.011, { f: 2700 * v, q: 1.5, peak: 0.26 * s, a: 0.001, d: 0.035 });
     tone(o, t, { f0: 220 * v, f1: 85, glide: 0.08, peak: 0.36 * s, d: 0.1 });
     ballBody(o, t, 470 * v, 0.16 * s); gymSlap(o, t, 0.05 * s);
+  } else if (SND.hit) { // spike or serve: the recorded hit (a float serve a little higher and lighter) and the ball's boom
+    const flat = kind === 'float', o = outAt(pos, 0.4);
+    playSnd('hit', o, t, { rate: (flat ? 1.08 : 0.94) * v, gain: (flat ? 0.4 : 0.65) * s + 0.1 });
+    tone(o, t, { f0: (flat ? 200 : 175) * v, f1: 50, glide: 0.12, peak: (flat ? 0.2 : 0.45) * s, d: 0.16 });
+    if (!flat) gymSlap(o, t, 0.07 * s);
   } else { // spike or serve: the crack of an open hand, the ball's boom under it; a float serve is a flatter slap
     const flat = kind === 'float', o = outAt(pos, 0.4);
     burst(o, t, { type: 'highpass', f: (flat ? 1500 : 2300) * v, q: 0.7, peak: (flat ? 0.5 : 0.9) * s + 0.1, a: 0.0008, d: flat ? 0.035 : 0.03 }); // the crack
@@ -7284,6 +7342,7 @@ function sfxHit(strength = 0.6, pos = null) { sfxContact(strength >= 0.9 ? 'spik
 function sfxBounce(v = 1, pos = null) { // ball on the hardwood (a soft thud into sand on the beach)
   if (!audible()) return;
   const t = actx.currentTime, o = outAt(pos || ball.pos, 0.45);
+  if (playSnd(BEACH ? 'sand' : pickTake('floor1', 'floor2', 'floor3'), o, t, { rate: rand(0.94, 1.06), gain: (BEACH ? 0.25 : 0.4) * v })) return;
   if (BEACH) { tone(o, t, { f0: 90, f1: 45, glide: 0.06, peak: 0.3 * v, d: 0.08 }); burst(o, t, { type: 'lowpass', f: 900, q: 0.5, peak: 0.16 * v, d: 0.12 }); return; }
   tone(o, t, { f0: 135, f1: 55, glide: 0.08, peak: 0.45 * v, d: 0.11 });
   burst(o, t, { type: 'lowpass', f: 1600, q: 0.6, peak: 0.28 * v, d: 0.035 });
@@ -7339,8 +7398,13 @@ function sfxNet(pos = null) { // the net taking the ball: a dull whump and the c
 // it, a hard tongued start and a little fall as the breath runs out. A short tweet most of the time, a long one sometimes.
 function sfxWhistle(long = Math.random() < 0.25) {
   if (!audible()) return;
-  const t = actx.currentTime + 0.15, len = long ? rand(0.6, 0.8) : rand(0.28, 0.38), out = outAt(null, 0.4, 'whistle');
-  const g = actx.createGain();
+  const t = actx.currentTime + 0.15, len = long ? rand(0.6, 0.8) : rand(0.28, 0.38);
+  if (SND.whistle) { // the recorded blast (it carries its own gym); a short one is cut off with a quick fall
+    const p = playSnd('whistle', outAt(null, 0.12, 'whistle'), t, { rate: rand(0.98, 1.02), gain: 0.2 });
+    if (!long) { p.g.gain.setValueAtTime(0.2, t + len - 0.06); p.g.gain.exponentialRampToValueAtTime(0.0001, t + len + 0.05); p.s.stop(t + len + 0.1); }
+    return;
+  }
+  const out = outAt(null, 0.4, 'whistle'), g = actx.createGain();
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16, t + 0.012); g.gain.exponentialRampToValueAtTime(0.11, t + 0.06);
   g.gain.setValueAtTime(0.11, t + len - 0.08); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
   const bp = actx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 3000; bp.Q.value = 2.5;
@@ -7385,7 +7449,15 @@ function crowdVoice(kind, level = 1, delay = 0) {
 // the place erupts: a roar, a "yeah!", a storm of hand claps thinning out, and the odd whistle on a big one
 function crowdCheer(level = 1) {
   if (!audible()) return;
-  const t = actx.currentTime + 0.15, dst = outAt(null, 0.45, 'crowd');
+  const t = actx.currentTime + 0.15;
+  const take = pickTake('cheer1', 'cheer2', 'cheer3', 'cheer4');
+  if (take) { // a real crowd; a really big point gets a second take on top a moment later
+    const dst = outAt(null, 0.2, 'crowd');
+    playSnd(take, dst, t, { rate: rand(0.97, 1.03), gain: 0.25 * level });
+    if (level > 1.1) { const t2 = pickTake('cheer1', 'cheer2', 'cheer3', 'cheer4'); if (t2) playSnd(t2, dst, t + 0.35, { rate: rand(0.97, 1.03), gain: 0.14 * level }); }
+    return;
+  }
+  const dst = outAt(null, 0.45, 'crowd');
   const n = actx.createBufferSource(); n.buffer = noise; n.loop = true;
   const bp = actx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1000; bp.Q.value = 0.45;
   const g = actx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.32 * level, t + 0.2);
@@ -7423,8 +7495,27 @@ const MUSIC_BPM = 116;
 const CHORDS = [[57, 60, 64, 67], [53, 57, 60, 64], [48, 52, 55, 59], [55, 59, 62, 65]]; // Am7 Fmaj7 Cmaj7 G7
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 let music = null, speaking = false;
+// the DJ's records: two tracks taking turns, streamed through an <audio> element into the music channel (a decoded
+// three-minute track would hold ~60 MB). Made on a tap while the beach is picked (iPhones only let an element play
+// after a tap has played it once); if one can't be made or won't play, the synthesised loop below stands in.
+const MUSIC_TRACKS = ['sounds/paradise-found.m4a', 'sounds/tropical-cocktail.m4a'];
+const RECS = { el: null, gain: null, track: (Math.random() * 2) | 0, failed: false, offAt: 0 };
+function musicUnlock() {
+  if (RECS.el || RECS.failed || !actx || settings.court !== 'beach' || !actx.createMediaElementSource) return;
+  try {
+    const el = new Audio(); el.preload = 'auto'; el.setAttribute('playsinline', ''); el.src = MUSIC_TRACKS[RECS.track];
+    el.onended = () => { RECS.track = (RECS.track + 1) % MUSIC_TRACKS.length; el.src = MUSIC_TRACKS[RECS.track]; el.play().catch(() => {}); };
+    el.onerror = () => { RECS.failed = true; }; // offline, or the file is missing: the synth plays instead
+    RECS.gain = actx.createGain(); RECS.gain.gain.value = 0.32; // records are mastered far louder than the synth loop
+    actx.createMediaElementSource(el).connect(RECS.gain);
+    RECS.el = el;
+    el.play().then(() => { if (!music || !musicWanted()) el.pause(); }).catch(() => { RECS.failed = true; });
+  } catch { RECS.failed = true; }
+}
+const musicWanted = () => audible() && BEACH && !paused && state !== 'over';
+const usingRecords = () => RECS.el && !RECS.failed;
 function musicTick() {
-  const want = audible() && BEACH && !paused && state !== 'over';
+  const want = musicWanted();
   if (!music) {
     if (!want) return;
     const bus = actx.createGain(), lp = actx.createBiquadFilter(), duck = actx.createGain(), dl = actx.createDelay(1), fb = actx.createGain(), dlF = actx.createBiquadFilter(), dlOut = actx.createGain();
@@ -7434,9 +7525,17 @@ function musicTick() {
     dl.connect(dlF).connect(fb).connect(dl); dlF.connect(dlOut).connect(bus);
     music = { bus, lp, duck, echo: dl, next: actx.currentTime + 0.1, step: 0 };
   }
+  if (RECS.gain && !RECS.wired) { RECS.gain.connect(music.bus); RECS.wired = true; }
   const t = actx.currentTime, rally = state === 'rally';
   music.bus.gain.setTargetAtTime(!want ? 0.0001 : rally ? 0.04 : speaking ? 0.1 : 0.24, t, rally ? 0.25 : 0.7);
   music.lp.frequency.setTargetAtTime(rally ? 700 : 12000, t, 0.3);
+  if (usingRecords()) { // the record keeps playing under the rally (ducked), and stops a moment after the music isn't wanted
+    const el = RECS.el;
+    if (want) { RECS.offAt = 0; if (el.paused) el.play().catch(() => { RECS.failed = true; }); }
+    else if (!el.paused) { RECS.offAt ||= t; if (t - RECS.offAt > 1.5) el.pause(); }
+    return;
+  }
+  if (RECS.el && !RECS.el.paused) RECS.el.pause();
   if (!want) return;
   const s16 = 60 / MUSIC_BPM / 4;
   if (music.next < t) music.next = t + 0.05; // after a pause or a hidden tab: pick up from now
@@ -7519,8 +7618,13 @@ function audioTick(dt) {
   const t = actx.currentTime;
   crowdBed.murmur.gain.setTargetAtTime(on ? (state === 'serve' ? 0.028 : 0.05) : 0.0001, t, 0.3);
   crowdBed.roar.gain.setTargetAtTime(on ? 0.0001 + 0.16 * Math.pow(crowdEx, 1.4) : 0.0001, t, 0.15);
-  if (surfBed) { // a wave every 8 or 9 seconds: it builds, breaks, and the wash hisses out
-    const w = performance.now() / 1000, ph = (w % 8.6) / 8.6, wave = Math.pow(Math.sin(Math.PI * Math.min(1, ph * 1.4)), 2), sea = on && BEACH;
+  if (SND.waves && !surfRec) { // the recorded surf, looped (its ends trimmed past the encoder's padding)
+    const s = actx.createBufferSource(); s.buffer = SND.waves; s.loop = true; s.loopStart = 0.06; s.loopEnd = SND.waves.duration - 0.06;
+    const g = actx.createGain(); g.gain.value = 0.0001; s.connect(g).connect(BUS.ocean); s.start(); surfRec = g;
+  }
+  if (surfRec) surfRec.gain.setTargetAtTime(on && BEACH ? 0.18 : 0.0001, t, 0.4);
+  if (surfBed) { // a wave every 8 or 9 seconds: it builds, breaks, and the wash hisses out (only until the recording is in)
+    const w = performance.now() / 1000, ph = (w % 8.6) / 8.6, wave = Math.pow(Math.sin(Math.PI * Math.min(1, ph * 1.4)), 2), sea = on && BEACH && !surfRec;
     surfBed.low.gain.setTargetAtTime(sea ? 0.012 + 0.026 * wave : 0.0001, t, 0.25); // subtle: under everything, never over it
     surfBed.hiss.gain.setTargetAtTime(sea ? 0.002 + 0.013 * Math.pow(wave, 3) : 0.0001, t, 0.3);
   }
