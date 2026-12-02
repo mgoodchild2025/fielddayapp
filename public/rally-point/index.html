@@ -97,6 +97,20 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 #stinger.go .logo { animation: stLogo .82s linear both; }
 @keyframes stLogo { 0%, 30% { opacity: 0; transform: translate(-30%, -50%) skewX(-10deg); } 42%, 56% { opacity: 1; transform: translate(-50%, -50%) skewX(-10deg); } 66%, 100% { opacity: 0; transform: translate(-70%, -50%) skewX(-10deg); } }
 @media (prefers-reduced-motion: reduce) { #stinger.go .slab, #stinger.go .logo { animation-duration: .01s; } }
+#chatBtn { position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); right: calc(60px + env(safe-area-inset-right, 0px)); pointer-events: auto; width: 40px; height: 40px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); font-size: 18px; }
+#chatFeed { position: absolute; left: calc(12px + env(safe-area-inset-left, 0px)); top: calc(140px + env(safe-area-inset-top, 0px)); max-width: min(360px, calc(100% - 24px)); display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
+.chat-row { background: rgba(7,11,24,.8); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: 15px; color: var(--fg); transition: opacity .6s; overflow-wrap: anywhere; }
+.chat-row b { color: #8fb6ff; margin-right: 2px; }
+.chat-row.mine b { color: var(--home); }
+.chat-row.gone { opacity: 0; }
+#chatPanel { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: min(560px, calc(100% - 24px)); max-height: 70vh; overflow-y: auto; z-index: 40;
+  background: rgba(10,14,28,.96); border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 12px 40px rgba(0,0,0,.5); }
+.chat-quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.chat-quick button { min-height: 40px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255,255,255,.06); color: var(--fg); padding: 0 12px; font-weight: 600; font-size: 14px; }
+.chat-quick .chat-emo { font-size: 20px; padding: 0 8px; min-width: 44px; }
+.chat-foot { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.chat-foot #chatMutes { display: flex; gap: 6px; flex-wrap: wrap; }
+.chat-mute { min-height: 36px; font-size: 13px; padding: 0 10px; }
 #pauseBtn {
   position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); right: calc(12px + env(safe-area-inset-right, 0px));
   pointer-events: auto; width: 40px; height: 40px; border-radius: 8px; border: 1px solid var(--line);
@@ -387,6 +401,8 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
     <div class="sb-info" id="setLabel">Set 1</div>
   </div>
   <button id="pauseBtn" aria-label="Pause">II</button>
+  <button id="chatBtn" aria-label="Chat" hidden>💬</button>
+  <div id="chatFeed" aria-live="polite"></div>
   <div id="callout" role="status" aria-live="polite"></div>
   <div id="feedback"></div>
   <div id="tip" hidden></div>
@@ -454,6 +470,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
       <button class="toggle" id="assistToggle" role="switch" data-key="assist"><i></i>Auto-move to the ball</button>
       <button class="toggle" id="zoomToggle" role="switch" data-key="zoom"><i></i>Zoom in on spikes &amp; blocks</button>
       <button class="toggle" id="replayToggle" role="switch" data-key="replays"><i></i>Replays of great plays</button>
+      <button class="toggle" id="chatCleanToggle" role="switch" data-key="chatClean"><i></i>Hide swearing in online chat</button>
       <button class="toggle" id="soundToggle" role="switch" data-key="sound"><i></i>Sound</button>
     </div>
         <div class="actions"><button class="ghost" id="soundBtn">Sound levels</button><button class="ghost" id="installBtn" hidden>Install app</button></div>
@@ -478,6 +495,13 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
 </div>
 
 <p id="netWait" role="status" aria-live="polite" hidden></p>
+<div id="chatPanel" role="dialog" aria-label="Chat" hidden>
+  <div class="chat-quick" id="chatQuick" role="group" aria-label="Quick chat"></div>
+  <div class="net-join" id="chatTypeRow"><input id="chatIn" class="tin" maxlength="80" autocomplete="off" placeholder="Say something…" aria-label="Message"><button class="ghost" id="chatSend" type="button">Send</button></div>
+  <p class="net-status" id="chatNoType">Typing is for matches with friends (a room code). With players from Find a match it's quick chat.</p>
+  <p class="net-status" id="chatErr" role="alert"></p>
+  <div class="chat-foot"><div id="chatMutes"></div><button class="ghost" id="chatClose" type="button">Close</button></div>
+</div>
 <div id="netFound" class="net-found" role="status" aria-live="assertive" hidden><small></small><b></b><span></span></div>
 <div id="netGone" class="overlay" hidden>
   <div class="panel">
@@ -8405,6 +8429,7 @@ function netOnMsg(m) {
   if (NET.waiting) { hostLobbyMsg(m); return; }
   if (NET.joining) { guestLobbyMsg(m); return; }
   if (!NET.on) return;
+  if (m.t === 'chat') { chatRecv(m); return; } // (from anyone in this match, host or guest)
   if (NET.role === 'host') {
     const r = NET.remotes.find((x) => x.id === m.f); if (!r) return;
     r.lastRx = performance.now();
@@ -8439,6 +8464,7 @@ function netBegin(role, s) {
   const mine = s.seats.find((x) => x.id === NET.id);
   NET.on = true; NET.role = role; NET.mode = s.mode; NET.flip = mine.team === 1; NET.seat = s.mode === '2v2' ? mine.seat : null;
   NET.lastRx = performance.now(); NET.lastPoint = null; NET.ptSeen = 0; NET.snapSeen = false; NET.hold = NET.hostHold = false;
+  NET.seats = s.seats.map((x) => ({ id: x.id, nm: x.nm, team: x.team })); CHAT.muted.clear(); $('#chatBtn').hidden = false; $('#chatFeed').replaceChildren();
   NET.votes = new Set(); NET.voted = false; NET.hostNm = s.seats[0]?.nm || 'the host';
   const K = (k) => (NET.flip ? 1 - k : k);
   settings.court = s.court; settings.match = s.match; settings.playAs = null;
@@ -8476,7 +8502,7 @@ function netLeave() {
   const was = NET.saved;
   NET.on = false; NET.role = null; NET.remotes = []; NET.seat = null; NET.flip = false; NET.looks = null; NET.hold = NET.hostHold = false;
   NET.waiting = NET.joining = NET.inLobby = false; NET.lobby = NET.lobbyView = NET.startMsg = null; NET.queue = null; NET.quick = false;
-  $('#netWait').hidden = true;
+  $('#netWait').hidden = true; $('#chatBtn').hidden = true; closeChat(); NET.seats = null;
   if (was) { TEAMSET = was.teamset; settings.court = was.court; settings.match = was.match; settings.playAs = was.playAs; NET.saved = null; }
   if (wasOn) { applyCourt(); applyTeamKits(); rebuildPlayers(); if (BEACH) updateNameSigns(); updateScorebug(); renderPlayAs(); syncControls(); }
 }
@@ -8913,6 +8939,75 @@ function unlocksBetween(a, b) { // the gold pieces and balls a new win total ope
     ...BALLS.filter((x) => x.wins && a < x.wins && b >= x.wins).map((x) => `the ${x.label} ball`)];
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ACCT && !NET.on && performance.now() - acctAt > 20000) acctLoad(); });
+// ---- chat in online matches. Quick chat (CHAT_QUICK: trash-talk lines and emojis, sent as a number so nothing else can be
+// slipped in) for everyone; typed messages only between friends in a room (never a stranger from Find a match: both ends
+// check NET.quick). Swearing goes through; slurs never do — the sender's screen refuses them and every receiving screen
+// checks again (chatSlur). "Hide swearing in online chat" (settings.chatClean) stars swearing out on your own screen.
+// Mute a player from the chat panel. A few messages a second at most, 80 characters.
+const CHAT_LINES = ['Too easy', 'Was that a serve?', 'Ace’d you', 'Is that all you got?', 'Get that weak stuff outta here', 'Not in my house',
+  'You can’t dig that', 'Roof!', 'Lucky', 'Cry about it', 'Wait for it…', 'Nice try 😂', 'My bad', 'Nice shot', 'GG', 'Rematch?'];
+const CHAT_EMOJI = ['😂', '🔥', '😤', '🫠', '👀', '💪', '🥱', '🤡', '😎', '🏐', '👏', '🙏'];
+const CHAT_QUICK = [...CHAT_LINES, ...CHAT_EMOJI];
+// slurs, kept out of the source as plain text: `sub` anywhere in a word, `word` as a whole word (so "spicy", "raccoon" pass)
+const SLURS = JSON.parse(atob('eyJzdWIiOiBbIm5pZ2dlciIsICJuaWdnYSIsICJmYWdnb3QiLCAidHJhbm55IiwgInJldGFyZCIsICJzYW5kbmlnZ2VyIiwgInRvd2VsaGVhZCIsICJyYWdoZWFkIiwgIndldGJhY2siLCAiYmVhbmVyIl0sICJ3b3JkIjogWyJmYWciLCAiZmFncyIsICJraWtlIiwgImtpa2VzIiwgInNwaWMiLCAic3BpY3MiLCAiY2hpbmsiLCAiY2hpbmtzIiwgImNvb24iLCAiY29vbnMiLCAiZ29vayIsICJnb29rcyIsICJwYWtpIiwgInBha2lzIiwgImR5a2UiLCAiZHlrZXMiLCAibmVncm8iLCAibmlncyIsICJuaWciXX0='));
+const CHAT_LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '@': 'a', $: 's', '!': 'i', '|': 'i' };
+function chatSlur(text) {
+  const t = String(text).toLowerCase().replace(/[013457@$!|]/g, (c) => CHAT_LEET[c]);
+  const squash = t.replace(/[^a-z]/g, '').replace(/(.)\1+/g, '$1'); // "n.i-g g e r", "niiigger"
+  if (SLURS.sub.some((w) => squash.includes(w.replace(/(.)\1+/g, '$1')))) return true;
+  const words = t.split(/[^a-z]+/).filter(Boolean);
+  return words.some((w) => SLURS.word.includes(w) || SLURS.word.includes(w.replace(/(.)\1+/g, '$1')));
+}
+const SWEAR_RE = /\b(f+u+c+k+\w*|s+h+i+t+\w*|b+i+t+c+h+\w*|a+s+s+h+o+l+e+\w*|d+i+c+k+\w*|c+u+n+t+\w*|b+a+s+t+a+r+d+\w*|p+i+s+s+\w*|c+o+c+k+\w*|d+a+m+n+\w*|a+s+s+\b|w+a+n+k+\w*|t+w+a+t+\w*)/gi;
+const chatClean = (s) => (settings.chatClean ? s.replace(SWEAR_RE, (w) => w[0] + '*'.repeat(Math.max(1, w.length - 1))) : s);
+const CHAT = { muted: new Set(), sentAt: 0, rx: new Map() };
+function chatShow(who, text, mine) { // the feed: the last few messages, fading
+  const feed = $('#chatFeed'), row = document.createElement('div');
+  row.className = 'chat-row' + (mine ? ' mine' : '');
+  row.append(Object.assign(document.createElement('b'), { textContent: who }), ' ', chatClean(text));
+  feed.append(row); while (feed.children.length > 5) feed.firstChild.remove();
+  setTimeout(() => row.classList.add('gone'), 6500); setTimeout(() => row.remove(), 7200);
+}
+function chatSend(payload, shown) {
+  const t = performance.now(); if (t - CHAT.sentAt < 1100) return; CHAT.sentAt = t;
+  netSend({ t: 'chat', ...payload }); chatShow('You', shown, true);
+}
+function chatRecv(m) { // from anyone in this match: a quick-chat number, or (friends only) a short typed line
+  const seat = (NET.seats || []).find((x) => x.id === m.f); if (!seat || CHAT.muted.has(m.f)) return;
+  const t = performance.now(), hist = (CHAT.rx.get(m.f) || []).filter((x) => t - x < 5000); if (hist.length >= 5) return; hist.push(t); CHAT.rx.set(m.f, hist);
+  let text = null;
+  if (Number.isInteger(m.q) && m.q >= 0 && m.q < CHAT_QUICK.length) text = CHAT_QUICK[m.q];
+  else if (typeof m.x === 'string' && !NET.quick) { const x = m.x.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80); if (x && !chatSlur(x)) text = x; }
+  if (text) chatShow(seat.nm, text, false);
+}
+function openChat() {
+  if (!NET.on) return;
+  const p = $('#chatPanel'), grid = $('#chatQuick'); grid.replaceChildren();
+  CHAT_QUICK.forEach((line, i) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = i < CHAT_LINES.length ? 'chat-line' : 'chat-emo'; b.textContent = line;
+    b.addEventListener('click', () => { chatSend({ q: i }, line); closeChat(); }); grid.append(b);
+  });
+  $('#chatTypeRow').hidden = !!NET.quick; $('#chatNoType').hidden = !NET.quick; $('#chatErr').textContent = '';
+  const mutes = $('#chatMutes'); mutes.replaceChildren();
+  for (const x of (NET.seats || []).filter((x) => x.id !== NET.id)) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'ghost chat-mute';
+    const on = () => { b.textContent = CHAT.muted.has(x.id) ? `Unmute ${x.nm}` : `Mute ${x.nm}`; b.setAttribute('aria-pressed', String(CHAT.muted.has(x.id))); };
+    b.addEventListener('click', () => { if (CHAT.muted.has(x.id)) CHAT.muted.delete(x.id); else CHAT.muted.add(x.id); on(); }); on(); mutes.append(b);
+  }
+  p.hidden = false; (NET.quick ? grid.querySelector('button') : $('#chatIn')).focus({ preventScroll: true });
+}
+function closeChat() { $('#chatPanel').hidden = true; $('#chatIn').value = ''; }
+function chatSubmit() {
+  const x = $('#chatIn').value.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80);
+  if (!x || NET.quick) return;
+  if (chatSlur(x)) { $('#chatErr').textContent = 'Not sent: slurs aren’t allowed.'; return; }
+  chatSend({ x }, x); closeChat();
+}
+$('#chatBtn').addEventListener('click', () => ($('#chatPanel').hidden ? openChat() : closeChat()));
+$('#chatSend').addEventListener('click', chatSubmit);
+$('#chatIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); chatSubmit(); } else if (e.key === 'Escape') { e.stopPropagation(); closeChat(); } });
+$('#chatClose').addEventListener('click', closeChat);
+addEventListener('keydown', (e) => { if (NET.on && e.code === 'KeyT' && !(e.target instanceof HTMLInputElement) && $('#chatPanel').hidden) { e.preventDefault(); openChat(); } });
 $('#netBtn').addEventListener('click', openNet);
 $('#netCreate').addEventListener('click', () => netCreate());
 $('#netJoin').addEventListener('click', () => netJoin());
