@@ -8195,12 +8195,13 @@ function netOpen(code) {
       netSrvAt = performance.now();
       let m; try { m = JSON.parse(e.data); } catch { return; }
       if (m.topic !== topic) return;
-      if (m.event === 'phx_reply' && !settled) { if (m.payload?.status === 'ok') { settled = opened = true; resolve(); } else fail('Couldn’t open the room.'); return; }
+      if (m.event === 'phx_reply' && !settled) { if (m.payload?.status === 'ok') { settled = opened = true; resolve(); } else fail(`refused: ${String(m.payload?.response?.reason || m.payload?.status || 'no reason').slice(0, 60)}`); return; }
       if (m.event === 'broadcast' && m.payload?.payload && m.payload.payload.f !== NET.id) netOnMsg(m.payload.payload);
     };
-    ws.onerror = () => fail('Couldn’t connect. Check your connection and try again.');
-    ws.onclose = () => { if (!opened) fail('Couldn’t connect. Check your connection and try again.'); else if (netWs === ws && NET.want) netRetry(); };
-    setTimeout(() => { if (!settled) { fail('Couldn’t connect. Check your connection and try again.'); try { ws.close(); } catch {} } }, 10000);
+    let sawOpen = false; ws.addEventListener('open', () => { sawOpen = true; });
+    ws.onerror = () => fail(sawOpen ? 'dropped while joining' : 'blocked or unreachable');
+    ws.onclose = (e) => { if (!opened) fail(`closed (${e.code})`); else if (netWs === ws && NET.want) netRetry(); };
+    setTimeout(() => { if (!settled) { fail(sawOpen ? 'no answer from the server' : 'timed out'); try { ws.close(); } catch {} } }, 15000);
   });
 }
 function netRetry(soon = false) { // redial the room until it answers (or you leave)
@@ -8276,10 +8277,13 @@ function closeNet() { NET.quickSince = null; quickUI(false); netLeave(); $('#net
 async function netOpenTry(code, what) {
   let err;
   for (let k = 0; k < 4; k++) {
-    try { await netOpen(code); return; } catch (e) { err = e; }
+    try { await netOpen(code); return; } catch (e) { err = e; console.warn('Rally Point online: connect failed', e.message); }
     if (k < 3) { netStatus(`${what} (trying again, ${k + 2} of 4)…`); await new Promise((r) => setTimeout(r, 700 * (k + 1))); }
   }
-  throw err;
+  // say why, and what usually causes it (the game talks to its server over a WebSocket to *.supabase.co)
+  const why = String(err?.message || 'unknown');
+  if (/available here/.test(why)) throw err;
+  throw new Error(`Couldn’t reach the game server (${why}). A work or school network, a VPN, or an ad blocker or privacy extension can block it: try another network, or allow supabase.co.`);
 }
 // your name to other players: "Sam L." from your Fieldday account when you're signed in, else your player's name
 const netWho = () => (ACCT?.signedIn ? shortName(ACCT.name) : '') || netName();
@@ -8445,7 +8449,7 @@ function netBegin(role, s) {
   NET.remotes = role !== 'host' ? [] : s.seats.filter((x) => x.id !== NET.id).map((x) => ({ id: x.id, nm: x.nm, team: x.team, seat: x.seat,
     stick: { x: 0, y: 0 }, pendingTouch: null, pendingServe: null, lastRx: performance.now(), pl: null, gone: false }));
   applyTeamKits(); rebuildPlayers(); if (BEACH) updateNameSigns(); updateScorebug();
-  $('#netMenu').hidden = true; $('#netNote').hidden = true; NET.quickSince = null; quickUI(false);
+  $('#netMenu').hidden = true; $('#netNote').hidden = true; NET.quickSince = null; quickUI(false); netStatus('');
   NET.pauses = new Map(); NET.pzExpired = new Set(); NET.myPause = null; NET.humans = [];
   if (role === 'host') newMatch(); else guestNewMatch(true);
   netAnnounce(s);
