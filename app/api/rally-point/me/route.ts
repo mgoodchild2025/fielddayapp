@@ -1,6 +1,7 @@
 /**
  * Rally Point and your Fieldday account.
- *   GET  → { signedIn: false } or { signedIn: true, name, look, team, record, unconfirmed }
+ *   GET  → { signedIn: false } or { signedIn: true, name, num, look, team, record, unconfirmed, onLeaderboard, medals }
+ *          num = the jersey number on your newest Fieldday player card; medals = the ones you've won in Fieldday leagues
  *   PUT  { look?, team?, leaderboard? } → saves your Locker room player, Teams screen and/or leaderboard switch
  * The user comes from the session (two-factor gated, lib/supabase/server.ts); the tables are service-role only.
  */
@@ -20,21 +21,48 @@ export async function GET() {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ signedIn: false }, { headers: NO_STORE })
   const db = createServiceRoleClient()
-  const [player, record, pending, profile] = await Promise.all([
+  const [player, record, pending, profile, bio, medals] = await Promise.all([
     db.from('rally_point_players').select('look, team, hide_from_leaderboard').eq('user_id', user.id).maybeSingle(),
     db.from('rally_point_records').select('matches, wins, losses, aces, kills, blocks, perfects').eq('user_id', user.id).maybeSingle(),
     db.from('rally_point_reports').select('match_id', { count: 'exact', head: true }).eq('user_id', user.id).eq('credited', false),
     db.from('profiles').select('full_name').eq('id', user.id).maybeSingle(),
+    db.from('player_bios').select('jersey_number').eq('user_id', user.id).not('jersey_number', 'is', null).order('updated_at', { ascending: false }).limit(1),
+    loadRealMedals(db, user.id),
   ])
   return NextResponse.json({
     signedIn: true,
     name: profile.data?.full_name || user.email?.split('@')[0] || 'Player',
+    num: cardNumber(bio.data?.[0]?.jersey_number),
     look: player.data?.look ?? null,
     team: player.data?.team ?? null,
     record: record.data ?? { matches: 0, wins: 0, losses: 0, aces: 0, kills: 0, blocks: 0, perfects: 0 },
     unconfirmed: pending.count ?? 0,
     onLeaderboard: !player.data?.hide_from_leaderboard,
+    medals,
   }, { headers: NO_STORE })
+}
+
+// A card's number is free text; the game takes a whole number 0–99 or nothing.
+function cardNumber(v: string | null | undefined): number | null {
+  const t = (v ?? '').trim()
+  return /^\d{1,2}$/.test(t) ? Number(t) : null
+}
+
+// Every medal you've been awarded in any Fieldday league (the snapshot names, never anyone else's details), newest first.
+async function loadRealMedals(db: ReturnType<typeof createServiceRoleClient>, userId: string) {
+  const { data: mine } = await db.from('medal_recipients').select('medal_id').eq('user_id', userId).limit(200)
+  const ids = [...new Set((mine ?? []).map((r) => r.medal_id))]
+  if (ids.length === 0) return []
+  const { data } = await db.from('medals')
+    .select('placement, label, league_name, team_name, awarded_at, organization_id')
+    .in('id', ids).order('awarded_at', { ascending: false }).limit(60)
+  const orgIds = [...new Set((data ?? []).map((m) => m.organization_id))]
+  const { data: orgs } = orgIds.length ? await db.from('organizations').select('id, name').in('id', orgIds) : { data: [] }
+  const orgName = new Map((orgs ?? []).map((o) => [o.id, o.name]))
+  return (data ?? []).map((m) => ({
+    placement: m.placement, label: m.label, event: m.league_name, team: m.team_name,
+    org: orgName.get(m.organization_id) ?? '', year: new Date(m.awarded_at).getUTCFullYear(),
+  }))
 }
 
 export async function PUT(req: NextRequest) {
