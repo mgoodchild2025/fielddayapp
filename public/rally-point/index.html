@@ -304,6 +304,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
 .ach-bar i { display: block; height: 100%; background: var(--home); border-radius: 3px; }
 .ach-head { font-size: 15px; color: var(--muted); }
 .ach-head b { color: var(--fg); font-family: var(--display); font-size: 22px; }
+.ach-real-title { margin: 18px 0 2px; font-family: var(--display); font-size: 22px; letter-spacing: .04em; text-transform: uppercase; color: #ffa800; }
 #netWait { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 86px); transform: translateX(-50%); max-width: calc(100% - 32px); background: rgba(7,11,24,.88); border: 1px solid var(--line); color: var(--fg); padding: 9px 16px; border-radius: 999px; font-weight: 600; font-size: 15px; z-index: 30; pointer-events: none; text-align: center; }
 /* the Locker room: the 3D player fills the screen; the panel sits on the right (on phones, the lower half) */
 #lockerMenu { position: fixed; inset: 0; pointer-events: none; z-index: 20; }
@@ -1736,7 +1737,11 @@ const kitOf = (t) => KITS.find((k) => k.id === (teamSet(t)?.kit || DEFAULT_TEAM[
 // on your team uses the name and number you set in the Locker room (ME.name / ME.num, or the draft while it's open).
 // Online the teams come from the match (each friend's own name is already in them).
 let ME_EDIT = null;
-const youAt = (team, i) => { const m = ME_EDIT || ME; return !NET.on && team.idx === 0 && m && m.on && i === meSlot(m) ? m : null; };
+const youAt = (team, i) => {
+  if (NET.on || team.idx !== 0) return null;
+  if (ME_EDIT) return i === ME_EDIT.slot || i === ME_EDIT.beachSlot ? ME_EDIT : null; // the Locker room: always your own jersey, whichever court it's dressed for
+  return ME && ME.on && i === meSlot(ME) ? ME : null;
+};
 function rosterName(team, i) { return teamSet(team)?.players?.[i]?.name || (isEllie(team, i) ? 'ELLIE' : NAMES[team.idx][i]); }
 function rosterNum(team, i) { const n = teamSet(team)?.players?.[i]?.num; return Number.isInteger(n) ? n : NUMBERS[team.idx][i]; }
 function nameOf(team, i) { const m = youAt(team, i); return m && m.name ? m.name : rosterName(team, i); }
@@ -3076,7 +3081,7 @@ function animateActor(pl, dt) {
       if (Math.abs(dt) < 0.045) reachBall(pl, m, r, c, full, P, 1 - Math.abs(dt) / 0.045); // hand on the ball, then let the follow-through go
     }
   }
-  if (HEAD_ON_BALL.has(pl.anim.type) && r.bones.Head) lookAtBall(pl, m, r, c, full);
+  if (HEAD_ON_BALL.has(pl.anim.type) && r.bones.Head && !(pl.fakeUntil && now < pl.fakeUntil) && state !== 'break') lookAtBall(pl, m, r, c, full); // (not a decoy's fake, not a dead ball)
   if (pl.anim.type === 'dive' && r.shoes) groundDive(pl, m, r, c, full);
   else if ((pl.handPose === 'platform' && pl.platformOn) || pl.handPose === 'setHands' || pl.handPose === 'setAbsorb') {
     // close the gap: a platform has the hands together; a setter's hands sit either side of the ball
@@ -3111,6 +3116,20 @@ function animateActor(pl, dt) {
   if (r.whistle) { const k = now - pl.anim.t0, blow = pl.anim.type === 'whistle' && k > 0.12 && k < 0.75; r.whistle.inMouth.visible = blow; r.whistle.pend.visible = !blow; }
   applyHands(m, c, full ? 1 : clamp(c.lwA, 0, 1));
   if (r.tail) swingTail(m, dt);
+  if (r.bottle && r.bottle.visible) aimBottle(pl, m, r);
+}
+// a sip: the bottle's cap goes to the lips and the bottle runs from there out through the hand (the arm alone missed the mouth)
+const _bq = new THREE.Quaternion(), _bq2 = new THREE.Quaternion(), _bm = new THREE.Matrix4(), _bUp = new V3(0, 1, 0);
+function aimBottle(pl, m, r) {
+  const b = r.bottle, s = pl.anim.type === 'sit' ? (pl.sipAmt || 0) : 0, rest = b.userData.rest;
+  b.position.copy(rest.p); b.quaternion.copy(rest.q);
+  if (s < 0.01) return;
+  m.g.updateMatrixWorld(true);
+  const hb = r.bones.Head, mouth = hb.getWorldPosition(new V3()).add(new V3(0, -0.035, 0.11).applyQuaternion(hb.getWorldQuaternion(_bq)));
+  const hand = r.bones['hand_' + r.tpl.R], dir = palmOf(r, r.tpl.R).sub(mouth).normalize();
+  const wp = mouth.clone().addScaledVector(dir, 0.124).applyMatrix4(_bm.copy(hand.matrixWorld).invert());
+  const wq = _bq2.setFromUnitVectors(_bUp, dir.negate()), lq = hand.getWorldQuaternion(_bq).invert().multiply(wq);
+  b.position.lerp(wp, s); b.quaternion.slerp(lq, s);
 }
 const gltfLoader = new GLTFLoader();
 // Models ship as JSON (glTF + base64 binary); rebuild a GLB in memory so nothing loads from a data: URL.
@@ -5389,6 +5408,7 @@ function addHandBottle(inner, bones, tpl) {
   const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.025, 8), new THREE.MeshStandardMaterial({ color: 0x1a5fd6, roughness: 0.5 })); cap.position.y = 0.112;
   b.add(body, cap); b.rotation.x = Math.PI / 2; b.position.set(hp.x + out * 0.075, hp.y - 0.035, hp.z + 0.02);
   r.inner.add(b); b.updateMatrixWorld(true); hand.attach(b); b.visible = false;
+  b.userData.rest = { p: b.position.clone(), q: b.quaternion.clone() };
   return b;
 }
 // the boards behind the beach chairs: the player who sits there, number and name, in the team's colours
@@ -5601,7 +5621,7 @@ function updatePlayers(dt) {
     if (dc && (now > dc.t1 + 0.3 || ac !== team.active || !ac || ac.type !== 'spike' || ac.done)) pl.decoy = null;
     else if (dc && pl.jumpT0 < 0 && now >= dc.t0 && !pin) {
       if (!dc.from) {
-        dc.from = pl.pos.clone(); pl.appr = { t0: dc.t0, t1: dc.t1 }; setAnim(pl, 'approachRun');
+        dc.from = pl.pos.clone(); pl.appr = { t0: dc.t0, t1: dc.t1 }; setAnim(pl, 'approachRun'); pl.fakeUntil = dc.t1 + 2 * JUMP_T + 0.45; // a decoy until they've landed
         // a real approach, not a sprint: on a fast set there's less run-up, so the decoy takes off further from the net
         const run = dc.take.clone().sub(dc.from), most = 5.0 * Math.max(0.25, dc.t1 - now); // average; the run speeds up into take-off
         if (run.length() > most) dc.take = dc.from.clone().add(run.setLength(most));
@@ -5662,6 +5682,7 @@ function updatePlayers(dt) {
       const run = Math.atan2(pl.vel.x, pl.vel.z), w = clamp((spd - 3) / 2, 0, 1) * 0.8;
       want += angleDiff(run, want) * w;
     }
+    if (pl.fakeUntil && now < pl.fakeUntil) want = Math.atan2(0, -team.side); // a decoy jumps and swings square to the net, not turned to the ball
     pl.yaw += angleDiff(want, pl.yaw) * (1 - Math.exp(-7 * dt));
     pose(pl, dt, team);
   }
@@ -5926,7 +5947,8 @@ function pose(pl, dt, team) {
       const wipe = u > 4.6 && u < 6.1 ? smooth01(Math.min(u - 4.6, 6.1 - u) / 0.35) : 0, rub = Math.sin(k * 11) * 0.12 * wipe;
       Object.assign(T, { lean: -0.3, spine: 0.05, hipL: -1.6, hipR: -1.5, kneeL: 1.75, kneeR: 1.6,
         shL: lerp(-0.3, -1.45, wipe), shLz: lerp(0.3, 0.35, wipe) + rub, elL: lerp(-0.8, -2.45, wipe),
-        shR: lerp(-0.45, -1.3, sip), shRz: lerp(-0.25, 0.2, sip), elR: lerp(-1.1, -2.4, sip), headX: lerp(0.1, -0.35, sip) + 0.15 * wipe });
+        shR: lerp(-0.45, -0.5, sip), shRz: lerp(-0.25, -1.4, sip), elR: lerp(-1.1, -2.2, sip), headX: lerp(0.1, -0.35, sip) + 0.15 * wipe });
+      pl.sipAmt = sip; Object.assign(T, { wfR: 0.1, cuR: 1.15, spR: 0, thR: 0.9, supR: 0.2 }); // the hand round the bottle
       rate = 6;
     } break;
     case 'dj': { // behind the decks: nodding on the beat, a hand on the mixer, the other on a headphone now and then
@@ -6002,6 +6024,10 @@ function pose(pl, dt, team) {
   // hitting and serving turn the shoulders and body away from the ball; the head turns back so the eyes stay on it
   if (['spikeAir', 'swing', 'approachRun', 'serveToss', 'jumpToss', 'serve', 'floatHit', 'tip', 'roll'].includes(an.type))
     T.headY = clamp(clamp(angleDiff(Math.atan2(ball.pos.x - pl.pos.x, ball.pos.z - pl.pos.z), pl.yaw), -1.3, 1.3) - (T.twist || 0) - (T.bodyYaw || 0), -1.7, 1.7);
+  // a decoy sells the fake: eyes forward over the net through the run, the jump and the swing, never on the real set
+  if (pl.fakeUntil && now < pl.fakeUntil) { T.headY = clamp(-(T.twist || 0) - (T.bodyYaw || 0), -1.2, 1.2); T.headX = Math.min(T.headX, -0.12); }
+  // between sets and in a timeout nobody watches the ball (it's dead): a look about, toward the partner or the court
+  if (state === 'break') { T.headY = 0.25 * Math.sin(now * 0.4 + (pl.idx || 0) * 2.1); if (an.type !== 'sit') T.headX = 0.05; }
   if (state === 'serve' && team.idx === servingTeam && pl !== server) { T.headY = 0; T.headX = isFront(pl) ? 0.1 : 0; }
   // ---- hands for the skill being performed
   const prep = act && act.player === pl && !act.done && act.tc - now < 0.45 && act.type !== 'spike' && !pl.dive
@@ -6712,6 +6738,7 @@ const ACH = [
 const TIER = ['', 'Bronze', 'Silver', 'Gold'];
 const achTier = (a, v) => a.at.filter((n) => v >= n).length; // 0 = not yet, 1 bronze, 2 silver, 3 gold
 const MEDAL_COL = [0x3a404a, 0xb8733a, 0xc9d0d8, 0xe8b23a];
+const REAL_TIER = { gold: 3, silver: 2, bronze: 1, tier_champion: 3 };
 function renderAch() {
   const box = $('#lkAch'); box.replaceChildren();
   const p = (text, cls) => { const e = document.createElement('p'); e.className = cls || 'net-lead'; e.textContent = text; box.append(e); return e; };
@@ -6742,6 +6769,21 @@ function renderAch() {
     txt.append(b, sm, bar); row.append(m, txt); list.append(row);
   }
   box.append(list);
+  const real = ACCT.medals || [];
+  const h = document.createElement('h3'); h.className = 'ach-real-title'; h.textContent = 'The Real'; box.append(h);
+  p(real.length ? 'Medals you’ve won in Fieldday leagues. They hang inside your locker door.' : 'Medals you win in Fieldday leagues hang here and inside your locker door. None yet: go win one.', 'net-status');
+  if (real.length) {
+    const rl = document.createElement('div'); rl.className = 'ach opt';
+    for (const m of real) {
+      const row = document.createElement('div'); row.className = 'ach-row';
+      const md = document.createElement('span'); md.className = `ach-medal t${REAL_TIER[m.placement]}`; md.textContent = m.placement === 'tier_champion' ? '🏆' : '🏅'; md.setAttribute('aria-hidden', 'true');
+      const txt = document.createElement('div'), b = document.createElement('b'), sm = document.createElement('small');
+      b.textContent = `${m.label} · ${m.event}`;
+      sm.textContent = [m.team, m.org, m.year].filter(Boolean).join(' · ');
+      txt.append(b, sm); row.append(md, txt); rl.append(row);
+    }
+    box.append(rl);
+  }
   const gold = Object.entries(UNLOCK_WINS).map(([k, w]) => `${{ shoe: 'Gold shoes', lens: 'Gold mirror lenses', hat: 'Gold hat', acc: 'Gold sleeves & tape', kit: 'Champions kit' }[k]}${(r.wins | 0) >= w ? ' ✓' : ` (${w} wins)`}`);
   p(`Gold pieces: ${gold.join(' · ')}`, 'net-status');
 }
@@ -6768,7 +6810,22 @@ function buildMyLocker(s, x0, steelMat) {
     disc.rotation.x = Math.PI / 2; disc.position.set(x, y, -2.59); g.add(disc);
     medals.push({ disc, ribbon });
   });
-  LK.mine = { g, x0, hinge, door, light, medals, canvas, tex, open: 0 };
+  // inside the door: "The Real", up to six medals from Fieldday leagues
+  const real = [], plate = document.createElement('canvas'); plate.width = 256; plate.height = 48;
+  const pc = plate.getContext('2d'); pc.fillStyle = '#ffa800'; pc.fillRect(0, 0, 256, 48); pc.fillStyle = '#15171c'; pc.textAlign = 'center'; pc.textBaseline = 'middle';
+  pc.font = '800 34px "Barlow Condensed", system-ui, sans-serif'; pc.fillText('THE REAL', 128, 25);
+  const ptex = new THREE.CanvasTexture(plate); ptex.colorSpace = THREE.SRGBColorSpace;
+  const plateM = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.056), new THREE.MeshStandardMaterial({ map: ptex, roughness: 0.6 }));
+  plateM.rotation.y = Math.PI; plateM.position.set(0, 0.78, -0.014); door.add(plateM);
+  for (let i = 0; i < 6; i++) {
+    const x = i % 2 ? 0.12 : -0.12, y = 0.5 - Math.floor(i / 2) * 0.3;
+    const ribbon = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.1), new THREE.MeshStandardMaterial({ color: 0x1a5fd6, roughness: 0.8, side: THREE.DoubleSide }));
+    ribbon.rotation.y = Math.PI; ribbon.position.set(x, y + 0.07, -0.014); door.add(ribbon);
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.012, 32), new THREE.MeshStandardMaterial({ color: MEDAL_COL[3], roughness: 0.25, metalness: 0.9 }));
+    disc.rotation.x = Math.PI / 2; disc.position.set(x, y, -0.022); door.add(disc);
+    real.push({ disc, ribbon });
+  }
+  LK.mine = { g, x0, hinge, door, light, medals, real, plate: plateM, canvas, tex, open: 0 };
 }
 function dressMyLocker() { // your name and number on the card, a medal on each hook you've earned
   const L = LK.mine; if (!L) return;
@@ -6781,12 +6838,16 @@ function dressMyLocker() { // your name and number on the card, a medal on each 
   c.fillStyle = '#ffa800'; c.fillRect(20, 80, 88, 26);
   const d = LK.draft || ME || {}, slot = d.slot ?? 1;
   c.fillStyle = '#15171c'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  const label = `#${numOf(home, slot)} ${String(nameOf(home, slot)).slice(0, 12)}`;
+  const num = Number.isInteger(d.num) ? d.num : rosterNum(home, slot), nm = d.name || rosterName(home, slot);
+  const label = `#${num} ${String(nm).slice(0, 12)}`;
   let fs = 16; do { c.font = `800 ${fs}px "Barlow Condensed", system-ui, sans-serif`; } while (c.measureText(label).width > 80 && --fs > 8); // shrink to fit the card
   c.fillText(label, 64, 94);
   L.tex.needsUpdate = true;
   const r = ACCT?.signedIn ? ACCT.record || {} : {};
   ACH.forEach((a, i) => { const t = achTier(a, r[a.k] | 0); L.medals[i].disc.material.color.setHex(MEDAL_COL[t]); L.medals[i].disc.visible = L.medals[i].ribbon.visible = t > 0; });
+  const real = ACCT?.signedIn ? ACCT.medals || [] : [];
+  L.real.forEach((s, i) => { const m = real[i]; s.disc.visible = s.ribbon.visible = !!m; if (m) s.disc.material.color.setHex(MEDAL_COL[REAL_TIER[m.placement]]); });
+  L.plate.visible = real.length > 0;
 }
 async function loadLeaderboard() {
   try { const r = await fetch('/api/rally-point/leaderboard', { cache: 'no-store', credentials: 'same-origin' }); if (!r.ok) return null; const j = await r.json(); LB.top = Array.isArray(j.top) ? j.top : []; LB.me = j.me || null; LB.at = performance.now(); return j; } catch { return null; }
@@ -6907,7 +6968,7 @@ function lkIdFields() { // the fields show your own, else the place's (as a hint
 function openLocker() {
   if (!modelsReady) return;
   if (!LK.scene) buildLockerScene();
-  LK.draft = copyMe(ME || ME_DEFAULT); LK.pose = 0; LK.poseT = 0; ME_EDIT = LK.draft;
+  LK.draft = copyMe(ME || ME_DEFAULT); LK.pose = 0; LK.poseT = 0; ME_EDIT = LK.draft; fillFromAccount(LK.draft);
   LK.open = true; $('#menu').hidden = true; $('#lockerMenu').hidden = false;
   LK.tab = 'you'; LK.court = BEACH ? 'beach' : 'indoor';
   makeLockerPlayer(); renderLocker(); buildLockerSliders(); renderLockerTabs(); dressMyLocker(); lkIdFields();
@@ -7067,29 +7128,44 @@ function tone(dest, t, { type = 'sine', f0, f1 = f0, glide = 0.1, peak = 0.3, a 
   const o = actx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + glide);
   const g = actx.createGain(); env(g, t, a, peak, d); o.connect(g).connect(dest); o.start(t); o.stop(t + a + d + 0.05);
 }
-// the ball being played: kind = bump | set | spike | tip | serve | float | block
+// the ball being played: kind = bump | set | spike | tip | serve | float | block. Every contact is the hit itself (skin on
+// leather), the ball's hollow body ringing for a few milliseconds, and indoors the gym's walls answering a hard one;
+// each is pitched a little differently so a rally never repeats the same sample.
+function ballBody(dest, t, f, peak, d = 0.05) { // the pressurised ball: a short, hollow ring
+  burst(dest, t, { f, q: 9, peak, a: 0.001, d });
+  tone(dest, t, { f0: f * 1.6, f1: f * 0.9, glide: d, peak: peak * 0.35, a: 0.001, d: d * 0.8 });
+}
+function gymSlap(dest, t, peak) { // indoors only: the hit coming back off the far walls
+  if (BEACH) return;
+  for (const [ms, k] of [[68, 1], [117, 0.6], [171, 0.35]]) burst(dest, t + ms / 1000 * rand(0.92, 1.08), { type: 'bandpass', f: rand(1200, 1800), q: 1.2, peak: peak * k, a: 0.002, d: 0.05 });
+}
 function sfxContact(kind, strength = 0.6, pos = null) {
   if (!audible()) return;
-  const t = actx.currentTime, s = clamp(strength, 0.2, 1.3);
-  if (kind === 'bump') { // forearms: a deep, round thump with a little skin slap on top
+  const t = actx.currentTime, s = clamp(strength, 0.2, 1.3), v = rand(0.93, 1.07); // v: no two contacts quite alike
+  if (kind === 'bump') { // forearms: a deep, round thump, a dull slap of skin and the ball's body
     const o = outAt(pos, 0.3);
-    tone(o, t, { f0: 150, f1: 72, glide: 0.09, peak: 0.55 * s + 0.15, d: 0.13 });
-    burst(o, t, { type: 'lowpass', f: 1100, q: 0.7, peak: 0.42 * s + 0.1, d: 0.06 });
-    burst(o, t, { f: 2300, q: 1.2, peak: 0.1 * s, d: 0.03 });
-  } else if (kind === 'set' || kind === 'tip') { // fingertips: a soft, quick pat
+    tone(o, t, { f0: 160 * v, f1: 70, glide: 0.09, peak: 0.5 * s + 0.15, d: 0.13 });
+    burst(o, t, { type: 'lowpass', f: 1000 * v, q: 0.7, peak: 0.38 * s + 0.1, d: 0.05 });
+    burst(o, t, { f: 2100 * v, q: 1.1, peak: 0.12 * s, a: 0.001, d: 0.025 });
+    ballBody(o, t, 420 * v, 0.12 * s);
+  } else if (kind === 'set' || kind === 'tip') { // fingertips: ten pads at once, a soft quick pat and a little ring
     const o = outAt(pos, 0.25), k = kind === 'tip' ? 0.75 : 1;
-    burst(o, t, { f: 1600, q: 1.1, peak: 0.42 * k, d: 0.06 });
-    tone(o, t, { f0: 340, f1: 210, glide: 0.05, peak: 0.2 * k, d: 0.06 });
-  } else if (kind === 'block') { // hands against the ball: a hard double slap
+    burst(o, t, { f: 1700 * v, q: 1.1, peak: 0.36 * k, a: 0.001, d: 0.045 });
+    burst(o, t + 0.006, { f: 2400 * v, q: 1.4, peak: 0.14 * k, a: 0.001, d: 0.03 });
+    ballBody(o, t, 520 * v, 0.1 * k, 0.04);
+  } else if (kind === 'block') { // hands against the ball: a hard double slap and a boom
     const o = outAt(pos, 0.35);
-    burst(o, t, { f: 1500, q: 1.1, peak: 0.45 * s, d: 0.05 });
-    burst(o, t + 0.012, { f: 2600, q: 1.5, peak: 0.25 * s, d: 0.04 });
-    tone(o, t, { f0: 210, f1: 90, glide: 0.08, peak: 0.35 * s, d: 0.1 });
-  } else { // spike or serve: the crack of an open hand, a boom underneath; a float serve is a flatter slap
+    burst(o, t, { type: 'highpass', f: 1500, q: 0.8, peak: 0.5 * s, a: 0.001, d: 0.04 });
+    burst(o, t + 0.011, { f: 2700 * v, q: 1.5, peak: 0.26 * s, a: 0.001, d: 0.035 });
+    tone(o, t, { f0: 220 * v, f1: 85, glide: 0.08, peak: 0.36 * s, d: 0.1 });
+    ballBody(o, t, 470 * v, 0.16 * s); gymSlap(o, t, 0.05 * s);
+  } else { // spike or serve: the crack of an open hand, the ball's boom under it; a float serve is a flatter slap
     const flat = kind === 'float', o = outAt(pos, 0.4);
-    burst(o, t, { type: 'highpass', f: flat ? 1400 : 2100, q: 0.7, peak: (flat ? 0.45 : 0.85) * s + 0.1, d: flat ? 0.05 : 0.04 });
-    burst(o, t, { f: 900, q: 0.9, peak: 0.3 * s, d: 0.08 });
-    tone(o, t, { f0: flat ? 190 : 165, f1: 52, glide: 0.12, peak: (flat ? 0.35 : 0.75) * s, d: 0.16 });
+    burst(o, t, { type: 'highpass', f: (flat ? 1500 : 2300) * v, q: 0.7, peak: (flat ? 0.5 : 0.9) * s + 0.1, a: 0.0008, d: flat ? 0.035 : 0.03 }); // the crack
+    burst(o, t + 0.002, { f: 1100 * v, q: 0.9, peak: 0.32 * s, a: 0.001, d: 0.07 });
+    tone(o, t, { f0: (flat ? 200 : 175) * v, f1: 50, glide: 0.12, peak: (flat ? 0.34 : 0.72) * s, d: 0.16 });
+    ballBody(o, t, (flat ? 440 : 400) * v, (flat ? 0.12 : 0.2) * s, 0.06);
+    if (!flat) gymSlap(o, t, 0.07 * s);
   }
 }
 function sfxHit(strength = 0.6, pos = null) { sfxContact(strength >= 0.9 ? 'spike' : 'bump', strength, pos); }
@@ -7147,12 +7223,23 @@ function sfxNet(pos = null) { // the net taking the ball: a dull whump and the c
   burst(o, t, { type: 'lowpass', f: 520, q: 0.7, peak: 1.2, d: 0.28 });
   burst(o, t + 0.02, { f: 3200, q: 2, peak: 0.22, d: 0.2 });
 }
-function sfxWhistle() {
+// a pealess referee's whistle: two chambers a little apart in pitch beating against each other, a breath of air through
+// it, a hard tongued start and a little fall as the breath runs out. A short tweet most of the time, a long one sometimes.
+function sfxWhistle(long = Math.random() < 0.25) {
   if (!audible()) return;
-  const t = actx.currentTime + 0.15, o = actx.createOscillator(), lfo = actx.createOscillator(), lg = actx.createGain(), g = actx.createGain();
-  o.frequency.value = 2900; lfo.frequency.value = 38; lg.gain.value = 120; lfo.connect(lg).connect(o.frequency);
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.13, t + 0.02); g.gain.setValueAtTime(0.13, t + 0.32); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
-  o.connect(g).connect(outAt(null, 0.4, 'whistle')); o.start(t); lfo.start(t); o.stop(t + 0.45); lfo.stop(t + 0.45);
+  const t = actx.currentTime + 0.15, len = long ? rand(0.6, 0.8) : rand(0.28, 0.38), out = outAt(null, 0.4, 'whistle');
+  const g = actx.createGain();
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16, t + 0.012); g.gain.exponentialRampToValueAtTime(0.11, t + 0.06);
+  g.gain.setValueAtTime(0.11, t + len - 0.08); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  const bp = actx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 3000; bp.Q.value = 2.5;
+  g.connect(bp).connect(out);
+  const dry = actx.createGain(); dry.gain.value = 0.6; g.connect(dry).connect(out);
+  for (const [f, a] of [[2780, 1], [3120, 0.8], [5900, 0.12]]) {
+    const o = actx.createOscillator(), og = actx.createGain(); o.type = f > 5000 ? 'sine' : 'triangle'; og.gain.value = a * 0.5;
+    o.frequency.setValueAtTime(f * 1.04, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.03); o.frequency.setValueAtTime(f, t + len - 0.1); o.frequency.exponentialRampToValueAtTime(f * 0.96, t + len);
+    o.connect(og).connect(g); o.start(t); o.stop(t + len + 0.02);
+  }
+  burst(g, t, { f: 3000, q: 1.5, peak: 0.25, a: 0.01, d: len }); // the air
 }
 // thousands of voices on one vowel: a spread of male and female pitches through two formant filters, plus breath
 const VOWELS = { ooh: [[330, 780], [330, 780]], aah: [[760, 1200], [760, 1200]], oohaah: [[330, 780], [780, 1220]], aww: [[720, 1120], [400, 840]], yeah: [[520, 1750], [760, 1250]] };
@@ -7216,44 +7303,72 @@ function crowdReact(kind, level) {
   if (!audible() || now - lastOoh < 1.1) return;
   lastOoh = now; crowdVoice(kind, level); crowdEx = Math.min(1, crowdEx + 0.2);
 }
-// ---- the beach DJ: a synthesised tropical-house loop (Am–F–C–G, steel pan) through the booth's speakers. Like a real beach event,
-// the music plays between rallies and drops away when the ball is served; it ducks under the DJ's voice too.
-const MUSIC_BPM = 112;
-const CHORDS = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]];
+// ---- the beach DJ: a synthesised tropical-house track through the booth's speakers. Like a real beach event, the
+// music plays between rallies and drops away when the ball is served; it ducks under the DJ's voice too.
+// 16 bars that go round: an intro on drums and pads, the hook on a marimba, a lift with an open hat, a breakdown.
+// Am–F–C–G, two bars each, with a sidechain pump (pads and chords duck on every kick) and a ping-pong echo on the lead.
+const MUSIC_BPM = 116;
+const CHORDS = [[57, 60, 64, 67], [53, 57, 60, 64], [48, 52, 55, 59], [55, 59, 62, 65]]; // Am7 Fmaj7 Cmaj7 G7
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 let music = null, speaking = false;
 function musicTick() {
   const want = audible() && BEACH && !paused && state !== 'over';
   if (!music) {
     if (!want) return;
-    music = { bus: actx.createGain(), lp: actx.createBiquadFilter(), next: actx.currentTime + 0.1, step: 0 };
-    music.bus.gain.value = 0.0001; music.lp.type = 'lowpass'; music.lp.frequency.value = 9000; music.bus.connect(music.lp).connect(BUS ? BUS.music : master);
+    const bus = actx.createGain(), lp = actx.createBiquadFilter(), duck = actx.createGain(), dl = actx.createDelay(1), fb = actx.createGain(), dlF = actx.createBiquadFilter(), dlOut = actx.createGain();
+    bus.gain.value = 0.0001; lp.type = 'lowpass'; lp.frequency.value = 9000; bus.connect(lp).connect(BUS ? BUS.music : master);
+    duck.connect(bus);
+    const s16 = 60 / MUSIC_BPM / 4; dl.delayTime.value = s16 * 3; fb.gain.value = 0.35; dlF.type = 'lowpass'; dlF.frequency.value = 2600; dlOut.gain.value = 0.45;
+    dl.connect(dlF).connect(fb).connect(dl); dlF.connect(dlOut).connect(bus);
+    music = { bus, lp, duck, echo: dl, next: actx.currentTime + 0.1, step: 0 };
   }
   const t = actx.currentTime, rally = state === 'rally';
-  music.bus.gain.setTargetAtTime(!want ? 0.0001 : rally ? 0.04 : speaking ? 0.1 : 0.26, t, rally ? 0.25 : 0.7);
-  music.lp.frequency.setTargetAtTime(rally ? 700 : 9000, t, 0.3);
+  music.bus.gain.setTargetAtTime(!want ? 0.0001 : rally ? 0.04 : speaking ? 0.1 : 0.24, t, rally ? 0.25 : 0.7);
+  music.lp.frequency.setTargetAtTime(rally ? 700 : 12000, t, 0.3);
   if (!want) return;
   const s16 = 60 / MUSIC_BPM / 4;
   if (music.next < t) music.next = t + 0.05; // after a pause or a hidden tab: pick up from now
-  while (music.next < t + 0.15) { musicStep(music.step, music.next, s16); music.step = (music.step + 1) % 64; music.next += s16; }
+  while (music.next < t + 0.15) { musicStep(music.step, music.next, s16); music.step = (music.step + 1) % 256; music.next += s16; }
 }
-// tropical house: kick, a shaker on the sixteenths, claves in a 3-3-2, off-beat chord skanks, a round bass and a
-// steel-pan riff (a sine with the pan's bright upper partials) on the A-minor pentatonic over Am-F-C-G
-const RIFF = { 0: 76, 3: 79, 6: 81, 8: 79, 11: 76, 14: 74, 16: 72, 19: 74, 22: 76, 24: 79, 27: 76, 32: 76, 35: 79, 38: 81, 40: 84, 43: 81, 46: 79, 48: 76, 51: 74, 54: 72, 56: 74, 59: 76 };
-function steelPan(b, t, f, v) {
-  tone(b, t, { f0: f * 1.01, f1: f, glide: 0.03, peak: 0.075 * v, a: 0.002, d: 0.42 });
-  tone(b, t, { f0: f * 2, peak: 0.03 * v, a: 0.002, d: 0.18 });
-  tone(b, t, { f0: f * 3.02, peak: 0.014 * v, a: 0.001, d: 0.07 });
+// the hook (A section) and its answer (B), as [sixteenth in two bars, midi note, length in sixteenths]
+const HOOK_A = [[0, 76, 2], [3, 79, 2], [6, 81, 3], [10, 79, 2], [12, 76, 2], [14, 74, 2], [16, 72, 3], [19, 74, 2], [22, 76, 4], [28, 79, 2], [30, 76, 2]];
+const HOOK_B = [[0, 81, 2], [2, 84, 2], [4, 83, 2], [6, 81, 3], [10, 79, 2], [12, 81, 4], [18, 76, 2], [20, 79, 2], [22, 74, 3], [26, 72, 2], [28, 74, 4]];
+function marimba(b, t, f, v, dur) { // a wooden bar: the fundamental and its sharp fourth partial, fast to fade
+  tone(b, t, { f0: f, peak: 0.09 * v, a: 0.002, d: Math.min(0.5, 0.18 + dur * 0.04) });
+  tone(b, t, { f0: f * 3.93, peak: 0.03 * v, a: 0.001, d: 0.05 });
+  tone(b, t, { f0: f * 2, peak: 0.02 * v, a: 0.002, d: 0.12 });
+}
+function musicPad(b, t, notes, dur) { // warm detuned saws through a soft filter
+  const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(900, t); lp.frequency.linearRampToValueAtTime(1500, t + dur * 0.6); lp.Q.value = 0.5;
+  const g = actx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.022, t + 0.3); g.gain.setValueAtTime(0.022, t + dur - 0.2); g.gain.linearRampToValueAtTime(0.0001, t + dur);
+  lp.connect(g).connect(b);
+  for (const n of notes) for (const dt of [-9, 9]) { const o = actx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = mtof(n); o.detune.value = dt; o.connect(lp); o.start(t); o.stop(t + dur + 0.05); }
 }
 function musicStep(i, t, s16) {
-  const b = music.bus, s = i % 16, ch = CHORDS[(i / 16) | 0];
-  if (s % 4 === 0) tone(b, t, { f0: 140, f1: 48, glide: 0.09, peak: 0.5, a: 0.002, d: 0.22 });                          // kick
-  burst(b, t, { type: 'highpass', f: 8000, q: 0.6, peak: s % 2 ? 0.035 : 0.06, d: 0.035 });                                 // shaker
-  if ([0, 3, 6, 10, 12].includes(s)) burst(b, t, { type: 'bandpass', f: 2600, q: 8, peak: 0.12, d: 0.03 });                 // claves
-  if (s === 4 || s === 12) burst(b, t, { type: 'bandpass', f: 1500, q: 0.8, peak: 0.12, d: 0.12 });                         // clap
-  if ([0, 3, 7, 10, 12].includes(s)) tone(b, t, { type: 'triangle', f0: mtof(ch[s === 7 ? 2 : 0] - 24), peak: 0.32, a: 0.006, d: s16 * 1.6 }); // bass
-  if (s % 4 === 2) for (const n of ch) tone(b, t, { type: 'triangle', f0: mtof(n + 12), peak: 0.03, a: 0.003, d: 0.09 });     // skank
-  const r = RIFF[i]; if (r) steelPan(b, t, mtof(r), 1);
+  const m = music, b = m.bus, d = m.duck, s = i % 16, bar = (i / 16) | 0, sec = (bar / 4) | 0, ch = CHORDS[((bar % 8) / 2) | 0];
+  // sections: 0 intro (drums + pads), 1 the hook, 2 the lift (answer + open hat), 3 breakdown (no kick, hook on pads)
+  const kick = sec !== 3, hook = sec === 1 || sec === 2 || (sec === 3 && bar % 4 >= 2);
+  if (kick && s % 4 === 0) { // kick (with a click), and the pump: chords and pads duck under it
+    tone(b, t, { f0: 150, f1: 46, glide: 0.08, peak: 0.55, a: 0.001, d: 0.24 });
+    burst(b, t, { f: 3500, q: 1, peak: 0.05, a: 0.0005, d: 0.008 });
+    d.gain.cancelScheduledValues(t); d.gain.setValueAtTime(0.25, t); d.gain.linearRampToValueAtTime(1, t + s16 * 3);
+  }
+  if (s === 0 && bar % 2 === 0) musicPad(d, t, ch.map((n) => n - 12), s16 * 32);
+  const swing = s % 2 ? s16 * 0.12 : 0; // the shaker swings a little
+  burst(b, t + swing, { type: 'highpass', f: 7500, q: 0.6, peak: s % 2 ? 0.03 : (s % 4 === 2 ? 0.055 : 0.04), d: 0.03 });
+  if (s === 4 || s === 12) { burst(b, t, { type: 'bandpass', f: 1400, q: 0.7, peak: 0.13, d: 0.11 }); burst(b, t + 0.01, { f: 2400, q: 1.2, peak: 0.05, d: 0.05 }); } // clap
+  if ([3, 6, 11, 14].includes(s)) tone(b, t, { f0: s % 2 ? 330 : 247, f1: s % 2 ? 300 : 220, glide: 0.04, peak: 0.06, a: 0.001, d: 0.09 }); // congas
+  if (sec === 2 && s % 4 === 2) burst(b, t, { type: 'highpass', f: 6000, q: 0.5, peak: 0.05, d: 0.16 });  // open hat in the lift
+  if (sec !== 3 && [0, 3, 6, 8, 11, 14].includes(s)) { // bass: a round sub bouncing on the octave
+    const n = ch[0] - 24 + (s === 6 || s === 14 ? 12 : 0);
+    tone(b, t, { type: 'sine', f0: mtof(n), peak: 0.34, a: 0.004, d: s16 * 1.5 });
+    tone(b, t, { type: 'triangle', f0: mtof(n + 12), peak: 0.05, a: 0.004, d: s16 });
+  }
+  if (sec !== 0 && s % 4 === 2) for (const n of ch.slice(0, 3)) tone(d, t, { type: 'triangle', f0: mtof(n + 12), peak: 0.028, a: 0.003, d: 0.1 }); // off-beat chord plucks
+  if (hook) {
+    const ph = i % 32, line = sec === 2 ? HOOK_B : HOOK_A;
+    for (const [at, n, len] of line) if (at === ph) { const f = mtof(sec === 3 ? n - 12 : n); marimba(b, t, f, 1, len); marimba(m.echo, t, f, 0.6, len); }
+  }
 }
 // ---- the DJ on the mic calls the plays (Web Speech): on the beach, in a match, with the sound on
 let micAt = -9;
@@ -7575,7 +7690,7 @@ function step(dt) {
 let last = performance.now();
 function frame(t) {
   requestAnimationFrame(frame);
-  const rawMs = t - last; let rdt = Math.min(0.05, rawMs / 1000); last = t;
+  const rawMs = t - last; let rdt = Math.min(0.05, Math.max(0, rawMs / 1000)); last = t;
   if (LK.open) { lockerFrame(rdt); return; } // the game waits while you're in the Locker room
   gfxMonitor(rawMs);
   pollPad();
@@ -8872,19 +8987,36 @@ async function acctLoad() {
   acctAt = performance.now();
   let a;
   try { const r = await fetch('/api/rally-point/me', { cache: 'no-store', credentials: 'same-origin' }); if (!r.ok) return; a = await r.json(); } catch { return; }
-  ACCT = a && a.signedIn ? { signedIn: true, name: String(a.name || 'Player').slice(0, 40), record: a.record || {}, unconfirmed: a.unconfirmed | 0 } : { signedIn: false };
+  ACCT = a && a.signedIn ? { signedIn: true, name: String(a.name || 'Player').slice(0, 40), record: a.record || {}, unconfirmed: a.unconfirmed | 0,
+    num: Number.isInteger(a.num) && a.num >= 0 && a.num <= 99 ? a.num : null, medals: cleanRealMedals(a.medals) } : { signedIn: false };
   setMatchBall(ME?.ball | 0); // (an unlocked ball comes with the record)
   if (ACCT.signedIn && !acctAdopted) {
     acctAdopted = true; // the account's player and team win over this device's (they follow you from device to device)
     const look = cleanMe(a.look);
     if (look) { ME = look; store.set('rallypoint-me', ME); } else if (ME && ME.on) acctSave({ look: ME });
-    if (ME && ME.on && !ME.name) { const last = String(ACCT.name).trim().split(/\s+/).pop(); const nm = cleanName(last || ''); if (nm) { ME.name = nm; store.set('rallypoint-me', ME); acctSave({ look: ME }); } } // your surname on the back
+    if (ME && fillFromAccount(ME)) { store.set('rallypoint-me', ME); acctSave({ look: ME }); } // your surname on the back, your Fieldday card's number on it
     if (Array.isArray(a.team?.teams) && a.team.teams.length) { TEAMSET = { teams: a.team.teams.slice(0, 2).map((t, i) => (t ? cleanTeam(t, i) : null)) }; store.set('rallypoint-teams', TEAMSET); }
     else if (TEAMSET) acctSave({ team: TEAMSET });
     if (!NET.on && (look || a.team)) { applyTeamKits(); rebuildPlayers(); if (BEACH) updateNameSigns(); updateScorebug(); renderPlayAs(); }
     for (const rep of store.get('rallypoint-reports', [])) sendReport(rep, true);
   }
   renderAcct();
+}
+// signed in, an empty jersey takes your account surname and the number on your Fieldday player card (yours to change)
+const acctSurname = () => cleanName(String(ACCT?.name || '').trim().split(/\s+/).pop() || '');
+function fillFromAccount(m) {
+  if (!ACCT?.signedIn) return false;
+  let changed = false;
+  if (!m.name) { const nm = acctSurname(); if (nm) { m.name = nm; changed = true; } }
+  if (!Number.isInteger(m.num) && ACCT.num != null) { m.num = ACCT.num; changed = true; }
+  return changed;
+}
+// "The Real": medals from Fieldday leagues, as the server sends them (shown as text only)
+const REAL_PLACES = ['gold', 'silver', 'bronze', 'tier_champion'];
+function cleanRealMedals(v) {
+  if (!Array.isArray(v)) return [];
+  const t = (x, n) => (typeof x === 'string' ? x.slice(0, n) : '');
+  return v.slice(0, 60).filter((m) => m && REAL_PLACES.includes(m.placement)).map((m) => ({ placement: m.placement, label: t(m.label, 40), event: t(m.event, 80), team: t(m.team, 60), org: t(m.org, 80), year: Number.isInteger(m.year) ? m.year : null }));
 }
 function acctSave(part) { // debounced: the Locker room and Teams screens save as you go
   if (!ACCT || !ACCT.signedIn) return;
