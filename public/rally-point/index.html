@@ -8185,6 +8185,10 @@ const ROOM_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 NET.id = Math.random().toString(36).slice(2, 10);
 let netCfg = null, netWs = null, netBc = null, netRef = 0, netBeat = null, netSnapAt = 0, netInAt = 0, netLastIn = '', netHelloTimer = null;
 let netRetryT = null, netTries = 0, netSrvAt = 0, netProbeAt = 0, netLobAt = 0, netInfoT = null;
+// the backup route (lib/rally-relay.ts on our server): a stream in, small batched posts out, for networks that can't reach
+// *.supabase.co. NET.via says which one this room is on ('ws' | 'relay'); ?net=relay forces it (testing).
+let netEs = null, netOut = [], netOutT = null;
+const netForceRelay = new URLSearchParams(location.search).get('net') === 'relay';
 const netLocal = new URLSearchParams(location.search).get('net') === 'local';
 async function netConfig() {
   if (netLocal) return { local: true };
@@ -8196,10 +8200,28 @@ async function netConfig() {
   } catch { return null; }
 }
 // open (or re-open) the room's channel; NET.want is the room to stay in, and a socket that drops redials (netRetry)
-function netOpen(code) {
+function relayOpen(code) {
+  return new Promise((resolve, reject) => {
+    if (netEs) { netEs.onerror = null; netEs.close(); }
+    if (netWs) { const w = netWs; netWs = null; w.onclose = null; try { w.close(); } catch {} }
+    const es = netEs = new EventSource(`/api/rally-point/relay?room=${encodeURIComponent(code)}&id=${encodeURIComponent(NET.id)}`);
+    let ok = false;
+    es.onopen = () => { netSrvAt = performance.now(); if (!ok) { ok = true; NET.via = 'relay'; NET.want = code; resolve(); } };
+    es.onmessage = (e) => { netSrvAt = performance.now(); let m; try { m = JSON.parse(e.data); } catch { return; } if (m && m.f !== NET.id) netOnMsg(m); };
+    es.onerror = () => { if (!ok) { es.close(); if (netEs === es) netEs = null; reject(new Error('backup route unreachable')); } }; // (once open, EventSource reconnects by itself)
+    setTimeout(() => { if (!ok) { es.close(); if (netEs === es) netEs = null; reject(new Error('backup route timed out')); } }, 10000);
+  });
+}
+function relayFlush() { // up to 24 messages a post, in order
+  netOutT = null; if (!netOut.length || NET.via !== 'relay') return;
+  const msgs = netOut.splice(0, 24);
+  fetch('/api/rally-point/relay', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ room: NET.want, id: NET.id, msgs }), keepalive: true }).catch(() => {});
+  if (netOut.length) netOutT = setTimeout(relayFlush, 20);
+}
+function netOpen(code, timeoutMs = 15000) {
   return new Promise(async (resolve, reject) => {
     const cfg = await netConfig(); if (!cfg) { reject(new Error('Online play isn’t available here.')); return; }
-    NET.want = code;
+    NET.want = code; NET.via = 'ws';
     if (cfg.local) {
       if (!netBc) { netBc = new BroadcastChannel('rally-' + code); netBc.onmessage = (e) => { if (e.data && e.data.f !== NET.id) netOnMsg(e.data); }; }
       resolve(); return;
@@ -8225,11 +8247,11 @@ function netOpen(code) {
     let sawOpen = false; ws.addEventListener('open', () => { sawOpen = true; });
     ws.onerror = () => fail(sawOpen ? 'dropped while joining' : 'blocked or unreachable');
     ws.onclose = (e) => { if (!opened) fail(`closed (${e.code})`); else if (netWs === ws && NET.want) netRetry(); };
-    setTimeout(() => { if (!settled) { fail(sawOpen ? 'no answer from the server' : 'timed out'); try { ws.close(); } catch {} } }, 15000);
+    setTimeout(() => { if (!settled) { fail(sawOpen ? 'no answer from the server' : 'timed out'); try { ws.close(); } catch {} } }, timeoutMs);
   });
 }
 function netRetry(soon = false) { // redial the room until it answers (or you leave)
-  if (!NET.want || netBc) return;
+  if (!NET.want || netBc || NET.via === 'relay') return; // (the backup route's stream reconnects by itself)
   clearTimeout(netRetryT);
   netRetryT = setTimeout(async () => {
     netRetryT = null; if (!NET.want) return;
@@ -8240,9 +8262,9 @@ function netRedial() { // a socket that's stopped answering (a phone back from s
   if (netWs) { const w = netWs; netWs = null; w.onclose = null; try { w.close(); } catch {} }
   netRetry(true);
 }
-const netLinkUp = () => !!netBc || (!!netWs && netWs.readyState === 1);
+const netLinkUp = () => !!netBc || (!!netWs && netWs.readyState === 1) || (NET.via === 'relay' && !!netEs && netEs.readyState === 1);
 function netWake() { // back in front (or back online): check the line at once
-  if (!NET.want || netBc) return;
+  if (!NET.want || netBc || NET.via === 'relay') return;
   if (!netLinkUp()) { if (!netRetryT || netTries) netRetry(true); return; }
   netProbeAt = performance.now(); netWs.send(JSON.stringify({ topic: 'phoenix', event: 'heartbeat', payload: {}, ref: String(++netRef) }));
 }
@@ -8251,10 +8273,13 @@ addEventListener('online', netWake);
 function netSend(msg) {
   msg.f = NET.id;
   if (netBc) { netBc.postMessage(msg); return; }
+  if (NET.via === 'relay') { netOut.push(msg); if (netOut.length > 120) netOut.shift(); if (msg.t === 'bye') relayFlush(); else if (!netOutT) netOutT = setTimeout(relayFlush, 30); return; }
   if (netWs && netWs.readyState === 1) netWs.send(JSON.stringify({ topic: NET.topic, event: 'broadcast', payload: { type: 'broadcast', event: 'm', payload: msg }, ref: String(++netRef), join_ref: '1' }));
 }
 function netClose() {
-  NET.want = null; clearTimeout(netRetryT); netRetryT = null; netTries = 0;
+  if (NET.via === 'relay' && netOut.length) relayFlush(); // (a last 'bye' still goes)
+  NET.want = null; NET.via = null; clearTimeout(netRetryT); netRetryT = null; netTries = 0;
+  if (netEs) { netEs.onerror = null; netEs.close(); netEs = null; } clearTimeout(netOutT); netOutT = null; netOut = [];
   clearInterval(netBeat); netBeat = null; clearInterval(netHelloTimer); netHelloTimer = null;
   if (netBc) { netBc.close(); netBc = null; }
   if (netWs) { const w = netWs; netWs = null; w.onclose = null; try { w.close(1000); } catch {} }
@@ -8298,11 +8323,17 @@ function openNet() { $('#menu').hidden = true; $('#netMenu').hidden = false; net
 function netButtons(on) { for (const id of ['#netQuick', '#netCreate', '#netJoin', '#netCodeIn']) $(id).disabled = !on; }
 function closeNet() { NET.quickSince = null; quickUI(false); netLeave(); $('#netMenu').hidden = true; $('#menu').hidden = false; $('#netBtn').focus(); }
 // a phone's first try often fails (the network waking up, a switch between wifi and mobile data): try four times
+let netUseRelay = netForceRelay;
 async function netOpenTry(code, what) {
   let err;
-  for (let k = 0; k < 4; k++) {
-    try { await netOpen(code); return; } catch (e) { err = e; console.warn('Rally Point online: connect failed', e.message); }
-    if (k < 3) { netStatus(`${what} (trying again, ${k + 2} of 4)…`); await new Promise((r) => setTimeout(r, 700 * (k + 1))); }
+  const cfg = await netConfig();
+  const plan = cfg?.local ? ['ws', 'ws'] : netUseRelay ? ['relay', 'ws', 'relay'] : ['ws5', 'relay', 'ws', 'relay'];
+  for (let k = 0; k < plan.length; k++) {
+    try {
+      if (plan[k] === 'relay') { await relayOpen(code); netUseRelay = true; } else await netOpen(code, plan[k] === 'ws5' ? 5000 : 15000);
+      return;
+    } catch (e) { err = e; console.warn('Rally Point online: connect failed', plan[k], e.message); }
+    if (k < plan.length - 1) { netStatus(`${what} (trying ${plan[k + 1] === 'relay' ? 'another route' : 'again'}, ${k + 2} of ${plan.length})…`); await new Promise((r) => setTimeout(r, 400 * (k + 1))); }
   }
   // say why, and what usually causes it (the game talks to its server over a WebSocket to *.supabase.co)
   const why = String(err?.message || 'unknown');
