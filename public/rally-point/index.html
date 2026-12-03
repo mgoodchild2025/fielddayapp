@@ -502,6 +502,11 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
       <div class="seg" role="group" aria-labelledby="courtLbl" data-key="court">
         <button id="court-indoor" data-val="indoor">Indoor<small>6 v 6</small></button><button id="court-beach" data-val="beach">Beach<small>2 v 2 on sand</small></button>
       </div>
+    <div class="opt" id="todOpt"><span class="lbl" id="todLbl">Time</span>
+      <div class="seg" role="group" aria-labelledby="todLbl" data-key="tod">
+        <button id="tod-day" data-val="day">Day<small>Midday sun</small></button><button id="tod-sunset" data-val="sunset">Sunset<small>Lights on the pier</small></button>
+      </div>
+    </div>
       <p class="install-hint" id="beachNote" hidden><b>New to the sand?</b> It's two of you against two: three touches a side, and a block counts as one of them. Try the <b>Skyball</b> serve<span class="kb-only"> (4)</span>: underhand, twenty metres up, dropping almost straight down on them.</p>
     </div>
     <div class="opt"><span class="lbl" id="diffLbl">Opponent</span>
@@ -773,7 +778,7 @@ let BEACH = false; // settings.court === 'beach', applied between rallies by app
 let INDOOR_ONLY = [], COURT_EDGE = [], beachVenue = null, indoorEnv = null, beachEnv = null; // filled once the arena is built
 // the beach's sea breeze: a clock in seconds for the palm sway (SWAY_GLSL) and the way it blows (off the sea, far end)
 const WIND = { value: 0 }, WIND_DIR = { value: new THREE.Vector3(0.35, 0, 1).normalize() };
-let BEACH_SEATS = [[], []], BM = null, NAME_SIGNS = [], BEACH_TAPE_MAT = null, CLOUDS = [], BIG_SCREEN = null, WHEEL = null, SKY_LIFE = null; // the chairs players sit in between sets; the ball's mark in the sand
+let BEACH_SEATS = [[], []], BM = null, NAME_SIGNS = [], BEACH_TAPE_MAT = null, CLOUDS = [], BIG_SCREEN = null, WHEEL = null, SKY_LIFE = null, DUSK = false, DUSK_SET = null; // DUSK: the beach at sunset (settings.tod) // the chairs players sit in between sets; the ball's mark in the sand
 const DJ_SPOT = { x: 4.2, z: -12.35 }; // where the beach DJ stands, behind the far end line
 // aSway = (how much of the tree's lean this vertex takes, how far along a frond it is, the tree's phase, the frond's)
 const SWAY_GLSL = `
@@ -819,7 +824,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
-const settings = Object.assign({ court: 'indoor', gfx: 'auto', diff: 'normal', match: 'quick', squad: 'mixed', assist: true, sound: true, zoom: true, replays: true, serveType: 'float', hints: true, pracLevel: 'easy', pracHelp: true }, store.get('rallypoint-settings', {}));
+const settings = Object.assign({ court: 'indoor', tod: 'day', gfx: 'auto', diff: 'normal', match: 'quick', squad: 'mixed', assist: true, sound: true, zoom: true, replays: true, serveType: 'float', hints: true, pracLevel: 'easy', pracHelp: true }, store.get('rallypoint-settings', {}));
 // volume of each kind of sound, 0..1 (the Sound screen); merged so older saved settings pick up new channels
 settings.vol = Object.assign({ master: 1, fx: 1, crowd: 1, whistle: 1, music: 1, voice: 1, ocean: 1 }, settings.vol || {});
 const hot = window.claude?.hot;
@@ -7235,8 +7240,9 @@ function syncControls() {
   });
   document.querySelectorAll('.toggle[data-key]').forEach((t) => t.setAttribute('aria-checked', String(!!settings[t.dataset.key])));
   $('#beachNote').hidden = settings.court !== 'beach' || !!store.get('rallypoint-beach-seen', false); // until your first match on the sand
+  const tod = $('#todOpt'); if (tod) tod.style.display = settings.court === 'beach' ? '' : 'none'; // sunset is a beach thing
   const sum = $('#playSum'); // what Play match will start: court · opponent · length
-  if (sum) sum.textContent = [settings.court === 'beach' ? 'Beach 2 v 2' : 'Indoor 6 v 6', { easy: 'Easy', normal: 'Normal', hard: 'Hard' }[settings.diff] || '', { quick: 'Quick', standard: 'Standard', full: 'Full' }[settings.match] || ''].filter(Boolean).join(' · ');
+  if (sum) sum.textContent = [settings.court === 'beach' ? (settings.tod === 'sunset' ? 'Beach 2 v 2 at sunset' : 'Beach 2 v 2') : 'Indoor 6 v 6', { easy: 'Easy', normal: 'Normal', hard: 'Hard' }[settings.diff] || '', { quick: 'Quick', standard: 'Standard', full: 'Full' }[settings.match] || ''].filter(Boolean).join(' · ');
 }
 document.querySelectorAll('.seg[data-key] button').forEach((b) => b.addEventListener('click', () => {
   const key = b.parentElement.dataset.key, changed = settings[key] !== b.dataset.val;
@@ -7244,6 +7250,7 @@ document.querySelectorAll('.seg[data-key] button').forEach((b) => b.addEventList
   if (key === 'squad' && changed) rebuildPlayers();
   if (key === 'court' && changed) { applyCourt(); if (demo && state !== 'replay') { placeTeams(true); startServe(); } }
   if (key === 'gfx' && changed) applyGfx(...gfxStart());
+  if (key === 'tod' && changed) applyLight();
   if (key === 'pracLevel') renderLearn();
 }));
 document.querySelectorAll('.toggle[data-key]').forEach((t) => t.addEventListener('click', () => {
@@ -9647,6 +9654,29 @@ freezeStatics();
       }
       spinGeo(new THREE.CylinderGeometry(1.0, 1.0, 2.2, 16).rotateX(Math.PI / 2), 0xe63946);
       const spin = new THREE.Mesh(mergeAll(W), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.2 })); base.add(spin);
+      // at sunset the wheel lights up: bulbs round both rims, the inner ring and out along every spoke, turning with it
+      // and running colour patterns (bright enough to bloom)
+      const BUL = [];
+      for (const f of [-1.0, 1.0]) {
+        for (let k = 0; k < 96; k++) { const a = (k / 96) * Math.PI * 2; BUL.push([Math.cos(a) * (R + 0.05), Math.sin(a) * (R + 0.05), f, 1, a]); }
+        for (let k = 0; k < 48; k++) { const a = (k / 48) * Math.PI * 2; BUL.push([Math.cos(a) * R * 0.62, Math.sin(a) * R * 0.62, f, 0.62, a]); }
+        for (let k = 0; k < 16; k++) for (let q = 1; q <= 7; q++) { const a = (k / 16) * Math.PI * 2, r = (q / 8) * R; BUL.push([Math.cos(a) * r, Math.sin(a) * r, f * 1.02, q / 8, a]); }
+      }
+      const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.26, 6, 4), new THREE.MeshBasicMaterial({ toneMapped: false }), BUL.length);
+      BUL.forEach(([x, y, z], k) => bulbs.setMatrixAt(k, new THREE.Matrix4().makeTranslation(x, y, z)));
+      bulbs.setColorAt(0, new THREE.Color()); bulbs.visible = false; bulbs.frustumCulled = false; spin.add(bulbs);
+      const bc = new THREE.Color(); let bT = 0, bAcc = 0;
+      const paintBulbs = (dt) => { // three patterns, eight seconds each: a turning rainbow, waves out along the spokes, a white sparkle chase
+        bT += dt; bAcc += dt; if (bAcc < 0.05) return; bAcc = 0;
+        const mode = Math.floor(bT / 8) % 3;
+        BUL.forEach(([, , , r, a], k) => {
+          if (mode === 0) bc.setHSL(((a / (Math.PI * 2)) + bT * 0.12) % 1, 1, 0.55);
+          else if (mode === 1) { const w = 0.5 + 0.5 * Math.sin(r * 9 - bT * 5); bc.setHSL(0.92 - 0.12 * w, 1, 0.25 + 0.4 * w); }
+          else { const on = ((k * 7 + Math.floor(bT * 14)) % 9) === 0; bc.setRGB(on ? 1 : 0.95, on ? 1 : 0.72, on ? 1 : 0.38).multiplyScalar(on ? 1.4 : 0.55); }
+          bulbs.setColorAt(k, bc.multiplyScalar(4));
+        });
+        bulbs.instanceColor.needsUpdate = true;
+      };
       const gGeo = mergeGeos([ // a gondola: its pivot at the origin, the cabin hanging under it
         new THREE.CylinderGeometry(0.05, 0.05, 1.0, 5).translate(0, -0.5, 0),
         new THREE.CylinderGeometry(0.75, 0.75, 1.2, 10).translate(0, -1.7, 0),
@@ -9658,6 +9688,8 @@ freezeStatics();
       let ang = 0;
       WHEEL = (dt) => {
         ang += dt * 0.06; spin.rotation.z = ang;
+        bulbs.visible = DUSK; gond.material.emissive.setHex(DUSK ? 0x3a2a14 : 0x000000);
+        if (DUSK) paintBulbs(dt);
         for (let k = 0; k < 16; k++) { const a = ang + (k / 16) * Math.PI * 2; gond.setMatrixAt(k, gm.makeTranslation(Math.cos(a) * R, Math.sin(a) * R, 0)); }
         gond.instanceMatrix.needsUpdate = true;
       };
@@ -9778,6 +9810,78 @@ freezeStatics();
       gullBody.instanceMatrix.needsUpdate = gullL.instanceMatrix.needsUpdate = gullR.instanceMatrix.needsUpdate = true;
     };
     SKY_LIFE(0);
+    // ---- sunset (DUSK_SET(on), called by applyLight): the sky dome takes a dusk gradient (orange round a low sun over the
+    // sea in the gap between the headlands, pink away from it, deep blue overhead), the sun sits on the horizon with a
+    // glitter path across the water toward the court, clouds catch the light, and the lamps, festoon lights along the
+    // boardwalk and the wheel's bulbs come on. Its environment map is made the first time it's needed. Returns that map.
+    {
+      const SUN = new V3(-0.12, 0.06, -0.99).normalize(), sh = new V3(SUN.x, 0, SUN.z).normalize();
+      const dayCol = skyGeo.attributes.color.array.slice(), duskCol = new Float32Array(dayCol.length);
+      { const p = new V3(), hz = new THREE.Color(), zen = new THREE.Color(0x2c3a78), pink = new THREE.Color(0xd99aa6), orange = new THREE.Color(0xffa04a), glow = new THREE.Color(0xffe2a6);
+        const pos = skyGeo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          p.fromBufferAttribute(pos, i).normalize();
+          const toward = Math.max(0, new V3(p.x, 0, p.z).normalize().dot(sh)), up = Math.max(0, p.y);
+          hz.copy(pink).lerp(orange, Math.pow(toward, 2.2));
+          const c = hz.clone().lerp(zen, Math.pow(up, 0.5 + toward * 0.4));
+          c.lerp(glow, Math.pow(Math.max(0, p.dot(SUN)), 30) * 0.9);
+          duskCol.set([c.r, c.g, c.b], i * 3);
+        }
+      }
+      // the sun on the horizon: a white-gold core in an orange glow, drawn over the sky and behind the headlands
+      const sunTex = canvasTex(256, 256, (g, w) => { const gr = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+        gr.addColorStop(0, 'rgba(255,252,236,1)'); gr.addColorStop(0.16, 'rgba(255,236,180,1)'); gr.addColorStop(0.22, 'rgba(255,190,110,0.75)'); gr.addColorStop(0.5, 'rgba(255,140,70,0.22)'); gr.addColorStop(1, 'rgba(255,120,60,0)');
+        g.fillStyle = gr; g.fillRect(0, 0, w, w); });
+      const sunSp = new THREE.Sprite(new THREE.SpriteMaterial({ map: sunTex, fog: false, depthWrite: false, transparent: true, toneMapped: false, color: new THREE.Color(1.6, 1.4, 1.2) }));
+      sunSp.scale.set(48, 48, 1); sunSp.position.copy(SUN).multiplyScalar(176); sunSp.visible = false; B.add(sunSp);
+      // the glitter path: streaks of light on the water from the shore out to the sun
+      const glitTex = canvasTex(128, 512, (g, w, h) => { g.clearRect(0, 0, w, h);
+        for (let k = 0; k < 900; k++) { const v = Math.random(), y = Math.pow(v, 0.7) * h, spread = 0.18 + 0.82 * (y / h);
+          const x = w / 2 + (Math.random() - 0.5) * w * spread * 0.9; g.fillStyle = `rgba(255,${200 + Math.random() * 50 | 0},${120 + Math.random() * 60 | 0},${0.25 + Math.random() * 0.6})`; g.fillRect(x, y, 2 + Math.random() * 7, 1 + Math.random() * 1.5); } });
+      const glit = add(new THREE.Mesh(new THREE.PlaneGeometry(26, 110), new THREE.MeshBasicMaterial({ map: glitTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false, color: new THREE.Color(1.3, 1.0, 0.75) })), false, false);
+      glit.rotation.set(-Math.PI / 2, 0, Math.atan2(-sh.x, -sh.z)); glit.position.copy(sh).multiplyScalar(128); glit.position.y = 0.0; glit.visible = false;
+      // lamp light: a bright globe and a soft glow at every boardwalk and pier lamp; festoon lights swagged between the
+      // boardwalk lamp posts. Instanced; on at sunset only.
+      const glowTex = canvasTex(64, 64, (g, w) => { const gr = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+        gr.addColorStop(0, 'rgba(255,230,180,0.9)'); gr.addColorStop(0.35, 'rgba(255,200,130,0.35)'); gr.addColorStop(1, 'rgba(255,180,110,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, w); });
+      const lampPts = [];
+      for (let x = -66; x <= 66; x += 22) lampPts.push(new V3(x, 4.3, 32.5));
+      for (let z = PZ0 - 6; z > PZ1; z -= 12) for (const sd of [-1, 1]) lampPts.push(new V3(PX + sd * (PW / 2 - 0.3), PY + 4.1, z));
+      const DUSK_OBJ = [sunSp, glit];
+      const globes = new THREE.InstancedMesh(new THREE.SphereGeometry(0.25, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.0, 1.4), toneMapped: false }), lampPts.length);
+      lampPts.forEach((p, k) => { globes.setMatrixAt(k, new THREE.Matrix4().makeTranslation(p.x, p.y, p.z));
+        const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); gl.scale.set(3.2, 3.2, 1); gl.position.copy(p); B.add(gl); DUSK_OBJ.push(gl); });
+      B.add(globes); DUSK_OBJ.push(globes);
+      const fest = [];
+      for (let x0 = -66; x0 < 66; x0 += 22) for (let k = 1; k < 18; k++) { const u = k / 18; fest.push(new V3(x0 + u * 22, 3.95 - Math.sin(u * Math.PI) * 0.75, 32.5)); }
+      const FEST = [[2.4, 1.3, 0.5], [2.4, 0.6, 0.5], [0.7, 1.6, 2.2], [1.0, 2.2, 0.8], [2.4, 2.0, 1.3]];
+      const festM = new THREE.InstancedMesh(new THREE.SphereGeometry(0.09, 6, 4), new THREE.MeshBasicMaterial({ toneMapped: false }), fest.length);
+      fest.forEach((p, k) => { festM.setMatrixAt(k, new THREE.Matrix4().makeTranslation(p.x, p.y, p.z)); festM.setColorAt(k, new THREE.Color(...FEST[k % FEST.length])); });
+      festM.frustumCulled = false; B.add(festM); DUSK_OBJ.push(festM);
+      const wire = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new V3(-66, 3.95, 32.5), ...fest, new V3(66, 3.95, 32.5)]), new THREE.LineBasicMaterial({ color: 0x222222 }));
+      B.add(wire); DUSK_OBJ.push(wire);
+      for (const o of DUSK_OBJ) o.visible = false;
+      const seaDay = sea.material.color.getHex();
+      let duskEnv = null;
+      DUSK_SET = (on) => {
+        skyGeo.attributes.color.array.set(on ? duskCol : dayCol); skyGeo.attributes.color.needsUpdate = true;
+        for (const o of DUSK_OBJ) o.visible = on;
+        sea.material.color.setHex(on ? 0x3e4c7c : seaDay);
+        for (const c of CLOUDS) { // clouds toward the sun go gold, the rest pink
+          const f = Math.max(0, new V3(c.position.x, 0, c.position.z).normalize().dot(sh));
+          c.material.color.set(on ? new THREE.Color(0xd7a0b4).lerp(new THREE.Color(0xffc68a), f) : 0xffffff);
+        }
+        if (on && !duskEnv) { // the reflections at sunset: the dusk sky with a low sun in it, over warm sand
+          const env = new THREE.Scene(), g2 = skyGeo.clone();
+          env.add(new THREE.Mesh(g2, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+          const disc = new THREE.Mesh(new THREE.SphereGeometry(10, 16, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffc080).multiplyScalar(14) }));
+          disc.position.copy(SUN).multiplyScalar(170); env.add(disc);
+          const gnd = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshBasicMaterial({ color: 0x9a7458 })); gnd.rotation.x = -Math.PI / 2; env.add(gnd);
+          const pm = new THREE.PMREMGenerator(renderer); duskEnv = pm.fromScene(env, 0.04).texture; pm.dispose(); g2.dispose();
+        }
+        return on ? duskEnv : null;
+      };
+    }
     // the merged meshes
     const vm = add(new THREE.Mesh(mergeAll(V), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide })), false, false); vm.frustumCulled = false;
     const sm = add(new THREE.Mesh(mergeAll(SG), new THREE.MeshStandardMaterial({ map: atlas, roughness: 0.7 })), false, false); sm.frustumCulled = false;
@@ -11021,6 +11125,20 @@ $('#netCopy').addEventListener('click', async () => { try { await navigator.clip
 netConfig().then((c) => { $('#netBtn').hidden = $('#lbBtn').hidden = !c; if (c && !c.local) acctLoad(); });
 setMatchBall(ME?.ball | 0); // your ball in play from the start // only where online play can reach the server (not in the artifact viewer)
 
+// the light for the court and time of day: indoors, the beach at midday, or the beach at sunset (a low warm sun over the
+// sea behind the far end, a dusk sky, and the pier, the Ferris wheel and the boardwalk lit up — DUSK_SET in the venue)
+function applyLight() {
+  DUSK = BEACH && settings.tod === 'sunset';
+  const env = DUSK_SET ? DUSK_SET(DUSK) : null;
+  scene.background.setHex(DUSK ? 0xe6a48c : BEACH ? 0xbfe0f5 : 0x05070d);
+  scene.fog.color.setHex(DUSK ? 0xe8ad92 : BEACH ? 0xcfe6f5 : 0x05070d); scene.fog.near = DUSK ? 95 : BEACH ? 70 : 38; scene.fog.far = BEACH ? 190 : 95;
+  scene.environment = DUSK && env ? env : BEACH ? beachEnv : indoorEnv;
+  if (hemi) { hemi.color.setHex(DUSK ? 0xb894b8 : BEACH ? 0xbfe3ff : 0xdfe8ff); hemi.groundColor.setHex(DUSK ? 0x8a6448 : BEACH ? 0xd9c49a : 0x3a2414); hemi.intensity = DUSK ? 0.78 : BEACH ? 0.9 : 0.35; }
+  sun.color.setHex(DUSK ? 0xffa45c : BEACH ? 0xfff1dc : 0xfff4e6); sun.intensity = DUSK ? 2.6 : BEACH ? 3.3 : 2.6;
+  if (DUSK) sun.position.set(-3, 9, -26); else sun.position.set(BEACH ? -9 : 4, BEACH ? 28 : 26, BEACH ? 13 : 8); // at sunset: low, from the sea
+  faceLight.intensity = DUSK ? 0.95 : 0.55; faceLight.color.setHex(DUSK ? 0xffd6c0 : 0xfff1e6); // into the sun, players' fronts would be in shadow
+  renderer.toneMappingExposure = DUSK ? 1.0 : BEACH ? 0.95 : 0.92;
+}
 function applyCourt() {
   BEACH = settings.court === 'beach';
   HALF_W = BEACH ? 4 : 4.5; HALF_L = BEACH ? 8 : 9;
@@ -11037,12 +11155,7 @@ function applyCourt() {
     t.srv = 0; t.active = null; t.blockPlan = null; t.intendedHitter = null;
   }
   humanPlayer = null;
-  scene.background.setHex(BEACH ? 0xbfe0f5 : 0x05070d);
-  scene.fog.color.setHex(BEACH ? 0xcfe6f5 : 0x05070d); scene.fog.near = BEACH ? 70 : 38; scene.fog.far = BEACH ? 190 : 95;
-  scene.environment = BEACH ? beachEnv : indoorEnv;
-  if (hemi) { hemi.color.setHex(BEACH ? 0xbfe3ff : 0xdfe8ff); hemi.groundColor.setHex(BEACH ? 0xd9c49a : 0x3a2414); hemi.intensity = BEACH ? 0.9 : 0.35; }
-  sun.color.setHex(BEACH ? 0xfff1dc : 0xfff4e6); sun.intensity = BEACH ? 3.3 : 2.6; sun.position.set(BEACH ? -9 : 4, BEACH ? 28 : 26, BEACH ? 13 : 8);
-  renderer.toneMappingExposure = BEACH ? 0.95 : 0.92;
+  applyLight();
   courtVisibility();
   const k = document.querySelector('#menu .kicker'); if (k) k.textContent = BEACH ? 'Beach volleyball · 2 on 2 · on the sand' : 'Arcade volleyball · 6 on 6 · 5-1 system';
   const mix = $('#squad-mixed small'); if (mix) mix.textContent = BEACH ? '1 woman, 1 man' : '3 women, 3 men';
