@@ -3163,7 +3163,9 @@ function setPose(T, e, dir, air) {
   Object.assign(T, { shL: sh, shR: sh, shLz: -0.34 - 0.08 * L + 0.22 * X, shRz: 0.34 + 0.08 * L - 0.22 * X,
     elL: -1.45 - 0.4 * L + 1.4 * X, elR: -1.45 - 0.4 * L + 1.4 * X,
     lean: -0.04 + 0.06 * L + (back ? -0.24 : 0.06) * X, headX: -0.55 - 0.15 * L + (back ? -0.2 : 0.1) * X });
-  if (!air) Object.assign(T, { kneeL: 0.55 + 0.3 * L - 0.5 * X, kneeR: 0.5 + 0.3 * L - 0.46 * X, hipL: -0.4 - 0.25 * L + 0.4 * X, hipR: -0.35 - 0.25 * L + 0.35 * X,
+  // the legs stay nearly straight (a deep crouch put the ball far above the head, so the arms had to be straight to
+  // reach it — no elbow bend): a little give as the ball comes, then up onto the toes with the push
+  if (!air) Object.assign(T, { kneeL: 0.22 + 0.2 * L - 0.2 * X, kneeR: 0.18 + 0.2 * L - 0.16 * X, hipL: -0.18 - 0.14 * L + 0.18 * X, hipR: -0.14 - 0.14 * L + 0.14 * X,
     ankleL: 0.3 * X, ankleR: 0.3 * X });
 }
 // where a congratulating hand goes: between the two right shoulders (raised for a high five, a little below for fists),
@@ -3177,23 +3179,55 @@ function greetPoint(pl, r, h) {
   const a = r.bones['upperarm_' + r.tpl.L].getWorldPosition(new V3()), b = mr.bones['upperarm_' + mr.tpl.L].getWorldPosition(new V3());
   return a.add(b).multiplyScalar(0.5).add(new V3(0, h.kind === 'five' ? 0.42 : -0.12, 0));
 }
-function reachBall(pl, m, r, c, full, P, w, air = true, iters = 2) {
-  const keys = ['shL', 'shLz', 'elL'], h = 0.04;
+function reachBall(pl, m, r, c, full, P, w, air = true, iters = 2, ch = 'L') {
+  const keys = ['sh' + ch, 'sh' + ch + 'z', 'el' + ch], h = 0.04, side = r.tpl[ch];
   for (let it = 0; it < iters; it++) {
     m.g.updateMatrixWorld(true);
-    const p0 = palmOf(r, r.tpl.L).clone(), e = P.clone().sub(p0);
+    const p0 = palmOf(r, side).clone(), e = P.clone().sub(p0);
     if (e.length() < 0.015) break;
-    const J = keys.map((k) => { c[k] += h; applyRig(m, c, true, full); m.g.updateMatrixWorld(true); const d = palmOf(r, r.tpl.L).sub(p0).divideScalar(h); c[k] -= h; return d; });
+    const J = keys.map((k) => { c[k] += h; applyRig(m, c, true, full); m.g.updateMatrixWorld(true); const d = palmOf(r, side).sub(p0).divideScalar(h); c[k] -= h; return d; });
     // y = (J Jᵀ + λ²I)⁻¹ e, then each joint moves by its column · y
     _jm.set(J[0].x, J[1].x, J[2].x, J[0].y, J[1].y, J[2].y, J[0].z, J[1].z, J[2].z);
     _ja3.copy(_jm).multiply(_jm.clone().transpose());
     const el = _ja3.elements; el[0] += 0.02; el[4] += 0.02; el[8] += 0.02;
     _jy.copy(e).applyMatrix3(_ja3.invert());
     keys.forEach((k, i) => { c[k] += clamp(J[i].dot(_jy) * w, -0.3, 0.3); });
-    c.elL = clamp(c.elL, -2.4, 0);
+    c['el' + ch] = clamp(c['el' + ch], -2.4, 0);
     applyRig(m, c, air, full);
   }
 }
+// A set is played with both hands under the ball: they wait in the window above the forehead, come down with the ball
+// as it drops into them (elbows bending), meet it at the contact point, and then push out along the set's path until the
+// arms are long. Each palm is reached for (`reachBall` on each arm) either side of the ball and a little below its
+// centre, from the planned contact point (`act.P`); after contact the hands follow the ball's launch direction.
+const _sAx = new V3(), _sM = new V3();
+function setReach(pl, m, r, c, full) {
+  const act = pl.team.active, air = pl.jumpY > 0.02;
+  let M = null, w = 0;
+  if (act && act.player === pl && !act.done && act.P && (act.type === 'set' || (act.type === 'free' && act.h > 2))) {
+    const tl = act.tc - now;
+    if (tl > 0.45 || tl < -0.05) return false;
+    // the window: hands 8 cm above where they'll meet the ball, then down with it in the last 0.15 s (the give)
+    const drop = SET_WINDOW_UP * smooth01(clamp(tl / 0.15, 0, 1));
+    M = _sM.copy(act.P); M.y -= SET_UNDER - drop;
+    w = smooth01(clamp((0.45 - tl) / 0.15, 0, 1));
+    pl.setM = M.clone(); pl.setDirV = null;
+  } else if (pl.anim.type === 'set' && pl.setM) {
+    const k = now - pl.anim.t0;
+    if (k > 0.4) { pl.setM = null; return false; }
+    if (!pl.setDirV) { const v = velAt(now); pl.setDirV = v.lengthSq() > 1 ? v.normalize() : new V3(0, 1, 0); }
+    // the push: out along the ball's path, as far as the arms go
+    M = _sM.copy(pl.setM).addScaledVector(pl.setDirV, SET_PUSH * smooth01(k / 0.14));
+    w = 1 - smooth01(clamp((k - 0.2) / 0.2, 0, 1));
+  } else return false;
+  if (w < 0.01) return false;
+  m.g.updateMatrixWorld(true);
+  _sAx.copy(r.bones['upperarm_' + r.tpl.R].getWorldPosition(new V3())).sub(r.bones['upperarm_' + r.tpl.L].getWorldPosition(_cq)).setY(0).normalize();
+  const PL = M.clone().addScaledVector(_sAx, -SET_GAP / 2), PR = M.clone().addScaledVector(_sAx, SET_GAP / 2);
+  for (let it = 0; it < 3; it++) { reachBall(pl, m, r, c, full, PL, w, air, 1, 'L'); reachBall(pl, m, r, c, full, PR, w, air, 1, 'R'); }
+  return true;
+}
+const SET_UNDER = 0.13, SET_WINDOW_UP = 0.05, SET_GAP = 0.19, SET_PUSH = 0.45;
 // Clips and technique both bend the knees with their own idea of leg length, so measure where the soles really are
 // and stand the body on the floor whenever the player isn't jumping or diving.
 const _gp = new V3();
@@ -3372,6 +3406,8 @@ function animateActor(pl, dt) {
   if (pl.greetHand && pl.greetW > 0.01 && pl.greetHand.mate.mesh?.rig) reachBall(pl, m, r, c, full, greetPoint(pl, r, pl.greetHand), pl.greetW, pl.jumpY > 0.02, 5);
   if (r.whistle) { const k = now - pl.anim.t0, blow = pl.anim.type === 'whistle' && k > 0.12 && k < 0.75; r.whistle.inMouth.visible = blow; r.whistle.pend.visible = !blow; }
   applyHands(m, c, full ? 1 : clamp(c.lwA, 0, 1));
+  // the set's hands are placed after the fingers and wrists are shaped (they move the palm), then shaped again
+  if (pl.team.idx >= 0 && !pl.dive && setReach(pl, m, r, c, full)) applyHands(m, c, full ? 1 : clamp(c.lwA, 0, 1));
   if (r.tail) swingTail(m, dt);
   if (r.bottle && r.bottle.visible) aimBottle(pl, m, r);
 }
