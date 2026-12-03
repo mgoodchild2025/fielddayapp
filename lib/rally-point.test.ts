@@ -1,5 +1,17 @@
 import { describe, it, expect } from 'vitest'
-import { cleanFinal, cleanLook, cleanStats, cleanTeamSet, isUuid, leaderboardName, rankRows } from './rally-point'
+import { cleanFinal, cleanLook, cleanPractice, cleanStats, cleanTeamSet, isUuid, leaderboardName, rankRows } from './rally-point'
+
+describe('cleanPractice', () => {
+  it('keeps known skill:level bests as whole numbers and drops the rest', () => {
+    expect(cleanPractice({ 'pass:easy': 12.4, 'dig:hard': 1e9, 'spike:normal': -3, 'serve:normal': 'x', 'hack:easy': 5, 'pass:insane': 4 }))
+      .toEqual({ 'pass:easy': 12, 'dig:hard': 9999 })
+  })
+  it('refuses anything but an object', () => {
+    expect(cleanPractice(null)).toBeNull()
+    expect(cleanPractice([1, 2])).toBeNull()
+    expect(cleanPractice({})).toEqual({})
+  })
+})
 
 describe('cleanFinal', () => {
   it('keeps a real result', () => expect(cleanFinal([1, 0, 11, 7])).toEqual([1, 0, 11, 7]))

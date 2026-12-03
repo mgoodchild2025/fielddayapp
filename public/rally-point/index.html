@@ -176,6 +176,15 @@ body.touch #tutNow { left: auto; transform: none; right: calc(14px + env(safe-ar
 .ghost small { display: block; font-size: 12px; font-weight: 500; opacity: .75; letter-spacing: .06em; }
 .hero #learnBtn { white-space: nowrap; padding-inline: 14px; font-size: 18px; line-height: 1.1; }
 body.touch .kb-only { display: none; }
+.skills { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.skills button { min-height: 62px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,.05); font-family: var(--display); font-weight: 800; font-size: 19px; letter-spacing: .06em; text-transform: uppercase; padding: 6px 4px; }
+.skills button small { display: block; font-family: var(--body, inherit); font-size: 12px; font-weight: 600; letter-spacing: .02em; text-transform: none; color: var(--muted); margin-top: 2px; }
+.learn-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.learn-row .play { flex: 1 1 220px; display: flex; flex-direction: column; justify-content: center; align-items: center; line-height: 1.05; padding-block: 8px; }
+.learn-row .play small { font-family: var(--body, inherit); font-size: 13px; font-weight: 600; letter-spacing: .02em; text-transform: none; opacity: .75; margin-top: 3px; }
+.learn-done { font-weight: 700; color: var(--gold); font-size: 14px; }
+#tutStats { margin: 2px 0 0; font-size: 14px; font-weight: 700; color: var(--muted); }
+#tutStats b { color: var(--gold); }
 #keysHint {
   position: absolute; left: calc(16px + env(safe-area-inset-left, 0px)); bottom: calc(18px + env(safe-area-inset-bottom, 0px));
   font-size: 13px; color: var(--muted); line-height: 1.5;
@@ -443,6 +452,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
     <h3 id="tutTitle"><span id="tutTitleText"></span><span id="tutDots" aria-hidden="true"></span></h3>
     <p id="tutText"></p>
     <p id="tutWhy" role="status" aria-live="polite" hidden></p>
+    <p id="tutStats" hidden></p>
   </div>
   <div id="tutNow" hidden aria-hidden="true"></div>
   <div id="keysHint"><b>WASD / arrows</b> move · <b>Space</b> bump, set, block · hold <b>Space</b> to power a spike, release to swing · <b>Shift</b> tip, <b>E</b> roll · hold <b>Space</b> to serve · <b>P</b> pause</div>
@@ -464,7 +474,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
     <div class="hero">
       <button class="play" id="playBtn">Play match<small id="playSum"></small></button>
       <button class="ghost" id="netBtn" hidden>Play online</button>
-      <button class="ghost" id="learnBtn">Learn to play<small>2 minutes</small></button>
+      <button class="ghost" id="learnBtn">Learn &amp; practise<small>lessons · skill drills</small></button>
     </div>
     <p class="install-hint" id="netNote" hidden></p>
     <section class="menu-sec" aria-labelledby="secMatch">
@@ -691,12 +701,31 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
   </div>
 </div>
 
+<div id="learnMenu" class="overlay" hidden>
+  <div class="panel">
+    <div class="kicker">Learn &amp; practise</div>
+    <h2>Practice</h2>
+    <div class="learn-row"><button class="play" id="learnGo">Learn to play<small>6 lessons · 2 minutes</small></button><span class="learn-done" id="learnDone" hidden>✓ Done</span></div>
+    <div class="opt"><span class="lbl" id="skillsLbl">Practise a skill</span>
+      <div class="skills" id="skillBtns" role="group" aria-labelledby="skillsLbl"></div>
+    </div>
+    <div class="opt"><span class="lbl" id="pracLbl">Level</span>
+      <div class="seg" role="group" aria-labelledby="pracLbl" data-key="pracLevel">
+        <button id="prac-easy" data-val="easy">Easy</button><button id="prac-normal" data-val="normal">Normal</button><button id="prac-hard" data-val="hard">Hard</button>
+      </div>
+    </div>
+    <div class="toggles"><button class="toggle" id="pracHelpToggle" role="switch" data-key="pracHelp"><i></i>Slow motion &amp; cues</button></div>
+    <p class="install-hint">A drill repeats until you stop. Your best streak at each level is kept<span id="pracAcct"> on this device</span>.</p>
+    <div class="actions"><button class="ghost" id="learnBack">Back</button></div>
+  </div>
+</div>
+
 <div id="tutDone" class="overlay" hidden>
   <div class="panel">
     <div class="kicker">Learn to play · done</div>
     <h2>You're ready</h2>
     <p class="lede">Pass on the ring, set your hitter, load the swing and let go at the hand, serve in the orange, and go up with their hitter. Now play a match.</p>
-    <div class="actions"><button class="play" id="tutPlay">Play a match</button><button class="ghost" id="tutAgain">Practise again</button><button class="ghost" id="tutMenu">Menu</button></div>
+    <div class="actions"><button class="play" id="tutPlay">Play a match</button><button class="ghost" id="tutAgain">Practise a skill</button><button class="ghost" id="tutMenu">Menu</button></div>
   </div>
 </div>
 
@@ -765,7 +794,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
-const settings = Object.assign({ court: 'indoor', gfx: 'auto', diff: 'normal', match: 'quick', squad: 'mixed', assist: true, sound: true, zoom: true, replays: true, serveType: 'float', hints: true }, store.get('rallypoint-settings', {}));
+const settings = Object.assign({ court: 'indoor', gfx: 'auto', diff: 'normal', match: 'quick', squad: 'mixed', assist: true, sound: true, zoom: true, replays: true, serveType: 'float', hints: true, pracLevel: 'easy', pracHelp: true }, store.get('rallypoint-settings', {}));
 // volume of each kind of sound, 0..1 (the Sound screen); merged so older saved settings pick up new channels
 settings.vol = Object.assign({ master: 1, fx: 1, crowd: 1, whistle: 1, music: 1, voice: 1, ocean: 1 }, settings.vol || {});
 const hot = window.claude?.hot;
@@ -4539,7 +4568,7 @@ const tipSeen = { pass: 0, set: 0, spike: 0, block: 0, serve: 0, free: 0 };
 // ---- Learn to play (TUT): a guided practice, one skill at a time. Each lesson is a drill on the real court that repeats until
 // you've got it; the computer plays every touch except the one being taught, the timing is slowed as the ring closes and a
 // "Now!" pops, and after every third miss the window widens. Last lesson: one point at full speed, no help.
-const TUT = { on: false, i: 0, ok: 0, miss: 0, help: 0, judged: false, spikeSeen: false, cutAt: 0, advance: false, fresh: false, prev: null, popT: 0, blockPress: null };
+const TUT = { on: false, mode: 'learn', skill: null, streak: 0, reps: 0, good: 0, i: 0, ok: 0, miss: 0, help: 0, judged: false, spikeSeen: false, cutAt: 0, advance: false, fresh: false, prev: null, popT: 0, blockPress: null };
 const touchUI = () => document.body.classList.contains('touch');
 const PRESS = () => (touchUI() ? 'Tap' : 'Press Space');
 const HOLD = () => (touchUI() ? 'Hold the button' : 'Hold Space');
@@ -4551,20 +4580,33 @@ const LESSONS = [
   { key: 'block', title: 'Block', need: 1, text: () => `You serve, they attack. When their hitter takes off, ${PRESS().toLowerCase()} to go up with them at the net.` },
   { key: 'point', title: 'Play a point', need: 1, text: () => 'Full speed, no help: every touch is yours. Win one point!' },
 ];
-const lesson = () => LESSONS[TUT.i]?.key;
+// Practice: one skill's drill, over and over, at a level you pick (best streaks kept per skill and level)
+const SKILLS = {
+  pass: { title: 'Pass', text: () => `Their serve is coming to you. ${PRESS()} as the gold ring meets the white circle.` },
+  dig: { title: 'Dig', text: () => `You serve, they attack: get to the spike and ${PRESS().toLowerCase()} as the ring closes.` },
+  set: { title: 'Set', text: () => LESSONS[1].text() },
+  spike: { title: 'Spike', text: () => LESSONS[2].text() },
+  serve: { title: 'Serve', text: () => `Pick a serve${touchUI() ? '' : ' (1 · 2 · 3)'}, ${HOLD().toLowerCase()} and let go in the orange. Gold is perfect.` },
+  block: { title: 'Block', text: () => LESSONS[4].text() },
+};
+const PRACTICE = Object.assign({}, store.get('rallypoint-practice', {})); // "pass:normal" → best streak
+const pracKey = () => `${TUT.skill}:${TUT.level}`;
+const practising = () => TUT.on && TUT.mode === 'practice';
+const tutLearn = () => TUT.on && TUT.mode === 'learn';
+const lesson = () => (TUT.mode === 'practice' ? TUT.skill : LESSONS[TUT.i]?.key);
 // the touches the computer plays for you in a lesson (you only do the skill being taught)
 function tutAuto(a) {
   if (!TUT.on || !a || a.player.team !== home) return false;
   const k = lesson();
-  return k === 'point' ? false : k === 'pass' ? a.type !== 'pass' : k === 'set' ? a.type !== 'set' && a.type !== 'bumpset' : k === 'spike' ? a.type !== 'spike' : true;
+  return k === 'point' ? false : k === 'pass' ? a.type !== 'pass' : k === 'dig' ? !(a.type === 'pass' && TUT.spikeSeen) : k === 'set' ? a.type !== 'set' && a.type !== 'bumpset' : k === 'spike' ? a.type !== 'spike' : true;
 }
 const tutAutoServe = () => TUT.on && lesson() !== 'serve' && lesson() !== 'point';
 // what went wrong on your last touch, for the "Their point" banner (and the lessons)
 let lastMiss = null, lastServeP = null, lastServeType = null, touchNo = 0;
 const noteMiss = (why) => { lastMiss = { t: now, why }; };
 const ball = { p0: new V3(), v0: new V3(), t0: 0, pos: new V3(0, 1, 0), dv: new V3(), inPlay: false, spinAxis: new V3(1, 0, 0), spin: 0, acc: new V3() };
-const diff = () => (TUT.on ? DIFF.easy : DIFF[settings.diff]);
-const W = () => (demo ? 1 : TUT.on ? DIFF.easy.window * (lesson() === 'point' ? 1 : 1 + 0.3 * TUT.help) : diff().window); // the lessons widen it after misses
+const diff = () => (TUT.on ? DIFF[TUT.mode === 'practice' ? TUT.level : 'easy'] : DIFF[settings.diff]);
+const W = () => (demo ? 1 : !TUT.on ? diff().window : TUT.mode === 'practice' ? diff().window : DIFF.easy.window * (lesson() === 'point' ? 1 : 1 + 0.3 * TUT.help)); // the lessons widen it after misses
 const isHuman = (pl) => !demo && (pl === humanPlayer || !!remoteOf(pl));
 // Play as one player (settings.playAs = a roster index, null = the whole team): control stays on that player; teammates
 // play their own touches and serves, and Action while a teammate is about to set calls for the ball
@@ -4708,6 +4750,7 @@ function hitterPower(pl) {
 }
 // One blocker against a quick, a double block on high sets, a triple block on the strongest hitters.
 function planBlock(def, a) {
+  if (TUT.on && def === home && lesson() === 'dig') { def.blockPlan = null; return; } // the dig drill: nobody blocks, you dig
   if (BEACH) {
     const sk = def.idx === 1 && !demo ? diff().block : 0.55, bl = def.players.find((p) => roleOf(p) === 'BLK');
     if (!bl || Math.abs(bl.pos.z) > 3.2) { def.blockPlan = null; return; }
@@ -4849,7 +4892,12 @@ function spikeTarget(team, pl, humanAim) {
     const depth = (st.y > 0.35 ? 8.2 : st.y < -0.35 ? 3.0 : 6.2) * CZ();
     return new V3(tx, BALL_R, opp * depth);
   }
-  if (TUT.on && team === away && lesson() === 'block') return new V3(clamp(pl.pos.x, -3.6, 3.6) * CX(), BALL_R, opp * 6.5 * CZ()); // the block lesson: straight at you
+  if (TUT.on && team === away && lesson() === 'dig') { // at one of your back row, further off them the harder the level
+    const back = home.players.filter((p) => !isFront(p)), t = back[Math.floor(Math.random() * back.length)] || home.players[0];
+    const off = { easy: 0.4, normal: 1.3, hard: 2.4 }[TUT.mode === 'practice' ? TUT.level : 'easy'];
+    return new V3(clamp(t.pos.x + rand(-off, off), -HALF_W + 0.4, HALF_W - 0.4), BALL_R, opp * clamp(Math.abs(t.pos.z) + rand(-off, off * 0.6), 3, HALF_L - 0.5));
+  }
+  if (TUT.on && team === away && lesson() === 'block' && !(practising() && TUT.level === 'hard')) return new V3(clamp(pl.pos.x, -3.6, 3.6) * CX(), BALL_R, opp * 6.5 * CZ()); // the block lesson: straight at you
   const foes = teams[1 - team.idx].players;
   const sk = team.idx === 1 && !demo ? diff().skill : 0.6;
   let best = null, bs = -1;
@@ -5144,7 +5192,7 @@ function tryBlock(x, y, fromIdx) {
   const solid = Math.abs(best.pos.x - x) < 0.4 + 0.12 * (n - 1) && hands.some((pl) => handHeight(pl) >= y + 0.05);
   let r = Math.random();
   if (lastAction.tool) { lastAction.tool = false; if (Math.random() < 0.85) r = solid ? 0.85 : 0.6; } // aimed off the outside hand
-  const tutGive = TUT.on && lesson() === 'block' && hands.some(isHuman); // the block lesson: well-timed hands always get there
+  const tutGive = TUT.on && lesson() === 'block' && hands.some(isHuman) && (tutLearn() || TUT.level === 'easy'); // the block lesson: well-timed hands always get there
   if (!tutGive && r > (solid ? 0.9 + 0.04 * (n - 1) : 0.62 + 0.12 * (n - 1))) return false; // the ball beats the hands
   ball.floatKicks = null;
   const atk = teams[fromIdx];
@@ -5254,6 +5302,7 @@ const SERVES = {
   sky: { label: 'Skyball', back: 0.6, zone: [0.5, 0.88], sweet: [0.66, 0.84] }, // beach only: underhand, 20 m up, drops almost straight down
 };
 let serveSeq = null;
+const pracServeType = () => { const r = Math.random(); return TUT.level === 'hard' ? (r < 0.55 ? 'jump' : 'float') : TUT.level === 'normal' ? (r < 0.6 ? 'float' : 'standing') : 'standing'; };
 function aiServeType() {
   const r = Math.random(), d = demo ? 'normal' : settings.diff;
   if (BEACH && d !== 'easy' && Math.random() < 0.14) return 'sky'; // now and then a skyball on the sand
@@ -5266,7 +5315,7 @@ function startServe() {
   for (const t of teams) { t.active = null; t.blockPlan = null; updateLibero(t); t.formation = serveFormation(t); }
   const team = teams[servingTeam];
   server = playerAtSpot(team, 5);
-  server.serveType = TUT.on ? 'standing' : youServe() && !demo ? (settings.serveType === 'sky' && !BEACH ? 'float' : settings.serveType) : aiServeType(); // no skyball indoors
+  server.serveType = practising() && servingTeam === 1 ? pracServeType() : practising() && youServe() ? (settings.serveType === 'sky' ? 'float' : settings.serveType) : TUT.on ? 'standing' : youServe() && !demo ? (settings.serveType === 'sky' && !BEACH ? 'float' : settings.serveType) : aiServeType(); // no skyball indoors
   touchNo++;
   server.pos.set(2.6 * team.side, 0, team.side * (HALF_L + SERVES[server.serveType].back));
   server.vel.set(0, 0, 0);
@@ -5364,7 +5413,8 @@ function performServe(p, aimX, type = 'standing', from = null) {
 }
 
 function aiServe() {
-  if (TUT.on && lesson() !== 'point') { beginServe('standing', 0.72 + gauss() * 0.015, rand(-2.4, 2.4)); return; } // lessons: a friendly, steady serve
+  if (TUT.on && lesson() !== 'point') { const t = server.serveType || 'standing'; beginServe(t, (t === 'jump' ? 0.75 : 0.72) + gauss() * 0.015, rand(-2.4, 2.4)); return; } // lessons and drills: a steady serve, in
+
   const type = server.serveType;
   const err = (demo ? 0.07 : servingTeam === 1 ? diff().serveErr : 0.07) * (type === 'jump' ? 1.35 : type === 'float' ? 1.1 : type === 'sky' ? 0.8 : 0.9);
   let p = (type === 'jump' ? 0.75 : 0.73) + gauss() * err;
@@ -6371,7 +6421,7 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (state === 'replay' && (e.code === 'Escape' || e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); endReplay(); return; }
   if ((e.code === 'KeyP' || e.code === 'Escape') && !demo && state !== 'over') { togglePause(); return; }
-  if (state === 'serve' && youServe() && !demo && !TUT.on && !serveSeq && !charging && (/^Digit[1-4]$/.test(e.code) || e.code === 'KeyQ')) {
+  if (state === 'serve' && youServe() && !demo && !tutLearn() && !serveSeq && !charging && (/^Digit[1-4]$/.test(e.code) || e.code === 'KeyQ')) {
     const order = BEACH ? ['standing', 'float', 'jump', 'sky'] : ['standing', 'float', 'jump'], i = +e.code.slice(5) - 1;
     if (e.code === 'KeyQ') setServeType(order[(order.indexOf(settings.serveType) + 1) % order.length]); else if (order[i]) setServeType(order[i]);
     return;
@@ -6487,7 +6537,7 @@ function updateHud() {
   if (demo) return;
   const a = home.active;
   let label = 'JUMP', tip = null, idle = true;
-  $('#serveTypes').hidden = TUT.on || !(state === 'serve' && youServe() && !serveSeq && !charging);
+  $('#serveTypes').hidden = tutLearn() || !(state === 'serve' && youServe() && !serveSeq && !charging);
   $('#serve-sky').hidden = !BEACH; // the skyball is a beach serve
   if (state === 'serve' && youServe()) { label = 'SERVE'; tip = 'serve'; idle = false; }
   else if (state === 'rally' && a && !a.done && a.player === humanPlayer) {
@@ -6555,6 +6605,7 @@ document.querySelectorAll('.seg[data-key] button').forEach((b) => b.addEventList
   if (key === 'squad' && changed) rebuildPlayers();
   if (key === 'court' && changed) { applyCourt(); if (demo && state !== 'replay') { placeTeams(true); startServe(); } }
   if (key === 'gfx' && changed) applyGfx(...gfxStart());
+  if (key === 'pracLevel') renderLearn();
 }));
 document.querySelectorAll('.toggle[data-key]').forEach((t) => t.addEventListener('click', () => {
   settings[t.dataset.key] = !settings[t.dataset.key]; store.set('rallypoint-settings', settings); syncControls();
@@ -6563,7 +6614,7 @@ document.querySelectorAll('.toggle[data-key]').forEach((t) => t.addEventListener
 syncControls();
 
 function showMenu() {
-  tutExit(); $('#tutOffer').hidden = true;
+  tutExit(); $('#tutOffer').hidden = true; $('#learnMenu').hidden = true;
   if (replay) { replay = null; $('#replayBadge').hidden = true; bokeh.enabled = false; gradePass.uniforms.uBars.value = 0; }
   demo = true; paused = false; humanPlayer = null;
   $('#hud').hidden = true; $('#menu').hidden = false; $('#endMenu').hidden = true; $('#pauseMenu').hidden = true;
@@ -6638,15 +6689,34 @@ $('#playBtn').addEventListener('click', () => {
   }
   newMatch();
 });
-$('#learnBtn').addEventListener('click', startTutorial);
+$('#learnBtn').addEventListener('click', openLearn);
+$('#learnGo').addEventListener('click', startTutorial);
+$('#learnBack').addEventListener('click', () => { $('#learnMenu').hidden = true; $('#menu').hidden = false; $('#learnBtn').focus({ preventScroll: true }); });
+// the Learn & practise screen: Learn to play, then a button per skill with your best streak at the chosen level
+function openLearn() {
+  $('#menu').hidden = true; $('#learnMenu').hidden = false;
+  renderLearn(); $('#learnGo').focus({ preventScroll: true });
+}
+function renderLearn() {
+  $('#learnDone').hidden = !store.get('rallypoint-tut', null);
+  $('#pracAcct').textContent = ACCT?.signedIn ? ' with your Fieldday account' : ' on this device';
+  const lv = settings.pracLevel || 'easy';
+  $('#skillBtns').replaceChildren(...Object.entries(SKILLS).map(([k, sk]) => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = sk.title;
+    const best = PRACTICE[`${k}:${lv}`] || 0, sm = document.createElement('small'); sm.textContent = best ? `Best ${best} in a row` : 'Not tried yet';
+    b.append(sm); b.setAttribute('aria-label', `${sk.title}: ${sm.textContent}`);
+    b.addEventListener('click', () => startPractice(k)); return b;
+  }));
+}
 $('#tutOfferGo').addEventListener('click', startTutorial);
 $('#tutOfferSkip').addEventListener('click', () => { $('#tutOffer').hidden = true; newMatch(); });
 $('#tutPlay').addEventListener('click', () => { tutExit(); newMatch(); });
-$('#tutAgain').addEventListener('click', startTutorial);
+$('#tutAgain').addEventListener('click', () => { showMenu(); openLearn(); });
 $('#tutMenu').addEventListener('click', showMenu);
 $('#tutExit').addEventListener('click', (e) => { e.currentTarget.blur(); showMenu(); });
-$('#tutSkip').addEventListener('click', (e) => { // on to the next lesson
+$('#tutSkip').addEventListener('click', (e) => { // on to the next lesson (practice: pick another skill)
   e.currentTarget.blur();
+  if (practising()) { tutExit(); showMenu(); openLearn(); return; }
   TUT.advance = true; TUT.judged = true;
   if (state === 'rally') tutCut(); else if (state === 'serve') { charging = false; $('#power').hidden = true; tutNext(); }
 });
@@ -6655,13 +6725,27 @@ $('#tutSkip').addEventListener('click', (e) => { // on to the next lesson
 function startTutorial() {
   audioInit();
   $('#tutOffer').hidden = true; $('#tutDone').hidden = true; $('#menu').hidden = true;
+  $('#learnMenu').hidden = true;
   if (!TUT.on) TUT.prev = { court: settings.court, serveType: settings.serveType }; // put back when you leave
-  Object.assign(TUT, { on: true, i: 0, ok: 0, miss: 0, help: 0, advance: false, fresh: true });
+  Object.assign(TUT, { on: true, mode: 'learn', i: 0, ok: 0, miss: 0, help: 0, advance: false, fresh: true });
   settings.serveType = 'standing'; syncServeUi();
   if (settings.court !== 'indoor') { settings.court = 'indoor'; applyCourt(); } // the lessons are indoors, six a side
   $('#hud').classList.add('tut'); $('#tutCard').hidden = false;
   newMatch(); // (hands over to tutDrill)
   callout('Learn to play', 'c-gold', `Lesson 1 of ${LESSONS.length} · ${LESSONS[0].title}`);
+  tutCard();
+}
+function startPractice(skill) {
+  audioInit();
+  $('#learnMenu').hidden = true; $('#tutDone').hidden = true; $('#menu').hidden = true;
+  if (TUT.on && TUT.prev) settings.serveType = TUT.prev.serveType; // (back from the lessons' standing serve)
+  if (!TUT.on) TUT.prev = { court: settings.court, serveType: settings.serveType };
+  Object.assign(TUT, { on: true, mode: 'practice', skill, level: settings.pracLevel || 'easy', streak: 0, reps: 0, good: 0, ok: 0, miss: 0, help: 0, advance: false, fresh: true });
+  syncServeUi();
+  if (settings.court !== 'indoor') { settings.court = 'indoor'; applyCourt(); }
+  $('#hud').classList.add('tut'); $('#tutCard').hidden = false;
+  newMatch();
+  callout(SKILLS[skill].title, 'c-gold', `Practice · ${TUT.level}`);
   tutCard();
 }
 function tutExit() {
@@ -6676,12 +6760,26 @@ function tutExit() {
   }
 }
 function tutCard(why, good) {
+  const w = $('#tutWhy'), st = $('#tutStats');
+  if (practising()) {
+    const sk = SKILLS[TUT.skill];
+    $('#tutStep').textContent = `Practice · ${{ easy: 'Easy', normal: 'Normal', hard: 'Hard' }[TUT.level]}`;
+    $('#tutTitleText').textContent = sk.title; $('#tutDots').replaceChildren();
+    $('#tutText').textContent = sk.text();
+    w.textContent = why || ''; w.hidden = !why; w.classList.toggle('good', !!good);
+    st.hidden = false; st.replaceChildren();
+    const best = PRACTICE[pracKey()] || 0;
+    for (const [lbl, val] of [['Streak', TUT.streak], ['Best', best], ['Good', `${TUT.good} of ${TUT.reps}`]]) { if (st.childNodes.length) st.append(' · '); st.append(lbl + ' '); const b = document.createElement('b'); b.textContent = val; st.append(b); }
+    $('#tutSkip').textContent = 'Change';
+    return;
+  }
+  st.hidden = true;
   const L = LESSONS[TUT.i]; if (!L) return;
   $('#tutStep').textContent = `Learn to play · ${TUT.i + 1} of ${LESSONS.length}`;
   $('#tutTitleText').textContent = L.title;
   $('#tutDots').replaceChildren(...(L.need > 1 ? Array.from({ length: L.need }, (_, j) => { const d = document.createElement('i'); if (j < TUT.ok) d.className = 'on'; return d; }) : []));
   $('#tutText').textContent = L.text();
-  const w = $('#tutWhy'); w.textContent = why || ''; w.hidden = !why; w.classList.toggle('good', !!good);
+  w.textContent = why || ''; w.hidden = !why; w.classList.toggle('good', !!good);
   $('#tutSkip').textContent = TUT.i === LESSONS.length - 1 ? 'Finish' : 'Skip';
 }
 // one go at the current lesson
@@ -6690,13 +6788,13 @@ function tutDrill() {
   Object.assign(TUT, { judged: false, spikeSeen: false, cutAt: 0, blockPress: null, blockIdeal: null });
   lastMiss = null;
   for (const t of teams) { t.score = 0; t.huddle = null; }
-  servingTeam = k === 'serve' || k === 'block' ? 0 : 1; // they serve to you, except when you're learning to serve (or they need to attack)
+  servingTeam = k === 'serve' || k === 'block' || k === 'dig' ? 0 : 1; // they serve to you, except when you're learning to serve (or they need to attack)
   startServe();
   aiServeAt = now + (TUT.fresh ? 2.6 : 1.2); TUT.fresh = false;
   updateScorebug();
 }
 function tutNext() {
-  if (TUT.advance) {
+  if (TUT.advance && !practising()) {
     Object.assign(TUT, { i: TUT.i + 1, ok: 0, miss: 0, help: 0, advance: false, fresh: true });
     if (TUT.i >= LESSONS.length) { tutFinish(); return; }
     callout(LESSONS[TUT.i].title, 'c-gold', `Lesson ${TUT.i + 1} of ${LESSONS.length}`);
@@ -6713,6 +6811,15 @@ function tutCut() {
 }
 function tutHit(msg) {
   if (TUT.judged) return;
+  if (practising()) {
+    TUT.judged = true; TUT.reps++; TUT.good++; TUT.streak++;
+    const k = pracKey(), nb = TUT.streak > (PRACTICE[k] || 0);
+    if (nb) { PRACTICE[k] = TUT.streak; store.set('rallypoint-practice', PRACTICE); acctSave({ practice: PRACTICE }); }
+    feedback(msg, 'c-gold'); crowdReact('ooh', 0.5);
+    tutCard(nb && TUT.streak > 1 ? `${TUT.streak} in a row · a new best!` : TUT.streak > 1 ? `${TUT.streak} in a row` : msg, true);
+    TUT.cutAt = now + 1.1;
+    return;
+  }
   TUT.judged = true; TUT.ok++;
   feedback(msg, 'c-gold'); crowdReact('ooh', 0.5);
   if (TUT.ok >= LESSONS[TUT.i].need) TUT.advance = true;
@@ -6721,6 +6828,7 @@ function tutHit(msg) {
 }
 function tutMiss(why) {
   if (TUT.judged) return;
+  if (practising()) { TUT.judged = true; TUT.reps++; TUT.streak = 0; tutCard(why); TUT.cutAt = now + 0.9; return; }
   TUT.judged = true; TUT.miss++;
   if (lesson() !== 'point' && TUT.miss % 3 === 0 && TUT.help < 2) { TUT.help++; why += ' · We’ve made the timing easier.'; }
   tutCard(why);
@@ -6769,8 +6877,9 @@ function tutTouch(team, a, q, human) {
     return;
   }
   if (k === 'block') { if (TUT.spikeSeen) tutMiss(blockWhy()); else { TUT.judged = true; TUT.cutAt = now + 0.3; } return; } // (no attack came: go again)
+  if (k === 'dig' && !TUT.spikeSeen) { TUT.judged = true; TUT.cutAt = now + 0.3; return; } // (they didn't attack: go again)
   if (!human) return;
-  if (!({ pass: ['pass'], set: ['set', 'bumpset'], spike: ['spike'] }[k] || []).includes(a.type)) return;
+  if (!({ pass: ['pass'], dig: ['pass'], set: ['set', 'bumpset'], spike: ['spike'] }[k] || []).includes(a.type)) return;
   if (a.type === 'spike' && (a.early || a.late)) tutMiss(a.late ? 'Late: into the net · let go a moment sooner' : 'Early: you could only push it · let go a moment later');
   else if (q === 'perfect' || q === 'good') tutHit(q === 'perfect' ? 'Perfect!' : 'Good!');
   else tutMiss(timingWhy(a));
@@ -6780,7 +6889,8 @@ function tutEnd(winner, reason) {
   const k = lesson();
   if (k === 'point') { if (winner === 0) tutHit('Point won!'); else tutMiss(missWhy(winner, reason) || 'Their point · one more go'); return; }
   if (TUT.judged) return;
-  if (['pass', 'set', 'spike'].includes(k) && lastMiss && now - lastMiss.t < 0.5) { tutMiss(lastMiss.why); return; } // it got to you first
+  if (['pass', 'dig', 'set', 'spike'].includes(k) && lastMiss && now - lastMiss.t < 0.5) { tutMiss(lastMiss.why); return; } // it got to you first
+  if (k === 'dig' && TUT.spikeSeen && winner === 1) { tutMiss(reason === 'stuff' ? 'Blocked · go again' : 'It got past you · go again'); return; }
   if (k === 'serve') { if (winner === 0) tutHit(reason === 'ace' ? 'Ace!' : 'In!'); else tutMiss(serveWhy(reason)); return; }
   if (k === 'block' && TUT.spikeSeen) tutMiss(blockWhy());
   // otherwise nothing to judge (their serve went out…): just go again
@@ -6790,8 +6900,8 @@ function tutTick() {
   if (TUT.cutAt && now >= TUT.cutAt) { TUT.cutAt = 0; if (state === 'rally') tutCut(); }
   const k = lesson();
   let pop = null;
-  if (k && k !== 'point' && state !== 'dead' && !TUT.judged) {
-    const a = home.active, slow = TUT.ok === 0 || TUT.help > 0; // the first good one is learnt slowly; again at full speed
+  if (k && k !== 'point' && state !== 'dead' && !TUT.judged && !(practising() && settings.pracHelp === false)) {
+    const a = home.active, slow = practising() ? settings.pracHelp !== false : TUT.ok === 0 || TUT.help > 0; // lessons: the first good one is learnt slowly; again at full speed
     if (state === 'rally' && a && !a.done && a.player === humanPlayer && !tutAuto(a)) {
       const left = a.tc - now;
       if (a.type === 'spike') {
@@ -6818,7 +6928,7 @@ function tutTick() {
   abtn.classList.toggle('pulse', !el.hidden);
 }
 function tutFinish() {
-  store.set('rallypoint-tut', { done: Date.now() });
+  store.set('rallypoint-tut', { done: Date.now() }); acctSave({ tutorial: true });
   state = 'over'; $('#hud').hidden = true; $('#tutNow').hidden = true; abtn.classList.remove('pulse');
   $('#tutDone').hidden = false;
   crowdCheer(1.2); cheer = 1.2;
@@ -9535,6 +9645,18 @@ async function acctLoad() {
     else if (TEAMSET) acctSave({ team: TEAMSET });
     if (!NET.on && (look || a.team)) { applyTeamKits(); rebuildPlayers(); if (BEACH) updateNameSigns(); updateScorebug(); renderPlayAs(); }
     for (const rep of store.get('rallypoint-reports', [])) sendReport(rep, true);
+    // Learn to play and Practice follow the account: done on any device = done; the higher best of each wins
+    if (a.tutorialDone) { if (!store.get('rallypoint-tut', null)) store.set('rallypoint-tut', { done: Date.now(), fromAccount: true }); }
+    else if (store.get('rallypoint-tut', null)) acctSave({ tutorial: true });
+    const ap = a.practice && typeof a.practice === 'object' ? a.practice : {};
+    let mine = false;
+    for (const k of Object.keys(SKILLS).flatMap((sk) => ['easy', 'normal', 'hard'].map((l) => `${sk}:${l}`))) {
+      const v = Number.isInteger(ap[k]) && ap[k] > 0 ? Math.min(9999, ap[k]) : 0;
+      if (v > (PRACTICE[k] || 0)) PRACTICE[k] = v; else if ((PRACTICE[k] || 0) > v) mine = true;
+    }
+    store.set('rallypoint-practice', PRACTICE);
+    if (mine) acctSave({ practice: PRACTICE });
+    if (!$('#learnMenu').hidden) renderLearn();
   }
   renderAcct();
 }
