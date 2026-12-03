@@ -3157,9 +3157,20 @@ function setPose(T, e, dir, air) {
   if (!air) Object.assign(T, { kneeL: 0.55 + 0.3 * L - 0.5 * X, kneeR: 0.5 + 0.3 * L - 0.46 * X, hipL: -0.4 - 0.25 * L + 0.4 * X, hipR: -0.35 - 0.25 * L + 0.35 * X,
     ankleL: 0.3 * X, ankleR: 0.3 * X });
 }
-function reachBall(pl, m, r, c, full, P, w) {
+// where a congratulating hand goes: between the two right shoulders (raised for a high five, a little below for fists),
+// or on the teammate's backside (behind the pelvis, a touch low)
+function greetPoint(pl, r, h) {
+  const mr = h.mate.mesh.rig;
+  if (h.kind === 'tap') {
+    const P = mr.bones.pelvis.getWorldPosition(new V3());
+    return P.add(new V3(Math.sin(h.mate.yaw), 0, Math.cos(h.mate.yaw)).multiplyScalar(-0.14)).add(new V3(0, -0.06, 0));
+  }
+  const a = r.bones['upperarm_' + r.tpl.L].getWorldPosition(new V3()), b = mr.bones['upperarm_' + mr.tpl.L].getWorldPosition(new V3());
+  return a.add(b).multiplyScalar(0.5).add(new V3(0, h.kind === 'five' ? 0.42 : -0.12, 0));
+}
+function reachBall(pl, m, r, c, full, P, w, air = true, iters = 2) {
   const keys = ['shL', 'shLz', 'elL'], h = 0.04;
-  for (let it = 0; it < 2; it++) {
+  for (let it = 0; it < iters; it++) {
     m.g.updateMatrixWorld(true);
     const p0 = palmOf(r, r.tpl.L).clone(), e = P.clone().sub(p0);
     if (e.length() < 0.015) break;
@@ -3171,7 +3182,7 @@ function reachBall(pl, m, r, c, full, P, w) {
     _jy.copy(e).applyMatrix3(_ja3.invert());
     keys.forEach((k, i) => { c[k] += clamp(J[i].dot(_jy) * w, -0.3, 0.3); });
     c.elL = clamp(c.elL, -2.4, 0);
-    applyRig(m, c, true, full);
+    applyRig(m, c, air, full);
   }
 }
 // Clips and technique both bend the knees with their own idea of leg length, so measure where the soles really are
@@ -3349,6 +3360,7 @@ function animateActor(pl, dt) {
       applyRig(m, c, false, full);
     }
   }
+  if (pl.greetHand && pl.greetW > 0.01 && pl.greetHand.mate.mesh?.rig) reachBall(pl, m, r, c, full, greetPoint(pl, r, pl.greetHand), pl.greetW, pl.jumpY > 0.02, 5);
   if (r.whistle) { const k = now - pl.anim.t0, blow = pl.anim.type === 'whistle' && k > 0.12 && k < 0.75; r.whistle.inMouth.visible = blow; r.whistle.pend.visible = !blow; }
   applyHands(m, c, full ? 1 : clamp(c.lwA, 0, 1));
   if (r.tail) swingTail(m, dt);
@@ -5763,6 +5775,18 @@ function endRally(winner, reason) {
     pl.celPh = Math.random() * 0.25;
     if (pl.jumpT0 < 0) setAnim(pl, W_.huddle ? 'huddle' : 'celebrate');
   }
+  // congratulations: the teammates nearest whoever won the point go over to them — the first for a high five or a fist bump
+  // (returned), a second for a tap on the backside (greetSpot, the greet block in pose, greetPoint in animateActor).
+  // Not after a huddle: everyone has just touched hands.
+  for (const p of teams[0].players.concat(teams[1].players)) p.greet = null;
+  if (!W_.huddle && !demo && reactActor && reactActor.team === W_) {
+    const mates = W_.players.filter((p) => p !== reactActor && p.jumpT0 < 0 && p.anim.type !== 'dive' && hdist(p.pos, reactActor.pos) < 5.5)
+      .sort((a, b) => hdist(a.pos, reactActor.pos) - hdist(b.pos, reactActor.pos)).slice(0, Math.random() < 0.6 ? 2 : 1);
+    mates.forEach((p, i) => {
+      const r = Math.random(), kind = i ? 'tap' : mates.length === 1 && r < 0.2 ? 'tap' : r < 0.6 ? 'five' : 'bump';
+      p.greet = { to: reactActor, kind, t0: now + i * 0.15, hit: null, first: i === 0 };
+    });
+  }
   for (const pl of teams[1 - winner].players) pl.decoy = null;
   for (const pl of W_.players) pl.decoy = null;
   if (W_.huddle || ['ace', 'stuff', 'kill', 'tip'].includes(reason)) benchCheer[winner] = now; // the bench is up on its feet
@@ -5967,6 +5991,25 @@ function perimeterPos(team, pl, atk, bp) {
 }
 const huddleSpot = (team, pl) => { const h = team.huddle, a = (pl.idx / team.players.length) * Math.PI * 2 + 0.3; return new V3(h.c.x + Math.cos(a) * 0.8, 0, h.c.z + Math.sin(a) * 0.8); };
 const inHuddle = (team) => state === 'dead' && team.huddle && now - team.huddle.t0 < 2.4;
+// where a congratulating teammate stands: face to face about 0.7 m out for a high five or a fist bump (their right hands
+// meet between them), or at the player's side and a little behind for a tap on the backside
+function greetSpot(pl) {
+  const g = state === 'dead' ? pl.greet : null; if (!g) return null;
+  const to = g.to, d = new V3(pl.pos.x - to.pos.x, 0, pl.pos.z - to.pos.z);
+  if (d.lengthSq() < 1e-4) d.set(Math.sin(to.yaw), 0, Math.cos(to.yaw)); d.normalize();
+  if (g.kind !== 'tap') return to.pos.clone().addScaledVector(d, 0.72);
+  const f = new V3(Math.sin(to.yaw), 0, Math.cos(to.yaw)), side = new V3(f.z, 0, -f.x); if (side.dot(d) < 0) side.negate();
+  return to.pos.clone().addScaledVector(side, 0.3).addScaledVector(f, -0.42);
+}
+// the teammate giving this player a high five or a fist bump (they hold their hand up for it), if any
+const greeterOf = (pl) => (state === 'dead' ? pl.team.players.find((p) => p.greet && p.greet.to === pl && p.greet.first && p.greet.kind !== 'tap') : null);
+function sfxGreet(kind, pos) { // skin on skin: a sharp slap for a high five, a dull knock for fists, a pat on the shorts
+  if (!audible()) return;
+  const t = actx.currentTime, o = outAt(pos, 0.22), v = rand(0.92, 1.08);
+  if (kind === 'five') { burst(o, t, { f: 1900 * v, q: 0.9, peak: 0.42, a: 0.001, d: 0.05 }); burst(o, t + 0.004, { type: 'lowpass', f: 900 * v, q: 0.7, peak: 0.2, d: 0.04 }); }
+  else if (kind === 'bump') burst(o, t, { type: 'lowpass', f: 650 * v, q: 0.7, peak: 0.24, a: 0.001, d: 0.04 });
+  else burst(o, t, { f: 1250 * v, q: 0.8, peak: 0.28, a: 0.001, d: 0.045 });
+}
 function aiTarget(team, pl) {
   if (state === 'serve' && pl === server) return null;
   if (state === 'break' && pl.rest) {
@@ -5976,6 +6019,8 @@ function aiTarget(team, pl) {
     return T;
   }
   if (inHuddle(team)) return huddleSpot(team, pl);
+  const gs = greetSpot(pl); if (gs) return gs;
+  if (state === 'dead' && team.players.some((p) => p.greet && p.greet.to === pl)) return pl.pos.clone(); // being congratulated: stay for it
   if (state === 'serve' && team.formation) return team.formation.get(pl).clone();
   const a = team.active;
   if (a && a.player === pl && !a.done && !a.letGo && now >= (isHuman(pl) ? a.reactAt - 0.12 : a.reactAt)) {
@@ -6121,6 +6166,8 @@ function updatePlayers(dt) {
     else if (state === 'serve' && team.idx === servingTeam) { fx = 0; fz = -team.side; } // the serving team watches the other side, not its server
     else if (state === 'break') { if (Math.hypot(pl.vel.x, pl.vel.z) > 0.4) { fx = pl.vel.x; fz = pl.vel.z; } else { fx = 0; fz = -team.side; } }
     else if (inHuddle(team)) { fx = team.huddle.c.x - pl.pos.x; fz = team.huddle.c.z - pl.pos.z; }
+    else if (state === 'dead' && pl.greet) { fx = pl.greet.to.pos.x - pl.pos.x; fz = pl.greet.to.pos.z - pl.pos.z; }
+    else if (state === 'dead' && greeterOf(pl)) { const gb = greeterOf(pl); fx = gb.pos.x - pl.pos.x; fz = gb.pos.z - pl.pos.z; }
     else { fx = ball.pos.x - pl.pos.x; fz = ball.pos.z - pl.pos.z; }
     let want = Math.atan2(fx, fz);
     // the setter squares up to the left-side hitter (toward the left antenna, a little toward the net) as the ball arrives,
@@ -6469,6 +6516,26 @@ function pose(pl, dt, team) {
     } break;
     case 'dejected': if (k < 1.8 && !demo) { Object.assign(T, { headX: 0.5, lean: 0.22, shL: 0.05, shR: 0.05, elL: -0.15, elR: -0.15 }); rate = 5; } break;
   }
+  // ---- congratulations (endRally): the right arm goes up for a high five, out for a fist bump, down and back for a tap;
+  // animateActor then puts the hand on the spot (greetPoint). Contact at 0.28 s, let go by 0.75 s.
+  pl.greetW = 0; pl.greetHand = null;
+  const gr = state === 'dead' ? pl.greet : null, gb = state === 'dead' && !gr ? greeterOf(pl) : null, gg = gr || gb?.greet;
+  if (gg) {
+    if (gr && gr.hit == null && now > gr.t0 && NET.role !== 'guest') { // there (or out of time: too far away to reach, they just don't)
+      const d = hdist(pl.pos, greetSpot(pl));
+      if (d < 0.15) gr.hit = now; else if (now - gr.t0 > 1.4) { if (d < 0.3) gr.hit = now; else pl.greet = null; }
+    }
+    const u = gg.hit == null ? -1 : now - gg.hit;
+    if (u >= 0 && u < 0.8) {
+      const kind = gg.kind, up = smooth01(u / 0.28), w = u < 0.28 ? up : u < 0.42 ? 1 : 1 - smooth01((u - 0.42) / 0.33);
+      const [sh, shz, el] = kind === 'five' ? [-2.55, 0.05, -0.35] : kind === 'bump' ? [-1.35, 0.1, -0.6] : [-0.35, 0.25, -0.35];
+      T.shL = lerp(T.shL ?? 0, sh, up); T.shLz = lerp(T.shLz ?? 0, shz, up); T.elL = lerp(T.elL ?? 0, el, up);
+      if (kind === 'tap' && gr) T.lean = lerp(T.lean ?? 0, 0.16, up); // a little lean in to reach
+      pl.greetW = w; pl.greetHand = { kind, mate: gr ? gr.to : gb };
+      rate = Math.max(rate, 20);
+      if (gr && u >= 0.27 && !gr.snd) { gr.snd = true; sfxGreet(kind, pl.pos); }
+    }
+  }
   // are the arms in a platform this frame? (the hand shape can lag into a serve or a roll shot; the hands-together
   // solver must only squeeze a real platform)
   pl.platformOn = T.shLz === 0.42 && T.shRz === -0.42 && T.elL === 0 && T.elR === 0;
@@ -6498,6 +6565,7 @@ function pose(pl, dt, team) {
       serve: k < 0.06 ? 'spikeHit' : 'follow', floatHit: 'floatHit', dive: (k > 0.78 && k < 1.4) || (pl.dive?.pancake && k > 0.1) ? 'palmsDown' : !pl.dive?.pancake && k < 0.78 ? 'platform' : 'flat', celebrate: pl.cel === 'clap' ? 'flat' : 'fist', huddle: 'flat', dejected: 'relaxed', whistle: 'whistle',
       signalL: 'flat', signalR: 'flat', beckonL: 'flat', beckonR: 'flat', flagUp: 'flat', flagDown: 'flat' }[an.type] || hand;
   }
+  if (pl.greetHand) hand = pl.greetHand.kind === 'bump' ? 'fist' : 'flat';
   setHand(T, hand, flagFist);
   pl.handPose = hand;
   T.prot = hand === 'platform' ? 0.2 : 0; // shoulders roll forward to make the platform
@@ -6514,6 +6582,7 @@ function pose(pl, dt, team) {
     ll = cfg[3] >= 0 ? cfg[3] : (pl.appr && (now - pl.appr.t0) / (pl.appr.t1 - pl.appr.t0) > 0.86 ? 0.85 : 0.15);
     if (an.type === 'celebrate' && ['hops', 'pump', 'double'].includes(pl.cel)) { ll = 0.85; ls = 0.8; } // these use the legs
   }
+  if (pl.greetW > 0) { la = Math.max(la, pl.greetW); ls = Math.max(ls, 0.6 * pl.greetW); }
   if (air) ll = 1;
   const landing = pl.landT != null && now - pl.landT < 0.5 && !air && an.type !== 'dive';
   if (landing) ll = Math.min(ll, 0.15);
@@ -9755,7 +9824,8 @@ function snapState(wait) {
     stt: state === 'over' ? { t: stats, p: [...plStats].map(([k, o]) => [...k.split(':').map(Number), o.aces, o.kills, o.blocks, o.perfects]) } : null,
     pl: teams.flatMap((t) => t.roster.map((pl) => [t.idx, pl.idx, +pl.pos.x.toFixed(3), +pl.pos.z.toFixed(3), +pl.vel.x.toFixed(2), +pl.vel.z.toFixed(2), +pl.yaw.toFixed(3),
       +pl.jumpY.toFixed(3), pl.jumpT0, pl.landT ?? null, pl.anim.type, pl.anim.t0, pl.dive ? [pl.dive.t0, ...P(pl.dive.dir), pl.dive.speed, pl.dive.pancake ? 1 : 0] : null,
-      pl.appr ? [pl.appr.t0, pl.appr.t1] : null, pl.cel || null, pl.celPh || 0, pl.hitP ? P(pl.hitP) : null])) };
+      pl.appr ? [pl.appr.t0, pl.appr.t1] : null, pl.cel || null, pl.celPh || 0, pl.hitP ? P(pl.hitP) : null,
+      pl.greet ? [pl.greet.kind, pl.greet.to.idx, pl.greet.t0, pl.greet.hit ?? -1, pl.greet.first ? 1 : 0] : null])) };
 }
 
 // ---- a guest: the host's match from your own end (mirrored when you're on the other team: NET.flip)
@@ -9795,6 +9865,8 @@ function applySnap(s) {
     if (pl.anim.type !== r[10] || Math.abs(pl.anim.t0 - r[11]) > 1e-3) pl.anim = { type: r[10], t0: r[11] };
     pl.dive = r[12] ? { t0: r[12][0], dir: mv(r[12], 1), speed: r[12][4], pancake: !!r[12][5] } : null;
     pl.appr = r[13] ? { t0: r[13][0], t1: r[13][1] } : null; pl.cel = r[14]; pl.celPh = r[15]; pl.hitP = r[16] ? mv(r[16]) : null;
+    const g = r[17], gto = Array.isArray(g) && ['five', 'bump', 'tap'].includes(g[0]) ? T(r[0]).roster[g[1] | 0] : null; // a congratulation (the host decides when hands meet)
+    pl.greet = gto ? { kind: g[0], to: gto, t0: +g[2] || 0, hit: g[3] >= 0 ? +g[3] : null, first: !!g[4], snd: pl.greet?.snd && pl.greet.hit === (g[3] >= 0 ? +g[3] : null) } : null;
   }
   for (const k of [0, 1]) { // k: the host's team index
     const team = T(k), a = s.ac[k], prev = team.active;
