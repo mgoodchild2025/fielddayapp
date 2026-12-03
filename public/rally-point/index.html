@@ -3145,8 +3145,8 @@ function lookAtBall(pl, m, r, c, full) {
   }
 }
 // the spike, as three poses the arm moves through: drawn back, at the ball, and the follow-through
-const SPIKE_BOW = { shL: -2.45, shLz: -0.75, elL: -2.0, shR: -2.95, shRz: 0.05, elR: -0.15, twist: -1.0, spine: -0.26, lean: -0.08, headX: -0.5, bodyYaw: -0.42, kneeL: 0.8, kneeR: 0.5, hipL: -0.35, hipR: -0.15 };
-const SPIKE_WHIP = { shL: -2.74, shLz: -0.08, elL: -0.03, shR: -1.1, shRz: 0.35, elR: -1.3, twist: 0.5, spine: 0.06, lean: 0.12, headX: -0.45, bodyYaw: 0.1, kneeL: 0.55, kneeR: 0.4, hipL: -0.3, hipR: -0.2 };
+const SPIKE_BOW = { shL: -2.45, shLz: -0.75, elL: -2.0, shR: -2.95, shRz: 0.05, elR: -0.15, twist: -1.0, spine: -0.26, lean: -0.08, headX: -0.5, bodyYaw: -0.42, kneeL: 1.45, kneeR: 1.2, hipL: 0.22, hipR: 0.1 }; // legs bent back behind (a bow through the whole body)
+const SPIKE_WHIP = { shL: -2.74, shLz: -0.08, elL: -0.03, shR: -1.1, shRz: 0.35, elR: -1.3, twist: 0.5, spine: 0.06, lean: 0.12, headX: -0.45, bodyYaw: 0.1, kneeL: 0.12, kneeR: 0.22, hipL: -0.5, hipR: -0.35 }; // legs snap through straight and forward as the arm strikes
 const SPIKE_FOLLOW = { shL: -0.5, shLz: 0.6, elL: -0.35, shR: -0.35, shRz: 0.1, elR: -1.35, twist: 1.0, spine: 0.36, lean: 0.5, headX: 0.35, bodyYaw: 0.45, kneeL: 0.55, kneeR: 0.4, hipL: -0.3, hipR: -0.2 };
 function lerpPose(T, A, B, u) { for (const k in B) T[k] = lerp(A[k] ?? B[k], B[k], u); }
 // The hitting hand onto the ball at contact: damped least-squares steps on the hitting arm (shoulder forward,
@@ -6212,6 +6212,7 @@ function divePitch(k) {
   return [0, 0];
 }
 const legHeight = (h, k) => HIP_DROP + L_THIGH * Math.cos(h) + L_SHIN * Math.cos(h + k) + FOOT;
+const STAND_PY = legHeight(0, 0.08); // the pelvis over straight legs
 const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 // Builds a target pose for every joint, then eases the body towards it, so actions blend instead of snapping.
 function pose(pl, dt, team) {
@@ -6328,6 +6329,7 @@ function pose(pl, dt, team) {
         const si = spikeIn(pl), u = si >= 0.13 ? 0 : Math.pow(1 - si / 0.13, 1.6);
         lerpPose(T, SPIKE_BOW, SPIKE_WHIP, u);
         rate = u > 0 ? 160 : 36;
+        if (air) pyOverride = STAND_PY; // folded legs hang under the body; they mustn't lower it
       }
     } break;
     case 'roll': if (k < 0.5) {
