@@ -57,16 +57,18 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 /* broadcast score bug: two stacked team rows, angled plates */
 #scorebug {
   position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); left: calc(12px + env(safe-area-inset-left, 0px));
-  display: grid; gap: 3px; font-family: var(--display); font-weight: 800; text-transform: uppercase; white-space: nowrap;
+  display: grid; grid-template-columns: repeat(6, auto); row-gap: 3px; font-family: var(--display); font-weight: 800; text-transform: uppercase; white-space: nowrap;
   filter: drop-shadow(0 6px 14px rgba(0,0,0,.5)); transform-origin: top left;
 }
-.sb-row { display: flex; align-items: stretch; height: 34px; }
+/* the two rows share one grid, so a long name widens both name plates and the numbers stay lined up */
+.sb-row { display: contents; }
+.sb-row > span { height: 34px; }
 .sb-chev { width: 34px; background: repeating-linear-gradient(115deg, #0b0e16 0 7px, #1b2030 7px 12px); clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%); }
 .sb-flag { width: 46px; position: relative; overflow: hidden; }
 .home .sb-flag { background: linear-gradient(115deg, var(--home) 0 55%, #141518 55% 100%); }
 .away .sb-flag { background: linear-gradient(115deg, var(--away) 0 55%, #0d1f4a 55% 100%); }
 .sb-flag::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,0) 55%); }
-.sb-code { width: 70px; display: grid; place-items: center; background: linear-gradient(180deg, #ffd95c, #e8b62a); color: #15120a; font-size: 19px; letter-spacing: .06em; }
+.sb-code { min-width: 70px; max-width: 220px; box-sizing: border-box; padding: 0 12px; line-height: 34px; overflow: hidden; text-overflow: ellipsis; background: linear-gradient(180deg, #ffd95c, #e8b62a); color: #15120a; font-size: 17px; letter-spacing: .04em; }
 .sb-serve { width: 10px; background: #0d111b; display: grid; place-items: center; }
 .sb-serve::after { content: ""; width: 6px; height: 18px; border-radius: 2px; background: var(--gold); opacity: 0; transition: opacity .25s; }
 .sb-serve.on::after { opacity: 1; }
@@ -75,7 +77,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
   clip-path: polygon(16% 0, 100% 0, 84% 100%, 0 100%); font-variant-numeric: tabular-nums; }
 .sb-pts.bump { animation: sbBump .5s cubic-bezier(.2,.9,.2,1); }
 @keyframes sbBump { 0% { filter: brightness(1.8); transform: scale(1.12); } 100% { filter: none; transform: none; } }
-.sb-info { justify-self: start; margin-left: 34px; padding: 3px 12px; background: rgba(9,13,30,.88); color: var(--muted); font-size: 12px; letter-spacing: .14em; clip-path: polygon(0 0, 100% 0, 94% 100%, 0 100%); }
+.sb-info { grid-column: 1 / -1; justify-self: start; margin-left: 34px; padding: 3px 12px; background: rgba(9,13,30,.88); color: var(--muted); font-size: 12px; letter-spacing: .14em; clip-path: polygon(0 0, 100% 0, 94% 100%, 0 100%); }
 @media (max-width: 560px) { #scorebug { transform: scale(.8); } }
 /* replay stinger: brand slabs sweep across the screen, the logo plate flashes, then they sweep off */
 #stinger { position: fixed; inset: 0; pointer-events: none; z-index: 30; overflow: hidden; visibility: hidden; }
@@ -1888,7 +1890,16 @@ let TEAMSET = store.get('rallypoint-teams', null); // { teams: [{ name, kit, pla
 const teamSet = (t) => TEAMSET?.teams?.[t.idx ?? t];
 const teamName = (t) => teamSet(t)?.name || DEFAULT_TEAM[t.idx ?? t].name;
 const spokenName = (n) => n.split(/(\s+|-)/).map((w) => w.charAt(0) + w.slice(1).toLowerCase()).join('');
-const teamCode = (t) => (teamName(t).replace(/[^\p{L}\p{N}]/gu, '').slice(0, 3) || ['YOU', 'CPU'][t.idx ?? t]).toUpperCase();
+// the scorebug's name for a team: the name it was given; a beach pair, or a friend online, with no name of its own goes
+// by its players ("LEE / SILVA", "Sam L."); otherwise the stock name
+const STOCK_TEAM_NAMES = new Set([...DEFAULT_TEAM.map((d) => d.name), 'FRIENDS']);
+function boardName(t) {
+  const n = teamName(t);
+  if (!STOCK_TEAM_NAMES.has(n)) return n;
+  if (NET.on && NET.seats) { const who = NET.seats.filter((x) => (NET.flip ? 1 - x.team : x.team) === t.idx).map((x) => x.nm); if (who.length) return who.join(' & '); }
+  if (BEACH && t.players?.length) return t.players.map((p) => nameOf(t, p.idx)).join(' / ');
+  return n;
+}
 const kitOf = (t) => KITS.find((k) => k.id === (teamSet(t)?.kit || DEFAULT_TEAM[t.idx ?? t].kit)) || KITS[0];
 // a roster place's own name and number (the Teams screen), and the name and number it plays under: your player's place
 // on your team uses the name and number you set in the Locker room (ME.name / ME.num, or the draft while it's open).
@@ -3643,28 +3654,61 @@ const venue = {};
     const hang = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 6.0, 4), steel); hang.position.set(0, 3.1, 0); arr.add(hang);
     scene.add(arr);
   }
-  // a cable camera over the court: four lines from the roof corners to a camera pod that drifts across the play
+  // a camera drone: no cables. It hovers over the side stands on the far half (beside the court in the main shot, never
+  // over it), and when it changes sides it climbs over the far end, above the top of the frame. It follows the ball with
+  // its gimbal, leans into its moves and blinks its lights. venue.drone(t, side, look): side = home.side (it stays on
+  // the half away from your camera, and flies round when the teams switch ends).
   {
-    const g = new THREE.Group(); g.name = 'cablecam';
-    const podMat = new THREE.MeshStandardMaterial({ color: 0x1b1e25, roughness: 0.5, metalness: 0.4 });
-    const pod = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.32, 0.5), podMat); pod.add(body);
-    const gimbal = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 8), podMat); gimbal.position.y = -0.26; pod.add(gimbal);
-    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.16, 10), new THREE.MeshStandardMaterial({ color: 0x0a0a0c, roughness: 0.2, metalness: 0.6 }));
-    lens.rotation.x = Math.PI / 2; lens.position.set(0, -0.28, 0.14); pod.add(lens);
-    const tally = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 4), new THREE.MeshBasicMaterial({ color: 0xff2a2a, toneMapped: false })); tally.position.set(0.18, 0.1, 0.25); pod.add(tally);
-    g.add(pod);
-    const cableM = new THREE.MeshBasicMaterial({ color: 0x0e0f12 });
-    const anchors = [[-20, 21, -24], [20, 21, -24], [-20, 21, 26], [20, 21, 26]].map(([x, y, z]) => new V3(x, y, z));
-    const cables = anchors.map(() => { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1, 4), cableM); g.add(c); return c; });
-    scene.add(g);
-    const up = new V3(0, 1, 0), d = new V3();
-    venue.cablecam = (t) => {
-      pod.position.set(Math.sin(t * 0.071) * 3.2, 8.6 + Math.sin(t * 0.13) * 0.5, Math.sin(t * 0.047 + 1) * 5.5);
-      pod.rotation.y = Math.sin(t * 0.09) * 0.6;
-      anchors.forEach((a, i) => { d.copy(a).sub(pod.position); const c = cables[i]; c.position.copy(pod.position).addScaledVector(d, 0.5); c.scale.y = d.length(); c.quaternion.setFromUnitVectors(up, d.normalize()); });
+    const g = new THREE.Group(); g.name = 'drone';
+    const shell = new THREE.MeshStandardMaterial({ color: 0xe9ebef, roughness: 0.4, metalness: 0.1 }); // white, so it reads against a dark crowd
+    const dark = new THREE.MeshStandardMaterial({ color: 0x2c2f36, roughness: 0.55, metalness: 0.3 });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.46), shell); g.add(body);
+    const top = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), shell); top.scale.set(1, 0.45, 1.3); top.position.y = 0.05; g.add(top);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.345, 0.025, 0.3), new THREE.MeshStandardMaterial({ color: 0xff8a00, roughness: 0.5 })); stripe.position.y = 0.02; g.add(stripe);
+    const props = [];
+    const bladeM = new THREE.MeshStandardMaterial({ color: 0x111215, roughness: 0.5 });
+    const blurM = new THREE.MeshBasicMaterial({ color: 0x9aa3b2, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide });
+    for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+      const ax = sx * 0.36, az = sz * 0.36;
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.035, 0.5), dark); arm.position.set(ax / 2, 0, az / 2); arm.rotation.y = Math.atan2(ax, az); g.add(arm);
+      const motor = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.07, 10), dark); motor.position.set(ax, 0.03, az); g.add(motor);
+      const prop = new THREE.Group(); prop.position.set(ax, 0.075, az);
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.006, 0.035), bladeM); prop.add(blade);
+      const blur = new THREE.Mesh(new THREE.CircleGeometry(0.2, 20), blurM); blur.rotation.x = -Math.PI / 2; prop.add(blur);
+      prop.userData.dir = sx * sz; g.add(prop); props.push(prop);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.16, 4), dark); leg.position.set(ax * 0.55, -0.11, az * 0.55); g.add(leg);
+    }
+    const gimbal = new THREE.Group(); gimbal.position.set(0, -0.1, 0.16); g.add(gimbal);
+    gimbal.add(new THREE.Mesh(new THREE.SphereGeometry(0.065, 12, 8), dark));
+    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.06, 10), new THREE.MeshStandardMaterial({ color: 0x05060a, roughness: 0.15, metalness: 0.8 }));
+    lens.rotation.x = Math.PI / 2; lens.position.z = 0.055; gimbal.add(lens);
+    const lamp = (c, x, z) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 4), new THREE.MeshBasicMaterial({ color: c, toneMapped: false })); m.position.set(x, 0.0, z); g.add(m); return m; };
+    const navR = lamp(0xff2a2a, -0.36, 0.38), navG = lamp(0x2aff6a, 0.36, 0.38), strobe = lamp(0xffffff, 0, -0.25);
+    g.scale.setScalar(1.3); scene.add(g); // a touch over life size, so it reads from the main camera
+    let side = 1, last = 0;
+    const prev = new V3(), vel = new V3(), aim = new V3(0, 1, 0), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ');
+    venue.drone = (t, S = 1, look) => {
+      const dt = clamp(t - last, 0, 0.1); last = t;
+      side += (S - side) * Math.min(1, dt * 0.6); // the teams switched ends: fly round to the new far half
+      const sx = clamp(Math.sin(t * 0.045) * 1.7, -1, 1); // dwells beside one sideline, then crosses over the far end
+      const cross = 1 - Math.abs(sx);
+      const sw = 1 - Math.abs(side); // mid-switch: it goes past the net out over the side stands, never across the court
+      const x = lerp(sx * 10.5 + Math.sin(t * 0.21) * 0.6, (sx < 0 ? -1 : 1) * 12, sw);
+      const z = -side * (6 + Math.sin(t * 0.08) * 2.2 + cross * 9);
+      const y = 7.2 + cross * 4.5 + sw * 2 + Math.sin(t * 0.37) * 0.25 + Math.sin(t * 1.9) * 0.04;
+      prev.copy(g.position); g.position.set(x, y, z);
+      if (dt > 0) vel.lerp(prev.sub(g.position).multiplyScalar(-1 / dt), Math.min(1, dt * 3));
+      // face the court, lean into the move (a quad tilts toward where it's going)
+      const yaw = Math.atan2(-x, -z);
+      const fx = Math.sin(yaw), fz = Math.cos(yaw);
+      const fwd = vel.x * fx + vel.z * fz, rgt = vel.x * fz - vel.z * fx;
+      e.set(clamp(fwd * 0.12, -0.3, 0.3), yaw, clamp(-rgt * 0.12, -0.3, 0.3)); g.quaternion.setFromEuler(e);
+      if (look) { aim.lerp(look, Math.min(1, dt * 4)); gimbal.lookAt(aim); } // gimbal follows the ball
+      for (const p of props) p.rotation.y += p.userData.dir * dt * 60;
+      const blink = (t % 1.2) < 0.06;
+      strobe.visible = blink; navR.visible = navG.visible = (t % 2) < 1.6;
     };
-    venue.cablecam(0);
+    venue.drone(0);
   }
 
   // simple seated figures for people who sit on the floor (photographers), built from the crowd's shapes
@@ -6493,7 +6537,7 @@ function updateScorebug() {
   $('#homeSets').textContent = home.sets; $('#awaySets').textContent = away.sets;
   for (const t of teams) { // team codes and kit colours from the Teams screen
     const row = $(t.idx ? '#scorebug .away' : '#scorebug .home'), k = kitOf(t);
-    row.querySelector('.sb-code').textContent = teamCode(t);
+    const nm = boardName(t), cell = row.querySelector('.sb-code'); if (cell.textContent !== nm) { cell.textContent = nm; cell.title = nm; }
     row.querySelector('.sb-flag').style.background = t.kitFlag ? `center / cover no-repeat url(${flagUrl(t.kitFlag)})` // the team's country
       : `linear-gradient(115deg, ${'#' + k.j.toString(16).padStart(6, '0')} 0 55%, ${'#' + (k.t ?? k.s).toString(16).padStart(6, '0')} 55% 100%)`;
   }
@@ -8208,7 +8252,7 @@ function updateTags() {
   } // (no role bubbles before the serve: taken out on request; the hitter choices above stay, they're how you aim a set)
 }
 function updateVisuals(dt) {
-  venue.cablecam?.(performance.now() / 1000);
+  venue.drone?.(performance.now() / 1000, home.side, ball.pos);
   updateTags();
   if (state === 'serve' && server) {
     // held still until the toss; a topspin server's toss turns over gently, a float toss doesn't turn at all
