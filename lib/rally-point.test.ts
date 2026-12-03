@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { cleanFinal, cleanLook, cleanPractice, cleanStats, cleanTeamSet, isUuid, leaderboardName, rankRows } from './rally-point'
+import { cleanFinal, cleanLook, cleanPractice, cleanStats, cleanTeamSet, fielddayRoster, isUuid, jerseyNumber, leaderboardName, rankRows } from './rally-point'
 
 describe('cleanPractice', () => {
   it('keeps known skill:level bests as whole numbers and drops the rest', () => {
@@ -76,5 +76,52 @@ describe('rankRows', () => {
       { user_id: 'c', wins: 5, losses: 2, matches: 7 },
     ])
     expect(r.map((x) => x.rank)).toEqual([1, 1, 3])
+  })
+})
+
+describe('cleanTeamSet saved teams', () => {
+  const team = (name: string) => ({ name, kit: 'royal', country: null, players: [{ name: 'LEE', num: 7 }] })
+  it('keeps up to eight named saved teams', () => {
+    const out = cleanTeamSet({ teams: [team('A'), team('B')], saved: Array.from({ length: 10 }, (_, i) => team(`T${i}`)) })
+    expect(out?.saved).toHaveLength(8)
+    expect(out?.saved?.[0]).toEqual({ name: 'T0', kit: 'royal', country: null, players: [{ name: 'LEE', num: 7 }] })
+  })
+  it('drops unnamed or malformed saved teams', () => {
+    expect(cleanTeamSet({ teams: [], saved: [team(''), 'x', null, team('OK')] })?.saved).toEqual([team('OK')])
+  })
+  it('leaves saved out when none were sent', () => {
+    expect(cleanTeamSet({ teams: [team('A')] })).not.toHaveProperty('saved')
+  })
+})
+
+describe('cleanPractice variants', () => {
+  it('keeps the tip, roll and curving serve drills', () => {
+    expect(cleanPractice({ 'tip:easy': 3, 'roll:hard': 2, 'curve:normal': 5, 'smash:easy': 4 })).toEqual({ 'tip:easy': 3, 'roll:hard': 2, 'curve:normal': 5 })
+  })
+})
+
+describe('jerseyNumber', () => {
+  it('takes whole numbers 0-99 only', () => {
+    expect(jerseyNumber('7')).toBe(7)
+    expect(jerseyNumber(' 23 ')).toBe(23)
+    expect(jerseyNumber('100')).toBeNull()
+    expect(jerseyNumber('7a')).toBeNull()
+    expect(jerseyNumber(null)).toBeNull()
+  })
+})
+
+describe('fielddayRoster', () => {
+  const names = new Map<string, string | null>([['u1', 'Sam Lee'], ['u2', 'Jo Park'], ['u3', 'Ava Stone'], ['u4', null]])
+  const numbers = new Map<string, string | null>([['u1', '7'], ['u3', 'ten']])
+  it('captain first, coaches out, short names, card numbers, you marked', () => {
+    const out = fielddayRoster([
+      { user_id: 'u3', role: 'player' }, { user_id: 'u2', role: 'coach' }, { user_id: 'u1', role: 'captain' },
+      { user_id: null, role: 'player' }, { user_id: 'u4', role: 'player' }, { user_id: 'u3', role: 'player' },
+    ], names, numbers, 'u3')
+    expect(out).toEqual([
+      { name: 'Sam L.', num: 7, you: false },
+      { name: 'Ava S.', num: null, you: true },
+      { name: 'Player', num: null, you: false },
+    ])
   })
 })

@@ -8,7 +8,8 @@ export type RallyFinal = [number, number, number, number] // sets team 0, sets t
 export type RallyStats = { aces: number; kills: number; blocks: number; perfects: number }
 
 const LOOK_MAX_BYTES = 6000
-const TEAM_MAX_BYTES = 4000
+const TEAM_MAX_BYTES = 16000
+const SAVED_TEAMS_MAX = 8
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 
@@ -20,21 +21,47 @@ export function cleanLook(v: unknown): Record<string, unknown> | null {
   return JSON.stringify(keep).length <= LOOK_MAX_BYTES ? keep : null
 }
 
-/** The Teams screen: { teams: [{ name, kit, players: [{ name, num }] }, …] }, at most two teams of six. */
-export function cleanTeamSet(v: unknown): { teams: unknown[] } | null {
+type CleanTeam = { name: string; kit: string; country: string | null; players: ({ name: string; num: number } | null)[] }
+function cleanOneTeam(t: unknown): CleanTeam | null {
+  if (!isObj(t)) return null
+  const players = Array.isArray(t.players)
+    ? t.players.slice(0, 6).map((p) => (isObj(p) ? { name: str(p.name, 14), num: int(p.num, 0, 99) } : null))
+    : []
+  return { name: str(t.name, 16), kit: str(t.kit, 24), country: typeof t.country === 'string' ? str(t.country, 24) : null, players }
+}
+/** The Teams screen: { teams: [two teams of six], saved?: [up to 8 teams kept to load later] }. */
+export function cleanTeamSet(v: unknown): { teams: (CleanTeam | null)[]; saved?: CleanTeam[] } | null {
   if (!isObj(v) || !Array.isArray(v.teams)) return null
-  const teams = v.teams.slice(0, 2).map((t) => {
-    if (!isObj(t)) return null
-    const players = Array.isArray(t.players)
-      ? t.players.slice(0, 6).map((p) => (isObj(p) ? { name: str(p.name, 14), num: int(p.num, 0, 99) } : null))
-      : []
-    return { name: str(t.name, 16), kit: str(t.kit, 24), country: typeof t.country === 'string' ? str(t.country, 24) : null, players }
-  })
-  const out = { teams }
+  const out: { teams: (CleanTeam | null)[]; saved?: CleanTeam[] } = { teams: v.teams.slice(0, 2).map(cleanOneTeam) }
+  if (Array.isArray(v.saved)) out.saved = v.saved.slice(0, SAVED_TEAMS_MAX).map(cleanOneTeam).filter((t): t is CleanTeam => !!t && !!t.name)
   return JSON.stringify(out).length <= TEAM_MAX_BYTES ? out : null
 }
 
-export const PRACTICE_SKILLS = ['pass', 'dig', 'set', 'spike', 'serve', 'block'] as const
+export type FielddayRosterPlayer = { name: string; num: number | null; you: boolean }
+/**
+ * A Fieldday team's roster for the game: playing members only (coaches don't play), captain first, then by name;
+ * names as "Sam L." (never a full name or an email), numbers from the player's card in that org (0–99 or null).
+ */
+export function fielddayRoster(
+  members: { user_id: string | null; role: string }[],
+  names: Map<string, string | null>,
+  numbers: Map<string, string | null>,
+  meId: string,
+): FielddayRosterPlayer[] {
+  const seen = new Set<string>()
+  return members
+    .filter((m): m is { user_id: string; role: string } => !!m.user_id && m.role !== 'coach' && !seen.has(m.user_id) && !!seen.add(m.user_id))
+    .map((m) => ({ role: m.role, name: leaderboardName(names.get(m.user_id)), num: jerseyNumber(numbers.get(m.user_id)), you: m.user_id === meId }))
+    .sort((a, b) => (a.role === 'captain' ? 0 : 1) - (b.role === 'captain' ? 0 : 1) || a.name.localeCompare(b.name))
+    .map(({ name, num, you }) => ({ name, num, you }))
+}
+/** A player card's number is free text; the game takes a whole number 0–99 or nothing. */
+export function jerseyNumber(v: string | null | undefined): number | null {
+  const t = (v ?? '').trim()
+  return /^\d{1,2}$/.test(t) ? Number(t) : null
+}
+
+export const PRACTICE_SKILLS = ['pass', 'dig', 'set', 'spike', 'serve', 'block', 'tip', 'roll', 'curve'] as const
 export const PRACTICE_LEVELS = ['easy', 'normal', 'hard'] as const
 /** Practice bests: { "pass:normal": 12, … } — known skill:level keys only, whole numbers 0–9999. */
 export function cleanPractice(v: unknown): Record<string, number> | null {
