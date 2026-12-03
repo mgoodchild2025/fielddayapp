@@ -3127,7 +3127,7 @@ const ACT = { roll: [0.5, 1, 1, 1], tip: [0.45, 1, 1, 1], huddle: [2.4, 1, 0.9, 
   block: [0.9, 1, 1, 1], serveReady: [99, 1, 0.5, 0.45], serveToss: [0.9, 1, 1, 0.7], jumpToss: [0.5, 1, 0.8, 0.3], serve: [0.5, 1, 1, 0.7],
   floatHit: [0.6, 1, 1, 0.6], dive: [2.0, 1, 1, 1], celebrate: [1.6, 1, 0.35, 0], dejected: [1.8, 0.5, 0.4, 0],
   whistle: [0.8, 1, 0.1, 0], signalL: [1.9, 1, 0.1, 0], signalR: [1.9, 1, 0.1, 0], beckonL: [1.4, 1, 0.1, 0], beckonR: [1.4, 1, 0.1, 0], flagUp: [1.7, 1, 0.1, 0], flagDown: [1.7, 1, 0.15, 0],
-  sit: [1e9, 1, 1, 1], dj: [1e9, 1, 0.7, 0.5], skyToss: [0.6, 1, 1, 1], skyServe: [0.8, 1, 0.8, 0.6], introPose: [1e9, 0, 0.15, 0] }; // the folded-arms clip does the pose
+  sit: [1e9, 1, 1, 1], tout: [1e9, 1, 1, 1], dj: [1e9, 1, 0.7, 0.5], skyToss: [0.6, 1, 1, 1], skyServe: [0.8, 1, 0.8, 0.6], introPose: [1e9, 0, 0.15, 0] }; // the folded-arms clip does the pose
 const smooth01 = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 // eyes on the ball while hitting and serving: the shoulders and body turn hard away from it, so measure where the
 // head really faces (from its bind-pose orientation) and turn it back by the difference
@@ -3447,7 +3447,7 @@ function animateActor(pl, dt) {
 // a sip: the bottle's cap goes to the lips and the bottle runs from there out through the hand (the arm alone missed the mouth)
 const _bq = new THREE.Quaternion(), _bq2 = new THREE.Quaternion(), _bm = new THREE.Matrix4(), _bUp = new V3(0, 1, 0);
 function aimBottle(pl, m, r) {
-  const b = r.bottle, s = pl.anim.type === 'sit' ? (pl.sipAmt || 0) : 0, rest = b.userData.rest;
+  const b = r.bottle, s = pl.anim.type === 'sit' || pl.anim.type === 'tout' ? (pl.sipAmt || 0) : 0, rest = b.userData.rest;
   b.position.copy(rest.p); b.quaternion.copy(rest.q);
   if (s < 0.01) return;
   m.g.updateMatrixWorld(true);
@@ -3599,15 +3599,30 @@ function benchPose(bp, t) {
   const standClap = clapWho === 'stand', up = cheering || standClap;
   const T = {};
   let sip = 0, held = false, look = null;
+  bp.busy = false;
   if (bp.kind === 'wait' || bp.kind === 'head') {
     // standing: switch between natural postures every several seconds (pointing is for coaches only)
     const set = bp.kind === 'head' ? ['relaxed', 'hips', 'folded', 'oneHip', 'point', 'relaxed'] : ['relaxed', 'hips', 'relaxed', 'oneHip'];
     const pose = set[Math.floor((t + bp.ph * 3) / 6.5) % set.length];
     Object.assign(T, STAND, ARMS[pose]);
     T.hipL = -0.04 + Math.sin(t * 0.5 + bp.ph) * 0.05; T.hipR = 0.03 - Math.sin(t * 0.5 + bp.ph) * 0.05;
-    if (bp.kind === 'head') m.g.position.set(bp.x + Math.sin(t * 0.3 + bp.ph) * 0.25, 0, bp.z + Math.sin(t * 0.21 + bp.ph) * 0.4);
-    else m.g.position.set(bp.x, 0, bp.z);
+    const talk = bp.kind === 'head' && !BEACH && state === 'break' && breakKind === 'timeout';
+    if (talk) { // the timeout: in the gap of the huddle, talking to them — a point at the court, hands working
+      const c0 = huddleCentre(bp.team), tx = c0.x + HUDDLE_R + 0.05, tz = c0.z, g = m.g.position, e = Math.min(1, 0.06);
+      g.x += (tx - g.x) * e; g.z += (tz - g.z) * e;
+      const w = (t + bp.ph) % 4.2, s = Math.sin(t * 5.5 + bp.ph);
+      if (w < 1.3) Object.assign(T, ARMS.point);
+      else Object.assign(T, { shL: -0.75 - 0.15 * s, shLz: 0.25, elL: -1.4 + 0.2 * s, shR: -0.7 + 0.15 * s, shRz: -0.25, elR: -1.5 - 0.2 * s, supL: 0.9, supR: 0.9 });
+      T.lean = 0.12; T.headX = 0.15;
+      m.g.rotation.set(0, -Math.PI / 2, 0);
+    } else {
+    if (bp.kind === 'head') { // wandering in front of the bench (walking back from a huddle, not jumping)
+      const g = m.g.position, tx = bp.x + Math.sin(t * 0.3 + bp.ph) * 0.25, tz = bp.z + Math.sin(t * 0.21 + bp.ph) * 0.4, far = Math.hypot(tx - g.x, tz - g.z);
+      if (far > 4 || far < 0.3) g.set(tx, 0, tz); else { const e = 0.1; g.x += (tx - g.x) * e; g.z += (tz - g.z) * e; bp.busy = true; }
+    } else m.g.position.set(bp.x, 0, bp.z);
     m.g.rotation.set(0, bp.yaw, 0);
+    }
+    if (talk) bp.busy = true;
   } else if (cheering) {
     const b = Math.max(0, Math.sin((t - benchCheer[bp.team.idx]) * 9 + bp.ph));
     Object.assign(T, { lean: -0.05, spine: -0.05, hipL: -0.1, hipR: -0.1, kneeL: 0.25 * b, kneeR: 0.25 * b, hipLz: 0.05, hipRz: -0.05,
@@ -3654,7 +3669,7 @@ function benchPose(bp, t) {
   m.rig.inner.position.y = seated ? (bp.seatH || 0.53) - m.rig.tpl.lm.thighY : 0; // sitting on the bench (or a chair)
   const r = m.rig;
   if (r.bottle) { r.bottle.visible = held; if (held) aimBottle(BENCH_SIP.set(sip), m, r); }
-  bp.busy = !!clapWho || held;
+  bp.busy = bp.busy || !!clapWho || held;
 }
 const CLAP_IN = 0.56; // how far each arm swings in for the hands to meet (palms ~5 cm apart, measured)
 const BENCH_SIP = { anim: { type: 'sit' }, sipAmt: 0, set(s) { this.sipAmt = s; return this; } };
@@ -5941,6 +5956,10 @@ function endRally(winner, reason) {
     W_.sets++;
     afterDead = W_.sets >= Math.ceil(m.sets / 2) ? 'match' : 'set';
   }
+  pointRun[winner]++; pointRun[1 - winner] = 0;
+  if (!BEACH && !demo && !TUT.on && !NET.on && !afterDead && pointRun[winner] >= POINT_RUN && toUsed[1 - winner] !== setNo && W_.score + L_.score >= 6) {
+    afterDead = 'timeout'; timeoutTeam = 1 - winner; toUsed[timeoutTeam] = setNo; pointRun = [0, 0]; // their coach stops the run
+  }
   // beach: halfway through a set (the points add up to the target) both pairs take a technical timeout and switch ends
   if (BEACH && !demo && !afterDead && ttoSet !== setNo && home.score + away.score === target) { afterDead = 'tto'; ttoSet = setNo; }
   if (demo && W_.score >= 15) { home.score = away.score = 0; }
@@ -5960,8 +5979,9 @@ function updateDead(dt) {
     for (const t of teams) t.huddle = null;
     if (afterDead === 'match') { endMatch(); return; }
     if (afterDead === 'tto') { startBreak('tto'); return; }
+    if (afterDead === 'timeout') { startBreak('timeout'); return; }
     if (afterDead === 'set') {
-      setNo++; home.score = away.score = 0; firstServer = 1 - firstServer; servingTeam = firstServer;
+      setNo++; home.score = away.score = 0; firstServer = 1 - firstServer; servingTeam = firstServer; pointRun = [0, 0];
       if (BEACH && !demo) { startBreak(); return; } // a rest in the shade first (ends switch there)
       if (!demo) setEnds(true); // a new set: the teams switch ends
       callout(`Set ${setNo}`, 'c-gold', `${home.sets}–${away.sets}`);
@@ -5982,20 +6002,37 @@ function setEnds(swap) {
   if (modelsReady && !BEACH && typeof buildBenches === 'function') buildBenches();
 }
 let breakEnd = 0, breakKind = 'set', ttoSet = 0;
+// Indoors a coach calls a timeout when the other side goes on a run (POINT_RUN in a row, after the first few points of a
+// set), once per team per set; both teams go to their benches and huddle round their head coach (`huddleSpots`, stood
+// in a ring in front of the bench, coach on the bench side), a drink and a word, then back out. Not in lessons, online or
+// the menu's demo.
+let pointRun = [0, 0], toUsed = [-1, -1], timeoutTeam = -1;
+const POINT_RUN = 3, HUDDLE_X = 5.8, HUDDLE_R = 0.95;
+const huddleCentre = (team) => new V3(HUDDLE_X, 0, team.side * 3.4);
+function huddleSpots(team) {
+  const c = huddleCentre(team), out = [];
+  for (let j = 0; j < 6; j++) { // round the circle from 50° to 310° (from +x): the gap at 0° is the coach's place
+    const a = (50 + j * 52) * Math.PI / 180, p = new V3(c.x + Math.cos(a) * HUDDLE_R, 0, c.z + Math.sin(a) * HUDDLE_R);
+    out.push({ pos: p, yaw: Math.atan2(c.x - p.x, c.z - p.z), stand: true });
+  }
+  return out;
+}
 // kind 'set' (between sets) or 'tto' (the technical timeout halfway through a set: a drink, a wipe with the towel,
 // and both pairs come back out at the other end)
 function startBreak(kind = 'set') {
-  breakKind = kind; state = 'break'; breakEnd = now + (kind === 'tto' ? 13 : BREAK_S);
+  breakKind = kind; state = 'break'; breakEnd = now + (kind === 'tto' ? 13 : kind === 'timeout' ? 14 : BREAK_S);
   if (kind === 'set') setEnds(true); // the set is over: they come back out at the other end
-  for (const t of teams) { t.active = null; t.blockPlan = null; t.huddle = null; t.formation = serveFormation(t); t.players.forEach((pl, j) => { pl.rest = BEACH_SEATS[t.idx][j]; pl.decoy = null; if (pl.jumpT0 < 0 && pl.anim.type !== 'dive') setAnim(pl, 'idle'); }); }
+  for (const t of teams) { t.active = null; t.blockPlan = null; t.huddle = null; t.formation = serveFormation(t); const huddle = kind === 'timeout' ? huddleSpots(t) : null; t.players.forEach((pl, j) => { pl.rest = huddle ? huddle[j] : BEACH_SEATS[t.idx][j]; pl.decoy = null; if (pl.jumpT0 < 0 && pl.anim.type !== 'dive') setAnim(pl, 'idle'); }); }
   if (kind === 'tto') { callout('Technical timeout', 'c-gold', `${home.score}–${away.score} · tap to skip`); djSay('Technical timeout! Grab some water.', true); }
+  else if (kind === 'timeout') callout(`Timeout · ${teamName(teams[timeoutTeam])}`, timeoutTeam === 0 ? 'c-home' : 'c-away', `${home.score}–${away.score} · tap to skip`);
   else callout('Set break', 'c-gold', `${home.sets}–${away.sets} · then switch ends · tap to skip`);
   updateScorebug();
 }
 function endBreak(skip) {
-  for (const t of teams) for (const pl of t.players) { if (pl.anim.type === 'sit') setAnim(pl, 'idle'); if (pl.bottle) pl.bottle.visible = false; if (pl.towel) pl.towel.visible = false; pl.rest = null; }
+  for (const t of teams) for (const pl of t.players) { if (pl.anim.type === 'sit' || pl.anim.type === 'tout') setAnim(pl, 'idle'); if (pl.bottle) pl.bottle.visible = false; if (pl.towel) pl.towel.visible = false; pl.rest = null; }
   placeTeams(!!skip || teams.some((t) => t.players.some((pl) => pl.pos.z * t.side < 0.2))); // anyone still walking round is put on their end
   if (breakKind === 'tto') { callout('Back to it', 'c-gold', `${home.score}–${away.score}`); djSay('And we are back!', true); }
+  else if (breakKind === 'timeout') callout('Back to it', 'c-gold', `${home.score}–${away.score}`);
   else { callout(`Set ${setNo}`, 'c-gold', `${home.sets}–${away.sets}`); djSay(`Here we go, set ${setNo === 3 ? 'three' : 'two'}!`, true); }
   startServe();
 }
@@ -6198,12 +6235,13 @@ function updatePlayers(dt) {
       if (now < breakEnd - BREAK_BACK && hdist(pl.pos, pl.rest.pos) < 0.35) {
         pl.pos.lerp(pl.rest.pos, 1 - Math.exp(-6 * dt)); pl.vel.set(0, 0, 0);
         const turn = angleDiff(pl.rest.yaw, pl.yaw); pl.yaw += turn * (1 - Math.exp(-7 * dt));
-        if (pl.anim.type !== 'sit' && Math.abs(turn) < 0.5) { setAnim(pl, 'sit'); pl.bottle = pl.bottle || handBottle(pl); pl.towel = pl.towel || pl.mesh.rig.towel; }
-        if (pl.bottle) pl.bottle.visible = pl.anim.type === 'sit';
+        const restAnim = pl.rest.stand ? 'tout' : 'sit'; // in a beach chair, or standing in the huddle at an indoor timeout
+        if (pl.anim.type !== restAnim && Math.abs(turn) < 0.5) { setAnim(pl, restAnim); pl.bottle = pl.bottle || handBottle(pl); pl.towel = pl.towel || pl.mesh.rig.towel; }
+        if (pl.bottle) pl.bottle.visible = pl.anim.type === restAnim;
         if (pl.towel) pl.towel.visible = pl.anim.type === 'sit';
         pose(pl, dt, team); continue;
       }
-      if (pl.anim.type === 'sit') { setAnim(pl, 'idle'); if (pl.bottle) pl.bottle.visible = false; if (pl.towel) pl.towel.visible = false; }
+      if (pl.anim.type === 'sit' || pl.anim.type === 'tout') { setAnim(pl, 'idle'); if (pl.bottle) pl.bottle.visible = false; if (pl.towel) pl.towel.visible = false; }
     }
     if (state === 'serve' && pl === server && serveSeq && serveSeq.type === 'jump' && pl.jumpT0 < 0 && now >= serveSeq.a0) {
       // jump serve: three-step approach to the line
@@ -6587,6 +6625,16 @@ function pose(pl, dt, team) {
       pl.sipAmt = sip; Object.assign(T, { wfR: 0.1, cuR: 1.15, spR: 0, thR: 0.9, supR: 0.2 }); // the hand round the bottle
       rate = 6;
     } break;
+    case 'tout': { // an indoor timeout: stood in the huddle, listening to the coach, a drink now and then
+      const ph = (pl.idx || 0) * 2.9, u = (k + ph) % 7.5, sip = u > 2 && u < 3.8 ? smooth01(Math.min(u - 2, 3.8 - u) / 0.45) : 0;
+      const style = (pl.idx || 0) % 3, knees = style === 1;               // one hand on a hip · hands on the knees, leaning in · arms loose
+      const br = Math.sin(k * 2.2 + ph) * 0.02;                            // still blowing a bit
+      Object.assign(T, STAND, { lean: (knees ? 0.55 : 0.1) + br, spine: 0.05 + br, kneeL: knees ? 0.4 : 0.1, kneeR: knees ? 0.35 : 0.08, hipL: knees ? -0.55 : -0.08, hipR: knees ? -0.5 : -0.06 },
+        style === 0 ? ARMS.oneHip : knees ? { shL: -0.62, shLz: 0.1, elL: -0.25, shR: -0.62, shRz: -0.1, elR: -0.25, supL: 0.1, supR: 0.1 } : ARMS.relaxed);
+      if (sip > 0) Object.assign(T, { lean: lerp(T.lean, 0.02, sip), shR: lerp(T.shR, -0.5, sip), shRz: lerp(T.shRz, -1.4, sip), elR: lerp(T.elR, -2.2, sip) });
+      pl.sipAmt = sip; pl.huddleSip = sip;
+      rate = 6;
+    } break;
     case 'dj': { // behind the decks: nodding on the beat, a hand on the mixer, the other on a headphone now and then
       const nod = Math.pow(1 - ((now * MUSIC_BPM) / 60) % 1, 3), ear = (now / 3.3) % 4 > 2.6;
       Object.assign(T, { lean: 0.28, headX: 0.15 + 0.16 * nod, kneeL: 0.12 + 0.12 * nod, kneeR: 0.12 + 0.12 * nod, hipL: -0.1 - 0.06 * nod, hipR: -0.1 - 0.06 * nod,
@@ -6684,6 +6732,10 @@ function pose(pl, dt, team) {
   if (pl.fakeUntil && now < pl.fakeUntil) { T.headY = clamp(-(T.twist || 0) - (T.bodyYaw || 0), -1.2, 1.2); T.headX = Math.min(T.headX, -0.12); }
   // between sets and in a timeout nobody watches the ball (it's dead): a look about, toward the partner or the court
   if (state === 'break') { T.headY = 0.25 * Math.sin(now * 0.4 + (pl.idx || 0) * 2.1); if (an.type !== 'sit') T.headX = 0.05; }
+  if (an.type === 'tout') { // eyes on the coach (head back for a sip)
+    const cp = huddleCentre(team).add(new V3(HUDDLE_R, 0, 0));
+    T.headY = clamp(angleDiff(Math.atan2(cp.x - pl.pos.x, cp.z - pl.pos.z), pl.yaw), -0.9, 0.9) * (1 - (pl.huddleSip || 0)); T.headX = -0.35 * (pl.huddleSip || 0) + 0.1;
+  }
   if (state === 'serve' && team.idx === servingTeam && pl !== server) { T.headY = 0; T.headX = isFront(pl) ? 0.1 : 0; }
   // ---- hands for the skill being performed
   const prep = act && act.player === pl && !act.done && act.tc - now < 0.45 && act.type !== 'spike' && !pl.dive
@@ -6701,6 +6753,7 @@ function pose(pl, dt, team) {
   }
   if (pl.greetHand) hand = pl.greetHand.kind === 'bump' ? 'fist' : 'flat';
   setHand(T, hand, flagFist);
+  if (an.type === 'sit' || an.type === 'tout') Object.assign(T, { wfR: 0.1, cuR: 1.15, spR: 0, thR: 0.9, supR: 0.2 }); // the hand round the bottle
   pl.handPose = hand;
   T.prot = hand === 'platform' ? 0.2 : 0; // shoulders roll forward to make the platform
   // ---- which body parts follow technique, and which follow the captured clips
@@ -7054,7 +7107,7 @@ function newMatch() {
   setNo = 1; firstServer = 0; servingTeam = 0;
   for (const k in tipSeen) if (settings.diff === 'easy') tipSeen[k] = Math.min(tipSeen[k], 1);
   clearPrints(); // a raked court for every match
-  setEnds(false); ttoSet = 0; // back to your own end
+  setEnds(false); ttoSet = 0; pointRun = [0, 0]; toUsed = [-1, -1]; // back to your own end
   placeTeams(true); updateScorebug();
   if (NET.role === 'host') NET.matchId = crypto.randomUUID ? crypto.randomUUID() : null; // each online match is filed under its own id
   if (BEACH && !NET.on) store.set('rallypoint-beach-seen', true);
@@ -8637,8 +8690,8 @@ function updateCamera(dt) {
       tp = new V3(Math.sin(a) * 9.5, lerp(7.5, 3.4, u), Math.cos(a) * 9.5); tl = new V3(0, lerp(0.3, 1.0, u), 0); fov = lerp(62, 48, k);
     } else { const c = introCam(introList[introPhase], clamp((now - introT0 - INTRO_FLY - introPhase * INTRO_EACH) / INTRO_EACH, 0, 1)); tp = c.tp; tl = c.tl; fov = c.fov; }
     rate = 12;
-  } else if (shot === 'break') { // across the court to the two umbrellas
-    tp = new V3(-7.6, 4.6, 1.6); tl = new V3(7.3, 0.7, 0); fov = lerp(62, 30, k); rate = 1.5; // from the far sideline, so the net is edge-on
+  } else if (shot === 'break') { // across the court to the two umbrellas (indoors: the two huddles in front of the benches)
+    tp = new V3(-7.6, 4.6, 1.6); tl = BEACH ? new V3(7.3, 0.7, 0) : new V3(HUDDLE_X + 0.4, 1.0, 0); fov = lerp(62, BEACH ? 30 : 34, k); rate = 1.5; // from the far sideline, so the net is edge-on
   } else { tp = mainPos; tl = mainLook; fov = baseFov - (F.z < -3 ? 4 : 0); rate = director.shot === 'serveNear' || director.shot === 'serveFar' ? 2.2 : 3; }
   const cut = shot !== director.shot && (shot === 'serveNear' || shot === 'reaction' || shot === 'break' || shot.startsWith('intro') || director.shot === 'reaction');
   director.shot = shot;
