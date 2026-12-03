@@ -6159,7 +6159,7 @@ function updateNameSigns() {
 // ---- before a beach match: the camera flies round the court, then visits each player in turn (visitors first,
 // then your pair) while they pose, spin to show the name on their back and celebrate, and the DJ calls them out.
 // A tap skips it.
-const INTRO_FLY = 4.6, INTRO_EACH = 3.9;
+const INTRO_FLY = 10, INTRO_EACH = 3.9;
 let introT0 = 0, introList = [], introPhase = -1;
 const playerName = (pl) => nameOf(pl.team, pl.idx);
 const spoken = spokenName;
@@ -8792,9 +8792,10 @@ function updateCamera(dt) {
     tp = new V3(g.x + side * 2.4, 1.6, g.z + 2.6 * (g.z > 0 ? 1 : -1) * 0.6 + 1.2);
     tl = new V3(g.x, 1.25, g.z); fov = 32; rate = 6;
   } else if (shot.startsWith('intro')) {
-    if (introPhase < 0) { // round the court from behind your end
-      const u = clamp((now - introT0) / INTRO_FLY, 0, 1), a = lerp(-0.3, 1.35, smooth01(u));
-      tp = new V3(Math.sin(a) * 9.5, lerp(7.5, 3.4, u), Math.cos(a) * 9.5); tl = new V3(0, lerp(0.3, 1.0, u), 0); fov = lerp(62, 48, k);
+    if (introPhase < 0) { // a drone: high over the whole venue (sea, boardwalk, houses), spiralling down round the court
+      const u = clamp((now - introT0) / INTRO_FLY, 0, 1), e = smooth01(u), a = lerp(1.35 - Math.PI * 2 * 1.15, 1.35, e);
+      const r = lerp(44, 9.5, Math.pow(e, 0.85)), h = lerp(36, 3.4, Math.pow(e, 0.75));
+      tp = new V3(Math.sin(a) * r, h, Math.cos(a) * r); tl = new V3(0, lerp(0, 1.0, e), 0); fov = lerp(66, 48, e);
     } else { const c = introCam(introList[introPhase], clamp((now - introT0 - INTRO_FLY - introPhase * INTRO_EACH) / INTRO_EACH, 0, 1)); tp = c.tp; tl = c.tl; fov = c.fov; }
     rate = 12;
   } else if (shot === 'break') { // across the court to the two umbrellas (indoors: the two huddles in front of the benches)
@@ -8827,7 +8828,8 @@ function updateCamera(dt) {
       zoomFov = lerp(director.fov, Math.min(director.fov, 50), ww);
     }
   }
-  if (Math.abs(camera.fov - zoomFov) > 0.01) { camera.fov = zoomFov; camera.updateProjectionMatrix(); }
+  const farW = state === 'intro' && introPhase < 0 ? 460 : 200; // the drone sees the far side of the sky and the sea
+  if (Math.abs(camera.fov - zoomFov) > 0.01 || camera.far !== farW) { camera.fov = zoomFov; camera.far = farW; camera.updateProjectionMatrix(); }
   if (shake > 0 && !reduceMotion) camera.position.add(new V3(gauss() * shake * 0.06, gauss() * shake * 0.06, 0));
   camera.lookAt(look);
 }
