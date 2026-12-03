@@ -99,6 +99,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 #stinger.go .logo { animation: stLogo .82s linear both; }
 @keyframes stLogo { 0%, 30% { opacity: 0; transform: translate(-30%, -50%) skewX(-10deg); } 42%, 56% { opacity: 1; transform: translate(-50%, -50%) skewX(-10deg); } 66%, 100% { opacity: 0; transform: translate(-70%, -50%) skewX(-10deg); } }
 @media (prefers-reduced-motion: reduce) { #stinger.go .slab, #stinger.go .logo { animation-duration: .01s; } }
+#toBtn { position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); right: calc(60px + env(safe-area-inset-right, 0px)); pointer-events: auto; height: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); font-family: var(--display); font-weight: 800; font-size: 14px; letter-spacing: .06em; text-transform: uppercase; }
 #chatBtn { position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); right: calc(60px + env(safe-area-inset-right, 0px)); pointer-events: auto; width: 40px; height: 40px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); font-size: 18px; }
 #chatFeed { position: absolute; left: calc(12px + env(safe-area-inset-left, 0px)); top: calc(140px + env(safe-area-inset-top, 0px)); max-width: min(360px, calc(100% - 24px)); display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
 .chat-row { background: rgba(7,11,24,.8); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: 15px; color: var(--fg); transition: opacity .6s; overflow-wrap: anywhere; }
@@ -456,6 +457,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
   </div>
   <button id="pauseBtn" aria-label="Pause">II</button>
   <button id="chatBtn" aria-label="Chat" hidden>💬</button>
+  <button id="toBtn" aria-label="Call a timeout (one each set)" title="Call a timeout · O" hidden>⏱ Timeout</button>
   <div id="chatFeed" aria-live="polite"></div>
   <div id="callout" role="status" aria-live="polite"></div>
   <div id="feedback"></div>
@@ -5675,9 +5677,38 @@ function startServe() {
   setAnim(server, 'serveReady');
   lastTeam = servingTeam; touches = 0; lastPlayer = null; ball.inPlay = false; serveInFlight = false; ball.floatKicks = null;
   charging = false; $('#power').hidden = true; serveSeq = null;
-  aiServeAt = now + rand(1.3, 2.0);
+  serveRoutine = routineFor(server);
+  aiServeAt = now + (serveRoutine ? serveRoutine.dur + rand(0.35, 0.8) : rand(1.3, 2.0));
   officialsOnServe();
   if (!demo && youServe()) humanPlayer = server;
+}
+// Every server has their own habit before the serve: bounce it 2–4 times, spin it in the hands, or a deep breath
+// with the ball up at the face. Same player, same routine (from team + roster place). It's what the ball does while
+// held (updateVisuals) and a tweak to 'serveReady' (pose). Your own server does it too while you wait; pressing
+// to serve ends it at once. Not in lessons or online (the guests would see a different ball).
+let serveRoutine = null;
+const ROUTINES = ['bounce', 'spin', 'bounce', 'breath', 'bounce', 'spin'];
+function routineFor(pl) {
+  if (TUT.on || NET.on || !pl) return null;
+  const h = (pl.team.idx * 5 + pl.idx * 7 + 3) % 11, kind = ROUTINES[h % ROUTINES.length], n = 2 + (h % 3);
+  const t0 = now + 0.45, dur = kind === 'bounce' ? n * 0.62 + 0.25 : kind === 'spin' ? 1.25 : 1.6;
+  return { pl, kind, n, t0, dur: dur + 0.45, end: t0 + dur, bounced: -1 };
+}
+const routineOn = (pl) => serveRoutine && serveRoutine.pl === pl && state === 'serve' && !serveSeq && !charging && now < serveRoutine.end && now >= serveRoutine.t0;
+const BOUNCE_P = 0.62;
+// where the ball is during a routine (null = in the usual place)
+function routineBall(pl, held) {
+  if (!routineOn(pl)) return null;
+  const r = serveRoutine, k = now - r.t0, fwd = new V3(Math.sin(pl.yaw), 0, Math.cos(pl.yaw)), s = pl.team.side;
+  if (r.kind === 'bounce') {
+    const i = Math.floor(k / BOUNCE_P), u = (k % BOUNCE_P) / BOUNCE_P;
+    if (i >= r.n) return null;
+    const top = 0.95, y = BALL_R + (top - BALL_R) * (u < 0.38 ? 1 - Math.pow(u / 0.38, 2) : 1 - Math.pow(1 - (u - 0.38) / 0.62, 2) * 1); // down fast, up slower
+    if (u >= 0.38 && r.bounced < i) { r.bounced = i; sfxBounce(0.35, held); }
+    return new V3(pl.pos.x + fwd.x * 0.42 - 0.08 * s, y, pl.pos.z + fwd.z * 0.42);
+  }
+  if (r.kind === 'breath') { const b = Math.sin(Math.min(1, k / 1.6) * Math.PI); return new V3(pl.pos.x + fwd.x * (0.36 - 0.1 * b) - 0.1 * s, 1.32 + 0.22 * b, pl.pos.z + fwd.z * (0.36 - 0.1 * b)); }
+  return null; // spin: held where it always is, turning
 }
 // Toss, (approach and jump), then the hit at the planned contact point.
 function beginServe(type, p, aimX) {
@@ -6022,12 +6053,20 @@ function huddleSpots(team) {
 function startBreak(kind = 'set') {
   breakKind = kind; state = 'break'; breakEnd = now + (kind === 'tto' ? 13 : kind === 'timeout' ? 14 : BREAK_S);
   if (kind === 'set') setEnds(true); // the set is over: they come back out at the other end
-  for (const t of teams) { t.active = null; t.blockPlan = null; t.huddle = null; t.formation = serveFormation(t); const huddle = kind === 'timeout' ? huddleSpots(t) : null; t.players.forEach((pl, j) => { pl.rest = huddle ? huddle[j] : BEACH_SEATS[t.idx][j]; pl.decoy = null; if (pl.jumpT0 < 0 && pl.anim.type !== 'dive') setAnim(pl, 'idle'); }); }
+  for (const t of teams) { t.active = null; t.blockPlan = null; t.huddle = null; t.formation = serveFormation(t); const huddle = kind === 'timeout' && !BEACH ? huddleSpots(t) : null; t.players.forEach((pl, j) => { pl.rest = huddle ? huddle[j] : BEACH_SEATS[t.idx][j]; pl.decoy = null; if (pl.jumpT0 < 0 && pl.anim.type !== 'dive') setAnim(pl, 'idle'); }); }
   if (kind === 'tto') { callout('Technical timeout', 'c-gold', `${home.score}–${away.score} · tap to skip`); djSay('Technical timeout! Grab some water.', true); }
   else if (kind === 'timeout') callout(`Timeout · ${teamName(teams[timeoutTeam])}`, timeoutTeam === 0 ? 'c-home' : 'c-away', `${home.score}–${away.score} · tap to skip`);
   else callout('Set break', 'c-gold', `${home.sets}–${away.sets} · then switch ends · tap to skip`);
   updateScorebug();
 }
+// your own timeout: between rallies, one a set (not in lessons, online or the demo) — beach pairs go to their chairs
+const canCallTimeout = () => state === 'serve' && !serveSeq && !charging && !demo && !paused && !TUT.on && !NET.on && toUsed[0] !== setNo;
+function callTimeout() {
+  if (!canCallTimeout()) return;
+  timeoutTeam = 0; toUsed[0] = setNo; pointRun = [0, 0]; humanPlayer = null;
+  $('#toBtn').hidden = true; startBreak('timeout');
+}
+$('#toBtn').addEventListener('click', (e) => { e.currentTarget.blur(); callTimeout(); });
 function endBreak(skip) {
   for (const t of teams) for (const pl of t.players) { if (pl.anim.type === 'sit' || pl.anim.type === 'tout') setAnim(pl, 'idle'); if (pl.bottle) pl.bottle.visible = false; if (pl.towel) pl.towel.visible = false; pl.rest = null; }
   placeTeams(!!skip || teams.some((t) => t.players.some((pl) => pl.pos.z * t.side < 0.2))); // anyone still walking round is put on their end
@@ -6527,6 +6566,15 @@ function pose(pl, dt, team) {
       // ball held out in the left hand, hitting hand resting on it; jump servers hold it at the waist
       Object.assign(T, { shR: -1.0, shRz: 0.15, elR: -0.7, shL: -0.8, shLz: 0.25, elL: -0.9, kneeL: 0.25, kneeR: 0.2, hipL: -0.25, hipR: 0.1, lean: 0.12 });
       if (charging && isHuman(pl)) Object.assign(T, { lean: 0.18, kneeL: 0.35, kneeR: 0.3 });
+      else if (routineOn(pl)) { // the pre-serve habit
+        const r = serveRoutine, rk = now - r.t0;
+        if (r.kind === 'bounce' && rk < r.n * BOUNCE_P) { // bent over, the bouncing hand pushing down on it and meeting it on the way up
+          const u = (rk % BOUNCE_P) / BOUNCE_P, push = u < 0.25 ? u / 0.25 : u > 0.75 ? 1 - (u - 0.75) / 0.25 : 0;
+          Object.assign(T, { lean: 0.42, spine: 0.12, kneeL: 0.42, kneeR: 0.38, hipL: -0.45, hipR: -0.2, shL: -0.9, shLz: 0.1, elL: -0.25 - 0.35 * (1 - push), shR: -0.5, shRz: 0.1, elR: -0.5, headX: 0.35 });
+        } else if (r.kind === 'spin') Object.assign(T, { shR: -1.05, elR: -0.8 + 0.15 * Math.sin(rk * 18), shL: -0.85, elL: -0.95 - 0.15 * Math.sin(rk * 18) });
+        else if (r.kind === 'breath') { const b = Math.sin(Math.min(1, rk / 1.6) * Math.PI);
+          Object.assign(T, { shR: lerp(-1.0, -1.35, b), elR: lerp(-0.7, -1.4, b), shL: lerp(-0.8, -1.25, b), elL: lerp(-0.9, -1.5, b), spine: -0.1 * b, lean: lerp(0.12, 0.0, b), headX: -0.12 * b, kneeL: lerp(0.25, 0.1, b), kneeR: lerp(0.2, 0.08, b) }); }
+      }
       rate = 12; break;
     case 'serveToss': {
       // toss arm rises straight; hitting arm draws back high; shoulders turn
@@ -6885,6 +6933,7 @@ addEventListener('keydown', (e) => {
     if (e.code === 'KeyQ') setServeType(order[(order.indexOf(settings.serveType) + 1) % order.length]); else if (order[i]) setServeType(order[i]);
     return;
   }
+  if (e.code === 'KeyO' && canCallTimeout()) { callTimeout(); return; }
   if (/^Digit[1-5]$/.test(e.code) && !demo) { pickKey = +e.code.slice(5); return; }
   if (e.target.closest && e.target.closest('button') && (e.code === 'Space' || e.code === 'Enter') && (demo || paused)) return;
   keys.add(e.code);
@@ -8463,9 +8512,23 @@ function sfxCheer(level) { crowdCheer(level); }
 function crowdPoint(winner, reason) {
   if (!audible()) return;
   const big = ['ace', 'stuff', 'kill'].includes(reason) || highlight.crossings >= 5;
-  if (winner === 0) crowdCheer(big ? 1.15 : 0.85);
-  else { crowdVoice(['net', 'antenna', 'out'].includes(reason) ? 'aww' : 'aww', big ? 0.8 : 0.6); crowdCheer(0.3); }
+  const epic = clamp((highlight.crossings - 5) * 0.07, 0, 0.3); // a long rally: the whole building, both ends, louder the longer it went
+  if (winner === 0) crowdCheer((big ? 1.15 : 0.85) + epic);
+  else { crowdVoice(['net', 'antenna', 'out'].includes(reason) ? 'aww' : 'aww', big ? 0.8 : 0.6); crowdCheer(epic ? 0.7 + epic : 0.3); }
   crowdEx = Math.max(crowdEx, big ? 0.9 : 0.6);
+}
+// a long rally: from the 4th crossing the stands clap along, louder and quicker with every crossing, until the point
+let rallyClapAt = 0;
+function rallyClaps(on) {
+  const n = highlight.crossings;
+  if (!on || state !== 'rally' || n < 4) { rallyClapAt = 0; return; }
+  const t = actx.currentTime;
+  if (rallyClapAt && t < rallyClapAt) return;
+  const heat = clamp((n - 3) / 7, 0, 1), beat = 1 / lerp(2.1, 3.6, heat); // claps a second
+  if (!rallyClapAt) rallyClapAt = t + 0.02;
+  const dst = outAt(null, 0.4, 'crowd'), hands = Math.round(lerp(10, 30, heat));
+  for (let i = 0; i < hands; i++) burst(dst, rallyClapAt + Math.abs(rand(-1, 1) * rand(0, 1)) * 0.05, { f: rand(1100, 2600), q: 1.1, peak: rand(0.02, 0.05) * lerp(0.5, 1.1, heat), a: 0.001, d: rand(0.008, 0.02) });
+  rallyClapAt += beat;
 }
 // a gasp at a big play (rate-limited so a scramble doesn't stack them up)
 function crowdReact(kind, level) {
@@ -8597,7 +8660,8 @@ function audioTick(dt) {
   if (!crowdBed || !actx) return;
   if (actx.state !== 'running' && !paused && performance.now() - reviveAt > 700) { reviveAt = performance.now(); audioRevive(); }
   const on = audible() && !paused;
-  const rally = state === 'rally' ? clamp(0.18 + 0.075 * highlight.crossings + (ball.v0.length() > 15 ? 0.12 : 0), 0, 0.85) : 0;
+  const rally = state === 'rally' ? clamp(0.18 + 0.075 * highlight.crossings + (ball.v0.length() > 15 ? 0.12 : 0), 0, highlight.crossings >= 8 ? 1 : 0.85) : 0;
+  rallyClaps(on && !TUT.on);
   const target = !on ? 0 : state === 'serve' ? 0.05 : state === 'rally' ? rally : state === 'dead' ? 0.35 : 0.15;
   crowdEx += (target - crowdEx) * (1 - Math.exp(-dt * (target > crowdEx ? 1.4 : 0.5)));
   const t = actx.currentTime;
@@ -8781,6 +8845,7 @@ function practiceGym() {
 }
 function updateVisuals(dt) {
   practiceGym();
+  const toOff = !canCallTimeout(); if ($('#toBtn').hidden !== toOff) $('#toBtn').hidden = toOff;
   venue.drone?.(performance.now() / 1000, home.side, ball.pos);
   updateTags();
   if (state === 'serve' && server) {
@@ -8796,6 +8861,8 @@ function updateVisuals(dt) {
     else {
       const s = server.team.side, fwd = new V3(Math.sin(server.yaw), 0, Math.cos(server.yaw));
       ball.pos.set(server.pos.x + fwd.x * 0.36 - 0.1 * s, 1.32, server.pos.z + fwd.z * 0.36);
+      const rb = routineBall(server, ball.pos); if (rb) ball.pos.copy(rb);
+      if (routineOn(server) && serveRoutine.kind === 'spin') { ball.spin = 9 * Math.sin(Math.min(1, (now - serveRoutine.t0) / 1.25) * Math.PI); ball.spinAxis.set(0, 1, 0); }
     }
   }
   ballMesh.position.copy(ball.pos).add(liveBallOffset());
@@ -8836,6 +8903,7 @@ function updateVisuals(dt) {
   updateNet(); updateBench();
   shake = Math.max(0, shake - dt * 1.8);
   cheer = Math.max(0.12, cheer - dt * 0.45);
+  if (state === 'rally' && highlight.crossings >= 4) cheer = Math.max(cheer, Math.min(0.95, 0.3 + 0.08 * (highlight.crossings - 4))); // the stands rise through a long rally
   if (!BEACH && !TUT.on && (crowdTick++ % gfx.crowdEvery) === 0) updateCrowd(performance.now() / 1000, cheer); // 30 times a second is plenty for a crowd (15 on low)
 }
 
