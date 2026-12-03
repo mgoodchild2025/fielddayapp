@@ -773,7 +773,7 @@ let BEACH = false; // settings.court === 'beach', applied between rallies by app
 let INDOOR_ONLY = [], COURT_EDGE = [], beachVenue = null, indoorEnv = null, beachEnv = null; // filled once the arena is built
 // the beach's sea breeze: a clock in seconds for the palm sway (SWAY_GLSL) and the way it blows (off the sea, far end)
 const WIND = { value: 0 }, WIND_DIR = { value: new THREE.Vector3(0.35, 0, 1).normalize() };
-let BEACH_SEATS = [[], []], BM = null, NAME_SIGNS = [], BEACH_TAPE_MAT = null, CLOUDS = [], BIG_SCREEN = null, WHEEL = null; // the chairs players sit in between sets; the ball's mark in the sand
+let BEACH_SEATS = [[], []], BM = null, NAME_SIGNS = [], BEACH_TAPE_MAT = null, CLOUDS = [], BIG_SCREEN = null, WHEEL = null, SKY_LIFE = null; // the chairs players sit in between sets; the ball's mark in the sand
 const DJ_SPOT = { x: 4.2, z: -12.35 }; // where the beach DJ stands, behind the far end line
 // aSway = (how much of the tree's lean this vertex takes, how far along a frond it is, the tree's phase, the frond's)
 const SWAY_GLSL = `
@@ -9131,6 +9131,7 @@ function frame(t) {
   WIND.value = (t / 1000) % 3600;
   ledTex.offset.x = (t / 60000) % 1;
   if (BEACH && WHEEL) WHEEL(rdt); // the pier's Ferris wheel turns
+  if (BEACH && SKY_LIFE) SKY_LIFE(rdt); // boats, the banner plane, gulls
   if (BEACH && CLOUDS.length) for (const c of CLOUDS) { c.userData.a += rdt * 0.0025; c.position.x = Math.cos(c.userData.a) * c.userData.r; c.position.z = Math.sin(c.userData.a) * c.userData.r; } // clouds drift
   if (NET.want) netTick();
   if (NET_TAGS.length || NET.on) updateNetTags();
@@ -9410,7 +9411,7 @@ freezeStatics();
   // players' lounge, the broadcast compound (two OB trucks, an uplink van, a camera tower, media tents), a big screen on a
   // truss facing the court (it shows the score — BIG_SCREEN, from updateScorebug), sponsor arches over the walks down from
   // the boardwalk steps, feather flags, picnic tables and toilets. Out at sea: a pier on piles with an arcade and a turning
-  // Ferris wheel whose gondolas hang level (WHEEL, from frame()), a lifeguard tower on the shore and a few sailboats.
+  // Ferris wheel whose gondolas hang level (WHEEL, from frame()), a lifeguard tower on the shore, and (SKY_LIFE) sailboats, a banner plane and gulls.
   // Everything static is merged into three meshes (vertex colours, the sign atlas, the screen); nothing casts a shadow.
   // It all stays beyond CHASE_Z (z 12.4) and the near camera (z ≤ 16 looking away from it), and inside the far plane.
   {
@@ -9662,17 +9663,121 @@ freezeStatics();
       };
       WHEEL(0);
     }
-    // a few sailboats out on the water
-    for (const [x, z, ry, sc] of [[-58, -118, 0.4, 1], [-14, -150, -0.3, 0.9], [92, -128, 1.1, 1.1], [18, -104, 2.2, 0.8], [-100, -140, 0.9, 1]]) {
-      const M = new THREE.Matrix4().makeRotationY(ry).scale(new V3(sc, sc, sc)).setPosition(x, 0, z);
-      put(M, new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(1.1, 0.6, 3.6).translate(0, 0.35, 0), 0xffffff);
-      lb(M, 2.1, 0.1, 6.6, 0, 0.36, 0, 0xe8e2d4);
-      lc(M, 0.06, 8, 0, 4.3, 0.4, 0xd8dde3, 5);
-      const sh = new THREE.Shape(); sh.moveTo(0, 0.9); sh.lineTo(0, 8.1); sh.lineTo(-3.0, 0.9); sh.lineTo(0, 0.9);
-      put(M, new THREE.ShapeGeometry(sh).rotateY(Math.PI / 2).translate(0, 0, 0.45), 0xfbfbf7);
-      const jib = new THREE.Shape(); jib.moveTo(0, 1); jib.lineTo(0, 7); jib.lineTo(2.4, 1); jib.lineTo(0, 1);
-      put(M, new THREE.ShapeGeometry(jib).rotateY(Math.PI / 2).translate(0.02, 0, 0.35), [0xe63946, 0x1982c4, 0xffcf3a, 0xfbfbf7, 0x2a9d8f][Math.abs(x | 0) % 5]);
+    // ---- things that move out there (SKY_LIFE, from frame()): sailboats drifting and tacking on the sea, a banner plane
+    // circling the venue towing a waving KABOOM banner, and seagulls wheeling over the beach (gliding, now and then
+    // flapping). Each boat is one mesh; the plane, banner and gulls are a few more. All per-frame work is tiny.
+    const boats = [];
+    { // lanes keep clear of the pier (x 43–62 out to z −132): the near lane only sails west of it
+      const LANES = [[-100, -112, 22, 1.5, 0.85], [-145, -120, 120, 1.9, 1.1], [-152, -110, 100, 1.4, 1], [-140, -60, 125, 1.7, 0.9], [-158, -125, 60, 1.2, 1]];
+      const JIB = [0xe63946, 0x1982c4, 0xffcf3a, 0xfbfbf7, 0x2a9d8f], bm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide });
+      LANES.forEach(([z, x0, x1, speed, sc], k) => {
+        const parts = [], I = new THREE.Matrix4(), bp = (geo, hex) => parts.push(colAttr(geo, hex));
+        bp(new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(1.1, 0.6, 3.6).translate(0, 0.35, 0), 0xffffff);
+        bp(new THREE.BoxGeometry(2.1, 0.1, 6.6).translate(0, 0.36, 0), 0xe8e2d4);
+        bp(new THREE.CylinderGeometry(0.06, 0.06, 8, 5).translate(0, 4.3, 0.4), 0xd8dde3);
+        const sh = new THREE.Shape(); sh.moveTo(0, 0.9); sh.lineTo(0, 8.1); sh.lineTo(-3.0, 0.9); sh.lineTo(0, 0.9);
+        bp(new THREE.ShapeGeometry(sh).rotateY(Math.PI / 2).translate(0, 0, 0.45), 0xfbfbf7);
+        const jib = new THREE.Shape(); jib.moveTo(0, 1); jib.lineTo(0, 7); jib.lineTo(2.4, 1); jib.lineTo(0, 1);
+        bp(new THREE.ShapeGeometry(jib).rotateY(Math.PI / 2).translate(0.02, 0, 0.35), JIB[k % JIB.length]);
+        const m = add(new THREE.Mesh(mergeAll(parts), bm), false, false); m.scale.setScalar(sc);
+        boats.push({ m, z, x0, x1, speed, x: x0 + Math.random() * (x1 - x0), dir: Math.random() < 0.5 ? 1 : -1, yaw: 0, ph: Math.random() * 6.28, turn: 0 });
+      });
+      for (const b of boats) b.yaw = -b.dir * Math.PI / 2; // the bow is the hull's −z (the jib's end)
     }
+    // the banner plane: a small high-wing single-engine plane and, 20 m of rope behind it, a banner that ripples
+    const plane = new THREE.Group(); B.add(plane);
+    {
+      const parts = [], pp = (geo, hex) => parts.push(colAttr(geo, hex));
+      pp(new THREE.CylinderGeometry(0.55, 0.3, 6.5, 10).rotateX(Math.PI / 2), 0xf5f6f8);      // fuselage, nose at +z
+      pp(new THREE.BoxGeometry(10.5, 0.14, 1.5).translate(0, 0.62, 0.6), 0xd62828);         // the high wing
+      pp(new THREE.BoxGeometry(3.6, 0.1, 0.9).translate(0, 0.1, -2.9), 0xd62828);           // tailplane
+      pp(new THREE.BoxGeometry(0.1, 1.3, 1.0).translate(0, 0.65, -2.9), 0xd62828);          // fin
+      pp(new THREE.BoxGeometry(1.05, 0.5, 1.2).translate(0, 0.35, 1.2), 0x3d5466);          // cabin windows
+      pp(new THREE.CylinderGeometry(0.2, 0.2, 0.3, 8).rotateX(Math.PI / 2).translate(0, 0, 3.35), 0x2b2f36);
+      for (const s of [-1, 1]) pp(new THREE.CylinderGeometry(0.03, 0.03, 1.0, 4).rotateZ(s * 0.5).translate(s * 0.4, 0.15, 0.7), 0x2b2f36);
+      plane.add(new THREE.Mesh(mergeAll(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15 })));
+      const prop = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.16, 0.05), new THREE.MeshBasicMaterial({ color: 0x2b2f36, transparent: true, opacity: 0.45 }));
+      prop.position.z = 3.52; plane.add(prop); plane.userData.prop = prop;
+    }
+    const BW = 18, BH = 3, BSEG = 18;
+    const bannerTexA = canvasTex(1024, 170, (g, w, h) => {
+      g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.strokeStyle = '#d62828'; g.lineWidth = 10; g.strokeRect(5, 5, w - 10, h - 10);
+      const kab = sponsorOf('kaboom'), lh = 92, lw = drawLockup(g, kab, 0, 0, lh, { tag: false, draw: false });
+      g.font = '900 78px "Montserrat", "Arial Black", sans-serif'; const tw = g.measureText('  BEACH OPEN').width, x0 = (w - lw - tw) / 2;
+      drawLockup(g, kab, x0, h / 2, lh, { mark: '#111318', text: '#111318', tag: false });
+      g.fillStyle = '#d62828'; g.textBaseline = 'middle'; g.fillText('  BEACH OPEN', x0 + lw, h / 2 + 4);
+    });
+    // two faces so the words read the right way round from either side
+    const bannerGeo = new THREE.PlaneGeometry(BW, BH, BSEG, 1), bannerBack = bannerGeo.clone();
+    bannerBack.rotateY(Math.PI);
+    const bannerMat2 = new THREE.MeshStandardMaterial({ map: bannerTexA, roughness: 0.8 });
+    const bnr = new THREE.Group(); bnr.add(new THREE.Mesh(bannerGeo, bannerMat2), new THREE.Mesh(bannerBack, bannerMat2)); B.add(bnr);
+    const rope = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new V3(), new V3()]), new THREE.LineBasicMaterial({ color: 0x333333 })); B.add(rope);
+    const flatA = bannerGeo.attributes.position.array.slice(), flatB = bannerBack.attributes.position.array.slice();
+    // the circuit: an ellipse round the venue, out over the sea and back behind the town, 45 m up
+    const PCX = 0, PCZ = -35, PRX = 115, PRZ = 78, PALT = 45, PSPD = 24;
+    const onPath = (th) => new V3(PCX + Math.cos(th) * PRX, PALT + Math.sin(th * 2) * 3, PCZ + Math.sin(th) * PRZ);
+    let pth = Math.random() * 6.28;
+    // seagulls: a white body and two grey wings with dark tips, instanced; each wheels round its own circle
+    const NG = 14;
+    const gullBody = new THREE.InstancedMesh(mergeGeos([
+      new THREE.SphereGeometry(0.13, 8, 5).scale(1, 1, 3.2),
+      new THREE.SphereGeometry(0.09, 6, 4).translate(0, 0.05, 0.42),
+      new THREE.BoxGeometry(0.28, 0.02, 0.18).translate(0, 0, -0.45),
+    ]), new THREE.MeshStandardMaterial({ color: 0xf6f6f2, roughness: 0.7 }), NG);
+    const wingGeo = (s) => mergeAll([colAttr(new THREE.BoxGeometry(0.56, 0.02, 0.2).translate(s * 0.28, 0, 0), 0xb7bcc2), // grey wing, black tip, swept a little
+      colAttr(new THREE.BoxGeometry(0.26, 0.018, 0.13).translate(s * 0.68, 0, -0.04), 0x26262a)]);
+    const wmat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide });
+    const gullL = new THREE.InstancedMesh(wingGeo(-1), wmat, NG), gullR = new THREE.InstancedMesh(wingGeo(1), wmat, NG);
+    for (const im of [gullBody, gullL, gullR]) { im.frustumCulled = false; B.add(im); }
+    const gulls = Array.from({ length: NG }, (_, k) => {
+      const grp = k % 3; // three loose flocks: over the sea, the shore and the village
+      const c = [[-20, -55], [30, -25], [-10, 30]][grp];
+      return { cx: c[0] + (Math.random() - 0.5) * 30, cz: c[1] + (Math.random() - 0.5) * 24, r: 10 + Math.random() * 16, y: 12 + Math.random() * 16,
+        w: (0.18 + Math.random() * 0.14) * (Math.random() < 0.5 ? -1 : 1), a: Math.random() * 6.28, fl: Math.random() * 6.28, flapUntil: 0, bob: Math.random() * 6.28 };
+    });
+    const gm = new THREE.Matrix4(), gq = new THREE.Quaternion(), ge = new THREE.Euler(), gp = new V3(), g1 = new V3(1.3, 1.3, 1.3), wm = new THREE.Matrix4();
+    let skyT = 0;
+    SKY_LIFE = (dt) => {
+      skyT += dt;
+      for (const b of boats) { // sail along the lane, come about at each end (a slow turn), roll and pitch on the swell
+        if (b.turn > 0) { b.turn -= dt; b.yaw += (-b.dir * Math.PI / 2 - b.yaw) * Math.min(1, dt * 0.8); }
+        else { b.x += b.dir * b.speed * dt; if ((b.dir > 0 && b.x > b.x1) || (b.dir < 0 && b.x < b.x0)) { b.dir = -b.dir; b.turn = 6; } }
+        b.m.position.set(b.x, Math.sin(skyT * 0.9 + b.ph) * 0.12 - 0.05, b.z + Math.sin(b.x * 0.05 + b.ph) * 1.5);
+        b.m.rotation.set(Math.sin(skyT * 0.7 + b.ph) * 0.04, b.yaw, b.dir * 0.12 + Math.sin(skyT * 1.1 + b.ph) * 0.05, 'YXZ');
+      }
+      // the plane: on the ellipse, nose along it, banked into the turn; the banner trails along the path behind it
+      const step = PSPD * dt / Math.hypot(Math.sin(pth) * PRX, Math.cos(pth) * PRZ);
+      pth += step;
+      const P = onPath(pth), ahead = onPath(pth + 0.01);
+      plane.position.copy(P); plane.lookAt(ahead); plane.rotateZ(-0.32); // lookAt points +z at the target: nose forward
+      plane.userData.prop.rotation.z += dt * 60;
+      const dA = 20 / Math.hypot(Math.sin(pth) * PRX, Math.cos(pth) * PRZ); // 20 m of rope, then the banner behind it
+      const front = onPath(pth - dA), back = onPath(pth - dA - BW / Math.hypot(Math.sin(pth) * PRX, Math.cos(pth) * PRZ));
+      front.y -= 4; back.y -= 4.5;
+      bnr.position.copy(front).add(back).multiplyScalar(0.5); bnr.lookAt(front); bnr.rotateY(-Math.PI / 2); // +x (where the words end) points at the plane: they read in the direction of flight
+      const tail = P.clone().add(new V3(0, -0.4, 0).applyQuaternion(plane.quaternion)), rp = rope.geometry.attributes.position;
+      rp.setXYZ(0, tail.x, tail.y, tail.z); rp.setXYZ(1, front.x, front.y + BH / 2, front.z); rp.needsUpdate = true;
+      for (const [geo, flat] of [[bannerGeo, flatA], [bannerBack, flatB]]) { // a ripple running back from the rope, bigger toward the tail (−x)
+        const pa = geo.attributes.position;
+        for (let i = 0; i < pa.count; i++) { const x = flat[i * 3], u = (BW / 2 - x) / BW; pa.setZ(i, flat[i * 3 + 2] + Math.sin(x * 0.9 + skyT * 7) * 0.35 * u); }
+        pa.needsUpdate = true;
+      }
+      // the gulls: glide round their circles, now and then a burst of flapping, a gentle rise and fall
+      gulls.forEach((g, i) => {
+        g.a += g.w * dt;
+        if (skyT > g.flapUntil + 3 && Math.random() < dt * 0.25) g.flapUntil = skyT + 1 + Math.random() * 1.5;
+        const flapping = skyT < g.flapUntil; g.fl += dt * (flapping ? 11 : 0);
+        const wing = flapping ? Math.sin(g.fl) * 0.6 : 0.12 + Math.sin(skyT * 1.3 + g.bob) * 0.05;
+        gp.set(g.cx + Math.cos(g.a) * g.r, g.y + Math.sin(skyT * 0.5 + g.bob) * 1.2, g.cz + Math.sin(g.a) * g.r);
+        const heading = Math.atan2(-Math.sin(g.a) * Math.sign(g.w), Math.cos(g.a) * Math.sign(g.w)); // along the circle
+        ge.set(0, heading, -Math.sign(g.w) * 0.35, 'YXZ'); gq.setFromEuler(ge); gm.compose(gp, gq, g1);
+        gullBody.setMatrixAt(i, gm);
+        gullL.setMatrixAt(i, wm.makeRotationZ(-wing).premultiply(gm)); gullR.setMatrixAt(i, wm.makeRotationZ(wing).premultiply(gm));
+      });
+      gullBody.instanceMatrix.needsUpdate = gullL.instanceMatrix.needsUpdate = gullR.instanceMatrix.needsUpdate = true;
+    };
+    SKY_LIFE(0);
     // the merged meshes
     const vm = add(new THREE.Mesh(mergeAll(V), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide })), false, false); vm.frustumCulled = false;
     const sm = add(new THREE.Mesh(mergeAll(SG), new THREE.MeshStandardMaterial({ map: atlas, roughness: 0.7 })), false, false); sm.frustumCulled = false;
