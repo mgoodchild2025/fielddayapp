@@ -3060,6 +3060,8 @@ function prepHands(bones, wp) {
   return H;
 }
 const _qh1 = new THREE.Quaternion(), _qh2 = new THREE.Quaternion(), _qht = new THREE.Quaternion();
+// pointing (ptL/ptR): [thumb base, thumb tip, finger knuckle, middle, tip joints, thumb turn] per hand (L = the character's right)
+const PT_FOLD = { L: [0.7, 1.9, 1.65, 1.75, 0.9, 0], R: [0, -0.7, 1.65, 1.75, 0.9, -1.2] };
 function applyHands(m, c, wArms) {
   const { tpl, bones } = m.rig;
   for (const [s, ch] of [[tpl.L, 'L'], [tpl.R, 'R']]) {
@@ -3073,7 +3075,11 @@ function applyHands(m, c, wArms) {
       let k = F.f === 'thumb' ? thumb * (F.j === 1 ? 0.35 : 0.85) : curl * (F.j === 1 ? 0.8 : F.j === 2 ? 1.05 : 0.75);
       let spr = F.j === 1 && F.f !== 'thumb' && F.f !== 'middle' ? spread * F.spreadSign * (F.f === 'index' ? 0.55 : F.f === 'ring' ? 0.4 : 0.85) : 0;
       if (pk > 0.01) { const fold = F.f === 'ring' || F.f === 'pinky'; k = lerp(k, fold ? 1.45 : F.f === 'thumb' ? k : 0.04, pk); if (F.j === 1 && F.f === 'middle') spr = lerp(spr, -0.18 * F.spreadSign, pk); if (F.j === 1 && F.f === 'index') spr = lerp(spr, 0.22 * F.spreadSign, pk); }
-      if (pt > 0.01) { k = lerp(k, F.f === 'index' ? 0.02 : F.f === 'thumb' ? 1.1 : 1.5, pt); if (F.j === 1) spr = lerp(spr, 0, pt); }
+      if (pt > 0.01) { // a closed fist round a straight index, tuned per joint on the turntable (one angle on every joint made a claw)
+        const T = PT_FOLD[ch], fold = F.f === 'thumb' ? (F.j === 1 ? T[0] : T[1]) : (F.j === 1 ? T[2] : F.j === 2 ? T[3] : T[4]);
+        k = lerp(k, F.f === 'index' ? 0.02 : fold, pt);
+        spr = lerp(spr, F.f === 'thumb' && F.j === 1 ? T[5] * F.spreadSign : 0, pt); // the thumbs' axes are mirrored: the left one turns in over the fingers, the right one wraps
+      }
       bones[F.name].quaternion.copy(F.rest).multiply(_qh1.setFromAxisAngle(F.curl, k)).multiply(_qh2.setFromAxisAngle(F.spread, spr));
     }
   }
