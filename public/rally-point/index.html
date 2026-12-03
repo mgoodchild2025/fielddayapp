@@ -773,7 +773,7 @@ let BEACH = false; // settings.court === 'beach', applied between rallies by app
 let INDOOR_ONLY = [], COURT_EDGE = [], beachVenue = null, indoorEnv = null, beachEnv = null; // filled once the arena is built
 // the beach's sea breeze: a clock in seconds for the palm sway (SWAY_GLSL) and the way it blows (off the sea, far end)
 const WIND = { value: 0 }, WIND_DIR = { value: new THREE.Vector3(0.35, 0, 1).normalize() };
-let BEACH_SEATS = [[], []], BM = null, NAME_SIGNS = [], BEACH_TAPE_MAT = null, CLOUDS = []; // the chairs players sit in between sets; the ball's mark in the sand
+let BEACH_SEATS = [[], []], BM = null, NAME_SIGNS = [], BEACH_TAPE_MAT = null, CLOUDS = [], BIG_SCREEN = null, WHEEL = null; // the chairs players sit in between sets; the ball's mark in the sand
 const DJ_SPOT = { x: 4.2, z: -12.35 }; // where the beach DJ stands, behind the far end line
 // aSway = (how much of the tree's lean this vertex takes, how far along a frond it is, the tree's phase, the frond's)
 const SWAY_GLSL = `
@@ -7135,6 +7135,7 @@ function updateScorebug() {
       : `linear-gradient(115deg, ${'#' + k.j.toString(16).padStart(6, '0')} 0 55%, ${'#' + (k.t ?? k.s).toString(16).padStart(6, '0')} 55% 100%)`;
   }
   venue.drawCube?.(home.score, away.score, m.sets > 1 ? `Set ${setNo}` : 'Rally Point');
+  if (BEACH && BIG_SCREEN) BIG_SCREEN(m.sets > 1 ? `Set ${setNo}` : 'First to ' + m.points); // the big screen behind the near end
   const target = m.sets === 3 && setNo === 3 ? 15 : m.points;
   $('#setLabel').textContent = `${m.sets > 1 ? `Set ${setNo} · to ${target}` : `First to ${target}`} · ${BEACH ? 'Beach' : `Rot ${rotationNo(home)}`}`;
   $('#homeServe').classList.toggle('on', servingTeam === 0);
@@ -9129,6 +9130,7 @@ function frame(t) {
   gradePass.uniforms.uTime.value = (t % 1000) / 1000;
   WIND.value = (t / 1000) % 3600;
   ledTex.offset.x = (t / 60000) % 1;
+  if (BEACH && WHEEL) WHEEL(rdt); // the pier's Ferris wheel turns
   if (BEACH && CLOUDS.length) for (const c of CLOUDS) { c.userData.a += rdt * 0.0025; c.position.x = Math.cos(c.userData.a) * c.userData.r; c.position.z = Math.sin(c.userData.a) * c.userData.r; } // clouds drift
   if (NET.want) netTick();
   if (NET_TAGS.length || NET.on) updateNetTags();
@@ -9403,6 +9405,295 @@ freezeStatics();
     M(walls, new THREE.MeshStandardMaterial({ map: winTex, vertexColors: true, roughness: 0.85 }));
     M([...wood, ...roofs], new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
     M(grass, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+  }
+  // ---- the tournament village between the court and the boardwalk (z 13–28): food and drink stalls with queues, the
+  // players' lounge, the broadcast compound (two OB trucks, an uplink van, a camera tower, media tents), a big screen on a
+  // truss facing the court (it shows the score — BIG_SCREEN, from updateScorebug), sponsor arches over the walks down from
+  // the boardwalk steps, feather flags, picnic tables and toilets. Out at sea: a pier on piles with an arcade and a turning
+  // Ferris wheel whose gondolas hang level (WHEEL, from frame()), a lifeguard tower on the shore and a few sailboats.
+  // Everything static is merged into three meshes (vertex colours, the sign atlas, the screen); nothing casts a shadow.
+  // It all stays beyond CHASE_Z (z 12.4) and the near camera (z ≤ 16 looking away from it), and inside the far plane.
+  {
+    const V = [], SG = [], folk = [];
+    const T = (x, z, yaw = 0, y = 0) => new THREE.Matrix4().makeRotationY(yaw).setPosition(x, y, z);
+    const put = (M, geo, hex) => V.push(colAttr(geo.applyMatrix4(M), hex));
+    const lb = (M, w, h, d, x, y, z, hex) => put(M, new THREE.BoxGeometry(w, h, d).translate(x, y, z), hex);
+    const lc = (M, r, h, x, y, z, hex, seg = 8) => put(M, new THREE.CylinderGeometry(r, r, h, seg).translate(x, y, z), hex);
+    // the sign atlas: 2 columns × 16 rows of 512×64 boards (8:1), drawn once
+    const SIGNS = [
+      ['TACOS', '#e4572e', '#fff6e0'], ['SMOOTHIES', '#7bc043', '#ffffff'], ['ICE CREAM', '#ff8fb1', '#ffffff'], ['KABOOM', '#111318', '#ffffff', 'kaboom'],
+      ['tidewell', '#0a7f8c', '#ffffff', 'tidewell'], ['COFFEE', '#5b3a29', '#f6e7d0'], ['FRIES', '#ffcf3a', '#c1121f'], ['SHAVE ICE', '#4cc9f0', '#ffffff'],
+      ['POKE BOWLS', '#2a9d8f', '#ffffff'], ['LEMONADE', '#ffe45e', '#2b2d42'], ['PIZZA', '#c1121f', '#ffffff'], ['SUNSCREEN', '#ff9f1c', '#ffffff'],
+      ["PLAYERS' LOUNGE", '#111318', '#ffcf3a'], ['MEDIA', '#1f2937', '#ffffff'], ['SUNLINE SPORTS', '#0d2a5c', '#ffffff'], ['ARCADE', '#6a4c93', '#ffe45e'],
+      ['ORVEX', '#0d2a5c', '#ffffff', 'orvex'], ['LIFEGUARD', '#d62828', '#ffffff'], ['FIRST AID', '#ffffff', '#d62828'], ['INFO', '#1982c4', '#ffffff'],
+      ['VANTRA', '#f4f5f7', '#111318', 'vantra'], ['KADO', '#111318', '#d4f53c', 'kado'], ['BURGERS', '#8d5524', '#ffe8c2'], ['NACHOS', '#f4a261', '#3d2c1e'],
+    ];
+    const atlas = canvasTex(1024, 1024, (g) => {
+      SIGNS.forEach(([txt, bg, fg, brand], i) => {
+        const x0 = (i % 2) * 512, y0 = ((i / 2) | 0) * 64;
+        g.fillStyle = bg; g.fillRect(x0, y0, 512, 64);
+        g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(x0, y0, 512, 4); g.fillStyle = 'rgba(0,0,0,0.2)'; g.fillRect(x0, y0 + 60, 512, 4);
+        const b = brand && sponsorOf(brand);
+        if (b) { const lw = drawLockup(g, b, 0, 0, 40, { tag: true, draw: false }); drawLockup(g, b, x0 + (512 - lw) / 2, y0 + 32, 40, { mark: brand === 'vantra' ? b.mark : fg, text: fg }); return; }
+        g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
+        let fs = 44; g.font = `900 ${fs}px "Montserrat", "Arial Black", sans-serif`;
+        while (g.measureText(txt).width > 470 && fs > 20) { fs -= 2; g.font = `900 ${fs}px "Montserrat", "Arial Black", sans-serif`; }
+        g.fillText(txt, x0 + 256, y0 + 34);
+      });
+    });
+    const SI = Object.fromEntries(SIGNS.map((s, i) => [s[0], i]));
+    // a sign board w × w/8 facing local −z (back = true: facing +z)
+    const sign = (M, name, w, x, y, z, back = false) => {
+      const i = SI[name], geo = new THREE.PlaneGeometry(w, w / 8), uv = geo.attributes.uv, c = i % 2, r = (i / 2) | 0;
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, (c + uv.getX(k)) / 2, 1 - (r + 1) / 16 + uv.getY(k) / 16);
+      if (!back) geo.rotateY(Math.PI);
+      SG.push(geo.translate(x, y, z).applyMatrix4(M));
+    };
+    // a standing person: the stands' fans with straight legs (they face local +z)
+    const person = (x, y, z, yaw) => folk.push({ p: new V3(x, y, z), yaw });
+    // a pop-up stall, 3 × 3 m, open to the court (local −z): canopy, valance with its name, counter, back wall, a queue
+    const CANOPY = [0xe63946, 0xf4a261, 0x2a9d8f, 0xffffff, 0x1982c4, 0xffcf3a, 0x6a4c93, 0x8ac926];
+    let nStall = 0;
+    const stall = (x, z, name, yaw = 0, queue = true) => {
+      const M = T(x, z, yaw), cc = CANOPY[nStall++ % CANOPY.length];
+      for (const sx of [-1.45, 1.45]) for (const sz of [-1.45, 1.45]) lc(M, 0.03, 2.3, sx, 1.15, sz, 0x9aa1aa, 6);
+      put(M, new THREE.ConeGeometry(2.12, 0.8, 4, 1).rotateY(Math.PI / 4).translate(0, 2.7, 0), cc);
+      const val = cc === 0xffffff ? 0x1982c4 : 0xffffff;
+      lb(M, 3.02, 0.3, 0.03, 0, 2.15, 1.5, val); lb(M, 0.03, 0.3, 3.02, -1.5, 2.15, 0, val); lb(M, 0.03, 0.3, 3.02, 1.5, 2.15, 0, val);
+      sign(M, name, 3.0, 0, 2.12, -1.52);
+      lb(M, 3, 2.0, 0.04, 0, 1.0, 1.46, cc === 0xffffff ? 0xdfe6ee : cc);
+      lb(M, 2.7, 0.95, 0.6, 0, 0.475, -1.1, 0xf4f1ea); lb(M, 2.8, 0.05, 0.7, 0, 0.97, -1.1, 0x8a6a46);
+      for (let k = -1; k <= 1; k++) lb(M, 0.32, 0.25, 0.25, k * 0.8, 1.12, -1.15, [0xff6b6b, 0x4ecdc4, 0xffe66d][(k + 1 + nStall) % 3]); // things on the counter
+      lb(M, 0.6, 0.55, 0.45, 1.1, 0.28, 0.7, 0x3a86ff); // a cooler
+      if (Math.random() < 0.8) person(x + (Math.random() - 0.5) * 0.6, 0, z + 0.4, yaw + Math.PI); // behind the counter, facing out
+      if (queue) for (let k = 0, n = 1 + ((Math.random() * 4) | 0); k < n; k++) {
+        const lz = -2.1 - k * 0.72, lx = (Math.random() - 0.5) * 0.35, w = new V3(lx, 0, lz).applyMatrix4(M);
+        person(w.x, 0, w.z, yaw + (Math.random() - 0.5) * 0.4);
+      }
+    };
+    // the food row along z = 23.5, both sides, leaving the walks from the boardwalk steps (x ±30) and the palms clear
+    const FOOD = ['TACOS', 'SMOOTHIES', 'ICE CREAM', 'COFFEE', 'FRIES', 'SHAVE ICE', 'POKE BOWLS', 'LEMONADE', 'PIZZA', 'BURGERS', 'NACHOS', 'SUNSCREEN'];
+    let nf = 0;
+    for (const side of [-1, 1]) for (let ax = 10.5; ax <= 47; ax += 3.6) {
+      const x = side * ax;
+      if (Math.abs(Math.abs(x) - 30) < 3.2 || Math.hypot(x - 22, 23.5 - 26) < 2.6 || Math.hypot(x + 23, 23.5 - 28) < 2.6) continue;
+      const name = ax < 12 ? (side < 0 ? 'KABOOM' : 'tidewell') : ax > 45 ? (side < 0 ? 'INFO' : 'FIRST AID') : FOOD[nf++ % FOOD.length];
+      stall(x, 23.5, name, 0, name !== 'INFO' && name !== 'FIRST AID');
+    }
+    // the players' lounge: a white marquee with a peaked roof, open toward the court, sofas and a drinks fridge inside
+    {
+      const M = T(-19, 15.6), W = 10, D = 6, H = 2.5;
+      for (let px = -W / 2; px <= W / 2 + 0.01; px += W / 4) for (const pz of [-D / 2, D / 2]) lc(M, 0.05, H, px, H / 2, pz, 0xd8dde3, 6);
+      for (const s of [-1, 1]) put(M, new THREE.BoxGeometry(W + 0.3, 0.06, D / 2 / Math.cos(0.38) + 0.15).rotateX(s * 0.38).translate(0, H + Math.tan(0.38) * D / 4, s * D / 4), 0xf7f8fa);
+      lb(M, W, H, 0.04, 0, H / 2, D / 2, 0xeef1f4); lb(M, 0.04, H, D, -W / 2, H / 2, 0, 0xeef1f4); lb(M, 0.04, H, D, W / 2, H / 2, 0, 0xeef1f4);
+      sign(M, "PLAYERS' LOUNGE", 4.6, 0, H + 0.05, -D / 2 - 0.02);
+      for (const sx of [-3, 0, 3]) { lb(M, 2.2, 0.42, 0.85, sx, 0.21, 1.9, 0x1b2230); lb(M, 2.2, 0.55, 0.2, sx, 0.6, 2.3, 0x1b2230); lb(M, 0.6, 0.4, 0.6, sx, 0.2, 0.6, 0xf2c14e); }
+      lb(M, 0.8, 1.8, 0.7, 4.3, 0.9, 2.4, 0xd7dde4); lb(M, 0.7, 1.6, 0.02, 4.3, 0.95, 2.04, 0x9ad4ff); // a drinks fridge
+      lb(M, W + 1, 0.12, D + 1, 0, 0.06, 0, 0x8a6a46); // a low deck
+      for (let k = 0; k < 6; k++) person(-19 + (Math.random() - 0.5) * 8, 0.12, 15.6 + (Math.random() - 0.3) * 3, Math.random() * 6.28);
+    }
+    // toilets: a row of blue boxes with white roofs, tucked away on the left
+    for (let k = 0; k < 5; k++) { const M = T(-47 + k * 1.35, 15, 0); lb(M, 1.15, 2.3, 1.15, 0, 1.15, 0, 0x1f6fd1); lb(M, 1.25, 0.1, 1.25, 0, 2.35, 0, 0xf2f3f4); lb(M, 0.75, 1.9, 0.02, 0, 1.05, -0.58, 0x1a5bb0); lb(M, 0.12, 0.08, 0.02, 0.22, 1.1, -0.6, k % 2 ? 0x2bb24c : 0xd62828); }
+    // the broadcast compound: two outside-broadcast trucks with dishes, an uplink van, media tents, cables to the court
+    const truck = (x, z, yaw, len) => {
+      const M = T(x, z, yaw);
+      lb(M, len, 2.6, 2.5, 0, 2.0, 0, 0xf5f6f8); lb(M, len + 0.02, 0.35, 2.52, 0, 1.25, 0, 0x0d2a5c); lb(M, len + 0.02, 0.12, 2.52, 0, 1.52, 0, 0xffcf3a);
+      lb(M, 2.4, 2.4, 2.4, len / 2 + 1.3, 1.9, 0, 0x0d2a5c); lb(M, 0.04, 0.9, 2.1, len / 2 + 2.51, 2.45, 0, 0x2b3a4a); // the cab and its windscreen
+      for (const wx of [-len / 2 + 1.2, -len / 2 + 2.4, len / 2 - 1.2, len / 2 + 1.6]) for (const s of [-1.2, 1.2]) put(M, new THREE.CylinderGeometry(0.5, 0.5, 0.35, 14).rotateX(Math.PI / 2).translate(wx, 0.5, s), 0x1c1d22);
+      for (const s of [-1, 1]) sign(M, 'SUNLINE SPORTS', Math.min(8, len * 0.62), -0.6, 2.25, s * 1.27, s > 0);
+      lb(M, 0.9, 0.5, 0.9, -len / 2 + 1, 3.55, 0, 0xc9ced4); lb(M, 0.9, 0.5, 0.9, -len / 2 + 2.2, 3.55, 0, 0xc9ced4); // roof units
+      const dish = new THREE.SphereGeometry(1.1, 16, 6, 0, Math.PI * 2, 0, 0.75).rotateX(-1.1).translate(len / 4, 4.1, 0);
+      put(M, dish, 0xf2f3f4); lc(M, 0.08, 0.8, len / 4, 3.6, 0, 0x8b939c, 6);
+      for (let k = 0; k < 3; k++) lb(M, 0.18, 0.9, 0.04, -len / 2 + 3 + k * 0.6, 0.45, -1.26, 0x2b2f36); // steps and doors under the side
+    };
+    truck(30, 14.3, 0, 12); truck(31.2, 18.7, 0, 12.5);
+    { // the uplink van and its big dish
+      const M = T(43.8, 16.4, Math.PI / 2);
+      lb(M, 5.2, 2.2, 2.1, 0, 1.4, 0, 0xffffff); lb(M, 1.6, 1.4, 2.0, 3.2, 1.0, 0, 0xffffff); lb(M, 5.22, 0.25, 2.12, 0, 1.0, 0, 0x0d2a5c);
+      for (const wx of [-1.7, 2.9]) for (const s of [-1, 1]) put(M, new THREE.CylinderGeometry(0.42, 0.42, 0.3, 14).rotateX(Math.PI / 2).translate(wx, 0.42, s), 0x1c1d22);
+      put(M, new THREE.SphereGeometry(1.8, 18, 6, 0, Math.PI * 2, 0, 0.7).rotateX(-0.9).translate(-0.6, 3.9, 0), 0xf2f3f4); lc(M, 0.12, 1.4, -0.6, 3.1, 0, 0x8b939c, 6);
+    }
+    stall(19.6, 14.4, 'MEDIA', 0, false); stall(19.6, 18.2, 'MEDIA', 0, false);
+    for (let k = 0; k < 5; k++) person(19 + Math.random() * 3, 0, 16.3 + (Math.random() - 0.5) * 0.9, Math.random() * 6.28);
+    { // the camera tower: scaffolding, a platform with a rail, a camera on a tripod and its operator
+      const M = T(13.2, 13.6, 0), Ht = 5;
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) lc(M, 0.045, Ht + 1, sx, (Ht + 1) / 2, sz, 0xb7bec7, 6);
+      for (let y = 1; y < Ht; y += 1.25) { lb(M, 2, 0.05, 0.05, 0, y, -1, 0xb7bec7); lb(M, 2, 0.05, 0.05, 0, y, 1, 0xb7bec7); lb(M, 0.05, 0.05, 2, -1, y, 0, 0xb7bec7); lb(M, 0.05, 0.05, 2, 1, y, 0, 0xb7bec7); }
+      lb(M, 2.3, 0.1, 2.3, 0, Ht, 0, 0x6e5539); for (const s of [-1, 1]) { lb(M, 2.3, 0.05, 0.05, 0, Ht + 1, s * 1.1, 0xb7bec7); lb(M, 0.05, 0.05, 2.3, s * 1.1, Ht + 1, 0, 0xb7bec7); }
+      lb(M, 0.35, 0.35, 0.7, -0.3, Ht + 1.35, -0.4, 0x1c1d22); lc(M, 0.09, 0.3, -0.3, Ht + 1.35, -0.9, 0x1c1d22); lc(M, 0.04, 1.2, -0.3, Ht + 0.65, -0.4, 0x2b2f36, 5);
+      person(13.5, Ht + 0.05, 14.1, Math.PI + 0.5);
+      lb(T(0, 0), 0.08, 0.03, 9, 11.8, 0.015, 9.6, 0x15171b); lb(T(0, 0), 7.5, 0.03, 0.08, 16, 0.015, 14.2 - 0.03, 0x15171b); // cables
+    }
+    // the big screen on a truss behind the near end, facing the court (the score, drawn by BIG_SCREEN)
+    {
+      const M = T(0, 19.6, 0);
+      for (const s of [-1, 1]) {
+        for (const a of [-0.22, 0.22]) for (const b of [-0.22, 0.22]) lc(M, 0.035, 8.8, s * 5.3 + a, 4.4, b, 0x9aa1aa, 5);
+        for (let y = 0.6; y < 8.6; y += 0.9) { lb(M, 0.44, 0.03, 0.03, s * 5.3, y, -0.22, 0x9aa1aa); lb(M, 0.03, 0.03, 0.44, s * 5.3 - 0.22, y, 0, 0x9aa1aa); }
+        lb(M, 1.4, 0.6, 1.4, s * 5.3, 0.3, 0, 0x8b8f94); // ballast
+      }
+      lb(M, 11.1, 0.44, 0.44, 0, 8.8, 0, 0x9aa1aa);
+      lb(M, 9.8, 5.6, 0.35, 0, 5.6, 0.1, 0x15171b);
+      const scr = document.createElement('canvas'); scr.width = 640; scr.height = 360;
+      const sTex = new THREE.CanvasTexture(scr); sTex.colorSpace = THREE.SRGBColorSpace;
+      const screen = add(new THREE.Mesh(new THREE.PlaneGeometry(9.4, 5.3), new THREE.MeshBasicMaterial({ map: sTex, toneMapped: false, color: 0xd8d8d8 })), false, false);
+      screen.rotation.y = Math.PI; screen.position.set(0, 5.6, 19.6 - 0.09);
+      const hex = (n) => '#' + n.toString(16).padStart(6, '0');
+      let last = '';
+      BIG_SCREEN = (label) => {
+        const key = [home.score, away.score, home.sets, away.sets, label, boardCode(home), boardCode(away), kitOf(home).j, kitOf(away).j].join('|');
+        if (key === last) return; last = key;
+        const g = scr.getContext('2d'), w = 640, h = 360;
+        const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#0c1830'); gr.addColorStop(1, '#05080f'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+        g.fillStyle = '#ffcf3a'; g.fillRect(0, 0, w, 46); g.fillStyle = '#111318'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.font = '900 28px "Montserrat", "Arial Black", sans-serif'; g.fillText('RALLY POINT BEACH OPEN', w / 2, 24);
+        for (const [t, x] of [[home, 160], [away, 480]]) {
+          g.fillStyle = hex(kitOf(t).j); g.fillRect(x - 120, 74, 240, 16);
+          g.fillStyle = '#ffffff'; g.font = '900 40px "Montserrat", "Arial Black", sans-serif'; g.fillText(boardCode(t), x, 122);
+          g.font = '900 120px "Montserrat", "Arial Black", sans-serif'; g.fillText(String(t.score), x, 232);
+          g.fillStyle = '#ffcf3a'; g.font = '800 26px "Montserrat", Arial, sans-serif'; g.fillText(`SETS ${t.sets}`, x, 312);
+        }
+        g.fillStyle = 'rgba(255,255,255,0.5)'; g.fillRect(w / 2 - 1, 80, 2, 250);
+        g.fillStyle = '#9fb3cc'; g.font = '700 22px "Montserrat", Arial, sans-serif'; g.fillText(label.toUpperCase(), w / 2, 342);
+        sTex.needsUpdate = true;
+      };
+    }
+    // picnic tables under umbrellas in front of the food row
+    for (const [x, z] of [[-6.6, 23.4], [-2.3, 24.6], [2.3, 23.2], [6.6, 24.4], [-8.4, 26.4], [8.6, 26.6]]) {
+      const M = T(x, z, Math.random());
+      lb(M, 1.8, 0.06, 0.8, 0, 0.75, 0, 0x9b7a55); for (const s of [-1, 1]) { lb(M, 1.8, 0.05, 0.3, 0, 0.45, s * 0.65, 0x9b7a55); lb(M, 0.06, 0.75, 1.5, s * 0.75, 0.37, 0, 0x6e5539); }
+      lc(M, 0.03, 2.4, 0, 1.2, 0, 0xe8e8e8, 6); put(M, new THREE.ConeGeometry(1.4, 0.55, 8, 1, true).translate(0, 2.35, 0), CANOPY[(Math.random() * CANOPY.length) | 0]);
+      for (let k = 0; k < 2 + ((Math.random() * 3) | 0); k++) person(x + (Math.random() - 0.5) * 2.4, 0, z + (Math.random() < 0.5 ? -1.1 : 1.1), Math.random() * 6.28);
+    }
+    // sponsor arches over the walks from the boardwalk steps: an inflatable tube with a banner each side
+    for (const [x, hexA, nm] of [[-30, 0x0a7f8c, 'tidewell'], [30, 0x0d2a5c, 'ORVEX']]) {
+      const M = T(x, 26.0);
+      put(M, new THREE.TorusGeometry(2.7, 0.42, 10, 28, Math.PI), hexA);
+      for (const s of [-1, 1]) put(M, new THREE.CylinderGeometry(0.5, 0.55, 0.3, 12).translate(s * 2.7, 0.15, 0), 0x2b2f36);
+      sign(M, nm, 4.2, 0, 2.15, -0.46); sign(M, nm, 4.2, 0, 2.15, 0.46, true);
+    }
+    // feather flags: a bent pole with a tall sail in a sponsor colour, along the path in front of the boardwalk
+    const FLAG = [0x0a7f8c, 0x0d2a5c, 0xffcf3a, 0xe63946, 0xd4f53c, 0xffffff, 0x111318];
+    for (let x = -50; x <= 50; x += 6.5) {
+      if (Math.abs(Math.abs(x) - 30) < 4 || Math.abs(x + 23) < 1.6 || Math.abs(x - 22) < 1.6) continue; // the arches and the palms
+      const M = T(x + (Math.random() - 0.5), 27.3 + (Math.random() - 0.5) * 0.6, Math.random() * 6.28);
+      lc(M, 0.025, 3.9, 0, 1.95, 0, 0x2b2f36, 5);
+      put(M, new THREE.CylinderGeometry(0.42, 0.28, 3.0, 10, 1, true, 0, 1.2).scale(1, 1, 0.12).translate(0.2, 2.35, 0), FLAG[(Math.abs(x) * 7 | 0) % FLAG.length]);
+    }
+    // people wandering the walkway between the screen and the food row, and up on the boardwalk
+    for (let k = 0; k < 46; k++) {
+      const x = (Math.random() - 0.5) * 96, z = 19.6 + Math.random() * 2.4;
+      if (Math.abs(x) < 6 || (x > 11 && x < 47 && z < 20.5)) continue;
+      person(x, 0, z, Math.random() * 6.28);
+    }
+    for (let k = 0; k < 34; k++) person((Math.random() - 0.5) * 140, 0.61, 31 + (Math.random() - 0.5) * 2.4, Math.random() < 0.5 ? Math.PI / 2 : -Math.PI / 2);
+    // the lifeguard tower near the water: legs, a white hut with a red band, a ramp and a flag
+    {
+      const M = T(-36, -54, 0.5);
+      for (const sx of [-0.9, 0.9]) for (const sz of [-0.9, 0.9]) lc(M, 0.08, 2.2, sx, 1.1, sz, 0xe8e2d4, 6);
+      lb(M, 2.6, 0.12, 2.6, 0, 2.25, 0, 0xd9cdb4); lb(M, 2.2, 1.8, 2.2, 0, 3.2, 0, 0xffffff); lb(M, 2.22, 0.35, 2.22, 0, 3.4, 0, 0xd62828);
+      put(M, new THREE.ConeGeometry(1.8, 0.6, 4).rotateY(Math.PI / 4).translate(0, 4.4, 0), 0xd62828);
+      lb(M, 1.6, 0.9, 0.02, 0, 3.55, -1.12, 0x3d5466);
+      put(M, new THREE.BoxGeometry(1.0, 0.08, 3.6).rotateX(-0.6).translate(0, 1.05, 2.8), 0xd9cdb4);
+      lc(M, 0.03, 3, 1.3, 4.6, 1.3, 0x2b2f36, 5); lb(M, 0.9, 0.55, 0.02, 1.75, 5.7, 1.3, 0xd62828);
+      sign(M, 'LIFEGUARD', 2.0, 0, 2.62, -1.13);
+    }
+    // the pier: a deck on piles from the sand out past the surf, an arcade, lamps, a square at the end for the wheel
+    const PX = 52, PZ0 = -48, PZ1 = -112, PY = 3.2, PW = 9;
+    {
+      const M = T(0, 0);
+      put(M, new THREE.BoxGeometry(PW, 0.3, 7).rotateX(Math.atan2(PY - 0.3, 7)).translate(PX, PY / 2, PZ0 + 3.3), 0x8f7254); // the ramp up from the sand
+      for (let z = PZ0; z > PZ1; z -= 8) lb(M, PW, 0.3, 8.02, PX, PY, z - 4, (z / 8) % 2 ? 0x947350 : 0x8a6a4b);
+      lb(M, 20, 0.3, 20, PX, PY, PZ1 - 10, 0x8a6a4b);
+      for (let z = PZ0 - 2; z > PZ1 - 20; z -= 6) for (const dx of z < PZ1 ? [-9, -3, 3, 9] : [-4, 0, 4]) lc(M, 0.24, PY + 3, PX + dx, PY / 2 - 1.5, z, 0x5a4632, 7);
+      const rail = (x0, z0, x1, z1) => { const L = Math.hypot(x1 - x0, z1 - z0), a = Math.atan2(x1 - x0, z1 - z0);
+        put(M, new THREE.BoxGeometry(0.08, 0.08, L).rotateY(a).translate((x0 + x1) / 2, PY + 1.1, (z0 + z1) / 2), 0xf2f3f4);
+        for (let s = 0; s <= L; s += 2.5) lb(M, 0.06, 1.0, 0.06, x0 + (x1 - x0) * s / L, PY + 0.6, z0 + (z1 - z0) * s / L, 0xf2f3f4); };
+      rail(PX - PW / 2, PZ0, PX - PW / 2, PZ1); rail(PX + PW / 2, PZ0, PX + PW / 2, PZ1);
+      rail(PX - 10, PZ1, PX - 10, PZ1 - 20); rail(PX + 10, PZ1, PX + 10, PZ1 - 20); rail(PX - 10, PZ1 - 20, PX + 10, PZ1 - 20);
+      rail(PX - 10, PZ1, PX - PW / 2, PZ1); rail(PX + PW / 2, PZ1, PX + 10, PZ1);
+      for (let z = PZ0 - 6; z > PZ1; z -= 12) for (const s of [-1, 1]) { lc(M, 0.06, 4, PX + s * (PW / 2 - 0.3), PY + 2, z, 0x2b2f36, 5); put(M, new THREE.SphereGeometry(0.22, 8, 6).translate(PX + s * (PW / 2 - 0.3), PY + 4.1, z), 0xf4f1e6); }
+      // the arcade: a pastel hall with a striped awning and its sign facing the beach
+      lb(M, 6.5, 4.2, 10, PX - 0.5, PY + 2.1, -86, 0xf3d3c4); lb(M, 6.8, 0.4, 10.3, PX - 0.5, PY + 4.4, -86, 0xffffff);
+      lb(M, 2, 2.6, 0.04, PX - 0.5, PY + 1.3, -80.98, 0x3d5466);
+      for (let k = 0; k < 5; k++) lb(M, 1.4, 0.06, 1.3, PX - 3.3 + k * 1.4, PY + 3.0, -80.4, k % 2 ? 0xffffff : 0xe63946);
+      sign(T(PX - 0.5, -80.95), 'ARCADE', 5, 0, PY + 3.7, 0, true);
+      stall(PX + 2.5, -96, 'ICE CREAM', Math.PI / 2, false); stall(PX + 2.5, -66, 'LEMONADE', Math.PI / 2, false);
+      for (let k = 0; k < 40; k++) { const x = PX + (Math.random() - 0.5) * (PW - 2), z = PZ0 - 3 - Math.random() * (PZ0 - PZ1 + 14);
+        if ((z < -80 && z > -92 && x < 55.5) || (z < -94 && z > -98 && x > 52.5) || (z < -64 && z > -68 && x > 52.5) || z < -114) continue; // not inside the arcade, the stalls or past the wheel's booth
+        person(x, PY + 0.15, z, Math.random() * 6.28); }
+    }
+    // the Ferris wheel on the end of the pier, its face turned toward the court; the rim, spokes and hub turn
+    // (WHEEL, from frame()) and sixteen gondolas, instanced, hang level from the rim
+    {
+      const R = 15, HUB = PY + R + 3.2, yaw = Math.atan2(-PX, -(PZ1 - 10)); // gondolas clear the deck by ~0.7 m
+      const base = new THREE.Group(); base.position.set(PX, HUB, PZ1 - 10); base.rotation.y = yaw; B.add(base);
+      const legs = T(0, 0);
+      for (const s of [-1, 1]) for (const f of [-1.8, 1.8]) { // A-frame legs from the deck to the axle, both faces
+        const a = new V3(s * 7, -HUB + PY, f), b = new V3(0, 0, f * 0.7), L = a.distanceTo(b), mid = a.clone().add(b).multiplyScalar(0.5);
+        const geo = new THREE.CylinderGeometry(0.22, 0.32, L, 8).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), b.clone().sub(a).normalize())).translate(mid.x, mid.y, mid.z);
+        put(new THREE.Matrix4().makeRotationY(yaw).setPosition(PX, HUB, PZ1 - 10), geo, 0xf2f3f4);
+      }
+      put(new THREE.Matrix4().makeRotationY(yaw).setPosition(PX, HUB, PZ1 - 10), new THREE.CylinderGeometry(0.35, 0.35, 4.4, 10).rotateX(Math.PI / 2), 0xc9ced4);
+      put(T(PX, PZ1 - 10), new THREE.BoxGeometry(9, 2.6, 3).translate(0, PY + 1.3, 6), 0x6a4c93); // the ticket booth and loading platform
+      const W = [], spinGeo = (geo, hex) => W.push(colAttr(geo, hex));
+      for (const f of [-0.9, 0.9]) { spinGeo(new THREE.TorusGeometry(R, 0.2, 6, 72).translate(0, 0, f), 0xffffff); spinGeo(new THREE.TorusGeometry(R * 0.62, 0.1, 5, 48).translate(0, 0, f), 0xe63946); }
+      for (let k = 0; k < 16; k++) {
+        const a = (k / 16) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+        for (const f of [-0.9, 0.9]) spinGeo(new THREE.CylinderGeometry(0.06, 0.06, R, 5).rotateZ(a - Math.PI / 2).translate(c * R / 2, s * R / 2, f), 0xf2f3f4);
+        spinGeo(new THREE.CylinderGeometry(0.07, 0.07, 1.9, 5).rotateX(Math.PI / 2).translate(c * R, s * R, 0), 0xc9ced4);
+        spinGeo(new THREE.SphereGeometry(0.16, 6, 4).translate(c * (R + 0.25), s * (R + 0.25), 0.95), [0xffcf3a, 0x4ecdc4, 0xff6b6b, 0xffffff][k % 4]); // rim lights
+      }
+      spinGeo(new THREE.CylinderGeometry(1.0, 1.0, 2.2, 16).rotateX(Math.PI / 2), 0xe63946);
+      const spin = new THREE.Mesh(mergeAll(W), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.2 })); base.add(spin);
+      const gGeo = mergeGeos([ // a gondola: its pivot at the origin, the cabin hanging under it
+        new THREE.CylinderGeometry(0.05, 0.05, 1.0, 5).translate(0, -0.5, 0),
+        new THREE.CylinderGeometry(0.75, 0.75, 1.2, 10).translate(0, -1.7, 0),
+        new THREE.ConeGeometry(0.85, 0.45, 10).translate(0, -0.88, 0),
+      ]);
+      const gond = new THREE.InstancedMesh(gGeo, new THREE.MeshStandardMaterial({ roughness: 0.55 }), 16); gond.frustumCulled = false; base.add(gond);
+      const GC = [0xe63946, 0xffcf3a, 0x2a9d8f, 0x1982c4, 0xff8fb1, 0x8ac926, 0xf4a261, 0x6a4c93], gm = new THREE.Matrix4(), gcol = new THREE.Color();
+      for (let k = 0; k < 16; k++) gond.setColorAt(k, gcol.setHex(GC[k % GC.length]));
+      let ang = 0;
+      WHEEL = (dt) => {
+        ang += dt * 0.06; spin.rotation.z = ang;
+        for (let k = 0; k < 16; k++) { const a = ang + (k / 16) * Math.PI * 2; gond.setMatrixAt(k, gm.makeTranslation(Math.cos(a) * R, Math.sin(a) * R, 0)); }
+        gond.instanceMatrix.needsUpdate = true;
+      };
+      WHEEL(0);
+    }
+    // a few sailboats out on the water
+    for (const [x, z, ry, sc] of [[-58, -118, 0.4, 1], [-14, -150, -0.3, 0.9], [92, -128, 1.1, 1.1], [18, -104, 2.2, 0.8], [-100, -140, 0.9, 1]]) {
+      const M = new THREE.Matrix4().makeRotationY(ry).scale(new V3(sc, sc, sc)).setPosition(x, 0, z);
+      put(M, new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(1.1, 0.6, 3.6).translate(0, 0.35, 0), 0xffffff);
+      lb(M, 2.1, 0.1, 6.6, 0, 0.36, 0, 0xe8e2d4);
+      lc(M, 0.06, 8, 0, 4.3, 0.4, 0xd8dde3, 5);
+      const sh = new THREE.Shape(); sh.moveTo(0, 0.9); sh.lineTo(0, 8.1); sh.lineTo(-3.0, 0.9); sh.lineTo(0, 0.9);
+      put(M, new THREE.ShapeGeometry(sh).rotateY(Math.PI / 2).translate(0, 0, 0.45), 0xfbfbf7);
+      const jib = new THREE.Shape(); jib.moveTo(0, 1); jib.lineTo(0, 7); jib.lineTo(2.4, 1); jib.lineTo(0, 1);
+      put(M, new THREE.ShapeGeometry(jib).rotateY(Math.PI / 2).translate(0.02, 0, 0.35), [0xe63946, 0x1982c4, 0xffcf3a, 0xfbfbf7, 0x2a9d8f][Math.abs(x | 0) % 5]);
+    }
+    // the merged meshes
+    const vm = add(new THREE.Mesh(mergeAll(V), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide })), false, false); vm.frustumCulled = false;
+    const sm = add(new THREE.Mesh(mergeAll(SG), new THREE.MeshStandardMaterial({ map: atlas, roughness: 0.7 })), false, false); sm.frustumCulled = false;
+    // the village's people: the stands' fans standing up (legs straight), each in summer colours
+    const standLegs = () => { const l = new THREE.CapsuleGeometry(0.075, 0.68, 1, 4).translate(-0.09, 0.45, 0); return mergeGeos([l, l.clone().translate(0.18, 0, 0)]); };
+    const up = (g) => g.translate(0, 0.32, 0);
+    const pb = new THREE.InstancedMesh(up(spectatorBody()), new THREE.MeshStandardMaterial({ roughness: 0.85 }), folk.length);
+    const pl2 = new THREE.InstancedMesh(standLegs(), new THREE.MeshStandardMaterial({ roughness: 0.9 }), folk.length);
+    const ph = new THREE.InstancedMesh(up(headGeo.clone()), new THREE.MeshStandardMaterial({ roughness: 0.6, map: faceTex }), folk.length);
+    const pc = new THREE.InstancedMesh(up(capGeo.clone()), new THREE.MeshStandardMaterial({ roughness: 0.8, side: THREE.DoubleSide }), folk.length);
+    const o = new THREE.Object3D(), cl = new THREE.Color(), SUMMER2 = [0xffffff, 0xf2c14e, 0xff6b6b, 0x4ecdc4, 0x1a535c, 0xff9f1c, 0x2ec4b6, 0xe71d36, 0x6a4c93, 0x8ac926, 0x1982c4];
+    folk.forEach((f, i) => {
+      o.position.copy(f.p); o.rotation.set(0, f.yaw, 0); o.scale.setScalar(0.9 + Math.random() * 0.18); o.updateMatrix();
+      for (const im of [pb, pl2, ph]) im.setMatrixAt(i, o.matrix);
+      pc.setMatrixAt(i, Math.random() < 0.4 ? o.matrix : new THREE.Matrix4().makeScale(0, 0, 0));
+      pb.setColorAt(i, cl.setHex(SUMMER2[(Math.random() * SUMMER2.length) | 0]).multiplyScalar(0.8));
+      pl2.setColorAt(i, cl.setHex(Math.random() < 0.4 ? 0x2b4a6f : Math.random() < 0.5 ? 0xd9c7a3 : (SKINS[(Math.random() * SKINS.length) | 0])).multiplyScalar(0.72));
+      ph.setColorAt(i, cl.setHex(SKINS[(Math.random() * SKINS.length) | 0]).multiplyScalar(0.68));
+      pc.setColorAt(i, cl.setHex(SUMMER2[(Math.random() * SUMMER2.length) | 0]).multiplyScalar(0.7));
+    });
+    for (const im of [pb, pl2, ph, pc]) { im.castShadow = false; im.frustumCulled = false; B.add(im); }
   }
   // clouds: soft white puffs drawn once and set round the sky dome, drifting slowly with the breeze (updateClouds)
   {
