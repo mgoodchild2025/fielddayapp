@@ -3068,10 +3068,12 @@ function applyHands(m, c, wArms) {
     _qht.copy(H.hand.rest).multiply(_qh1.setFromAxisAngle(H.hand.flex, c['wf' + ch]));
     bones['hand_' + s].quaternion.slerp(_qht, wArms);
     const pk = c['pk' + ch] || 0; // a peace sign: ring and little finger folded under the thumb, index and middle straight
+    const pt = c['pt' + ch] || 0; // pointing: the index straight, the other fingers and the thumb folded
     for (const F of H.fingers) {
       let k = F.f === 'thumb' ? thumb * (F.j === 1 ? 0.35 : 0.85) : curl * (F.j === 1 ? 0.8 : F.j === 2 ? 1.05 : 0.75);
       let spr = F.j === 1 && F.f !== 'thumb' && F.f !== 'middle' ? spread * F.spreadSign * (F.f === 'index' ? 0.55 : F.f === 'ring' ? 0.4 : 0.85) : 0;
       if (pk > 0.01) { const fold = F.f === 'ring' || F.f === 'pinky'; k = lerp(k, fold ? 1.45 : F.f === 'thumb' ? k : 0.04, pk); if (F.j === 1 && F.f === 'middle') spr = lerp(spr, -0.18 * F.spreadSign, pk); if (F.j === 1 && F.f === 'index') spr = lerp(spr, 0.22 * F.spreadSign, pk); }
+      if (pt > 0.01) { k = lerp(k, F.f === 'index' ? 0.02 : F.f === 'thumb' ? 1.1 : 1.5, pt); if (F.j === 1) spr = lerp(spr, 0, pt); }
       bones[F.name].quaternion.copy(F.rest).multiply(_qh1.setFromAxisAngle(F.curl, k)).multiply(_qh2.setFromAxisAngle(F.spread, spr));
     }
   }
@@ -7414,7 +7416,7 @@ $('#teamsMenu').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e
 const LK = { open: false, scene: null, cam: null, pl: null, yaw: 0.6, drag: null, draft: null, pose: 0, poseT: 0, tab: 'you', court: 'indoor', beachU: { value: 0 }, zoom: 0, faceT: 0 };
 const LK_SLIDERS = [['height', 'Height', 'Short', 'Tall'], ['weight', 'Build', 'Thin', 'Thick'], ['muscle', 'Muscle', 'Lean', 'Muscular'],
   ['chest', 'Chest', 'Flat', 'Full'], ['shoulders', 'Shoulders', 'Narrow', 'Broad'], ['hips', 'Hips', 'Narrow', 'Wide'], ['butt', 'Butt', 'Flat', 'Full']];
-const LK_POSES = ['fold', 'peace', 'reach', 'head', 'cross', 'idle'];
+const LK_POSES = ['fold', 'peace', 'bolt', 'reach', 'head', 'cross', 'bolt2', 'idle'];
 const copyMe = (m) => JSON.parse(JSON.stringify(m));
 function buildLockerScene() {
   const s = new THREE.Scene(), bg = 0x0f131b;
@@ -7454,15 +7456,21 @@ function buildLockerScene() {
   LK.scene = s; LK.cam = new THREE.PerspectiveCamera(30, 1, 0.1, 40);
 }
 // the joint targets for each pose on the turntable (the same channels the match uses), and which clips play underneath
+const BOLT_POSE = { shR: -2.65, shRz: 0.95, elR: 0, shL: -0.7, shLz: 0.7, elL: -1.75, lean: -0.22, spine: -0.1, twist: 0, bodyYaw: 0.3, headX: -0.4, headY: 0.4,
+  hipLz: -0.2, hipRz: 0.2, kneeL: 0.15, kneeR: 0.05, ptL: 1, ptR: 1 }; // tuned on the turntable: both arms on one diagonal, the right hand at the shoulder
 function lockerTarget(pose) {
   const T = { lean: 0, twist: 0, spine: 0, hipL: 0, hipLz: 0, kneeL: 0.08, hipR: 0, hipRz: 0, kneeR: 0.08, shL: -0.08, shLz: -0.1, elL: -0.25,
-    shR: -0.08, shRz: 0.1, elR: -0.25, headX: 0, headY: 0, bodyYaw: 0, ankleL: 0, ankleR: 0, prot: 0, pkL: 0 };
+    shR: -0.08, shRz: 0.1, elR: -0.25, headX: 0, headY: 0, bodyYaw: 0, ankleL: 0, ankleR: 0, prot: 0, pkL: 0, ptL: 0, ptR: 0 };
   let hand = 'relaxed', CT = { idle: 1 }, la = 0, ls = 0, ll = 0;
   if (pose === 'fold') CT = { foldArms: 1 };
   else if (pose === 'peace') { Object.assign(T, { shL: -1.6, shLz: -0.2, elL: -1.9, pkL: 1, headY: -0.15 }); hand = 'peace'; la = 1; ls = 0.3; } // the hand beside the face (searched for: ~0.2 m out, at the eyes)
   else if (pose === 'reach') { Object.assign(T, { shL: -3.05, shR: -3.05, shLz: 0.22, shRz: -0.22, elL: -0.1, elR: -0.1, headX: -0.3, ankleL: 0.35, ankleR: 0.35, kneeL: 0, kneeR: 0 }); hand = 'flat'; la = 1; ls = 1; ll = 1; }
   else if (pose === 'head') { Object.assign(T, { shL: -2.75, shR: -2.75, shLz: -1.05, shRz: 1.05, elL: -2.45, elR: -2.45, headX: -0.15 }); hand = 'flat'; la = 1; ls = 0.2; } // hands behind the head
   else if (pose === 'cross') { Object.assign(T, { shL: -1.55, shLz: 0.8, elL: -0.05, shR: -1.3, shRz: -0.3, elR: -2.05, headY: 0.35 }); hand = 'flat'; la = 1; ls = 0.3; }
+  else if (pose === 'bolt' || pose === 'bolt2') { // the lightning bolt: lean back, the left arm straight up at the sky, the right drawn back like a bow, both fingers pointing
+    Object.assign(T, BOLT_POSE); hand = 'flat'; la = 1; ls = 0.4;
+    if (pose === 'bolt2') { T.bodyYaw = -BOLT_POSE.bodyYaw; T.headY = -BOLT_POSE.headY; } // the same pose, turned the other way to the camera
+  }
   const pk = T.pkL; setHand(T, hand); T.pkL = pk; T.lwA = la; T.lwS = ls; T.lwL = ll;
   return { T, CT };
 }
