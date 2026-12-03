@@ -1,15 +1,16 @@
 /**
  * Rally Point and your Fieldday account.
- *   GET  → { signedIn: false } or { signedIn: true, name, num, look, team, record, unconfirmed, onLeaderboard, medals }
+ *   GET  → { signedIn: false } or { signedIn: true, name, num, look, team, record, unconfirmed, onLeaderboard, medals, tutorialDone, practice }
  *          num = the jersey number on your newest Fieldday player card; medals = the ones you've won in Fieldday leagues
- *   PUT  { look?, team?, leaderboard? } → saves your Locker room player, Teams screen and/or leaderboard switch
+ *   PUT  { look?, team?, leaderboard?, tutorial?: true, practice? } → saves your Locker room player, Teams screen, leaderboard switch,
+ *        that you finished Learn to play, and/or your Practice bests
  * The user comes from the session (two-factor gated, lib/supabase/server.ts); the tables are service-role only.
  */
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { createRateLimiter } from '@/lib/rate-limit'
-import { cleanLook, cleanTeamSet } from '@/lib/rally-point'
+import { cleanLook, cleanPractice, cleanTeamSet } from '@/lib/rally-point'
 import type { Json } from '@/types/database'
 
 export const dynamic = 'force-dynamic'
@@ -22,7 +23,7 @@ export async function GET() {
   if (!user) return NextResponse.json({ signedIn: false }, { headers: NO_STORE })
   const db = createServiceRoleClient()
   const [player, record, pending, profile, bio, medals] = await Promise.all([
-    db.from('rally_point_players').select('look, team, hide_from_leaderboard').eq('user_id', user.id).maybeSingle(),
+    db.from('rally_point_players').select('look, team, hide_from_leaderboard, tutorial_done_at, practice').eq('user_id', user.id).maybeSingle(),
     db.from('rally_point_records').select('matches, wins, losses, aces, kills, blocks, perfects').eq('user_id', user.id).maybeSingle(),
     db.from('rally_point_reports').select('match_id', { count: 'exact', head: true }).eq('user_id', user.id).eq('credited', false),
     db.from('profiles').select('full_name').eq('id', user.id).maybeSingle(),
@@ -39,6 +40,8 @@ export async function GET() {
     unconfirmed: pending.count ?? 0,
     onLeaderboard: !player.data?.hide_from_leaderboard,
     medals,
+    tutorialDone: !!player.data?.tutorial_done_at,
+    practice: cleanPractice(player.data?.practice) ?? {},
   }, { headers: NO_STORE })
 }
 
@@ -74,11 +77,13 @@ export async function PUT(req: NextRequest) {
   const body: unknown = await req.json().catch(() => null)
   if (!body || typeof body !== 'object') return NextResponse.json({ error: 'Bad request' }, { status: 400 })
   const b = body as Record<string, unknown>
-  const row: { user_id: string; updated_at: string; look?: Json; team?: Json; hide_from_leaderboard?: boolean } = { user_id: user.id, updated_at: new Date().toISOString() }
+  const row: { user_id: string; updated_at: string; look?: Json; team?: Json; hide_from_leaderboard?: boolean; tutorial_done_at?: string; practice?: Json } = { user_id: user.id, updated_at: new Date().toISOString() }
   if ('look' in b) { const look = cleanLook(b.look); if (!look) return NextResponse.json({ error: 'Bad player' }, { status: 400 }); row.look = look as Json }
   if ('team' in b) { const team = cleanTeamSet(b.team); if (!team) return NextResponse.json({ error: 'Bad team' }, { status: 400 }); row.team = team as Json }
   if (typeof b.leaderboard === 'boolean') row.hide_from_leaderboard = !b.leaderboard
-  if (!('look' in row) && !('team' in row) && !('hide_from_leaderboard' in row)) return NextResponse.json({ error: 'Nothing to save' }, { status: 400 })
+  if (b.tutorial === true) row.tutorial_done_at = row.updated_at
+  if ('practice' in b) { const pr = cleanPractice(b.practice); if (!pr) return NextResponse.json({ error: 'Bad practice' }, { status: 400 }); row.practice = pr as Json }
+  if (!('look' in row) && !('team' in row) && !('hide_from_leaderboard' in row) && !('tutorial_done_at' in row) && !('practice' in row)) return NextResponse.json({ error: 'Nothing to save' }, { status: 400 })
   const { error } = await createServiceRoleClient().from('rally_point_players').upsert(row, { onConflict: 'user_id' })
   if (error) return NextResponse.json({ error: 'Couldn’t save' }, { status: 500 })
   return NextResponse.json({ ok: true }, { headers: NO_STORE })

@@ -2471,21 +2471,27 @@ export type Database = {
         Row: {
           hide_from_leaderboard: boolean
           look: Json | null
+          practice: Json | null
           team: Json | null
+          tutorial_done_at: string | null
           updated_at: string
           user_id: string
         }
         Insert: {
           hide_from_leaderboard?: boolean
           look?: Json | null
+          practice?: Json | null
           team?: Json | null
+          tutorial_done_at?: string | null
           updated_at?: string
           user_id: string
         }
         Update: {
           hide_from_leaderboard?: boolean
           look?: Json | null
+          practice?: Json | null
           team?: Json | null
+          tutorial_done_at?: string | null
           updated_at?: string
           user_id?: string
         }

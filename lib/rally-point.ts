@@ -34,6 +34,19 @@ export function cleanTeamSet(v: unknown): { teams: unknown[] } | null {
   return JSON.stringify(out).length <= TEAM_MAX_BYTES ? out : null
 }
 
+export const PRACTICE_SKILLS = ['pass', 'dig', 'set', 'spike', 'serve', 'block'] as const
+export const PRACTICE_LEVELS = ['easy', 'normal', 'hard'] as const
+/** Practice bests: { "pass:normal": 12, … } — known skill:level keys only, whole numbers 0–9999. */
+export function cleanPractice(v: unknown): Record<string, number> | null {
+  if (!isObj(v)) return null
+  const out: Record<string, number> = {}
+  for (const s of PRACTICE_SKILLS) for (const l of PRACTICE_LEVELS) {
+    const x = v[`${s}:${l}`]
+    if (typeof x === 'number' && Number.isFinite(x) && x > 0) out[`${s}:${l}`] = int(x, 0, 9999)
+  }
+  return out
+}
+
 /** A final score: four small whole numbers, a believable volleyball result. */
 export function cleanFinal(v: unknown): RallyFinal | null {
   if (!Array.isArray(v) || v.length !== 4) return null
