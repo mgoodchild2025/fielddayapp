@@ -5479,7 +5479,9 @@ const handHeight = (pl) => 2.3 + pl.jumpY;
 // diving over it after a ball), and drops back down once past it
 function vaultY(pl, dt) {
   let top = 0;
-  for (const b of LOW_BOXES) if (pl.pos.x > b[0] - 0.22 && pl.pos.x < b[3] + 0.22 && pl.pos.z > b[2] - 0.22 && pl.pos.z < b[5] + 0.22) top = Math.max(top, b[4] + 0.08);
+  // only while a ball is being chased (a rally, and the landing after it): in a break, walking to their own chairs (inside
+  // the chairs' box) lifted beach players 1.3 m, so they sat on air above the chairs, level with the stands
+  if (state === 'rally' || state === 'dead') for (const b of LOW_BOXES) if (pl.pos.x > b[0] - 0.22 && pl.pos.x < b[3] + 0.22 && pl.pos.z > b[2] - 0.22 && pl.pos.z < b[5] + 0.22) top = Math.max(top, b[4] + 0.08);
   const v = pl.vault || 0;
   pl.vault = top > v ? Math.min(top, v + 9 * dt) : Math.max(top, v - 5 * dt);
   return pl.vault;
