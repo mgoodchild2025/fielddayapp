@@ -1,13 +1,14 @@
 /**
  * Rally Point and your Fieldday account.
  *   GET  → { signedIn: false } or { signedIn: true, name, num, look, team, record, unconfirmed, onLeaderboard, medals, tutorialDone, practice }
- *          num = the jersey number on your newest Fieldday player card; medals = the ones you've won in Fieldday leagues
+ *          num = the jersey number on your newest Fieldday player card; medals = the ones you've won in Fieldday leagues (with the team's colour and logo id,
+ *          for the championship banners); { signedIn: false, mfaPending: true } while a two-factor code is still owed
  *   PUT  { look?, team?, leaderboard?, tutorial?: true, practice? } → saves your Locker room player, Teams screen, leaderboard switch,
  *        that you finished Learn to play, and/or your Practice bests
  * The user comes from the session (two-factor gated, lib/supabase/server.ts); the tables are service-role only.
  */
 import { NextRequest, NextResponse } from 'next/server'
-import { createServerClient } from '@/lib/supabase/server'
+import { createServerClient, getUserBeforeMfa } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { createRateLimiter } from '@/lib/rate-limit'
 import { cleanLook, cleanPractice, cleanTeamSet } from '@/lib/rally-point'
@@ -20,7 +21,11 @@ const saveLimiter = createRateLimiter({ windowMs: 60_000, max: 30 })
 export async function GET() {
   const supabase = await createServerClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ signedIn: false }, { headers: NO_STORE })
+  if (!user) {
+    // signed in with a password but the two-factor code not entered yet: the game sends them to finish (never authorises anything)
+    const waiting = !!(await getUserBeforeMfa(supabase))
+    return NextResponse.json(waiting ? { signedIn: false, mfaPending: true } : { signedIn: false }, { headers: NO_STORE })
+  }
   const db = createServiceRoleClient()
   const [player, record, pending, profile, bio, medals] = await Promise.all([
     db.from('rally_point_players').select('look, team, hide_from_leaderboard, tutorial_done_at, practice').eq('user_id', user.id).maybeSingle(),
@@ -57,15 +62,24 @@ async function loadRealMedals(db: ReturnType<typeof createServiceRoleClient>, us
   const ids = [...new Set((mine ?? []).map((r) => r.medal_id))]
   if (ids.length === 0) return []
   const { data } = await db.from('medals')
-    .select('placement, label, league_name, team_name, awarded_at, organization_id')
+    .select('placement, label, league_name, team_name, team_id, awarded_at, organization_id')
     .in('id', ids).order('awarded_at', { ascending: false }).limit(60)
   const orgIds = [...new Set((data ?? []).map((m) => m.organization_id))]
-  const { data: orgs } = orgIds.length ? await db.from('organizations').select('id, name').in('id', orgIds) : { data: [] }
+  const teamIds = [...new Set((data ?? []).map((m) => m.team_id).filter((t): t is string => !!t))]
+  const [{ data: orgs }, { data: teams }] = await Promise.all([
+    orgIds.length ? db.from('organizations').select('id, name').in('id', orgIds) : Promise.resolve({ data: [] as { id: string; name: string }[] }),
+    teamIds.length ? db.from('teams').select('id, color, logo_url').in('id', teamIds) : Promise.resolve({ data: [] as { id: string; color: string | null; logo_url: string | null }[] }),
+  ])
   const orgName = new Map((orgs ?? []).map((o) => [o.id, o.name]))
-  return (data ?? []).map((m) => ({
-    placement: m.placement, label: m.label, event: m.league_name, team: m.team_name,
-    org: orgName.get(m.organization_id) ?? '', year: new Date(m.awarded_at).getUTCFullYear(),
-  }))
+  const teamOf = new Map((teams ?? []).map((t) => [t.id, t]))
+  return (data ?? []).map((m) => {
+    const t = m.team_id ? teamOf.get(m.team_id) : undefined // (a deleted team keeps its medal, without colour or logo)
+    return {
+      placement: m.placement, label: m.label, event: m.league_name, team: m.team_name,
+      org: orgName.get(m.organization_id) ?? '', year: new Date(m.awarded_at).getUTCFullYear(),
+      color: /^#[0-9a-f]{6}$/i.test(t?.color ?? '') ? t!.color : null, logo: t?.logo_url ? t.id : null,
+    }
+  })
 }
 
 export async function PUT(req: NextRequest) {

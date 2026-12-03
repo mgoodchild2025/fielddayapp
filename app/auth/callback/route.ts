@@ -3,6 +3,7 @@ import { createServerClient, getUserBeforeMfa } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import type { EmailOtpType } from '@supabase/supabase-js'
 import { safeRelativePath } from '@/lib/safe-redirect'
+import { mfaStatusFor } from '@/lib/mfa'
 
 const PLATFORM_DOMAIN = process.env.NEXT_PUBLIC_PLATFORM_DOMAIN ?? 'fielddayapp.ca'
 
@@ -103,6 +104,11 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  // A two-factor code is owed (Google sign-in to an account with an authenticator): ask for it before going on. Pages
+  // ask by themselves, but some destinations can't (the Rally Point game is a static page), so it's asked here.
+  if ((await mfaStatusFor(supabase)).needsVerify && !dest.startsWith('/mfa/')) {
+    dest = `/mfa/verify?redirect=${encodeURIComponent(dest)}`
+  }
   const response = NextResponse.redirect(`${origin}${dest}`)
   if (cookieNextRaw) response.cookies.set('fd_oauth_next', '', { maxAge: 0, path: '/' })
   return response

@@ -21,13 +21,15 @@ export function cleanLook(v: unknown): Record<string, unknown> | null {
   return JSON.stringify(keep).length <= LOOK_MAX_BYTES ? keep : null
 }
 
-type CleanTeam = { name: string; kit: string; country: string | null; players: ({ name: string; num: number } | null)[] }
+type CleanTeam = { name: string; kit: string; country: string | null; logo?: string; players: ({ name: string; num: number } | null)[] }
 function cleanOneTeam(t: unknown): CleanTeam | null {
   if (!isObj(t)) return null
   const players = Array.isArray(t.players)
     ? t.players.slice(0, 6).map((p) => (isObj(p) ? { name: str(p.name, 14), num: int(p.num, 0, 99) } : null))
     : []
-  return { name: str(t.name, 16), kit: str(t.kit, 24), country: typeof t.country === 'string' ? str(t.country, 24) : null, players }
+  const out: CleanTeam = { name: str(t.name, 16), kit: str(t.kit, 24), country: typeof t.country === 'string' ? str(t.country, 24) : null, players }
+  if (isUuid(t.logo)) out.logo = t.logo // a Fieldday team's logo, by team id
+  return out
 }
 /** The Teams screen: { teams: [two teams of six], saved?: [up to 8 teams kept to load later] }. */
 export function cleanTeamSet(v: unknown): { teams: (CleanTeam | null)[]; saved?: CleanTeam[] } | null {
@@ -92,6 +94,15 @@ export function cleanStats(v: unknown): RallyStats {
 
 export const isUuid = (v: unknown): v is string =>
   typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)
+
+/** A public file in our own Supabase storage (https, same host, /storage/v1/object/public/…) — the only logos we fetch. */
+export function isOurStorageUrl(url: string, supabaseUrl: string | undefined): boolean {
+  if (!supabaseUrl) return false
+  try {
+    const u = new URL(url), ours = new URL(supabaseUrl)
+    return u.protocol === 'https:' && u.host === ours.host && !u.username && !u.password && u.pathname.startsWith('/storage/v1/object/public/')
+  } catch { return false }
+}
 
 function int(v: unknown, lo: number, hi: number): number {
   return typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : lo
