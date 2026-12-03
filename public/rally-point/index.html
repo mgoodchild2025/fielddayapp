@@ -3463,7 +3463,7 @@ async function loadModels() {
 // ---------------------------------------------------------------- team benches: substitutes and coaches on the far sideline
 // Benches sit opposite the first referee; each team's on its own half. Bench people aren't in the rally, so they get a
 // direct seated (or standing) pose instead of the full movement system, re-aimed every few frames to follow the ball.
-const BENCH_X = 7.75, benchPeople = [], benchCheer = [-9, -9];
+const BENCH_X = 7.75, benchPeople = [], benchCheer = [-9, -9], benchClap = [-9, -9];
 const LIBERO_COL = [0xf2f3f5, 0xffc93a]; // white (orange trim) for the home libero, gold for the away libero
 // The libero swaps in for whichever middle blocker is in the back row, except a middle who is about to serve,
 // and comes off when that middle rotates to the front. Swapping trades the two models; the one off court waits by the bench.
@@ -3512,9 +3512,24 @@ const SEAT_ARMS = [
   { lean: 0.42, spine: 0.08, shL: -0.85, shLz: 0.22, elL: -1.25, shR: -0.85, shRz: -0.22, elR: -1.25 }, // leaning forward, elbows on the knees
   { shL: -0.25, shLz: 0.14, elL: -0.75, shR: -0.03, shRz: -0.05, elR: -0.3 },                          // one hand on the bench
 ];
+// Bench life: nobody sits still. Seated players breathe, shift, swap how they sit every 9–15 s, glance at the one beside
+// them, bounce a knee, and now and then take a sip from their bottle (`sipOf`). A good dig or a spike from their side
+// (`benchClap`, set in resolveContact) has some of them up on their feet clapping and the others clapping where they sit;
+// a big point (`benchCheer`) still has everyone up with their arms in the air.
+const sipOf = (bp, t) => { // 0..1: the bottle at the lips; held = it's in the hand at all
+  if (bp.kind !== 'sub') return { sip: 0, held: false };
+  const P = 26 + bp.ph * 3.5, u = (t + bp.ph * 17) % P;
+  return { sip: u < 3.2 ? smooth01(clamp(Math.min(u - 0.2, 3.0 - u) / 0.65, 0, 1)) : 0, held: u < 3.2 };
+};
+// who claps for this good play, from the play's time and the person: 'stand', 'sit' or nothing
+const clapperOf = (bp, at) => { const r = (Math.sin(at * 12.9898 + bp.ph * 78.233) * 43758.5453) % 1, x = Math.abs(r); return x < 0.22 ? 'stand' : x < 0.5 ? 'sit' : ''; };
 function benchPose(bp, t) {
-  const m = bp.mesh, c = bp.c, cheering = t - benchCheer[bp.team.idx] < 1.7 && bp.kind !== 'head' && bp.kind !== 'wait' && bp.kind !== 'scorer';
+  const m = bp.mesh, c = bp.c, active = bp.kind === 'sub' || bp.kind === 'assistant';
+  const cheering = t - benchCheer[bp.team.idx] < 1.7 && active;
+  const ck = t - benchClap[bp.team.idx], clapWho = !cheering && active && ck >= 0 && ck < 2.1 ? clapperOf(bp, benchClap[bp.team.idx]) : '';
+  const standClap = clapWho === 'stand', up = cheering || standClap;
   const T = {};
+  let sip = 0, held = false, look = null;
   if (bp.kind === 'wait' || bp.kind === 'head') {
     // standing: switch between natural postures every several seconds (pointing is for coaches only)
     const set = bp.kind === 'head' ? ['relaxed', 'hips', 'folded', 'oneHip', 'point', 'relaxed'] : ['relaxed', 'hips', 'relaxed', 'oneHip'];
@@ -3528,20 +3543,52 @@ function benchPose(bp, t) {
     const b = Math.max(0, Math.sin((t - benchCheer[bp.team.idx]) * 9 + bp.ph));
     Object.assign(T, { lean: -0.05, spine: -0.05, hipL: -0.1, hipR: -0.1, kneeL: 0.25 * b, kneeR: 0.25 * b, hipLz: 0.05, hipRz: -0.05,
       shL: -2.8 - 0.2 * b, shLz: -0.2 - (bp.ph > 3 ? 0.5 : 0), elL: -0.2 - (bp.ph < 2 ? 1.2 * b : 0), shR: -2.7 - 0.2 * b, shRz: 0.2 + (bp.ph > 3 ? 0.5 : 0), elR: -0.3, supL: 0, supR: 0 });
-  } else Object.assign(T, SEATED, bp.kind === 'scorer' ? { lean: 0.22, shL: -0.75, shLz: 0.25, elL: -1.1, shR: -0.75, shRz: -0.25, elR: -1.1 } : SEAT_ARMS[Math.floor(bp.ph) % 3]);
-  // ease into new postures rather than snapping
-  for (const k in T) c[k] = c[k] == null ? T[k] : c[k] + (T[k] - c[k]) * 0.3;
+  } else if (bp.kind === 'scorer') Object.assign(T, SEATED, { lean: 0.22, shL: -0.75, shLz: 0.25, elL: -1.1, shR: -0.75, shRz: -0.25, elR: -1.1 });
+  else {
+    // seated (or up for a clap): how they sit changes every so often, and they breathe and sway
+    const slot = Math.floor((t + bp.ph * 7) / (9 + bp.ph)), arms = SEAT_ARMS[(slot + Math.floor(bp.ph)) % 3];
+    Object.assign(T, SEATED, arms);
+    const br = Math.sin(t * 1.7 + bp.ph * 2);
+    T.spine = (T.spine || 0) + 0.025 * br; T.lean += 0.012 * br; T.twist = 0.07 * Math.sin(t * 0.33 + bp.ph);
+    // a knee that won't keep still (some people, some of the time)
+    if (bp.ph % 2 < 1 && (t * 0.07 + bp.ph) % 1 < 0.4) T.kneeL += 0.07 * Math.sin(t * 13);
+    // a word with the one beside them
+    if ((t * 0.11 + bp.ph * 0.37) % 1 < 0.1) look = (bp.ph % 1 < 0.5 ? 1 : -1) * 0.95;
+    ({ sip, held } = sipOf(bp, t));
+    if (sip > 0) { // the bottle up to the lips, head back
+      Object.assign(T, { shR: lerp(T.shR, -0.5, sip), shRz: lerp(T.shRz, -1.4, sip), elR: lerp(T.elR, -2.2, sip), lean: lerp(T.lean, -0.05, sip) });
+    }
+    if (clapWho) { // clap: arms forward at chest height, hands meeting about three times a second
+      const k = clamp(ck / 0.35, 0, 1) * clamp((2.1 - ck) / 0.3, 0, 1), beat = 0.5 + 0.5 * Math.cos(ck * Math.PI * 2 * 2.6), open = 1 - beat;
+      Object.assign(T, { shL: lerp(T.shL, -1.15, k), shR: lerp(T.shR, -1.15, k), elL: lerp(T.elL, -1.0, k), elR: lerp(T.elR, -1.0, k),
+        shLz: lerp(T.shLz, CLAP_IN - 0.32 * open, k), shRz: lerp(T.shRz, -CLAP_IN + 0.32 * open, k), supL: lerp(0.15, 0.9, k), supR: lerp(0.15, 0.9, k) });
+      if (standClap) Object.assign(T, STAND, { lean: 0.02, spine: 0, kneeL: 0.1 + 0.08 * beat, kneeR: 0.1 + 0.08 * beat, hipL: -0.08, hipR: -0.08 });
+      sip = 0; held = false;
+    }
+  }
+  if (held) Object.assign(T, { wfR: 0.1, cuR: 1.15, spR: 0, thR: 0.9, supR: 0.2 }); // the hand round the bottle
+  else if (clapWho) Object.assign(T, { wfL: -0.2, cuL: 0.08, spL: 0.08, thL: 0.1, wfR: -0.2, cuR: 0.08, spR: 0.08, thR: 0.1 }); // flat hands
+  else if (active) Object.assign(T, { wfL: 0.15, cuL: 0.5, spL: 0.05, thL: 0.35, wfR: 0.15, cuR: 0.5, spR: 0.05, thR: 0.35 });
+  // ease into new postures rather than snapping (by time: busy people are posed every frame, the rest every third)
+  const dt = clamp(t - (bp.lastT ?? t), 0, 0.2), e = dt > 0 ? 1 - Math.exp(-dt * (clapWho ? 30 : 7)) : 0.3; bp.lastT = t;
+  for (const k in T) c[k] = c[k] == null ? T[k] : c[k] + (T[k] - c[k]) * e;
   // stand up in front of the bench, sit back down on it
-  if (bp.kind === 'sub' || bp.kind === 'assistant') { const tx = cheering ? BENCH_X - 0.5 : BENCH_X - 0.05; m.g.position.x += (tx - m.g.position.x) * 0.35; }
-  // eyes on the ball
+  if (active) { const tx = up ? BENCH_X - 0.5 : BENCH_X - 0.05; m.g.position.x += (tx - m.g.position.x) * Math.min(1, e * 1.2); }
+  // eyes on the ball (or on a neighbour, or the bottle)
   const bx = ballMesh.position.x - m.g.position.x, bz = ballMesh.position.z - m.g.position.z;
-  const want = clamp(angleDiff(Math.atan2(bx, bz), bp.yaw), -1.0, 1.0) * (bp.kind === 'scorer' ? 0.4 : 0.85);
-  c.headY += (want - c.headY) * 0.25; c.headX = clamp(-Math.atan2(ballMesh.position.y - 1.2, Math.hypot(bx, bz)) * 0.5, -0.4, 0.3) + (bp.kind === 'scorer' ? 0.25 : 0);
+  const want = look != null ? look : clamp(angleDiff(Math.atan2(bx, bz), bp.yaw), -1.0, 1.0) * (bp.kind === 'scorer' ? 0.4 : 0.85);
+  c.headY += (want * (1 - sip) - c.headY) * Math.min(1, e * 0.85);
+  c.headX = lerp(clamp(-Math.atan2(ballMesh.position.y - 1.2, Math.hypot(bx, bz)) * 0.5, -0.4, 0.3) + (bp.kind === 'scorer' ? 0.25 : 0) + (look != null ? 0.05 * Math.sin(t * 7) : 0), -0.35, sip);
   c.py = L_THIGH + L_SHIN + HIP_DROP + FOOT;
   applyRig(m, c, false, true); applyHands(m, c, 1);
-  const seated = !cheering && bp.kind !== 'head' && bp.kind !== 'wait';
+  const seated = !up && bp.kind !== 'head' && bp.kind !== 'wait';
   m.rig.inner.position.y = seated ? (bp.seatH || 0.53) - m.rig.tpl.lm.thighY : 0; // sitting on the bench (or a chair)
+  const r = m.rig;
+  if (r.bottle) { r.bottle.visible = held; if (held) aimBottle(BENCH_SIP.set(sip), m, r); }
+  bp.busy = !!clapWho || held;
 }
+const CLAP_IN = 0.56; // how far each arm swings in for the hands to meet (palms ~5 cm apart, measured)
+const BENCH_SIP = { anim: { type: 'sit' }, sipAmt: 0, set(s) { this.sipAmt = s; return this; } };
 function buildBenches() {
   for (const bp of benchPeople) scene.remove(bp.mesh.g);
   benchPeople.length = 0;
@@ -3577,9 +3624,10 @@ function buildBenches() {
 }
 let benchTick = 0;
 function updateBench() {
-  if (!benchPeople.length || (benchTick++ % 3)) return; // every third frame is plenty for people sitting down
+  if (!benchPeople.length) return;
+  const full = !(benchTick++ % 3); // every third frame is plenty for people sitting down; clapping or drinking, every frame
   const t = state === 'replay' && replay ? replay.pt : now;
-  for (const bp of benchPeople) benchPose(bp, t);
+  for (const bp of benchPeople) if (full || bp.busy) benchPose(bp, t);
 }
 // ---------------------------------------------------------------- your Fieldday championships as banners
 // Signed in, every Fieldday title you've won (golds and tier titles — `medals` from GET /api/rally-point/me, newest first,
@@ -5216,6 +5264,10 @@ function resolveContact(team, a, q) {
   setBall(from, v);
   ball.unplayable = a.type === 'spike' && ball.shot === 'bounce'; // a bounce is too fast and steep for anyone to dig (plan() leaves it)
   recContact(pl, a.pancake ? 'pancake' : { swing: 'hit', tip: 'hit', roll: 'hit', set: 'set', pass: 'platform' }[pl.anim.type] || 'any', from);
+  { // a good dig of their attack, or a well-timed spike of ours: the bench claps
+    const dig = a.type === 'pass' && lastAction.team !== team.idx && ['spike', 'tip'].includes(lastAction.type) && (q === 'good' || q === 'perfect');
+    if (dig || (a.type === 'spike' && q === 'perfect')) benchClap[team.idx] = now;
+  }
   lastAction = { team: team.idx, type: a.type === 'spike' && ball.shot === 'tip' ? 'tip' : a.type, q, tool: a.type === 'spike' && ball.shot === 'tool', shot: a.type === 'spike' ? ball.shot : null };
   if (a.type === 'spike' && ball.shot === 'roll') ball.spin = 17; // heavy topspin dips it in
   if (a.type !== 'spike') ball.shot = null;
