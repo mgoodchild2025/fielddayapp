@@ -1,6 +1,6 @@
 /**
  * Rally Point: the Fieldday teams you play on, to bring into the game as a ready-made team.
- *   GET → { signedIn: false } or { signedIn: true, teams: [{ name, color, event, org, year, players: [{ name, num, you }] }] }
+ *   GET → { signedIn: false } or { signedIn: true, teams: [{ name, color, logo, event, org, year, players: [{ name, num, you }] }] }
  * Only teams the signed-in player is an active member of (newest first, at most 12). Teammates appear as "Sam L." with
  * the number on their player card in that org — never a full name, an email or an id.
  */
@@ -22,7 +22,7 @@ export async function GET() {
   const teamIds = [...new Set((mine ?? []).map((m) => m.team_id))]
   if (teamIds.length === 0) return NextResponse.json({ signedIn: true, teams: [] }, { headers: NO_STORE })
 
-  const { data: teamRows } = await db.from('teams').select('id, name, color, league_id, organization_id, created_at')
+  const { data: teamRows } = await db.from('teams').select('id, name, color, logo_url, league_id, organization_id, created_at')
     .in('id', teamIds).order('created_at', { ascending: false }).limit(12)
   const teams = teamRows ?? []
   if (teams.length === 0) return NextResponse.json({ signedIn: true, teams: [] }, { headers: NO_STORE })
@@ -53,6 +53,7 @@ export async function GET() {
       return {
         name: t.name,
         color: /^#[0-9a-f]{6}$/i.test(t.color ?? '') ? t.color : null,
+        logo: t.logo_url ? t.id : null, // the game fetches it from /api/rally-point/logo/<id>
         event: lg?.name ?? '',
         org: orgName.get(t.organization_id) ?? '',
         year: when ? new Date(when).getUTCFullYear() : null,

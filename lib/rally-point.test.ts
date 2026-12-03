@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { cleanFinal, cleanLook, cleanPractice, cleanStats, cleanTeamSet, fielddayRoster, isUuid, jerseyNumber, leaderboardName, rankRows } from './rally-point'
+import { cleanFinal, cleanLook, cleanPractice, cleanStats, cleanTeamSet, fielddayRoster, isOurStorageUrl, isUuid, jerseyNumber, leaderboardName, rankRows } from './rally-point'
 
 describe('cleanPractice', () => {
   it('keeps known skill:level bests as whole numbers and drops the rest', () => {
@@ -123,5 +123,27 @@ describe('fielddayRoster', () => {
       { name: 'Ava S.', num: null, you: true },
       { name: 'Player', num: null, you: false },
     ])
+  })
+})
+
+describe('isOurStorageUrl', () => {
+  const SB = 'https://abc.supabase.co'
+  it('accepts public files in our own storage only', () => {
+    expect(isOurStorageUrl('https://abc.supabase.co/storage/v1/object/public/team-logos/o/t/logo.webp', SB)).toBe(true)
+    expect(isOurStorageUrl('https://evil.example/storage/v1/object/public/x.png', SB)).toBe(false)
+    expect(isOurStorageUrl('http://abc.supabase.co/storage/v1/object/public/x.png', SB)).toBe(false)
+    expect(isOurStorageUrl('https://abc.supabase.co/storage/v1/object/sign/x.png', SB)).toBe(false)
+    expect(isOurStorageUrl('https://u:p@abc.supabase.co/storage/v1/object/public/x.png', SB)).toBe(false)
+    expect(isOurStorageUrl('not a url', SB)).toBe(false)
+    expect(isOurStorageUrl('https://abc.supabase.co/storage/v1/object/public/x.png', undefined)).toBe(false)
+  })
+})
+
+describe('cleanTeamSet logos', () => {
+  it('keeps a Fieldday team id as the logo and drops anything else', () => {
+    const id = '0b6c2f0e-6a8b-4f53-9d4e-6f1b2c3d4e5f'
+    const out = cleanTeamSet({ teams: [{ name: 'A', kit: 'k', players: [], logo: id }, { name: 'B', kit: 'k', players: [], logo: 'https://x/y.png' }] })
+    expect(out?.teams[0]?.logo).toBe(id)
+    expect(out?.teams[1] && 'logo' in out.teams[1]).toBe(false)
   })
 })
