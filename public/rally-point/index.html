@@ -68,7 +68,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .home .sb-flag { background: linear-gradient(115deg, var(--home) 0 55%, #141518 55% 100%); }
 .away .sb-flag { background: linear-gradient(115deg, var(--away) 0 55%, #0d1f4a 55% 100%); }
 .sb-flag::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,0) 55%); }
-.sb-code { min-width: 70px; max-width: 220px; box-sizing: border-box; padding: 0 12px; line-height: 34px; overflow: hidden; text-overflow: ellipsis; background: linear-gradient(180deg, #ffd95c, #e8b62a); color: #15120a; font-size: 17px; letter-spacing: .04em; }
+.sb-code { width: 70px; display: grid; place-items: center; background: linear-gradient(180deg, #ffd95c, #e8b62a); color: #15120a; font-size: 19px; letter-spacing: .06em; }
 .sb-serve { width: 10px; background: #0d111b; display: grid; place-items: center; }
 .sb-serve::after { content: ""; width: 6px; height: 18px; border-radius: 2px; background: var(--gold); opacity: 0; transition: opacity .25s; }
 .sb-serve.on::after { opacity: 1; }
@@ -233,6 +233,12 @@ body.touch #keysHint { display: none; }
 }
 #actionBtn.down { transform: scale(.94); }
 #actionBtn.idle { opacity: .55; }
+/* holding a spike: swipe left to tip, up to roll */
+#actionBtn::before, #actionBtn::after { position: absolute; white-space: nowrap; padding: 3px 8px; border-radius: 10px; background: rgba(9,13,30,.82); color: #fff; font-size: 12px; letter-spacing: .08em; opacity: 0; transition: opacity .15s; pointer-events: none; }
+#actionBtn::before { content: "← TIP"; right: calc(100% + 8px); top: 50%; translate: 0 -50%; }
+#actionBtn::after { content: "↑ ROLL"; bottom: calc(100% + 8px); left: 50%; translate: -50% 0; }
+#actionBtn.spiking::before, #actionBtn.spiking::after { opacity: .9; }
+#actionBtn[data-shot="tip"]::before, #actionBtn[data-shot="roll"]::after { background: var(--gold); color: #15120a; opacity: 1; }
 
 .overlay {
   position: fixed; inset: 0; display: flex; align-items: flex-start; overflow-y: auto; touch-action: pan-y;
@@ -300,6 +306,11 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
 .mrow output { text-align: right; font-variant-numeric: tabular-nums; color: var(--fg); font-weight: 600; }
 .mrow input[type=range] { width: 100%; accent-color: var(--home); min-height: 40px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Teams screen: saved teams and your Fieldday teams, each a chip (saved ones with a remove button) */
+.tm-load .tm-chip { display: inline-flex; align-items: stretch; }
+.tm-load .tm-chip > button:first-child { display: inline-flex; align-items: center; gap: 8px; text-align: left; }
+.tm-load .tm-chip > button.tm-x { min-width: 36px; padding: 0 8px; margin-left: -4px; border-top-left-radius: 0; border-bottom-left-radius: 0; color: var(--muted); }
+.tm-load .tm-sw { width: 16px; height: 16px; border-radius: 4px; flex: none; box-shadow: inset 0 0 0 1px rgba(255,255,255,.35); }
 .net-lead, .net-status { margin: 0; font-size: 15px; line-height: 1.45; color: var(--muted); }
 .net-status:empty { display: none; }
 .net-code { font-family: var(--display); font-weight: 800; font-size: 64px; letter-spacing: .18em; line-height: 1.1; color: var(--fg); }
@@ -615,11 +626,12 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
     <div class="kicker">Customise</div>
     <h2>Teams</h2>
     <div class="seg" role="group" aria-label="Which team" id="teamTabs"><button type="button" data-t="0">Your team</button><button type="button" data-t="1">Opponent</button></div>
+    <div class="opt"><span class="lbl" id="tmLoadLbl">Load a team</span><div class="chips tm-load" id="tmLoad" role="group" aria-labelledby="tmLoadLbl"></div><p class="net-status" id="tmLoadNote" hidden></p></div>
     <div class="opt"><label for="teamNameIn">Team name</label><input id="teamNameIn" class="tin" maxlength="14" autocomplete="off" spellcheck="false"></div>
     <div class="opt"><span class="lbl" id="ctryLbl">Country</span><div class="chips ico-row" id="ctryGrid" role="group" aria-labelledby="ctryLbl"></div></div>
     <div class="opt"><span class="lbl" id="kitLbl">Jersey</span><div class="kits" id="kitGrid" role="group" aria-labelledby="kitLbl"></div></div>
     <div class="opt"><span class="lbl">Players · number, name and position</span><p class="net-status" id="rosterYou" hidden></p><div class="roster" id="rosterRows"></div></div>
-    <div class="actions"><button class="play" id="teamsDone" type="button">Done</button><button class="ghost" id="teamsReset" type="button">Reset team</button></div>
+    <div class="actions"><button class="play" id="teamsDone" type="button">Done</button><button class="ghost" id="teamsSave" type="button">Save this team</button><button class="ghost" id="teamsReset" type="button">Reset team</button></div>
   </div>
 </div>
 
@@ -766,11 +778,16 @@ const SWAY_GLSL = `
 `;
 const CX = () => HALF_W / 4.5, CZ = () => HALF_L / 9; // scale indoor-tuned widths/depths to the court in play
 const REACH = 1.0, DIVE_REACH = 1.55, SPEED = 5.8;
+// how far off the court a player may run after a ball (to just short of the stands)
+const CHASE_X = () => (BEACH ? 10.0 : 10.3), CHASE_Z = () => (BEACH ? 4.4 : 4.9);
 const H_PASS = 0.85, H_SET = 1.98, H_SPIKE = 3.0, JUMP_SET_H = 0.78, PANCAKE_H = 0.17;
 const JUMP_PEAK = 0.92, JUMP_T = 0.38, GJ = 2 * JUMP_PEAK / (JUMP_T * JUMP_T), VJ = GJ * JUMP_T;
 const LEAD = { pass: 0.12, bumpset: 0.12, set: 0.12, free: 0.12, spike: 0 }; // a spike is judged on the release, at contact
 const SPIKE_FULL = 0.55; // seconds of holding for a full-power swing
 let actionHeld = false;
+// a spike's shot, chosen as you let go: Shift = tip, E = roll (pad X / Y; on a touch screen, swipe left or up as you let go)
+let heldShot = null;
+const shotHeld = () => heldShot || (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 'tip' : keys.has('KeyE') ? 'roll' : null);
 const DIFF = {
   easy:   { skill: 0.42, window: 1.6, spikeT: 0.66, block: 0.25, serveErr: 0.12 },
   normal: { skill: 0.64, window: 1.15, spikeT: 0.52, block: 0.45, serveErr: 0.085 },
@@ -1890,15 +1907,21 @@ let TEAMSET = store.get('rallypoint-teams', null); // { teams: [{ name, kit, pla
 const teamSet = (t) => TEAMSET?.teams?.[t.idx ?? t];
 const teamName = (t) => teamSet(t)?.name || DEFAULT_TEAM[t.idx ?? t].name;
 const spokenName = (n) => n.split(/(\s+|-)/).map((w) => w.charAt(0) + w.slice(1).toLowerCase()).join('');
-// the scorebug's name for a team: the name it was given; a beach pair, or a friend online, with no name of its own goes
-// by its players ("LEE / SILVA", "Sam L."); otherwise the stock name
+// the scorebug's three letters: the team's name ("KAB"); a beach pair or a friend online still on a stock name goes by
+// its players ("O/E" for Okafor and Ellie, "SAM" for Sam L.). boardName is the full name, for the cell's title.
 const STOCK_TEAM_NAMES = new Set([...DEFAULT_TEAM.map((d) => d.name), 'FRIENDS']);
-function boardName(t) {
-  const n = teamName(t);
-  if (!STOCK_TEAM_NAMES.has(n)) return n;
-  if (NET.on && NET.seats) { const who = NET.seats.filter((x) => (NET.flip ? 1 - x.team : x.team) === t.idx).map((x) => x.nm); if (who.length) return who.join(' & '); }
-  if (BEACH && t.players?.length) return t.players.map((p) => nameOf(t, p.idx)).join(' / ');
-  return n;
+const letters = (n) => n.replace(/[^\p{L}\p{N}]/gu, '').toUpperCase();
+function boardPeople(t) {
+  if (!STOCK_TEAM_NAMES.has(teamName(t))) return null;
+  if (NET.on && NET.seats) { const who = NET.seats.filter((x) => (NET.flip ? 1 - x.team : x.team) === t.idx).map((x) => x.nm); if (who.length) return who; }
+  if (BEACH && t.players?.length) return t.players.map((p) => nameOf(t, p.idx));
+  return null;
+}
+const boardName = (t) => boardPeople(t)?.join(' / ') || teamName(t);
+function boardCode(t) {
+  const who = boardPeople(t);
+  if (who) return who.length > 1 ? who.slice(0, 2).map((n) => letters(n).charAt(0)).join('/') : letters(who[0]).slice(0, 3);
+  return letters(teamName(t)).slice(0, 3) || ['YOU', 'CPU'][t.idx ?? t];
 }
 const kitOf = (t) => KITS.find((k) => k.id === (teamSet(t)?.kit || DEFAULT_TEAM[t.idx ?? t].kit)) || KITS[0];
 // a roster place's own name and number (the Teams screen), and the name and number it plays under: your player's place
@@ -4632,12 +4655,20 @@ const SKILLS = {
   spike: { title: 'Spike', text: () => LESSONS[2].text() },
   serve: { title: 'Serve', text: () => `Pick a serve${touchUI() ? '' : ' (1 · 2 · 3)'}, ${HOLD().toLowerCase()} and let go in the orange. Gold is perfect.` },
   block: { title: 'Block', text: () => LESSONS[4].text() },
+  tip: { title: 'Tip', text: () => `A soft push over the block into the open court. ${HOLD()} as your hitter goes up and let go ${TIP_HOW()}.` },
+  roll: { title: 'Roll shot', text: () => `Wrist over the top: a looping topspin ball deep past the block. ${HOLD()} and let go ${ROLL_HOW()}.` },
+  curve: { title: 'Curving serve', text: () => `A jump serve with sidespin bends in the air. ${CURVE_HOW()}, then let go in the orange.` },
 };
+const TIP_HOW = () => (touchUI() ? 'with a swipe to the left' : 'with Shift held (pad: X)');
+const ROLL_HOW = () => (touchUI() ? 'with a swipe up' : 'with E held (pad: Y)');
+const CURVE_HOW = () => (touchUI() ? 'Hold the button, and push the stick left or right as you run in' : 'Hold Space, and hold A or D (left/right) as you run in');
+const CURVE_MISS = () => (touchUI() ? 'push the stick left or right as you run in' : 'hold A or D as you run in');
+const SKILL_BASE = { tip: 'spike', roll: 'spike', curve: 'serve' }; // a variant runs its base skill's drill
 const PRACTICE = Object.assign({}, store.get('rallypoint-practice', {})); // "pass:normal" → best streak
 const pracKey = () => `${TUT.skill}:${TUT.level}`;
 const practising = () => TUT.on && TUT.mode === 'practice';
 const tutLearn = () => TUT.on && TUT.mode === 'learn';
-const lesson = () => (TUT.mode === 'practice' ? TUT.skill : LESSONS[TUT.i]?.key);
+const lesson = () => (TUT.mode === 'practice' ? SKILL_BASE[TUT.skill] || TUT.skill : LESSONS[TUT.i]?.key);
 // the touches the computer plays for you in a lesson (you only do the skill being taught)
 function tutAuto(a) {
   if (!TUT.on || !a || a.player.team !== home) return false;
@@ -4646,7 +4677,7 @@ function tutAuto(a) {
 }
 const tutAutoServe = () => TUT.on && lesson() !== 'serve' && lesson() !== 'point';
 // what went wrong on your last touch, for the "Their point" banner (and the lessons)
-let lastMiss = null, lastServeP = null, lastServeType = null, touchNo = 0;
+let lastMiss = null, lastServeP = null, lastServeType = null, lastServeCurve = 0, touchNo = 0;
 const noteMiss = (why) => { lastMiss = { t: now, why }; };
 const ball = { p0: new V3(), v0: new V3(), t0: 0, pos: new V3(0, 1, 0), dv: new V3(), inPlay: false, spinAxis: new V3(1, 0, 0), spin: 0, acc: new V3() };
 const diff = () => (TUT.on ? DIFF[TUT.mode === 'practice' ? TUT.level : 'easy'] : DIFF[settings.diff]);
@@ -4858,10 +4889,16 @@ function buildPlan(sideIdx, deadline) {
     cands.push(['bumpset', H_PASS]);
   }
   else { if (apex > H_SPIKE + 0.15) cands.push(['spike', H_SPIKE]); if (apex > H_SET + 0.2) cands.push(['free', H_SET]); cands.push(['free', H_PASS]); }
-  for (const [type, h, flag] of cands) {
+  for (let [type, h, flag] of cands) {
     const jumpSet = flag === true;
-    const tc = timeToHeight(h);
+    let tc = timeToHeight(h);
     if (tc == null || tc < now + 0.05 || tc > deadline) continue;
+    // a ball going out over a bench, a board or into the seats: play it (diving if need be) just before it gets there
+    let chase = false;
+    if (type !== 'spike' && type !== 'set' && n >= 2 && !NET.on) {
+      const tb = boxTimeOnPath(now + 0.05, tc);
+      if (tb != null) { const t2 = tb - 0.04, y2 = posAt(t2).y; if (t2 < now + 0.15 || y2 < 0.3 || y2 > 2.4) continue; tc = t2; h = y2; chase = true; }
+    }
     const P = posAt(tc);
     if (Math.sign(P.z) !== team.side) continue;
     if (jumpSet && (Math.abs(P.z) > 3.0 || hdist(setterOf(team).pos, P) > SPEED * Math.max(0, tc - now - JUMP_T - 0.15) + 0.4 || lastPlayer === setterOf(team))) continue;
@@ -4885,7 +4922,7 @@ function buildPlan(sideIdx, deadline) {
     if (n === 1) team.intendedHitter = null;
     const tL = timeToHeight(BALL_R), pL = posAt(tL ?? tc);
     const outBy = Math.max(Math.abs(pL.x) - HALF_W, Math.abs(pL.z) - HALF_L) - BALL_R;
-    return { player: best, type, tc, P, h, n, outBy, press: null, done: false, inSpeed: velAt(tc).length(), jumpSet: !!jumpSet, pancake: flag === 'pancake',
+    return { player: best, type, tc, P, h, n, outBy, chase, press: null, done: false, inSpeed: velAt(tc).length(), jumpSet: !!jumpSet, pancake: flag === 'pancake',
       jumpAt: jumpSet ? tc - JUMP_T * 0.9 : tc - JUMP_T + gauss() * 0.03, readErr: gauss() * 0.9,
       suggested: type === 'set' || type === 'bumpset' ? (callPick(team, hitterOptions(team, best)) || aiPickHitter(hitterOptions(team, best), type === 'bumpset')) : null,
       reactAt: now + (lastTeam === sideIdx ? 0.05 : (team.idx === 1 && !demo ? lerp(0.3, 0.08, diff().skill) : 0.22) + Math.random() * 0.08) };
@@ -5011,7 +5048,7 @@ function resolveContact(team, a, q) {
     const foe = teams[1 - team.idx], bp = foe.blockPlan, nBlock = bp ? bp.blockers.filter((b) => b.attempt && !b.fooled).length : 0;
     const tight = Math.abs(from.z) < 1.5, offNet = Math.abs(from.z) > 2.2;
     let shot = 'hit';
-    if (human) shot = a.early ? 'roll' : a.late ? 'hit' : NET.applyingRemote ? NET.rShot : keys.has('ShiftLeft') || keys.has('ShiftRight') ? 'tip' : keys.has('KeyE') ? 'roll' : 'hit';
+    if (human) shot = a.early ? 'roll' : a.late ? 'hit' : NET.applyingRemote ? NET.rShot : a.pick || shotHeld() || 'hit';
     else if (q !== 'poor' || offNet) {
       const r = Math.random();
       if (offNet) shot = r < 0.5 ? 'roll' : 'hit';
@@ -5151,7 +5188,7 @@ function judgeHuman(team, a) {
 function spikePowerNow(a) { return a.hold == null ? 0 : clamp((now - a.hold) / SPIKE_FULL, 0, 1); }
 function startSpikeHold(a) { a.hold = now; $('#power').hidden = false; $('#power').classList.add('spike'); }
 function releaseSpike(a) {
-  a.press = now; a.power = Math.max(0.2, spikePowerNow(a));
+  a.press = now; a.power = Math.max(0.2, spikePowerNow(a)); a.pick = shotHeld();
   $('#power').hidden = true; $('#power').classList.remove('spike');
   if (now >= a.tc) judgeHuman(home, a);
 }
@@ -5209,11 +5246,28 @@ function startJump(pl, kind) {
 function setAnim(pl, type) { if (pl.dive && pl.anim.type === 'dive' && type !== 'dive') return; pl.anim = { type, t0: now }; } // a dive plays out even through the touch
 const handHeight = (pl) => 2.3 + pl.jumpY;
 // Dive (a sprawl/pancake): when a low ball would be just out of reach, lunge and lay out for it.
+// over a board, bench or table: a player whose feet are over one is carried up over its top (a hurdle on the run, or
+// diving over it after a ball), and drops back down once past it
+function vaultY(pl, dt) {
+  let top = 0;
+  for (const b of LOW_BOXES) if (pl.pos.x > b[0] - 0.22 && pl.pos.x < b[3] + 0.22 && pl.pos.z > b[2] - 0.22 && pl.pos.z < b[5] + 0.22) top = Math.max(top, b[4] + 0.08);
+  const v = pl.vault || 0;
+  pl.vault = top > v ? Math.min(top, v + 9 * dt) : Math.max(top, v - 5 * dt);
+  return pl.vault;
+}
+// the first moment from t0 to t1 the ball's flight meets a board, a bench or the stands (null: nothing in the way)
+function boxTimeOnPath(t0, t1) {
+  if (!BALL_BOXES.length) return null;
+  const p = new V3();
+  for (let t = t0; t <= t1; t += 0.02) { posAt(t, p); if (Math.abs(p.x) > HALF_W + 0.3 || Math.abs(p.z) > HALF_L + 0.3) { if (ballBoxHit(p)) return t; } }
+  return null;
+}
 function maybeDive(pl, a) {
   if (a.dive || a.done || a.letGo || a.type === 'spike' || a.h > 2 || pl.jumpT0 >= 0) return;
   const left = a.tc - now;
   if (left > (a.pancake ? 0.52 : 0.34) || left < 0.08) return; // a pancake has to be flat on the floor before the ball arrives
   const d = hdist(pl.pos, a.P);
+  if (a.chase && left <= 0.3 && d <= DIVE_REACH + 0.9) { startDive(pl, a); return; } // out over a bench or a board: go flying after it
   const sp = Math.hypot(pl.vel.x, pl.vel.z);
   if (a.pancake ? d > 0.25 && d <= DIVE_REACH + 0.9 : d - sp * left * 0.6 > REACH + 0.1 && d <= DIVE_REACH + 0.6) startDive(pl, a);
 }
@@ -5221,7 +5275,16 @@ function startDive(pl, a) {
   a.dive = true;
   const dir = new V3(a.P.x - pl.pos.x, 0, a.P.z - pl.pos.z); const d = dir.length(); dir.normalize();
   const left = Math.max(0.12, a.tc - now);
-  pl.dive = { t0: now, dir, speed: clamp(Math.max(0, d - 1.35) / left, 2.5, 7.5), pancake: !!a.pancake };
+  let speed = clamp(Math.max(0, d - 1.35) / left, 2.5, 7.5);
+  if (a.chase) { // flying out over the bench or the boards: the dive carries on past them, away from the court
+    const side = Math.abs(a.P.x) - HALF_W > Math.abs(a.P.z) - HALF_L;
+    dir.multiplyScalar(0.35).add(side ? new V3(Math.sign(a.P.x), 0, 0) : new V3(0, 0, Math.sign(a.P.z))).normalize();
+    // land just past the last thing it crosses (a dive slides about 0.47 s worth of its speed), not on the next one
+    const over = (x, z) => LOW_BOXES.some((b) => x > b[0] - 0.22 && x < b[3] + 0.22 && z > b[2] - 0.22 && z < b[5] + 0.22);
+    let last = 0; for (let u = 0.1; u <= 1.8; u += 0.05) { if (over(pl.pos.x + dir.x * u, pl.pos.z + dir.z * u)) last = u; else if (last && u - last >= 0.55) break; } // (room to land between two: stop there)
+    speed = clamp((last + 0.4) / 0.47, 2.2, 4.4);
+  }
+  pl.dive = { t0: now, dir, speed, pancake: !!a.pancake };
   pl.yaw = Math.atan2(dir.x, dir.z);
   setAnim(pl, 'dive');
 }
@@ -5406,12 +5469,13 @@ function performServe(p, aimX, type = 'standing', from = null) {
   from = from || new V3(server.pos.x, 2.75, server.pos.z - s * 0.25);
   const to = new V3(aimX * CX(), BALL_R, -s * d);
   let v;
-  let spinAcc = null, curve = 0;
+  let spinAcc = null, curve = 0; lastServeCurve = 0;
   if (type === 'jump') {
     // heavy topspin makes it climb then dive over the tape; sidespin (steer during the run-up, or the CPU's choice) bends it
     curve = youServe() && !demo ? clamp(stick().x, -1, 1) : (Math.random() < 0.5 ? (Math.random() < 0.5 ? -1 : 1) * rand(0.4, 1) : 0);
     const dir = new V3(to.x - from.x, 0, to.z - from.z).normalize(), lat = new V3(-dir.z, 0, dir.x);
     spinAcc = new V3(0, -(perfect ? 4.2 : 3.2), 0).addScaledVector(lat, curve * 3.6); // lat is the server's right
+    lastServeCurve = curve;
     let T = perfect ? 0.97 : 1.06;
     v = launchSpin(from, to, T, spinAcc);
     if (p >= cfg.zone[0] && p <= cfg.zone[1]) for (let i = 0; i < 10 && !clearsNetSpin(from, v, spinAcc); i++) { T += 0.05; v = launchSpin(from, to, T, spinAcc); }
@@ -5468,32 +5532,34 @@ function aiServe() {
 
 // ---- what the ball bounces off once it leaves the court: boards, banners, benches, tables, the ref stand, posts, camera rigs,
 // umbrellas, the DJ booth and the stands. Boxes [x0, y0, z0, x1, y1, z1], rebuilt for each court by applyCourt.
-let BALL_BOXES = [];
+// LOW_BOXES: the low ones a player chasing a ball out of the court goes over (boards, benches, tables, the beach fence and chairs)
+let BALL_BOXES = [], LOW_BOXES = [];
 function buildBallBoxes() {
-  const B = [], box = (x0, y0, z0, x1, y1, z1) => B.push([Math.min(x0, x1), y0, Math.min(z0, z1), Math.max(x0, x1), y1, Math.max(z0, z1)]);
+  const B = [], L = [], box = (x0, y0, z0, x1, y1, z1) => { const b = [Math.min(x0, x1), y0, Math.min(z0, z1), Math.max(x0, x1), y1, Math.max(z0, z1)]; B.push(b); return b; };
+  const low = (...a) => L.push(box(...a));
   const across = (axis, sign, a0, a1, y1, c0, len) => axis === 'x' ? box(sign * a0, 0, c0 - len / 2, sign * a1, y1, c0 + len / 2) : box(c0 - len / 2, 0, sign * a0, c0 + len / 2, y1, sign * a1);
   for (const sx of [-1, 1]) box(sx * 5.33, 0, -0.17, sx * 5.67, 2.7, 0.17);                    // net posts and their pads
   box(REF_STAND.x - 0.4, 0, -0.4, REF_STAND.x + 0.4, 1.5, 0.4);                               // the first referee's stand
   if (BEACH) {
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(sx * 9.15, 0.1, sz * 0.05, sx * 9.25, 1.0, sz * 9);   // sponsor fence down the sides
-    box(-9, 0.1, -13.35, 9, 1.0, -13.25);                                                       // and behind the far end
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) low(sx * 9.15, 0.1, sz * 0.05, sx * 9.25, 1.0, sz * 9);   // sponsor fence down the sides
+    low(-9, 0.1, -13.35, 9, 1.0, -13.25);                                                       // and behind the far end
     for (const s of [1, -1]) {
-      box(6.85, 0, 3.2 * s - 0.8, 7.8, 1.25, 3.2 * s + 0.8);                                    // the pair's chairs, cooler and name boards
+      low(6.85, 0, 3.2 * s - 0.8, 7.8, 1.25, 3.2 * s + 0.8);                                    // the pair's chairs, cooler and name boards
       box(5.7, 2.35, 3.2 * s - 1.4, 8.7, 2.7, 3.2 * s + 1.4);                                   // the umbrella over them
     }
-    box(DJ_SPOT.x - 1.0, 0, DJ_SPOT.z + 0.2, DJ_SPOT.x + 1.0, 1.0, DJ_SPOT.z + 0.8);            // the DJ's table
+    low(DJ_SPOT.x - 1.0, 0, DJ_SPOT.z + 0.2, DJ_SPOT.x + 1.0, 1.0, DJ_SPOT.z + 0.8);            // the DJ's table
     for (const [axis, sign, start, len, rows] of [['x', -1, 10.5, 22, 7], ['x', 1, 10.5, 22, 7], ['z', -1, 14.5, 18, 6]])
       for (let r = 0; r < rows; r++) { const out = start + r * 0.85; across(axis, sign, out - 0.25, out + 0.6, 0.35 + r * 0.42 + 0.45, 0, len); }
   } else {
-    box(-9, 0, -12.85, 9, 0.9, -12.75);                                                         // LED boards behind the far end
-    for (const sx of [-1, 1]) box(sx * 9.35, 0, -11, sx * 9.45, 0.9, 9);                       // and down both sides
-    for (const sz of [-1, 1]) box(BENCH_X - 0.24, 0, sz * 4.15 - 2.3, BENCH_X + 0.25, 0.9, sz * 4.15 + 2.3); // team benches
-    box(SCORER_X - 0.32, 0, -1.3, SCORER_X + 0.31, 0.75, 1.3);                                  // scorer's table
-    for (const sz of [-1, 1]) box(BENCH_X - 0.55, 0, sz * 7.1 - 0.35, BENCH_X + 0.15, 1.0, sz * 7.1 + 0.35); // ball carts
-    for (const [x, z] of [[-8.6, -11.7], [8.6, -11.7], [-8.6, 11.7]]) box(x - 0.3, 0, z - 0.3, x + 0.3, 1.8, z + 0.3); // TV cameras
+    low(-9, 0, -12.85, 9, 0.9, -12.75);                                                         // LED boards behind the far end
+    for (const sx of [-1, 1]) low(sx * 9.35, 0, -11, sx * 9.45, 0.9, 9);                       // and down both sides
+    for (const sz of [-1, 1]) low(BENCH_X - 0.24, 0, sz * 4.15 - 2.3, BENCH_X + 0.25, 0.9, sz * 4.15 + 2.3); // team benches
+    low(SCORER_X - 0.32, 0, -1.3, SCORER_X + 0.31, 0.75, 1.3);                                  // scorer's table
+    for (const sz of [-1, 1]) low(BENCH_X - 0.55, 0, sz * 7.1 - 0.35, BENCH_X + 0.15, 1.0, sz * 7.1 + 0.35); // ball carts
+    for (const [x, z] of [[-8.6, -11.7], [8.6, -11.7], [-8.6, 11.7]]) box(x - 0.3, 1.3, z - 0.3, x + 0.3, 1.72, z + 0.3); // TV cameras: the head only (the tripod's legs are thin; a box to the floor was an invisible wall in the corners)
     for (const sp of STAND_SPECS) for (let r = 0; r < sp.rows; r++) { const out = sp.start + r * 0.95; across(sp.axis, sp.sign, out - 0.475, out + 0.475, 0.6 + r * 0.42, sp.c0, sp.len); }
   }
-  BALL_BOXES = B;
+  BALL_BOXES = B; LOW_BOXES = L;
 }
 // the box the ball is touching (or null), with the way out of it
 const _bn = new V3();
@@ -5511,16 +5577,21 @@ function ballBoxHit(p) {
   return null;
 }
 // a dead ball bounces off what it hits: pushed back out, the speed into the face reversed and halved, a little scrubbed off along it
+// (up to three passes: in a corner where two things meet, pushing out of one can leave it in the other)
 function bounceOffBoxes() {
-  const h = ballBoxHit(ball.pos); if (!h) return false;
-  ball.pos.addScaledVector(h.n, h.depth + 0.002);
-  const vn = ball.dv.dot(h.n);
-  if (vn < 0) {
-    ball.dv.addScaledVector(h.n, -vn).multiplyScalar(0.85).addScaledVector(h.n, -vn * 0.5);
-    if (-vn > 1.5) sfxBounce(clamp(-vn / 12, 0.25, 0.8));
-    rollSpin(0.5);
+  let hit = false;
+  for (let pass = 0; pass < 3; pass++) {
+    const h = ballBoxHit(ball.pos); if (!h) break;
+    hit = true;
+    ball.pos.addScaledVector(h.n, h.depth + 0.002);
+    const vn = ball.dv.dot(h.n);
+    if (vn < 0) {
+      ball.dv.addScaledVector(h.n, -vn).multiplyScalar(0.85).addScaledVector(h.n, -vn * 0.5);
+      if (-vn > 1.5 && pass === 0) sfxBounce(clamp(-vn / 12, 0.25, 0.8));
+      rollSpin(0.5);
+    }
   }
-  return true;
+  return hit;
 }
 // the ball picks up spin from whatever it rubs along: toward rolling with its speed along the surface (a knuckling float
 // serve, which has hardly turned, starts to spin the moment it lands)
@@ -5945,8 +6016,8 @@ function updatePlayers(dt) {
       if (e > 1e-4) { pl.pos.x += ex / e * mv; pl.pos.z += ez / e * mv; }
     }
     if (state === 'serve' && pl === server) pl.pos.x = clamp(pl.pos.x, -4.3, 4.3);
-    if (state !== 'break') pl.pos.z = team.side > 0 ? clamp(pl.pos.z, 0.35, HALF_L + 4) : clamp(pl.pos.z, -HALF_L - 4, -0.35); // (in a break they walk round to their chairs)
-    pl.pos.x = clamp(pl.pos.x, -7.5, 7.5);
+    if (state !== 'break') pl.pos.z = team.side > 0 ? clamp(pl.pos.z, 0.35, HALF_L + CHASE_Z()) : clamp(pl.pos.z, -HALF_L - CHASE_Z(), -0.35); // (in a break they walk round to their chairs)
+    pl.pos.x = clamp(pl.pos.x, -CHASE_X(), CHASE_X()); // room to chase a ball out past the benches and boards
     if (pl.jumpT0 >= 0) {
       const jt = now - pl.jumpT0;
       pl.jumpY = VJ * jt - 0.5 * GJ * jt * jt;
@@ -6388,7 +6459,7 @@ function pose(pl, dt, team) {
     if (!m.rig.anim) applyRig(m, c, air);
     const [dp, dl] = pl.anim.type === 'dive' ? divePitch(now - pl.anim.t0) : [0, 0];
     m.g.rotation.set(dp, pl.yaw + (c.bodyYaw || 0), 0, 'YXZ'); // the whole body, legs too, can turn into a swing
-    m.g.position.set(pl.pos.x, pl.jumpY + (pl.baseY || 0) + dl + (pl.hopY || 0) - (BEACH && pl.team.idx >= 0 ? 0.035 : 0), pl.pos.z); pl.gBaseY = m.g.position.y;
+    m.g.position.set(pl.pos.x, pl.jumpY + (pl.baseY || 0) + dl + (pl.hopY || 0) + vaultY(pl, dt) - (BEACH && pl.team.idx >= 0 ? 0.035 : 0), pl.pos.z); pl.gBaseY = m.g.position.y;
     return;
   }
   m.pelvis.position.y = c.py;
@@ -6506,8 +6577,16 @@ zone.addEventListener('pointermove', (e) => {
 const endStick = (e) => { if (e.pointerId !== touch.id) return; touch.id = null; touch.x = touch.y = 0; base.hidden = true; };
 zone.addEventListener('pointerup', endStick); zone.addEventListener('pointercancel', endStick);
 const abtn = $('#actionBtn');
-abtn.addEventListener('pointerdown', (e) => { e.preventDefault(); abtn.setPointerCapture(e.pointerId); actionDown(); });
-abtn.addEventListener('pointerup', actionUp); abtn.addEventListener('pointercancel', actionUp);
+let abDown = null;
+abtn.addEventListener('pointerdown', (e) => { e.preventDefault(); abtn.setPointerCapture(e.pointerId); abDown = { x: e.clientX, y: e.clientY }; actionDown(); });
+abtn.addEventListener('pointermove', (e) => { // a spike: swipe left to tip, up to roll (the chips beside the button light up)
+  if (!abDown || !abtn.classList.contains('spiking')) return;
+  const dx = e.clientX - abDown.x, dy = e.clientY - abDown.y;
+  heldShot = dx < -30 && -dx > -dy ? 'tip' : dy < -30 ? 'roll' : null;
+  abtn.dataset.shot = heldShot || '';
+});
+const abUp = () => { actionUp(); heldShot = null; abDown = null; abtn.dataset.shot = ''; };
+abtn.addEventListener('pointerup', abUp); abtn.addEventListener('pointercancel', abUp);
 abtn.addEventListener('contextmenu', (e) => e.preventDefault());
 
 function pollPad() {
@@ -6521,6 +6600,10 @@ function pollPad() {
     if (gp.buttons[12]?.pressed) pad.y = 1; if (gp.buttons[13]?.pressed) pad.y = -1;
     const b = !!(gp.buttons[0]?.pressed || gp.buttons[1]?.pressed);
     if (b && !pad.btn) actionDown(); if (!b && pad.btn) actionUp(); pad.btn = b;
+    for (const [i, sh, k] of [[2, 'tip', 'tipBtn'], [3, 'roll', 'rollBtn']]) { // X tips, Y rolls (pressed like the action button)
+      const on = !!gp.buttons[i]?.pressed;
+      if (on && !pad[k]) { heldShot = sh; actionDown(); } if (!on && pad[k]) { actionUp(); heldShot = null; } pad[k] = on;
+    }
     const s = !!gp.buttons[9]?.pressed;
     if (s && !pad.start && !demo && state !== 'over') togglePause(); pad.start = s;
     break;
@@ -6537,7 +6620,7 @@ function updateScorebug() {
   $('#homeSets').textContent = home.sets; $('#awaySets').textContent = away.sets;
   for (const t of teams) { // team codes and kit colours from the Teams screen
     const row = $(t.idx ? '#scorebug .away' : '#scorebug .home'), k = kitOf(t);
-    const nm = boardName(t), cell = row.querySelector('.sb-code'); if (cell.textContent !== nm) { cell.textContent = nm; cell.title = nm; }
+    const code = boardCode(t), cell = row.querySelector('.sb-code'); if (cell.textContent !== code) cell.textContent = code; cell.title = boardName(t);
     row.querySelector('.sb-flag').style.background = t.kitFlag ? `center / cover no-repeat url(${flagUrl(t.kitFlag)})` // the team's country
       : `linear-gradient(115deg, ${'#' + k.j.toString(16).padStart(6, '0')} 0 55%, ${'#' + (k.t ?? k.s).toString(16).padStart(6, '0')} 55% 100%)`;
   }
@@ -6590,6 +6673,7 @@ function updateHud() {
   } else if (state === 'rally' && home.blockPlan && home.blockPlan.blocker === humanPlayer) { label = 'BLOCK'; tip = 'block'; idle = false; }
   $('#actionLabel').textContent = label;
   abtn.classList.toggle('idle', idle);
+  abtn.classList.toggle('spiking', !!(a && !a.done && a.type === 'spike' && a.player === humanPlayer && a.hold != null && a.press == null && state === 'rally'));
   const tipEl = $('#tip');
   if (tip && !TUT.on && settings.hints !== false && tipSeen[tip] < 2 && (settings.diff !== 'hard' || tip === 'serve') && hintOk(tip, `${tip}:${touchNo}`)) {
     tipEl.textContent = TIPS[tip](); tipEl.hidden = false;
@@ -6785,6 +6869,7 @@ function startPractice(skill) {
   if (TUT.on && TUT.prev) settings.serveType = TUT.prev.serveType; // (back from the lessons' standing serve)
   if (!TUT.on) TUT.prev = { court: settings.court, serveType: settings.serveType };
   Object.assign(TUT, { on: true, mode: 'practice', skill, level: settings.pracLevel || 'easy', streak: 0, reps: 0, good: 0, ok: 0, miss: 0, help: 0, advance: false, fresh: true });
+  if (skill === 'curve') settings.serveType = 'jump'; // only a jump serve carries sidespin
   syncServeUi();
   if (settings.court !== 'indoor') { settings.court = 'indoor'; applyCourt(); }
   $('#hud').classList.add('tut'); $('#tutCard').hidden = false;
@@ -6917,14 +7002,18 @@ function tutTouch(team, a, q, human) {
   if (k === 'point') return;
   if (team === away) {
     if (a.type === 'spike') TUT.spikeSeen = true;
-    if (k === 'serve' && touches === 1) tutHit('Good serve! They had to play it');
+    if (k === 'serve' && touches === 1) { if (TUT.skill === 'curve' && practising() && Math.abs(lastServeCurve) < 0.35) tutMiss(`In, but straight · ${CURVE_MISS()}`); else tutHit(TUT.skill === 'curve' && practising() ? 'Bent it in!' : 'Good serve! They had to play it'); }
     return;
   }
   if (k === 'block') { if (TUT.spikeSeen) tutMiss(blockWhy()); else { TUT.judged = true; TUT.cutAt = now + 0.3; } return; } // (no attack came: go again)
   if (k === 'dig' && !TUT.spikeSeen) { TUT.judged = true; TUT.cutAt = now + 0.3; return; } // (they didn't attack: go again)
   if (!human) return;
   if (!({ pass: ['pass'], dig: ['pass'], set: ['set', 'bumpset'], spike: ['spike'] }[k] || []).includes(a.type)) return;
-  if (a.type === 'spike' && (a.early || a.late)) tutMiss(a.late ? 'Late: into the net · let go a moment sooner' : 'Early: you could only push it · let go a moment later');
+  const want = practising() && { tip: 'tip', roll: 'roll' }[TUT.skill];
+  if (want && a.type === 'spike' && !a.early && !a.late && ball.shot !== want) tutMiss(`That was a full swing · let go ${want === 'tip' ? TIP_HOW() : ROLL_HOW()}`);
+  else if (want === 'roll' && a.early) tutMiss('Early: a pushed roll · let go as the ball reaches the hand');
+  else if (want && (q === 'perfect' || q === 'good') && !a.late) tutHit(want === 'tip' ? (q === 'perfect' ? 'Perfect tip!' : 'Tipped it over!') : (q === 'perfect' ? 'Perfect roll shot!' : 'Rolled it deep!'));
+  else if (a.type === 'spike' && (a.early || a.late)) tutMiss(a.late ? 'Late: into the net · let go a moment sooner' : 'Early: you could only push it · let go a moment later');
   else if (q === 'perfect' || q === 'good') tutHit(q === 'perfect' ? 'Perfect!' : 'Good!');
   else tutMiss(timingWhy(a));
 }
@@ -6935,7 +7024,11 @@ function tutEnd(winner, reason) {
   if (TUT.judged) return;
   if (['pass', 'dig', 'set', 'spike'].includes(k) && lastMiss && now - lastMiss.t < 0.5) { tutMiss(lastMiss.why); return; } // it got to you first
   if (k === 'dig' && TUT.spikeSeen && winner === 1) { tutMiss(reason === 'stuff' ? 'Blocked · go again' : 'It got past you · go again'); return; }
-  if (k === 'serve') { if (winner === 0) tutHit(reason === 'ace' ? 'Ace!' : 'In!'); else tutMiss(serveWhy(reason)); return; }
+  if (k === 'serve') {
+    const flat = TUT.skill === 'curve' && practising() && Math.abs(lastServeCurve) < 0.35;
+    if (winner === 0) { if (flat) tutMiss(`In, but straight · ${CURVE_MISS()}`); else tutHit(reason === 'ace' ? (TUT.skill === 'curve' ? 'Curving ace!' : 'Ace!') : 'In!'); } else tutMiss(serveWhy(reason));
+    return;
+  }
   if (k === 'block' && TUT.spikeSeen) tutMiss(blockWhy());
   // otherwise nothing to judge (their serve went out…): just go again
 }
@@ -7016,7 +7109,7 @@ const defaultsFor = (t) => ({ name: DEFAULT_TEAM[t].name, kit: DEFAULT_TEAM[t].k
   players: teams[t].roster.map((pl, i) => ({ name: isEllie(teams[t], i) ? 'ELLIE' : NAMES[t][i], num: NUMBERS[t][i] })) });
 function openTeams() {
   teamDraft = [0, 1].map((t) => ({ name: teamName(t), kit: kitOf(t).id, country: countryOf(t), players: teams[t].roster.map((pl, i) => ({ name: rosterName(teams[t], i), num: rosterNum(teams[t], i) })) }));
-  teamTab = 0; $('#menu').hidden = true; $('#teamsMenu').hidden = false; renderTeams(); $('#teamTabs button').focus();
+  teamTab = 0; $('#menu').hidden = true; $('#teamsMenu').hidden = false; renderTeams(); renderTeamLoad(); loadFdTeams(); $('#teamTabs button').focus();
 }
 function renderTeams() {
   const d = teamDraft[teamTab];
@@ -7069,10 +7162,70 @@ function renderTeams() {
     row.append(num, nm, tag); rows.append(row);
   });
 }
+// ---- saved teams (up to 8, kept with the Teams screen: on this device and on your Fieldday account) and the Fieldday
+// teams you play on (GET /api/rally-point/teams: teammates as "Sam L." with their card numbers), loaded into either side
+const SAVED_MAX = 8;
+const savedTeams = () => (Array.isArray(TEAMSET?.saved) ? TEAMSET.saved : []);
+let FD_TEAMS = null, fdLoading = false; // null: not asked yet this visit
+const draftTeam = (d, t) => ({ name: d.name.trim() || DEFAULT_TEAM[t].name, kit: d.kit, country: d.country || null,
+  players: d.players.map((p, i) => ({ name: p.name.trim() || defaultsFor(t).players[i].name, num: Number.isInteger(p.num) ? p.num : NUMBERS[t][i] })) });
+function nearestKit(hex) { // a Fieldday team colour → the closest jersey you can wear
+  const n = parseInt(String(hex).slice(1), 16); if (!Number.isFinite(n)) return null;
+  const rgb = (c) => [(c >> 16) & 255, (c >> 8) & 255, c & 255], [r, g, b] = rgb(n);
+  let best = null, bd = Infinity;
+  for (const k of KITS) { if ((k.wins && acctWins() < k.wins) || FLAGS[k.id]) continue; /* (a country's kit would put its flag on them) */ const [r2, g2, b2] = rgb(k.j), d = (r - r2) ** 2 + (g - g2) ** 2 + (b - b2) ** 2; if (d < bd) { bd = d; best = k.id; } }
+  return best;
+}
+function fdToDraft(ft, t) { // your place (when your player is on) stays yours; teammates fill the other places in order
+  const mine = t === 0 && ME && ME.on ? (BEACH ? ME.beachSlot : ME.slot) : -1;
+  const mates = ft.players.filter((p) => !(mine >= 0 && p.you)), base = defaultsFor(t);
+  const players = base.players.map((def, i) => { if (i === mine) return { ...def }; const p = mates.shift(); return p ? { name: cleanName(p.name) || def.name, num: Number.isInteger(p.num) ? p.num : null } : { ...def, num: null }; });
+  const taken = new Set(players.map((p) => p.num).filter((n) => n != null)); // no card number: the first free one of the usual numbers
+  players.forEach((p, i) => { if (p.num != null) return; let n = base.players[i].num; for (let k = 1; taken.has(n) && k < 100; k++) n = k; p.num = n; taken.add(n); });
+  return { name: String(ft.name).toUpperCase().replace(/[^\p{L}\p{N} '.&-]/gu, '').slice(0, 14) || base.name, kit: nearestKit(ft.color) || base.kit, country: null, players };
+}
+async function loadFdTeams() {
+  if (FD_TEAMS || fdLoading || !ACCT?.signedIn) return;
+  fdLoading = true;
+  try { const r = await fetch('/api/rally-point/teams', { cache: 'no-store', credentials: 'same-origin' }); const j = r.ok ? await r.json() : null; FD_TEAMS = Array.isArray(j?.teams) ? j.teams.slice(0, 12) : []; }
+  catch { FD_TEAMS = null; }
+  fdLoading = false;
+  if (!$('#teamsMenu').hidden) renderTeamLoad();
+}
+function renderTeamLoad() {
+  const box = $('#tmLoad'), note = $('#tmLoadNote'); box.replaceChildren();
+  const chip = (label, sub, sw, onLoad, onRemove) => {
+    const w = document.createElement('span'); w.className = 'tm-chip';
+    const b = document.createElement('button'); b.type = 'button';
+    const s = document.createElement('span'); s.className = 'tm-sw'; s.style.background = sw; s.setAttribute('aria-hidden', 'true');
+    const tx = document.createElement('span'); tx.textContent = label; if (sub) { const sm = document.createElement('small'); sm.textContent = sub; tx.append(sm); }
+    b.append(s, tx); b.addEventListener('click', onLoad); w.append(b);
+    if (onRemove) { const x = document.createElement('button'); x.type = 'button'; x.className = 'tm-x'; x.textContent = '×'; x.setAttribute('aria-label', `Remove ${label}`); x.addEventListener('click', onRemove); w.append(x); }
+    box.append(w);
+  };
+  const kitSw = (id) => { const k = KITS.find((q) => q.id === id) || KITS[0]; return `linear-gradient(135deg, ${hexCss(k.j)} 0 60%, ${hexCss(k.t ?? k.s)} 60% 100%)`; };
+  savedTeams().forEach((st, i) => chip(st.name, 'Saved', kitSw(st.kit), () => { teamDraft[teamTab] = JSON.parse(JSON.stringify({ ...st, players: st.players.slice(0, 6) })); renderTeams(); announceTeams(`${st.name} loaded`); },
+    () => { TEAMSET = { ...(TEAMSET || { teams: [] }), saved: savedTeams().filter((_, j) => j !== i) }; store.set('rallypoint-teams', TEAMSET); acctSave({ team: TEAMSET }); renderTeamLoad(); }));
+  for (const ft of FD_TEAMS || []) chip(String(ft.name).slice(0, 24), [ft.event, ft.year].filter(Boolean).join(' · ') || 'Fieldday', ft.color || '#888',
+    () => { teamDraft[teamTab] = fdToDraft(ft, teamTab); renderTeams(); announceTeams(`${ft.name} loaded from Fieldday`); });
+  const msgs = [];
+  if (!ACCT?.signedIn) msgs.push('Sign in to Fieldday to bring in a team you play on (main menu).');
+  else if (fdLoading || FD_TEAMS == null) msgs.push('Looking for your Fieldday teams…');
+  else if (!FD_TEAMS.length) msgs.push('No Fieldday teams yet: once you join one, it shows here.');
+  if (!savedTeams().length) msgs.push('Save this team to keep it here.');
+  note.textContent = msgs.join(' '); note.hidden = !msgs.length;
+}
+function announceTeams(msg) { const n = $('#tmLoadNote'); n.hidden = false; n.textContent = msg; }
+$('#teamsSave').addEventListener('click', () => { // keep this side's team (same name: replaced) to load later, either side
+  const t = draftTeam(teamDraft[teamTab], teamTab), list = savedTeams().filter((x) => x.name !== t.name);
+  list.unshift(t);
+  TEAMSET = { teams: TEAMSET?.teams || [null, null], saved: list.slice(0, SAVED_MAX) };
+  store.set('rallypoint-teams', TEAMSET); acctSave({ team: TEAMSET });
+  renderTeamLoad(); announceTeams(`${t.name} saved`);
+});
 function closeTeams(save) {
   if (save) {
-    TEAMSET = { teams: teamDraft.map((d, t) => ({ name: d.name.trim() || DEFAULT_TEAM[t].name, kit: d.kit, country: d.country || null,
-      players: d.players.map((p, i) => ({ name: p.name.trim() || defaultsFor(t).players[i].name, num: Number.isInteger(p.num) ? p.num : NUMBERS[t][i] })) })) };
+    TEAMSET = { teams: teamDraft.map((d, t) => draftTeam(d, t)), saved: savedTeams() };
     store.set('rallypoint-teams', TEAMSET); acctSave({ team: TEAMSET });
     applyTeamKits(); rebuildPlayers(); if (BEACH) updateNameSigns(); updateScorebug();
   }
@@ -9603,7 +9756,7 @@ function netGuestTouch(team, a, q) { // the guest's judged touch, sent to the ho
   a.done = true; a.sent = true;
   const st = stick();
   netSend({ t: 'touch', p: a.player.idx, tc: a.tc, q, power: a.power ?? null, late: !!a.late, early: !!a.early, st: { x: +st.x.toFixed(2), y: +st.y.toFixed(2) }, pick: pickKey,
-    shot: keys.has('ShiftLeft') || keys.has('ShiftRight') ? 'tip' : keys.has('KeyE') ? 'roll' : 'hit' });
+    shot: a.pick || shotHeld() || 'hit' });
   pickKey = 0;
   if (q === 'perfect') feedback('Perfect', 'c-gold');
   else if (q === 'good') feedback('Good', 'c-home');
@@ -9685,7 +9838,14 @@ async function acctLoad() {
     const look = cleanMe(a.look);
     if (look) { ME = look; store.set('rallypoint-me', ME); } else if (ME && ME.on) acctSave({ look: ME });
     if (ME && fillFromAccount(ME)) { store.set('rallypoint-me', ME); acctSave({ look: ME }); } // your surname on the back, your Fieldday card's number on it
-    if (Array.isArray(a.team?.teams) && a.team.teams.length) { TEAMSET = { teams: a.team.teams.slice(0, 2).map((t, i) => (t ? cleanTeam(t, i) : null)) }; store.set('rallypoint-teams', TEAMSET); }
+    if (Array.isArray(a.team?.teams) && a.team.teams.length) {
+      // the account's teams; saved teams from both, the account's first (a name saved on both keeps the account's)
+      const acctSaved = (Array.isArray(a.team.saved) ? a.team.saved : []).map((t) => cleanTeam(t, 1)), names = new Set(acctSaved.map((t) => t.name));
+      const saved = [...acctSaved, ...savedTeams().filter((t) => !names.has(t.name))].slice(0, SAVED_MAX);
+      const had = savedTeams().length;
+      TEAMSET = { teams: a.team.teams.slice(0, 2).map((t, i) => (t ? cleanTeam(t, i) : null)), saved }; store.set('rallypoint-teams', TEAMSET);
+      if (saved.length > acctSaved.length && had) acctSave({ team: TEAMSET }); // this device had some the account didn't
+    }
     else if (TEAMSET) acctSave({ team: TEAMSET });
     if (!NET.on && (look || a.team)) { applyTeamKits(); rebuildPlayers(); if (BEACH) updateNameSigns(); updateScorebug(); renderPlayAs(); }
     for (const rep of store.get('rallypoint-reports', [])) sendReport(rep, true);
