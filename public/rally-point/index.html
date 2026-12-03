@@ -778,7 +778,7 @@ let BEACH = false; // settings.court === 'beach', applied between rallies by app
 let INDOOR_ONLY = [], COURT_EDGE = [], beachVenue = null, indoorEnv = null, beachEnv = null; // filled once the arena is built
 // the beach's sea breeze: a clock in seconds for the palm sway (SWAY_GLSL) and the way it blows (off the sea, far end)
 const WIND = { value: 0 }, WIND_DIR = { value: new THREE.Vector3(0.35, 0, 1).normalize() };
-let BEACH_SEATS = [[], []], BM = null, NAME_SIGNS = [], BEACH_TAPE_MAT = null, CLOUDS = [], BIG_SCREEN = null, WHEEL = null, SKY_LIFE = null, DUSK = false, NIGHT = false, DUSK_SET = null; // the beach's time of day (settings.tod): DUSK = the lights are on (sunset or night) // the chairs players sit in between sets; the ball's mark in the sand
+let BEACH_SEATS = [[], []], BM = null, NAME_SIGNS = [], BEACH_TAPE_MAT = null, CLOUDS = [], BIG_SCREEN = null, WHEEL = null, SKY_LIFE = null, FIREWORKS = null, DUSK = false, NIGHT = false, DUSK_SET = null; // the beach's time of day (settings.tod): DUSK = the lights are on (sunset or night) // the chairs players sit in between sets; the ball's mark in the sand
 const DJ_SPOT = { x: 4.2, z: -12.35 }; // where the beach DJ stands, behind the far end line
 // aSway = (how much of the tree's lean this vertex takes, how far along a frond it is, the tree's phase, the frond's)
 const SWAY_GLSL = `
@@ -6132,6 +6132,7 @@ function updateDead(dt) {
     if (afterDead === 'tto') { startBreak('tto'); return; }
     if (afterDead === 'timeout') { startBreak('timeout'); return; }
     if (afterDead === 'set') {
+      if (FIREWORKS && !demo) FIREWORKS.salvo(6); // a set won under the lights
       setNo++; home.score = away.score = 0; firstServer = 1 - firstServer; servingTeam = firstServer; pointRun = [0, 0]; resetChallenges();
       if (BEACH && !demo) { startBreak(); return; } // a rest in the shade first (ends switch there)
       if (!demo) setEnds(true); // a new set: the teams switch ends
@@ -7291,6 +7292,7 @@ function newMatch() {
 }
 function endMatch() {
   state = 'over';
+  if (FIREWORKS && !demo) FIREWORKS.salvo(14); // the finale
   const won = home.sets > away.sets;
   $('#endKicker').textContent = won ? 'Final · you take it' : 'Final · they take it';
   $('#endTitle').textContent = won ? 'You win' : NET.on ? `${teamName(1)} wins` : 'CPU wins';
@@ -8835,6 +8837,7 @@ function updateCamera(dt) {
   if (state === 'serve' && server && !demo) shot = server.team === home ? 'serveNear' : 'serveFar';
   else if (state === 'dead' && reactActor && now - deadT0 > 0.25 && now - deadT0 < 1.9 && !reduceMotion) shot = 'reaction';
   else if (state === 'rally' && now - skyBall < 6 && ball.pos.y > (director.shot === 'sky' ? 3.6 : 5)) shot = 'sky';
+  else if ((state === 'break' || state === 'over') && FIREWORKS && FIREWORKS.watch() && !NET.on) shot = 'fireworks';
   else if (state === 'break' && now < breakEnd - BREAK_BACK + 0.6) shot = 'break';
   else if (state === 'intro') shot = 'intro' + introPhase;
   if (state === 'dead' && CHAL.run && CHAL.last) shot = 'challenge';
@@ -8886,10 +8889,12 @@ function updateCamera(dt) {
       tp = new V3(Math.sin(a) * r, h, Math.cos(a) * r); tl = new V3(0, lerp(0, 1.0, e), 0); fov = lerp(66, 48, e);
     } else { const c = introCam(introList[introPhase], clamp((now - introT0 - INTRO_FLY - introPhase * INTRO_EACH) / INTRO_EACH, 0, 1)); tp = c.tp; tl = c.tl; fov = c.fov; }
     rate = 12;
+  } else if (shot === 'fireworks') { // a set or the match won at night: low on the court, looking past the stands at the show over the pier
+    tp = new V3(-5, 2.2, 9); tl = FIREWORKS.at; fov = lerp(64, 48, k); rate = 1.2;
   } else if (shot === 'break') { // across the court to the two umbrellas (indoors: the two huddles in front of the benches)
     tp = new V3(-7.6, 4.6, 1.6); tl = BEACH ? new V3(7.3, 0.7, 0) : new V3(HUDDLE_X + 0.4, 1.0, 0); fov = lerp(62, BEACH ? 30 : 34, k); rate = 1.5; // from the far sideline, so the net is edge-on
   } else { tp = mainPos; tl = mainLook; fov = baseFov - (F.z < -3 ? 4 : 0); rate = director.shot === 'serveNear' || director.shot === 'serveFar' ? 2.2 : 3; }
-  const cut = shot !== director.shot && (shot === 'serveNear' || shot === 'reaction' || shot === 'break' || shot === 'challenge' || shot.startsWith('intro') || director.shot === 'reaction');
+  const cut = shot !== director.shot && (shot === 'serveNear' || shot === 'reaction' || shot === 'break' || shot === 'fireworks' || shot === 'challenge' || shot.startsWith('intro') || director.shot === 'reaction');
   director.shot = shot;
   if (cut) { camPos.copy(tp); camLook.copy(tl); director.fov = fov; }
   else { const s = 1 - Math.exp(-rate * dt); camPos.lerp(tp, s); camLook.lerp(tl, s); director.fov += (fov - director.fov) * s; }
@@ -9139,6 +9144,7 @@ function frame(t) {
   ledTex.offset.x = (t / 60000) % 1;
   if (BEACH && WHEEL) WHEEL(rdt); // the pier's Ferris wheel turns
   if (BEACH && SKY_LIFE) SKY_LIFE(rdt); // boats, the banner plane, gulls
+  if (FIREWORKS) FIREWORKS(rdt); // over the pier at night (clears itself otherwise)
   if (BEACH && CLOUDS.length) for (const c of CLOUDS) { c.userData.a += rdt * 0.0025; c.position.x = Math.cos(c.userData.a) * c.userData.r; c.position.z = Math.sin(c.userData.a) * c.userData.r; } // clouds drift
   if (NET.want) netTick();
   if (NET_TAGS.length || NET.on) updateNetTags();
@@ -9955,6 +9961,107 @@ freezeStatics();
         const gnd = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshBasicMaterial({ color: mode === 'sunset' ? 0x9a7458 : 0x2a2620 })); gnd.rotation.x = -Math.PI / 2; env.add(gnd);
         const pm = new THREE.PMREMGenerator(renderer); const t = pm.fromScene(env, 0.04).texture; pm.dispose(); g2.dispose(); return t;
       };
+      // ---- fireworks over the pier (night only; FIREWORKS(dt) from frame(), FIREWORKS.salvo(n) at the end of a set or
+      // match): shells go up from a barge moored past the end of the pier, trailing sparks, and burst high over the sea —
+      // peony, ring, gold willow, glitter. Every spark is one point in a single additive Points mesh (colours past 1 so
+      // they bloom; no fog); a soft flash sprite lights the sky at each burst. The boom arrives a moment later, as sound
+      // does from that far out.
+      {
+        const BX = 58, BZ = -158, MAX = 4000, G = 9.8;
+        const barge = add(new THREE.Mesh(new THREE.BoxGeometry(30, 1.4, 6), new THREE.MeshStandardMaterial({ color: 0x1d2128, roughness: 0.9 })), false, false);
+        barge.position.set(BX, 0.4, BZ); NIGHT_OBJ.push(barge);
+        const P = new Float32Array(MAX * 3), V = new Float32Array(MAX * 3), C = new Float32Array(MAX * 3), A = new Float32Array(MAX), S = new Float32Array(MAX);
+        const life = new Float32Array(MAX), lmax = new Float32Array(MAX), drag = new Float32Array(MAX), grav = new Float32Array(MAX), glit = new Uint8Array(MAX), base = new Float32Array(MAX * 3);
+        let n = 0;
+        const geo = new THREE.BufferGeometry();
+        const aP = new THREE.BufferAttribute(P, 3).setUsage(THREE.DynamicDrawUsage), aC = new THREE.BufferAttribute(C, 3).setUsage(THREE.DynamicDrawUsage);
+        const aA = new THREE.BufferAttribute(A, 1).setUsage(THREE.DynamicDrawUsage), aS = new THREE.BufferAttribute(S, 1).setUsage(THREE.DynamicDrawUsage);
+        geo.setAttribute('position', aP); geo.setAttribute('color', aC); geo.setAttribute('alpha', aA); geo.setAttribute('size', aS); geo.setDrawRange(0, 0);
+        const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uScale: { value: 400 } },
+          vertexShader: 'attribute vec3 color; attribute float alpha; attribute float size; uniform float uScale; varying vec3 vC; varying float vA;' +
+            'void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vC = color; vA = alpha; float px = uScale * size / -mv.z; vA *= clamp(px / 1.6, 0.0, 1.0); gl_PointSize = max(px, 1.6); gl_Position = projectionMatrix * mv; }',
+          fragmentShader: 'varying vec3 vC; varying float vA; void main() { vec2 d = gl_PointCoord - 0.5; float r = dot(d, d) * 4.0; if (r > 1.0) discard; float k = exp(-r * 3.5); gl_FragColor = vec4(vC * k * vA, 1.0); }' });
+        const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; B.add(pts);
+        const flashes = [];
+        for (let k = 0; k < 8; k++) { const f = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false }));
+          f.visible = false; f.userData.t = 9; B.add(f); flashes.push(f); }
+        let fk = 0;
+        const spark = (x, y, z, vx, vy, vz, r, g, b, t, sz, dr, gr, gl) => {
+          if (n >= MAX) return; const i = n++, j = i * 3;
+          P[j] = x; P[j + 1] = y; P[j + 2] = z; V[j] = vx; V[j + 1] = vy; V[j + 2] = vz; base[j] = r; base[j + 1] = g; base[j + 2] = b;
+          life[i] = lmax[i] = t; S[i] = sz; drag[i] = dr; grav[i] = gr; glit[i] = gl ? 1 : 0;
+        };
+        const kill = (i) => { const l = --n; if (i === l) return; const a = i * 3, b = l * 3;
+          for (let c = 0; c < 3; c++) { P[a + c] = P[b + c]; V[a + c] = V[b + c]; base[a + c] = base[b + c]; }
+          life[i] = life[l]; lmax[i] = lmax[l]; S[i] = S[l]; drag[i] = drag[l]; grav[i] = grav[l]; glit[i] = glit[l]; };
+        const COLS = [[3.2, 0.5, 0.4], [0.5, 1.4, 3.4], [0.6, 3.0, 0.9], [3.2, 2.2, 0.5], [2.6, 0.6, 3.0], [2.8, 2.8, 3.0], [0.6, 2.6, 3.0], [3.4, 1.2, 0.3]];
+        const GOLD = [3.0, 1.8, 0.6];
+        const shells = [];
+        let next = 2, queue = 0, qT = 0, showUntil = 0;
+        // each burst tints the light on the whole venue for a moment, so the show is felt while the camera is on the court
+        const fwLight = new THREE.HemisphereLight(0x000000, 0x000000, 0); scene.add(fwLight); let flashT = 9;
+        // the sound from out there: a soft mortar thump at the launch, and a boom (with crackle for glitter) at the burst
+        const delay = (p) => (camera ? camera.position.distanceTo(p) / 343 : 0.5);
+        const thump = (p) => { if (!audible()) return; const t = actx.currentTime + delay(p), dst = outAt(null, 0.5, 'fx');
+          burst(dst, t, { type: 'lowpass', f: 160, q: 0.7, peak: 0.1, a: 0.004, d: 0.25 }); };
+        const boom = (p, kind, big) => { if (!audible()) return; const t = actx.currentTime + delay(p), dst = outAt(null, 0.9, 'fx');
+          burst(dst, t, { type: 'lowpass', f: rand(90, 140), q: 0.8, peak: 0.34 * big, a: 0.006, d: rand(1.1, 1.6), rate: 0.6 });
+          burst(dst, t, { type: 'bandpass', f: rand(380, 520), q: 0.9, peak: 0.12 * big, a: 0.003, d: 0.35 });
+          if (kind === 'glitter') for (let k = 0; k < 40; k++) burst(dst, t + 0.5 + Math.random() * 1.4, { f: rand(2500, 5200), q: 2, peak: rand(0.01, 0.035), a: 0.001, d: 0.012 }); };
+        const launch = (big = 1) => {
+          const off = rand(-14, 14), p = new V3(BX + off, 1.4, BZ + rand(-2, 2)); // fanned out: the outer mortars lean outward
+          shells.push({ p, v: new V3(off * 0.35 + rand(-2, 2), rand(30, 35) * Math.sqrt(big), rand(-2.5, 1.5)), kind: ['peony', 'peony', 'ring', 'willow', 'glitter'][Math.random() * 5 | 0], big });
+          thump(p);
+        };
+        const explode = (s) => {
+          const { p, kind, big } = s, c1 = COLS[Math.random() * COLS.length | 0], c2 = Math.random() < 0.4 ? COLS[Math.random() * COLS.length | 0] : c1;
+          const m = kind === 'willow' ? GOLD : c1, cnt = Math.round((kind === 'ring' ? 100 : 190) * big), sp = rand(19, 24) * Math.sqrt(big);
+          let ax = null; if (kind === 'ring') { ax = new V3(rand(-0.4, 0.4), 1, rand(-0.6, 0.6)).normalize(); }
+          const u = new V3(), w = new V3();
+          if (ax) { u.set(1, 0, 0).cross(ax).normalize(); w.copy(ax).cross(u); }
+          for (let k = 0; k < cnt; k++) {
+            let dx, dy, dz;
+            if (ax) { const a = (k / cnt) * Math.PI * 2; dx = u.x * Math.cos(a) + w.x * Math.sin(a); dy = u.y * Math.cos(a) + w.y * Math.sin(a); dz = u.z * Math.cos(a) + w.z * Math.sin(a); }
+            else { const y = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, r = Math.sqrt(1 - y * y); dx = Math.cos(a) * r; dy = y; dz = Math.sin(a) * r; }
+            const v = sp * (ax ? 1 : rand(0.85, 1.05)), col = k % 2 ? m : (kind === 'willow' ? GOLD : c2);
+            if (kind === 'willow') spark(p.x, p.y, p.z, dx * v * 0.8, dy * v * 0.8, dz * v * 0.8, col[0], col[1], col[2], rand(3.4, 4.4), 1.1, 0.9, 0.55, false);
+            else spark(p.x, p.y, p.z, dx * v, dy * v, dz * v, col[0], col[1], col[2], rand(1.6, 2.3), 1.2, 1.15, 0.8, kind === 'glitter');
+          }
+          const f = flashes[fk++ % flashes.length]; f.position.copy(p); f.material.color.setRGB(m[0] * 0.18, m[1] * 0.18, m[2] * 0.22); f.userData.t = 0; f.userData.s = 40 * big; f.visible = true;
+          fwLight.color.setRGB(m[0] / 3.4, m[1] / 3.4, m[2] / 3.4); fwLight.groundColor.copy(fwLight.color).multiplyScalar(0.4); flashT = 0;
+          boom(p, kind, big);
+        };
+        FIREWORKS = (dt) => {
+          const on = BEACH && NIGHT && !TUT.on;
+          pts.visible = on;
+          fwLight.intensity = on && flashT < 1.5 ? 0.9 * Math.exp(-(flashT += dt) * 4.5) : 0;
+          if (!on) { n = 0; shells.length = 0; queue = 0; geo.setDrawRange(0, 0); for (const f of flashes) f.visible = false; return; }
+          dt = Math.min(dt, 0.05);
+          if ((next -= dt) <= 0) { launch(); if (Math.random() < 0.3) launch(); next = rand(1.6, 4.5); }
+          if (queue > 0 && (qT -= dt) <= 0) { launch(1.25); queue--; qT = rand(0.18, 0.45); }
+          for (let k = shells.length - 1; k >= 0; k--) { const s = shells[k];
+            s.v.y -= G * dt; s.p.addScaledVector(s.v, dt);
+            for (let q = 0; q < 2; q++) spark(s.p.x, s.p.y, s.p.z, rand(-0.6, 0.6), rand(-1.5, 0), rand(-0.6, 0.6), 2.6, 1.6, 0.8, rand(0.35, 0.6), 0.6, 2, 0.4, false);
+            if (s.v.y < 3) { explode(s); shells.splice(k, 1); }
+          }
+          for (let i = n - 1; i >= 0; i--) {
+            if ((life[i] -= dt) <= 0) { kill(i); continue; }
+            const j = i * 3, d = Math.exp(-drag[i] * dt);
+            V[j] *= d; V[j + 1] = V[j + 1] * d - G * grav[i] * dt; V[j + 2] *= d;
+            P[j] += V[j] * dt; P[j + 1] += V[j + 1] * dt; P[j + 2] += V[j + 2] * dt;
+            const f = life[i] / lmax[i]; let a = f < 0.35 ? f / 0.35 : 1;
+            if (glit[i] && f < 0.7) a *= Math.random() < 0.5 ? 1.6 : 0.1; // glitter twinkles as it falls
+            A[i] = a; C[j] = base[j]; C[j + 1] = base[j + 1]; C[j + 2] = base[j + 2];
+          }
+          geo.setDrawRange(0, n); aP.needsUpdate = aC.needsUpdate = aA.needsUpdate = aS.needsUpdate = true;
+          mat.uniforms.uScale.value = renderer.domElement.height * camera.projectionMatrix.elements[5] / 2;
+          for (const f of flashes) if (f.visible) { const t = (f.userData.t += dt); if (t > 0.7) { f.visible = false; continue; }
+            const k = Math.exp(-t * 5); f.material.opacity = k; f.scale.setScalar(f.userData.s * (0.8 + t)); }
+        };
+        FIREWORKS.salvo = (count) => { if (BEACH && NIGHT && !TUT.on) { queue += count; qT = 0; showUntil = performance.now() / 1000 + count * 0.32 + 5; } };
+        FIREWORKS.watch = () => BEACH && NIGHT && performance.now() / 1000 < showUntil; // the camera turns to the show (updateCamera)
+        FIREWORKS.at = new V3(BX - 4, 47, BZ);
+      }
       DUSK_SET = (mode) => { // 'day' | 'sunset' | 'night'; returns the environment map for sunset/night (null by day)
         const sunset = mode === 'sunset', night = mode === 'night', lit = sunset || night;
         skyGeo.attributes.color.array.set(sunset ? duskCol : night ? nightCol : dayCol); skyGeo.attributes.color.needsUpdate = true;
