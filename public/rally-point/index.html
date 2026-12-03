@@ -99,6 +99,9 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 #stinger.go .logo { animation: stLogo .82s linear both; }
 @keyframes stLogo { 0%, 30% { opacity: 0; transform: translate(-30%, -50%) skewX(-10deg); } 42%, 56% { opacity: 1; transform: translate(-50%, -50%) skewX(-10deg); } 66%, 100% { opacity: 0; transform: translate(-70%, -50%) skewX(-10deg); } }
 @media (prefers-reduced-motion: reduce) { #stinger.go .slab, #stinger.go .logo { animation-duration: .01s; } }
+#chalBtn { position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); right: calc(60px + env(safe-area-inset-right, 0px)); pointer-events: auto; height: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid #ffd166; background: rgba(40,30,0,.85); color: #ffd166; font-family: var(--display); font-weight: 800; font-size: 14px; letter-spacing: .06em; text-transform: uppercase; animation: chalPulse 1s ease-in-out infinite; }
+@keyframes chalPulse { 50% { box-shadow: 0 0 0 4px rgba(255,209,102,.25); } }
+@media (prefers-reduced-motion: reduce) { #chalBtn { animation: none; } }
 #toBtn { position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); right: calc(60px + env(safe-area-inset-right, 0px)); pointer-events: auto; height: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); font-family: var(--display); font-weight: 800; font-size: 14px; letter-spacing: .06em; text-transform: uppercase; }
 #chatBtn { position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); right: calc(60px + env(safe-area-inset-right, 0px)); pointer-events: auto; width: 40px; height: 40px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); font-size: 18px; }
 #chatFeed { position: absolute; left: calc(12px + env(safe-area-inset-left, 0px)); top: calc(140px + env(safe-area-inset-top, 0px)); max-width: min(360px, calc(100% - 24px)); display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
@@ -457,6 +460,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
   </div>
   <button id="pauseBtn" aria-label="Pause">II</button>
   <button id="chatBtn" aria-label="Chat" hidden>💬</button>
+ <button id="chalBtn" aria-label="Challenge the line call" title="Challenge the call · C" hidden>🎥 Challenge</button>
   <button id="toBtn" aria-label="Call a timeout (one each set)" title="Call a timeout · O" hidden>⏱ Timeout</button>
   <div id="chatFeed" aria-live="polite"></div>
   <div id="callout" role="status" aria-live="polite"></div>
@@ -5926,17 +5930,83 @@ function rollSpin(k = 1) {
 function land() {
   const p = ball.pos;
   const inCourt = Math.abs(p.x) <= HALF_W + BALL_R && Math.abs(p.z) <= HALF_L + BALL_R;
-  if (inCourt) {
-    const sideIdx = p.z * home.side > 0 ? 0 : 1, winner = 1 - sideIdx;
-    let reason = 'down';
-    if (lastAction.team === winner) reason = { serve: 'ace', spike: 'kill', tip: 'tip', block: 'stuff' }[lastAction.type] || 'point';
-    endRally(winner, reason);
-  } else if (lastAction.type === 'tooled') {
-    endRally(1 - lastTeam, 'tooled');
-  } else {
-    endRally(1 - lastTeam, 'out');
+  // how far the ball's edge is from the line: > 0 out, ≤ 0 in (touching the line is in)
+  const d = Math.max(Math.abs(p.x) - (HALF_W + BALL_R), Math.abs(p.z) - (HALF_L + BALL_R));
+  const inCall = () => { const sideIdx = p.z * home.side > 0 ? 0 : 1, winner = 1 - sideIdx;
+    return [winner, lastAction.team === winner ? ({ serve: 'ace', spike: 'kill', tip: 'tip', block: 'stuff' }[lastAction.type] || 'point') : 'down']; };
+  const truth = inCourt ? inCall() : lastAction.type === 'tooled' ? [1 - lastTeam, 'tooled'] : [1 - lastTeam, 'out'];
+  let call = truth, snap = null;
+  if (challengesOn() && lastAction.type !== 'tooled' && Math.abs(d) < CHAL_NEAR) {
+    snap = snapGame();
+    if (Math.abs(d) < 0.05 && Math.random() < 0.3) call = inCourt ? [1 - lastTeam, 'out'] : inCall(); // the line judge gets a really close one wrong
   }
+  endRally(call[0], call[1]);
+  CHAL.last = snap ? { snap, truth, call, d, mark: p.clone().setY(0), t: now, wrong: call !== truth } : null;
 }
+// ---- Video challenge: a line call within CHAL_NEAR of the line can be challenged by the side it went against, two a
+// set (a successful one is kept). The line judge gets a ball within 5 cm wrong 30% of the time, so a challenge can win.
+// You get the 🎥 Challenge button (or C) for 3.5 s after the call; the computer challenges a wrong call 70% of the time
+// (and a right one within 5 cm, 20%). The game is snapshotted before the point is given (`snapGame`), so an overturned
+// call restores it and gives the point the right way (`endRally` again). Not in lessons, online or the demo.
+const CHAL_NEAR = 0.25, CHAL_OFFER = 3.5, CHAL = { left: [2, 2], last: null, run: null, ring: null };
+const challengesOn = () => !demo && !TUT.on && !NET.on;
+function snapGame() {
+  return { score: [home.score, away.score], sets: [home.sets, away.sets], servingTeam, setNo, pointRun: pointRun.slice(), toUsed: toUsed.slice(),
+    spot: teams.map((t) => t.spot && t.spot.slice()), srv: teams.map((t) => t.srv), stats: JSON.stringify(stats), ttoSet, timeoutTeam };
+}
+function restoreGame(s) {
+  [home.score, away.score] = s.score; [home.sets, away.sets] = s.sets; servingTeam = s.servingTeam; setNo = s.setNo;
+  pointRun = s.pointRun.slice(); toUsed = s.toUsed.slice(); teams.forEach((t, i) => { if (s.spot[i]) t.spot = s.spot[i].slice(); t.srv = s.srv[i]; });
+  stats = JSON.parse(s.stats); ttoSet = s.ttoSet; timeoutTeam = s.timeoutTeam; afterDead = null;
+}
+const canChallenge = () => state === 'dead' && !CHAL.run && CHAL.last && CHAL.last.call[0] === 1 && CHAL.left[0] > 0 && now - CHAL.last.t < CHAL_OFFER;
+function challenge(by) {
+  const c = CHAL.last; if (!c || CHAL.run) return;
+  CHAL.run = { by, t0: now, shown: false }; pendingClip = null; $('#chalBtn').hidden = true;
+  callout('Video challenge', by === 0 ? 'c-home' : 'c-away', `${teamName(teams[by])} challenge the call`);
+  sfxWhistle();
+}
+$('#chalBtn').addEventListener('click', (e) => { e.currentTarget.blur(); if (canChallenge()) challenge(0); });
+// while a challenge is on offer or running the dead ball waits (returns true)
+function challengeTick() {
+  const c = CHAL.last;
+  if (!c) return false;
+  if (!CHAL.run) {
+    if (now - c.t >= CHAL_OFFER) { CHAL.last = null; return false; }
+    if (c.call[0] === 0 && CHAL.left[1] > 0 && now - c.t > 1.0 && !c.aiAsked) { // the computer's bench decides
+      c.aiAsked = true;
+      if (Math.random() < (c.wrong ? 0.7 : Math.abs(c.d) < 0.05 ? 0.2 : 0)) { challenge(1); return true; }
+    }
+    return c.call[0] === 1 && CHAL.left[0] > 0; // your call to make: wait for it
+  }
+  const r = CHAL.run, k = now - r.t0, isIn = c.d <= 0;
+  ball.pos.set(c.mark.x, BALL_R, c.mark.z); ball.dv.set(0, 0, 0); ball.spin = 0; // the ball where it landed
+  if (!CHAL.ring) {
+    CHAL.ring = new THREE.Mesh(new THREE.RingGeometry(BALL_R * 0.9, BALL_R * 1.25, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false }));
+    CHAL.ring.rotation.x = -Math.PI / 2; scene.add(CHAL.ring);
+  }
+  CHAL.ring.visible = true; CHAL.ring.position.set(c.mark.x, 0.02, c.mark.z);
+  if (k > 2.2 && !r.shown) { // the verdict
+    r.shown = true; const cm = Math.round(Math.abs(c.d) * 100);
+    CHAL.ring.material.color.setHex(isIn ? 0x3ddc84 : 0xff5470);
+    callout(isIn ? 'In' : 'Out', isIn ? 'c-home' : 'c-away', isIn ? (c.d > -BALL_R ? 'it touched the line' : 'inside the line') : `out by ${Math.max(1, cm)} cm`);
+    sfxBounce(0.3);
+  }
+  if (k > 4.2) {
+    const overturn = c.wrong;
+    CHAL.run = null; CHAL.last = null; CHAL.ring.visible = false; CHAL.ring.material.color.setHex(0xffffff);
+    if (overturn) {
+      restoreGame(c.snap); endRally(c.truth[0], c.truth[1]); CHAL.last = null; pendingClip = null;
+      callout('Call overturned', 'c-gold', `point ${teamName(teams[c.truth[0]])}`);
+    } else {
+      CHAL.left[r.by]--; deadT0 = now - 0.9;
+      callout('Call stands', 'c-gold', `${CHAL.left[r.by]} challenge${CHAL.left[r.by] === 1 ? '' : 's'} left this set`);
+    }
+    updateScorebug();
+  }
+  return true;
+}
+function resetChallenges() { CHAL.left = [2, 2]; CHAL.last = null; CHAL.run = null; if (CHAL.ring) CHAL.ring.visible = false; }
 
 const REASONS = { tip: 'Tip', tooled: 'Off the block', ace: 'Ace', kill: 'Kill', stuff: 'Stuff block', point: 'Point', down: 'Point', out: 'Out', net: 'Net', antenna: 'Antenna' };
 function endRally(winner, reason) {
@@ -6049,13 +6119,14 @@ function updateDead(dt) {
   if (ball.pos.y < BALL_R) { ball.pos.y = BALL_R; ball.dv.y = -ball.dv.y * 0.5; ball.dv.x *= 0.8; ball.dv.z *= 0.8; if (Math.abs(ball.dv.y) > 1.2) sfxBounce(0.5); rollSpin(0.8); }
   bounceOffBoxes();
   if (TUT.on && state === 'dead') { if (now - deadT0 > 1.5) tutNext(); return; }
+  if (state === 'dead' && challengeTick()) return; // a challenge on offer or being reviewed
   if (now - deadT0 > Math.max(teams.some((t) => t.huddle) ? 2.6 : 2.1, pendingClip ? clipDelay(pendingClip) + 0.05 : 0)) {
     for (const t of teams) t.huddle = null;
     if (afterDead === 'match') { endMatch(); return; }
     if (afterDead === 'tto') { startBreak('tto'); return; }
     if (afterDead === 'timeout') { startBreak('timeout'); return; }
     if (afterDead === 'set') {
-      setNo++; home.score = away.score = 0; firstServer = 1 - firstServer; servingTeam = firstServer; pointRun = [0, 0];
+      setNo++; home.score = away.score = 0; firstServer = 1 - firstServer; servingTeam = firstServer; pointRun = [0, 0]; resetChallenges();
       if (BEACH && !demo) { startBreak(); return; } // a rest in the shade first (ends switch there)
       if (!demo) setEnds(true); // a new set: the teams switch ends
       callout(`Set ${setNo}`, 'c-gold', `${home.sets}–${away.sets}`);
@@ -6977,6 +7048,7 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (e.code === 'KeyO' && canCallTimeout()) { callTimeout(); return; }
+  if (e.code === 'KeyC' && canChallenge()) { challenge(0); return; }
   if (/^Digit[1-5]$/.test(e.code) && !demo) { pickKey = +e.code.slice(5); return; }
   if (e.target.closest && e.target.closest('button') && (e.code === 'Space' || e.code === 'Enter') && (demo || paused)) return;
   keys.add(e.code);
@@ -7199,7 +7271,7 @@ function newMatch() {
   setNo = 1; firstServer = 0; servingTeam = 0;
   for (const k in tipSeen) if (settings.diff === 'easy') tipSeen[k] = Math.min(tipSeen[k], 1);
   clearPrints(); // a raked court for every match
-  setEnds(false); ttoSet = 0; pointRun = [0, 0]; toUsed = [-1, -1]; // back to your own end
+  setEnds(false); ttoSet = 0; pointRun = [0, 0]; toUsed = [-1, -1]; resetChallenges(); // back to your own end
   placeTeams(true); updateScorebug();
   if (NET.role === 'host') NET.matchId = crypto.randomUUID ? crypto.randomUUID() : null; // each online match is filed under its own id
   if (BEACH && !NET.on) store.set('rallypoint-beach-seen', true);
@@ -8756,6 +8828,7 @@ function updateCamera(dt) {
   else if (state === 'rally' && now - skyBall < 6 && ball.pos.y > (director.shot === 'sky' ? 3.6 : 5)) shot = 'sky';
   else if (state === 'break' && now < breakEnd - BREAK_BACK + 0.6) shot = 'break';
   else if (state === 'intro') shot = 'intro' + introPhase;
+  if (state === 'dead' && CHAL.run && CHAL.last) shot = 'challenge';
   let tp, tl, fov = baseFov, rate = 3;
   // the main camera follows the ball, pulled toward whoever is about to play it, and tightens on the far court
   const act = teams.map((t) => t.active).find((a) => a && !a.done);
@@ -8791,6 +8864,12 @@ function updateCamera(dt) {
     const g = reactActor.mesh.g.position, side = Math.sign(g.x || 1);
     tp = new V3(g.x + side * 2.4, 1.6, g.z + 2.6 * (g.z > 0 ? 1 : -1) * 0.6 + 1.2);
     tl = new V3(g.x, 1.25, g.z); fov = 32; rate = 6;
+  } else if (shot === 'challenge') { // the review: low over the mark, looking along the line it was near, closing in
+    const m = CHAL.last.mark, k2 = clamp((now - CHAL.run.t0) / 2.2, 0, 1), alongX = Math.abs(m.x) - HALF_W > Math.abs(m.z) - HALF_L; // near a sideline?
+    const out = alongX ? new V3(Math.sign(m.x), 0, 0) : new V3(0, 0, Math.sign(m.z)), along = alongX ? new V3(0, 0, 1) : new V3(1, 0, 0);
+    const back = lerp(2.6, 1.1, smooth01(k2));
+    tp = m.clone().addScaledVector(out, -0.5 * back).addScaledVector(along, back).setY(lerp(1.8, 0.9, smooth01(k2)));
+    tl = m.clone().setY(0.05); fov = lerp(40, 30, k2); rate = 4;
   } else if (shot.startsWith('intro')) {
     if (introPhase < 0) { // a drone: high over the whole venue (sea, boardwalk, houses), spiralling down round the court
       const u = clamp((now - introT0) / INTRO_FLY, 0, 1), e = smooth01(u), a = lerp(1.35 - Math.PI * 2 * 1.15, 1.35, e);
@@ -8801,7 +8880,7 @@ function updateCamera(dt) {
   } else if (shot === 'break') { // across the court to the two umbrellas (indoors: the two huddles in front of the benches)
     tp = new V3(-7.6, 4.6, 1.6); tl = BEACH ? new V3(7.3, 0.7, 0) : new V3(HUDDLE_X + 0.4, 1.0, 0); fov = lerp(62, BEACH ? 30 : 34, k); rate = 1.5; // from the far sideline, so the net is edge-on
   } else { tp = mainPos; tl = mainLook; fov = baseFov - (F.z < -3 ? 4 : 0); rate = director.shot === 'serveNear' || director.shot === 'serveFar' ? 2.2 : 3; }
-  const cut = shot !== director.shot && (shot === 'serveNear' || shot === 'reaction' || shot === 'break' || shot.startsWith('intro') || director.shot === 'reaction');
+  const cut = shot !== director.shot && (shot === 'serveNear' || shot === 'reaction' || shot === 'break' || shot === 'challenge' || shot.startsWith('intro') || director.shot === 'reaction');
   director.shot = shot;
   if (cut) { camPos.copy(tp); camLook.copy(tl); director.fov = fov; }
   else { const s = 1 - Math.exp(-rate * dt); camPos.lerp(tp, s); camLook.lerp(tl, s); director.fov += (fov - director.fov) * s; }
@@ -8891,6 +8970,7 @@ function practiceGym() {
 function updateVisuals(dt) {
   practiceGym();
   const toOff = !canCallTimeout(); if ($('#toBtn').hidden !== toOff) $('#toBtn').hidden = toOff;
+  const chOff = !canChallenge(); if ($('#chalBtn').hidden !== chOff) $('#chalBtn').hidden = chOff;
   venue.drone?.(performance.now() / 1000, home.side, ball.pos);
   updateTags();
   if (state === 'serve' && server) {
