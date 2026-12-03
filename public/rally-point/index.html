@@ -3301,7 +3301,7 @@ function animateActor(pl, dt) {
   }
   if (HEAD_ON_BALL.has(pl.anim.type) && r.bones.Head && !(pl.fakeUntil && now < pl.fakeUntil) && state !== 'break') lookAtBall(pl, m, r, c, full); // (not a decoy's fake, not a dead ball)
   if (pl.anim.type === 'dive' && r.shoes) groundDive(pl, m, r, c, full);
-  else if ((pl.handPose === 'platform' && pl.platformOn) || pl.handPose === 'setHands' || pl.handPose === 'setAbsorb') {
+  if ((pl.handPose === 'platform' && pl.platformOn) || pl.handPose === 'setHands' || pl.handPose === 'setAbsorb') {
     // close the gap: a platform has the hands together; a setter's hands sit either side of the ball
     // Measured ACROSS the body (along the line between the shoulders), not as a plain distance: a distance can't tell
     // hands together from hands that have crossed past each other, so it kept squeezing crossed arms tighter.
@@ -6266,8 +6266,9 @@ function pose(pl, dt, team) {
           Object.assign(T, { lean: -0.12, spine: -0.1, shL: -2.2, shLz: 0.04, elL: 0, shR: -0.5, shRz: 0.35, elR: -0.9,
             hipL: 0.15, hipR: -0.2, kneeL: 0.3, kneeR: 0.55, headX: -0.7 });
         } else if (k < 0.78) {
-          // laid out: arms reaching for the ball, legs trailing, chin up
-          Object.assign(T, { lean: -0.15, spine: -0.12, shL: -2.9, shR: -2.6, shLz: 0.15, shRz: -0.25, elL: -0.05, elR: -0.2,
+          // laid out: a platform out in front for the ball (arms straight and together, hands joined, angled a little down
+          // toward the floor), legs trailing, chin up; the shoulder values are the platform's own (platformOn sees them)
+          Object.assign(T, { lean: -0.15, spine: -0.12, shL: -2.72, shR: -2.72, shLz: 0.42, shRz: -0.42, elL: 0, elR: 0,
             hipL: 0.15, hipR: -0.2, kneeL: 0.3, kneeR: 0.55, headX: -0.65 });
         }
         if (k < 0.78 && k > 0.22) { // landing on the chest: the knees bend and the feet come up behind, off the floor
@@ -6407,7 +6408,7 @@ function pose(pl, dt, team) {
   if (live) {
     hand = { pass: 'platform', set: k < 0.05 ? 'setAbsorb' : k < 0.16 ? 'setRelease' : 'relaxed', approachRun: 'relaxed', spikeAir: k < 0.1 && spikeIn(pl) > 0.22 ? 'relaxed' : spikeIn(pl) < 0.1 ? 'spikeHit' : 'spikeCock',
       swing: k < 0.035 ? 'spikeHit' : k < 0.12 ? 'spikeSnap' : 'follow', tip: 'setRelease', roll: k < 0.05 ? 'spikeHit' : 'setRelease', block: 'block', serveReady: 'holdBall', serveToss: 'serveToss', jumpToss: 'serveToss',
-      serve: k < 0.06 ? 'spikeHit' : 'follow', floatHit: 'floatHit', dive: (k > 0.78 && k < 1.4) || (pl.dive?.pancake && k > 0.1) ? 'palmsDown' : 'flat', celebrate: pl.cel === 'clap' ? 'flat' : 'fist', huddle: 'flat', dejected: 'relaxed', whistle: 'whistle',
+      serve: k < 0.06 ? 'spikeHit' : 'follow', floatHit: 'floatHit', dive: (k > 0.78 && k < 1.4) || (pl.dive?.pancake && k > 0.1) ? 'palmsDown' : !pl.dive?.pancake && k < 0.78 ? 'platform' : 'flat', celebrate: pl.cel === 'clap' ? 'flat' : 'fist', huddle: 'flat', dejected: 'relaxed', whistle: 'whistle',
       signalL: 'flat', signalR: 'flat', beckonL: 'flat', beckonR: 'flat', flagUp: 'flat', flagDown: 'flat' }[an.type] || hand;
   }
   setHand(T, hand, flagFist);
