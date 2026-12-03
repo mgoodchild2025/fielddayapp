@@ -1259,6 +1259,7 @@ signs.count = signCount;
 for (const o of [seats, crowdBody, crowdLegs, crowdShoes, crowdNeck, crowdHeads, ...crowdHair, crowdArmL, crowdArmR, crowdForeL, crowdForeR, signs]) o.layers.set(1);
 scene.add(seats, crowdBody, crowdLegs, crowdShoes, crowdNeck, crowdHeads, ...crowdHair, crowdArmL, crowdArmR, crowdForeL, crowdForeR, signs);
 let waveT0 = -99;
+const CROWD_MESHES = [crowdBody, crowdLegs, crowdShoes, crowdNeck, crowdHeads, ...crowdHair, crowdArmL, crowdArmR, crowdForeL, crowdForeR], PHOTOGS = [];
 let crowdTick = 0;
 function updateCrowd(t, cheer) {
   let k = 0, sg = 0;
@@ -3806,7 +3807,7 @@ const venue = {};
     lens.rotation.x = Math.PI / 2; lens.position.z = 0.055; gimbal.add(lens);
     const lamp = (c, x, z) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 4), new THREE.MeshBasicMaterial({ color: c, toneMapped: false })); m.position.set(x, 0.0, z); g.add(m); return m; };
     const navR = lamp(0xff2a2a, -0.36, 0.38), navG = lamp(0x2aff6a, 0.36, 0.38), strobe = lamp(0xffffff, 0, -0.25);
-    g.scale.setScalar(1.3); scene.add(g); // a touch over life size, so it reads from the main camera
+    g.scale.setScalar(1.3); scene.add(g); venue.droneG = g; // a touch over life size, so it reads from the main camera
     let side = 1, last = 0;
     const prev = new V3(), vel = new V3(), aim = new V3(0, 1, 0), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ');
     venue.drone = (t, S = 1, look) => {
@@ -3856,11 +3857,11 @@ const venue = {};
     l.rotation.x = Math.PI / 2; l.position.z = 0.05 + lens / 2; c.add(l);
     return c;
   };
-  // photographers sitting on the floor behind both end lines, big lenses on the court
+  // photographers sitting on the floor behind both end lines, big lenses on the court (PHOTOGS: gone in the practice gym)
   for (const [z, yaw, xs] of [[-(HALF_L + 2.6), 0, [-5.6, -4.8, 4.8, 5.6]], [HALF_L + 2.6, Math.PI, [-5.4, 5.4]]]) { // corners, outside the service zone
     xs.forEach((x, k) => {
       const ph = person([0x1b1d24, 0x2d3442, 0x3b3f4a][k % 3], [0xd8a47f, 0x8a5a3b, 0xf1c9a5, 0xb27650][k % 4]);
-      ph.position.set(x, -0.43, z); ph.rotation.y = yaw + (Math.random() - 0.5) * 0.4; scene.add(ph);
+      ph.position.set(x, -0.43, z); ph.rotation.y = yaw + (Math.random() - 0.5) * 0.4; scene.add(ph); PHOTOGS.push(ph);
       const cm = camBody(k % 2 ? 0.42 : 0.2); cm.position.set(0, 1.37, 0.16); ph.add(cm);
     });
   }
@@ -5745,7 +5746,7 @@ function endRally(winner, reason) {
   if (TUT.on) { // a lesson: no score, no replay; the lesson judges it and the drill goes again
     pendingClip = null; afterDead = null;
     for (const pl of teams[winner].players) if (pl.jumpT0 < 0 && pl.anim.type !== 'dive') setAnim(pl, 'celebrate');
-    sfxWhistle(); cheer = winner === 0 ? 1 : 0.45;
+    cheer = 0; // no referee, no crowd
     tutEnd(winner, reason);
     return;
   }
@@ -8212,7 +8213,7 @@ const CONTOUR = { ooh: [[0, 0.9], [0.35, 1.08], [1, 0.86]], aah: [[0, 0.95], [0.
   aww: [[0, 1.12], [1, 0.78]], yeah: [[0, 0.9], [0.18, 1.22], [1, 0.95]] };
 const VOWEL_DUR = { ooh: 1.3, aah: 1.4, oohaah: 2.0, aww: 1.6, yeah: 1.2 };
 function crowdVoice(kind, level = 1, delay = 0) {
-  if (!audible()) return;
+  if (!audible() || TUT.on) return; // nobody in the stands at practice
   const t = actx.currentTime + delay, dur = VOWEL_DUR[kind], F = VOWELS[kind], C = CONTOUR[kind];
   const bus = actx.createGain(), outG = actx.createGain(), dst = outAt(null, 0.5, 'crowd');
   const formant = (i, q, w) => {
@@ -8237,7 +8238,7 @@ function crowdVoice(kind, level = 1, delay = 0) {
 }
 // the place erupts: a roar, a "yeah!", a storm of hand claps thinning out, and the odd whistle on a big one
 function crowdCheer(level = 1) {
-  if (!audible()) return;
+  if (!audible() || TUT.on) return;
   const t = actx.currentTime + 0.15;
   const take = pickTake('cheer1', 'cheer2', 'cheer3', 'cheer4');
   if (take) { // a real crowd; a really big point gets a second take on top a moment later
@@ -8405,8 +8406,9 @@ function audioTick(dt) {
   const target = !on ? 0 : state === 'serve' ? 0.05 : state === 'rally' ? rally : state === 'dead' ? 0.35 : 0.15;
   crowdEx += (target - crowdEx) * (1 - Math.exp(-dt * (target > crowdEx ? 1.4 : 0.5)));
   const t = actx.currentTime;
-  crowdBed.murmur.gain.setTargetAtTime(on ? (state === 'serve' ? 0.028 : 0.05) : 0.0001, t, 0.3);
-  crowdBed.roar.gain.setTargetAtTime(on ? 0.0001 + 0.16 * Math.pow(crowdEx, 1.4) : 0.0001, t, 0.15);
+  const fans = on && !TUT.on; // the practice gym is empty
+  crowdBed.murmur.gain.setTargetAtTime(fans ? (state === 'serve' ? 0.028 : 0.05) : 0.0001, t, 0.3);
+  crowdBed.roar.gain.setTargetAtTime(fans ? 0.0001 + 0.16 * Math.pow(crowdEx, 1.4) : 0.0001, t, 0.15);
   if (SND.waves && !surfRec) { // the recorded surf, looped (its ends trimmed past the encoder's padding)
     const s = actx.createBufferSource(); s.buffer = SND.waves; s.loop = true; s.loopStart = 0.06; s.loopEnd = SND.waves.duration - 0.06;
     const g = actx.createGain(); g.gain.value = 0.0001; s.connect(g).connect(BUS.ocean); s.start(); surfRec = g;
@@ -8572,7 +8574,18 @@ function updateTags() {
     });
   } // (no role bubbles before the serve: taken out on request; the hitter choices above stay, they're how you aim a set)
 }
+// Learn & practise happen in an empty practice gym: no spectators, officials, bench, photographers or drone
+// (re-applied every frame: applyCourt and the rebuilds of officials/bench set their own visibility)
+function practiceGym() {
+  const gym = TUT.on && !BEACH, crowd = !BEACH && !gym;
+  for (const m of CROWD_MESHES) m.visible = crowd;
+  for (const p of PHOTOGS) p.visible = crowd;
+  for (const bp of benchPeople) if (bp.mesh?.g) bp.mesh.g.visible = crowd;
+  for (const o of officials) if (o.mesh?.g) o.mesh.g.visible = o.role === 'dj' ? BEACH : !gym;
+  if (venue.droneG) venue.droneG.visible = !gym;
+}
 function updateVisuals(dt) {
+  practiceGym();
   venue.drone?.(performance.now() / 1000, home.side, ball.pos);
   updateTags();
   if (state === 'serve' && server) {
@@ -8628,7 +8641,7 @@ function updateVisuals(dt) {
   updateNet(); updateBench();
   shake = Math.max(0, shake - dt * 1.8);
   cheer = Math.max(0.12, cheer - dt * 0.45);
-  if (!BEACH && (crowdTick++ % gfx.crowdEvery) === 0) updateCrowd(performance.now() / 1000, cheer); // 30 times a second is plenty for a crowd (15 on low)
+  if (!BEACH && !TUT.on && (crowdTick++ % gfx.crowdEvery) === 0) updateCrowd(performance.now() / 1000, cheer); // 30 times a second is plenty for a crowd (15 on low)
 }
 
 // ------------------------------------------------------------------ main loop
@@ -8776,7 +8789,7 @@ freezeStatics();
   COURT_EDGE = scene.children.filter((o) => o.userData.courtEdge);
   indoorEnv = scene.environment;
   const B = beachVenue = new THREE.Group(); B.visible = false; scene.add(B); B.add(CHAMP_BEACH);
-  // the net's top tape on the sand carries the KABOOM logo along its length (indoors keeps the plain tape)
+  // the net's top tape carries the KABOOM logo along its length, indoors and on the sand
   {
     const kab = SPONSORS.find((b) => b.kind === 'kaboom');
     const tex = canvasTex(420, 42, (g, w, h) => {
@@ -8784,7 +8797,7 @@ freezeStatics();
       const lh = 28, lw = drawLockup(g, kab, 0, 0, lh, { tag: false, draw: false });
       drawLockup(g, kab, (w - lw) / 2, h / 2, lh, { mark: '#111318', text: '#111318', tag: false });
     }, [14, 1]);
-    BEACH_TAPE_MAT = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 });
+    BEACH_TAPE_MAT = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 }); tape.material = BEACH_TAPE_MAT;
   }
   const add = (m, cast = false, recv = true) => { m.castShadow = cast; m.receiveShadow = recv; B.add(m); return m; };
   // sky dome (vertex-coloured gradient) and a matching image-based light with a bright sun in it
@@ -9288,7 +9301,6 @@ function courtVisibility() {
   for (const bp of benchPeople) bp.mesh.g.visible = !BEACH;
   for (const o of officials) if (o.mesh.rig.beachGear) o.mesh.rig.beachGear.visible = BEACH;
   for (const o of officials) if (o.role === 'dj') o.mesh.g.visible = BEACH;
-  if (BEACH_TAPE_MAT) tape.material = BEACH ? BEACH_TAPE_MAT : tapeMat;
   for (const o of COURT_EDGE) o.position.x = Math.sign(o.position.x) * HALF_W;
   floorMirror.visible = gfx.mirror && !BEACH;
 }
