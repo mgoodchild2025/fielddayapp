@@ -3157,9 +3157,10 @@ function lookAtBall(pl, m, r, c, full) {
   }
 }
 // the spike, as three poses the arm moves through: drawn back, at the ball, and the follow-through
-const SPIKE_BOW = { shL: -2.45, shLz: -0.75, elL: -2.0, shR: -2.95, shRz: 0.05, elR: -0.15, twist: -1.0, spine: -0.26, lean: -0.08, headX: -0.5, bodyYaw: -0.42, kneeL: 1.45, kneeR: 1.2, hipL: 0.22, hipR: 0.1 }; // legs bent back behind (a bow through the whole body)
+const SPIKE_BOW = { shL: -2.7, shLz: -0.75, elL: -2.05, shR: -2.6, shRz: 0.05, elR: -0.15, twist: -1.0, spine: -0.26, lean: -0.08, headX: -0.5, bodyYaw: -0.42, kneeL: 1.45, kneeR: 1.2, hipL: 0.22, hipR: 0.1 }; // legs bent back behind (a bow through the whole body)
 const SPIKE_WHIP = { shL: -2.74, shLz: -0.08, elL: -0.03, shR: -1.1, shRz: 0.35, elR: -1.3, twist: 0.5, spine: 0.06, lean: 0.12, headX: -0.45, bodyYaw: 0.1, kneeL: 0.12, kneeR: 0.22, hipL: -0.5, hipR: -0.35 }; // legs snap through straight and forward as the arm strikes
-const SPIKE_FOLLOW = { shL: -0.5, shLz: 0.6, elL: -0.35, shR: -0.35, shRz: 0.1, elR: -1.35, twist: 1.0, spine: 0.36, lean: 0.5, headX: 0.35, bodyYaw: 0.45, kneeL: 0.55, kneeR: 0.4, hipL: -0.3, hipR: -0.2 };
+const SPIKE_FOLLOW = { shL: -0.3, shLz: 0.8, elL: -0.2, shR: -0.35, shRz: 0.1, elR: -1.35, twist: 1.0, spine: 0.36, lean: 0.5, headX: 0.35, bodyYaw: 0.45, kneeL: 0.55, kneeR: 0.4, hipL: -0.3, hipR: -0.2 };
+const SPIKE_AT = [0.3, 1.1, 0.2]; // where the ball is met, from the pelvis: forward, up, toward the hitting side — about 0.5 m over and 0.2 m in front of the hitting shoulder at contact (the spike's reach in animateActor)
 function lerpPose(T, A, B, u) { for (const k in B) T[k] = lerp(A[k] ?? B[k], B[k], u); }
 // The hitting hand onto the ball at contact: damped least-squares steps on the hitting arm (shoulder forward,
 // shoulder out, elbow), measured on the skeleton and weighted to peak at the instant of contact. The pose alone put
@@ -3444,17 +3445,23 @@ function animateActor(pl, dt) {
   }
   if (pl.team.idx >= 0) { // the spiking hand meets the ball: reach for the contact point either side of the hit
     const sa = pl.team.active;
-    let P = null, dt = 9;
-    if (pl.anim.type === 'spikeAir' && sa && sa.player === pl && sa.type === 'spike' && !sa.done) { P = sa.P; dt = now - sa.tc; }
-    else if (pl.anim.type === 'swing' && pl.hitP) { P = pl.hitP; dt = now - pl.anim.t0; }
-    if (P && Math.abs(dt) < 0.22) {
-      // the ball is met above the hitter's reach (about 0.8 m from the shoulder for a 0.55 m arm): rise to it, a smooth
-      // bell either side of contact, set from the frame's own base so it never adds up
-      const bell = 0.5 + 0.5 * Math.cos(Math.PI * Math.abs(dt) / 0.22);
+    let P = null, tc = 9;
+    if (pl.anim.type === 'spikeAir' && sa && sa.player === pl && sa.type === 'spike' && !sa.done) { P = sa.P; tc = now - sa.tc; }
+    else if ((pl.anim.type === 'swing' || pl.anim.type === 'tip' || pl.anim.type === 'roll') && pl.hitP) { P = pl.hitP; tc = now - pl.anim.t0; } // carried on after contact (tips and rolls too), so the body eases back
+    if (P && Math.abs(tc) < 0.22) {
+      // a hitter meets the ball with a straight arm, high and a little in front of the hitting shoulder (fitted to match
+      // footage). Place the body so the ball is there: rise to a high ball, sink under a low one, slide across to one
+      // inside the shoulder — a smooth bell either side of contact, set from the frame's own base so it never adds up.
+      // Measured from the pelvis in the body's own frame, not the shoulder: the whip swings the shoulder ~15 cm in the
+      // last few frames, which shook the body when it was the reference.
+      const bell = 0.5 + 0.5 * Math.cos(Math.PI * Math.abs(tc) / 0.22);
       m.g.updateMatrixWorld(true);
-      const sh = r.bones['upperarm_' + r.tpl.L].getWorldPosition(new V3()), to = P.clone().sub(sh), need = clamp(to.length() - 0.55, 0, 0.45);
-      if (need > 0) { to.setLength(need * bell); m.g.position.set(pl.pos.x + to.x * 0.6, (pl.gBaseY ?? m.g.position.y) + to.y, pl.pos.z + to.z * 0.6); }
-      if (Math.abs(dt) < 0.045) reachBall(pl, m, r, c, full, P, 1 - Math.abs(dt) / 0.045); // hand on the ball, then let the follow-through go
+      const y = m.g.rotation.y, fw = new V3(Math.sin(y), 0, Math.cos(y)), sx = new V3(Math.cos(y), 0, -Math.sin(y));
+      const pel = r.bones.pelvis.getWorldPosition(new V3()), hs = Math.sign(r.bones['upperarm_' + r.tpl.L].getWorldPosition(new V3()).sub(pel).dot(sx)) || -1;
+      const off = P.clone().sub(pel).addScaledVector(fw, -SPIKE_AT[0]).addScaledVector(sx, -hs * SPIKE_AT[2]); off.y -= SPIKE_AT[1];
+      off.y = clamp(off.y, -0.3, 0.45); const hz = Math.hypot(off.x, off.z); if (hz > 0.35) { off.x *= 0.35 / hz; off.z *= 0.35 / hz; }
+      m.g.position.set(pl.pos.x + off.x * bell, (pl.gBaseY ?? m.g.position.y) + off.y * bell, pl.pos.z + off.z * bell);
+      if (Math.abs(tc) < 0.045) reachBall(pl, m, r, c, full, P, 1 - Math.abs(tc) / 0.045); // hand on the ball, then let the follow-through go
     }
   }
   if (HEAD_ON_BALL.has(pl.anim.type) && r.bones.Head && !(pl.fakeUntil && now < pl.fakeUntil) && state !== 'break') lookAtBall(pl, m, r, c, full); // (not a decoy's fake, not a dead ball)
@@ -5370,13 +5377,13 @@ function resolveContact(team, a, q) {
     // roll shot: wrist over the top, a looping topspin ball over the block into the deep open court
     const to = openSpot([5.8, 7.0, 8.0]); to.x += gauss() * err * 0.4; to.z += gauss() * err * 0.3;
     v = launchApex(from, to, Math.max(from.y + 0.7, NET_H + 1.7));
-    setAnim(pl, 'roll'); strength = 0.45;
+    setAnim(pl, 'roll'); pl.hitP = from.clone(); strength = 0.45;
   } else if (a.type === 'spike' && ball.shot === 'tip') {
     // into the open: the short spot furthest from anyone who can get there (blockers in the air don't count)
     const to = openSpot([1.3, 2.3, 3.4, 4.4]);
     to.x += gauss() * err * 0.3; to.z += gauss() * err * 0.2;
     v = launchApex(from, to, Math.max(from.y + 0.1, NET_H + 0.95));
-    setAnim(pl, 'tip'); strength = 0.3;
+    setAnim(pl, 'tip'); pl.hitP = from.clone(); strength = 0.3;
   } else if (a.type === 'spike' && ball.shot === 'bounce') {
     // as steep as the net allows (bounceSpot: just over the tape), so fast nobody can get there
     const d = bounceSpot(from), to = new V3(clamp(from.x + gauss() * 0.5, -HALF_W + 0.6, HALF_W - 0.6), BALL_R, -s * (d + rand(0, 0.35)));
