@@ -4955,6 +4955,11 @@ const quickOf = (pl) => (pl.decoy?.quick ? pl.decoy : pl.quickUp) || null;
 // keeps the blockers guessing), takes the first (momentum) step as the ball comes into the setter's hands and the
 // directional step as it's released. The fly ('Back set') goes out to the antenna; the 'Two' peaks just in front of the setter.
 const RS_HOME = [4.2, 3.45];
+// The Two's shuffle (same breakdown): the Two is called before the pass reaches the setter, and the right side shuffles
+// inside from home base while the pass is in the air — faster for a lower, quicker pass — then starts the directional
+// step as the setter releases. TWO: share of passes it's called on, the shuffle's end (team frame), how often the AI
+// setter then gives it.
+const TWO = { share: 0.22, to: [2.5, 3.2], feed: 0.65 };
 const LANES = {
   BS: { approach: [2.3, 4.0], hit: [2.0, 1.0], apex: 4.6, name: 'Hitter' }, // beach: the one attacker
   FL: { approach: [-5.0, 3.9], hit: [-3.0, 1.0], apex: 4.9, name: 'Outside' },
@@ -5222,7 +5227,7 @@ function plan() {
   }
   team.active = a;
   if (team === home && (a.type === 'set' || a.type === 'bumpset')) pickKey = 0;
-  if (a.type === 'set') planQuickRun(team, a);
+  if (a.type === 'set') { planQuickRun(team, a); planTwo(team, a); }
   if (a.type === 'spike') { if (quickOf(a.player)?.real) quickAttack(a); else planApproach(team, a); planDecoys(team, a); }
   if (a.type === 'spike') planBlock(teams[1 - team.idx], a);
 }
@@ -5314,6 +5319,18 @@ function commitPlan(def) {
   if (!c || !(c.on.decoy?.quick || c.on.quickUp) || state !== 'rally') { def.qCommit = null; return null; }
   return { blocker: c.mb, blockers: [{ pl: c.mb, x: c.x, jumpAt: c.jumpAt, attempt: true, commit: true }], n: 1, x: c.x, tc: c.tc, offset: 0, commit: c.on };
 }
+// The Two is called as the pass goes up: the right side shuffles inside on the pass's clock (see TWO).
+function planTwo(team, a) {
+  team.twoCall = null;
+  if (BEACH || TUT.on) return;
+  const s = team.side, P = a.P, rs = team.players.find((p) => laneOf(p) === 'FR' && roleOf(p) === 'OPP' && p !== a.player);
+  if (!rs || isHuman(rs) || rs.jumpT0 >= 0 || rs.dive || rs.decoy || Math.abs(P.z) > 2.3 || Math.abs(P.x - SET_SPOT[0] * s) > 1.8) return;
+  // from the net (serve receive, a block) they get to home base first — the transition — and shuffle from there
+  const home = new V3(RS_HOME[0] * s, 0, RS_HOME[1] * s), off = hdist(rs.pos, home), via = off > 1.0 ? home : null;
+  if (a.tc - now < (via ? off / 4.5 + 0.2 : 0) + 0.45 || Math.random() > TWO.share) return;
+  team.twoCall = { pl: rs, t0: now, tc: a.tc, from: rs.pos.clone(), to: new V3(TWO.to[0] * s, 0, TWO.to[1] * s), via, viaT: null };
+}
+const twoOf = (team, pl) => { const c = team.twoCall; return c && c.pl === pl && state === 'rally' && now < c.tc + 0.15 ? c : null; };
 // The setter gave the middle the quick: they're already running (or up); the swing is the real one.
 function quickAttack(a) {
   const pl = a.player, q = quickOf(pl);
@@ -5510,9 +5527,11 @@ function hitSpot(team, a, humanAim) {
     return { to: new V3(q.hit.x, QUICK_HIT, q.hit.z), T: q.t1 + QUICK_T - (NET.contactAt ?? now), name: team.lastSet };
   }
   if (qo && !called && pick.pl === qo.pl) { const rest = opts.filter((o) => o.pl !== qo.pl); if (rest.length) pick = aiPickHitter(rest, a.type === 'bumpset'); } // not the quick: away from that middle
+  const tw = team.twoCall && twoOf(team, team.twoCall.pl); team.twoCall = null;
+  if (tw && !called && opts.some((o) => o.pl === tw.pl) && Math.random() < TWO.feed) pick = opts.find((o) => o.pl === tw.pl);
   team.intendedHitter = pick.pl;
   const from = ball.pos, scrambled = a.type === 'bumpset' || Math.abs(from.z) > 2.3 || Math.abs(from.x - SET_SPOT[0] * sd) > 2.4;
-  const st = pickSetType(team, pick.pl, pick.lane, from, scrambled);
+  const st = tw && pick.pl === tw.pl && !scrambled ? SET_TYPES.FR.find((t) => t.name === 'Two') : pickSetType(team, pick.pl, pick.lane, from, scrambled);
   team.lastSet = st.name;
   return { to: new V3(st.hit[0] * sd, H_SPIKE, st.hit[1] * sd), apex: st.apex, name: st.name };
 }
@@ -6682,6 +6701,9 @@ function aiTarget(team, pl) {
     return T0;
   }
   if (a && a.player === pl && !a.done && !a.letGo) return pl.pos.clone(); // still reacting: hold your ground
+  const tw = twoOf(team, pl); // the Two's shuffle: a moving target, so it arrives as the ball does
+  if (tw && tw.via && tw.viaT == null) { if (hdist(pl.pos, tw.via) > 0.35) return tw.via.clone(); tw.viaT = now; tw.from = pl.pos.clone(); }
+  if (tw) { const t0 = tw.viaT ?? tw.t0; return tw.from.clone().lerp(tw.to, smooth01((now - t0) / Math.max(0.2, tw.tc - t0))); }
   const bp = team.blockPlan;
   const mine = bp && bp.blockers.find((b) => b.pl === pl);
   if (mine) return new V3(isHuman(pl) && bp.blocker === pl ? clamp(bp.x, -4.3, 4.3) : mine.x, 0, team.side * 0.3);
@@ -6823,7 +6845,7 @@ function updatePlayers(dt) {
     }
     if (!BEACH && !human && state === 'rally' && !TUT.on) { // transition off the net (TRANS)
       const tr = pl.trans, home = phaseOf(team) === 'attack' && isFront(pl) && roleOf(pl) !== 'S' && !pl.libero ? rolePos(team, pl, 'attack') : null;
-      const busy = pl.jumpT0 >= 0 || pl.dive || pl.decoy || pl.appr || pl.quickUp || (team.active && team.active.player === pl) || (team.blockPlan && team.blockPlan.blockers.some((b) => b.pl === pl));
+      const busy = pl.jumpT0 >= 0 || pl.dive || pl.decoy || pl.appr || pl.quickUp || (twoOf(team, pl) && !(twoOf(team, pl).via && twoOf(team, pl).viaT == null)) || (team.active && team.active.player === pl) || (team.blockPlan && team.blockPlan.blockers.some((b) => b.pl === pl));
       if (!tr && home && !busy && Math.abs(pl.pos.z) < 1.8 && hdist(pl.pos, home) > TRANS[0]) pl.trans = { home, hop: false };
       else if (tr && (!home || busy && !tr.hop)) pl.trans = null;
       else if (tr && !tr.hop && hdist(pl.pos, tr.home) < TRANS[1]) { tr.hop = true; pl.split = { t0: now }; } // the hop: the split step's hop and wide landing
@@ -6879,7 +6901,9 @@ function updatePlayers(dt) {
       const run = Math.atan2(pl.vel.x, pl.vel.z), w = clamp((spd - 3) / 2, 0, 1) * 0.8;
       want += angleDiff(run, want) * w;
     }
-    if (pl.trans && !pl.trans.hop && spd > 0.6) want = Math.atan2(pl.vel.x, pl.vel.z); // transition: open up and run, no backpedal
+    const twc = twoOf(team, pl);
+    if (twc && (!twc.via || twc.viaT != null)) want = Math.atan2(0, -team.side); // the Two's shuffle: square to the net, stepping sideways
+    else if (pl.trans && !pl.trans.hop && spd > 0.6) want = Math.atan2(pl.vel.x, pl.vel.z); // transition: open up and run, no backpedal
     else if (pl.trans?.hop) want = Math.atan2(-pl.pos.x * 0.25, -team.side); // the hop turns them to face the net (a touch toward the middle)
     if (pl.fakeUntil && now < pl.fakeUntil) want = Math.atan2(0, -team.side); // a decoy jumps and swings square to the net, not turned to the ball
     pl.yaw += angleDiff(want, pl.yaw) * (1 - Math.exp(-(pl.trans ? (pl.trans.hop ? 18 : 12) : 7) * dt)); // (a transition turns quicker: the hop turns them in the air)
