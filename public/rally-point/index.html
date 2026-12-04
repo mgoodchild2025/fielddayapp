@@ -3130,6 +3130,10 @@ const SUP = { relaxed: [0.1, 0.1], ready: [0.25, 0.25], platform: [1.25, 1.25], 
 // mostly the legs straightening a little. PASS_LEGS[dig] = [knees, hips, lean, feet apart (hip abduction)].
 const PASS_LEGS = [[1.2, -1.05, 0.65, 0.24], [1.65, -1.4, 0.85, 0.5]];
 const FREE_FOLLOW = [2.55, 0.32]; // a free-ball pass's follow-through: arm angle from straight down (rad) at the top, and when it gets there (s after contact)
+// how long before contact the player shapes up for a touch: 0.45 s, but a setter who has got there puts the hands up
+// SET_EARLY before the ball arrives (fitted to match footage: hands high ~0.6 s before contact, before a jump set's take-off)
+const SET_EARLY = 0.65;
+const prepLead = (pl, act) => (act.type === 'set' || (act.type === 'free' && act.h > 2)) && Math.hypot(pl.vel.x, pl.vel.z) < 1.5 ? SET_EARLY : 0.45;
 const DIG_LUNGE = 0.5; // how far to the side of a dig the defender stops (moveTarget) and lunges instead
 const PASS_LUNGE = [0.35, 0.3, 0.12, 0.75, 0.65, 0.3], PASS_ROLL = 0.35; // the lunge at full side: near leg + knee, + hip, + out; far leg × knee, × hip, + out; torso tip (rad)
 // how far to the side a ball is met (the player's left +), as −1..1: nothing inside 0.15 m, a full lunge by 0.6 m, nothing
@@ -6662,7 +6666,7 @@ function pose(pl, dt, team) {
     T.kneeL += 0.55 * r; T.kneeR += 0.55 * r; T.hipL -= 0.45 * r; T.hipR -= 0.45 * r; T.lean += 0.32 * r;
     T.shL = lerp(T.shL, -0.7, r); T.shR = lerp(T.shR, -0.7, r); T.elL = lerp(T.elL, -0.9, r); T.elR = lerp(T.elR, -0.9, r);
     // the player about to touch it shapes up early: a platform for a bump, hands up for a set
-    if (act.player === pl && act.tc - now < 0.45 && act.type !== 'spike' && !pl.dive) {
+    if (act.player === pl && act.tc - now < prepLead(pl, act) && act.type !== 'spike' && !pl.dive) {
       if (act.type === 'set' || (act.type === 'free' && act.h > 2)) {
         // setter's window: hands above the forehead, elbows out, knees soft; then the ball is taken down into the hands
         // (elbows and knees bend) and the push starts just before it leaves, so it goes with the arms, not the wrists
@@ -7003,7 +7007,7 @@ function pose(pl, dt, team) {
   }
   if (state === 'serve' && team.idx === servingTeam && pl !== server) { T.headY = 0; T.headX = isFront(pl) ? 0.1 : 0; }
   // ---- hands for the skill being performed
-  const prep = act && act.player === pl && !act.done && act.tc - now < 0.45 && act.type !== 'spike' && !pl.dive
+  const prep = act && act.player === pl && !act.done && act.tc - now < prepLead(pl, act) && act.type !== 'spike' && !pl.dive
     ? (act.type === 'set' || (act.type === 'free' && act.h > 2) ? 'setHands' : 'platform') : null;
   const flagFist = !!(pl.spec && pl.spec.flag);
   let hand = state === 'rally' && act && !act.done ? 'ready' : 'relaxed';
