@@ -3469,6 +3469,14 @@ function animateActor(pl, dt) {
       applyRig(m, c, true, full);
     }
   }
+  if (pl === server && state === 'serve' && serveSeq?.held && pl.anim.type === 'jumpToss') { // the tossing hand on the ball until it leaves
+    const q = serveSeq, k = now - q.toss.t0, w = k < 0 ? 1 : 1 - smooth01(k / 0.07);
+    if (w > 0.01) {
+      const s = pl.team.side, fwd = new V3(Math.sin(pl.yaw), 0, Math.cos(pl.yaw));
+      const B = k >= 0 ? tossPos(q, now) : new V3(pl.pos.x + fwd.x * 0.36 - 0.1 * s, 1.32, pl.pos.z + fwd.z * 0.36).lerp(q.toss.p0, smooth01((k + 0.1) / 0.1));
+      reachBall(pl, m, r, c, full, B.addScaledVector(new V3(0, 1, 0), -0.1), w, false, 3); // palm under it
+    }
+  }
   if (pl.team.idx >= 0) { // the spiking hand meets the ball: reach for the contact point either side of the hit
     const sa = pl.team.active;
     let P = null, tc = 9;
@@ -5816,6 +5824,11 @@ function beginServe(type, p, aimX) {
     setAnim(server, 'serveToss');
   }
   const hand = new V3(x - 0.12 * s, 1.5, server.pos.z - s * 0.3);
+  if (type === 'jump' && server.mesh?.rig) { // a jump server tosses with the hitting hand: from in front of that shoulder (fitted to match footage)
+    const r = server.mesh.rig; server.mesh.g.updateMatrixWorld(true);
+    const sh = r.bones['upperarm_' + r.tpl.L].getWorldPosition(new V3()), fw = new V3(Math.sin(server.yaw), 0, Math.cos(server.yaw));
+    hand.set(sh.x + fw.x * 0.38, sh.y - 0.05, sh.z + fw.z * 0.38); seq.held = true;
+  }
   seq.toss = { p0: hand, v0: launchTime(hand, seq.contact, seq.tContact - seq.tToss), t0: seq.tToss };
   serveSeq = seq;
   $('#serveTypes').hidden = true;
@@ -6737,9 +6750,10 @@ function pose(pl, dt, team) {
       rate = 22;
     } break;
     case 'jumpToss': {
-      // high one-hand toss out in front before the approach
-      const b = ease(k / 0.22);
-      Object.assign(T, { shR: lerp(-1.0, -2.8, b), elR: -0.05, shL: -0.6, elL: -0.6, lean: 0.25, kneeL: 0.4, kneeR: 0.4, hipL: -0.3, hipR: -0.3, headX: -0.4 });
+      // high one-hand toss with the HITTING hand (fitted to match footage): it lifts the ball from the waist, lets go in
+      // front of the shoulder and follows it up to a straight arm pointing at it, held there into the first steps
+      const b = ease((k - 0.08) / 0.22);
+      Object.assign(T, { shL: lerp(-1.2, -2.4, b), shLz: -0.12, elL: lerp(-0.5, -0.04, b), shR: -0.45, shRz: 0.12, elR: -0.55, lean: lerp(0.25, 0.08, b), kneeL: 0.4, kneeR: 0.35, hipL: -0.3, hipR: -0.25, headX: lerp(-0.2, -0.6, b) });
       rate = 20;
     } break;
     case 'serve': if (k < 0.5) {
@@ -9032,6 +9046,7 @@ function updateVisuals(dt) {
     else {
       const s = server.team.side, fwd = new V3(Math.sin(server.yaw), 0, Math.cos(server.yaw));
       ball.pos.set(server.pos.x + fwd.x * 0.36 - 0.1 * s, 1.32, server.pos.z + fwd.z * 0.36);
+      if (serveSeq?.held) ball.pos.lerp(serveSeq.toss.p0, smooth01((now - serveSeq.toss.t0 + 0.1) / 0.1)); // into the hitting hand for the toss
       const rb = routineBall(server, ball.pos); if (rb) ball.pos.copy(rb);
       if (routineOn(server) && serveRoutine.kind === 'spin') { ball.spin = 9 * Math.sin(Math.min(1, (now - serveRoutine.t0) / 1.25) * Math.PI); ball.spinAxis.set(0, 1, 0); }
     }
@@ -10942,7 +10957,7 @@ function snapState(wait) {
       dv: a.dive ? 1 : 0, lg: a.letGo ? 1 : 0, sg: a.suggested ? a.suggested.pl.idx : -1, ap: a.appr ? [a.appr.t0, a.appr.t1, ...P(a.appr.take)] : null }; };
   const bp = (t) => { const b = t.blockPlan; return b ? { x: b.x, n: b.n, tc: b.tc, bl: b.blocker ? b.blocker.idx : -1, bs: (b.blockers || []).map((o) => o.pl.idx) } : null; };
   const sq = serveSeq ? { ty: serveSeq.type, tt: serveSeq.tToss, tcn: serveSeq.tContact, a0: serveSeq.a0, a1: serveSeq.a1, tk: serveSeq.take ? P(serveSeq.take) : null, c: P(serveSeq.contact),
-    tp: P(serveSeq.toss.p0), tv: P(serveSeq.toss.v0), t0: serveSeq.toss.t0 } : null;
+    tp: P(serveSeq.toss.p0), tv: P(serveSeq.toss.v0), t0: serveSeq.toss.t0, h: serveSeq.held ? 1 : 0 } : null;
   const whole = NET.remotes.find((r) => r.seat == null && !r.gone); // 1 v 1: which of their players your friend has
   return { t: 's', n: now, st: state, sv: servingTeam, sn: setNo, sc: [home.score, away.score], ss: [home.sets, away.sets], sd: [home.side, away.side],
     sp: [home.spot, away.spot], sr: [home.srv || 0, away.srv || 0], la: lastAction?.type || '', lt: lastTeam,
@@ -10981,7 +10996,7 @@ function applySnap(s) {
   if (s.sq) {
     const q = s.sq, keep = serveSeq && serveSeq.tContact === q.tcn ? serveSeq : null;
     serveSeq = keep || { type: q.ty, tToss: q.tt, tContact: q.tcn, a0: q.a0, a1: q.a1, take: q.tk ? mv(q.tk) : null, contact: mv(q.c),
-      toss: { p0: mv(q.tp), v0: mv(q.tv), t0: q.t0 } };
+      toss: { p0: mv(q.tp), v0: mv(q.tv), t0: q.t0 }, held: !!q.h };
     if (!keep && server && q.ty) setAnim(server, q.ty === 'jump' ? 'jumpToss' : q.ty === 'sky' ? 'skyToss' : 'serveToss');
   } else serveSeq = null;
   deadT0 = s.dt; breakEnd = s.be; breakKind = s.bk;
