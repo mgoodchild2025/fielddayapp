@@ -5470,9 +5470,13 @@ function quality(team, a) {
     if (lastAction.type === 'serve' && lastAction.perfect) r += 0.15;
     if (lastAction.type === 'serve' && lastAction.serve === 'float') r += 0.08;
     if (lastAction.type === 'serve' && lastAction.serve === 'jump') r += 0.05;
+    // a ball blocked straight back is a scramble: off the hands, down, ~0.45 s to react. A cover player already crouched
+    // near it just gets it up; one who had to run for it does worse (COVER_DIG: base, per metre past the first)
+    if (lastAction.type === 'block' && a.player.stuffFrom) r += COVER_DIG[0] + COVER_DIG[1] * Math.max(0, hdist(a.player.stuffFrom, a.P) - 1.0);
   }
   return r < sk * 0.55 ? 'perfect' : r < sk + 0.2 ? 'good' : 'poor';
 }
+const COVER_DIG = [0.22, 0.14];
 const downgrade = (q) => ({ perfect: 'good', good: 'poor', poor: 'shank', shank: 'shank' }[q]);
 const ERR = { perfect: 0.22, good: 0.7, poor: 1.6, shank: 4 };
 
@@ -5875,6 +5879,7 @@ function tryBlock(x, y, fromIdx) {
   lastActor = best;
   if (solid && r < 0.34 + 0.1 * (n - 1)) {
     at.z = atk.side * 0.2;
+    for (const p of atk.players) p.stuffFrom = p.pos.clone(); // where everyone was when it came back (quality: COVER_DIG)
     setBall(at, launchTime(at, new V3(x + rand(-2, 2), BALL_R, atk.side * rand(1.0, 4.5)), rand(0.36, 0.52)));
     lastAction = { team: def.idx, type: 'block', n };
     sfxContact('block', 1, at); crowdReact('oohaah', 0.9); shake = 0.3;
