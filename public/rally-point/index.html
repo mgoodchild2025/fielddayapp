@@ -4316,11 +4316,12 @@ const venue = {};
   for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2, e = new THREE.Mesh(new THREE.BoxGeometry(4.7, 0.14, 0.08), trim); e.position.set(Math.sin(a) * 2.36, -1.36, Math.cos(a) * 2.36); e.rotation.y = a; cube.add(e); } // LED trim round the bottom edge
   for (const [dx, dz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 7, 4), steel); c.position.set(dx, 4.8, dz); cube.add(c); }
   scene.add(cube); venue.drawCube(0, 0, 'Set 1');
-  // line-array speaker clusters hung off each face of the cube, curving down toward the stands they cover
+  // line-array speaker clusters hung off the cube's four corners (never in front of a screen), curving down toward the
+  // stands they cover
   const spk = new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.75 }), grille = new THREE.MeshStandardMaterial({ color: 0x0b0c0f, roughness: 0.95 });
   for (let k = 0; k < 4; k++) {
-    const a = k * Math.PI / 2, arr = new THREE.Group();
-    arr.position.set(Math.sin(a) * 3.35, 15.9, Math.cos(a) * 3.35); arr.rotation.y = a;
+    const a = k * Math.PI / 2 + Math.PI / 4, arr = new THREE.Group();
+    arr.position.set(Math.sin(a) * 3.75, 15.9, Math.cos(a) * 3.75); arr.rotation.y = a;
     for (let i = 0; i < 7; i++) {
       const tilt = i * 0.06, y = -i * 0.3, z = Math.sin(tilt) * 0.3 * i * 0.5;
       const cab = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.28, 0.55), spk); cab.position.set(0, y, z); cab.rotation.x = tilt; arr.add(cab);
