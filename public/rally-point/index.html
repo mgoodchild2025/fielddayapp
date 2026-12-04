@@ -1073,16 +1073,26 @@ for (const o of scene.children.slice(_bothFrom)) o.userData.both = true; // used
 const crowdSeats = [];
 const standMat = new THREE.MeshStandardMaterial({ color: 0x10131c, roughness: 0.9 });
 const STAND_SPECS = [];
+// the players' tunnel: from the near TEAM ENTRANCE on the bench side (x0) out under the stand to the locker room door (x1)
+let tunnelDoor = () => {};
+const TUNNEL = { x0: 10.47, x1: 25.2, px: 16.25, z: 15.2, hw: 1.0, h: 2.5, top: 2.75, room: { d: 8, w: 7, h: 3.2 } };
 function stand(axis, sign, start, len, rows, c0 = 0, aisles = [], voms = []) {
   STAND_SPECS.push({ axis, sign, start, len, rows, c0, aisles, voms });
   for (let r = 0; r < rows; r++) {
     const out = start + r * 0.95, hgt = 0.6 + r * 0.42;
-    const geo = axis === 'x' ? new THREE.BoxGeometry(0.95, hgt, len) : new THREE.BoxGeometry(len, hgt, 0.95);
-    const m = new THREE.Mesh(geo, standMat);
-    if (axis === 'x') m.position.set(sign * out, hgt / 2, c0); else m.position.set(c0, hgt / 2, sign * out);
-    m.receiveShadow = true; scene.add(m);
+    // the players' tunnel (TUNNEL) runs out under the bench-side stand: its rows are cut round it, and the rows over
+    // the hallway's roof are carried across on top of it (the first rows are under the portal)
+    const cut = axis === 'x' && sign > 0 && out - 0.475 < TUNNEL.x1, gz0 = TUNNEL.z - TUNNEL.hw - 0.1, gz1 = TUNNEL.z + TUNNEL.hw + 0.1;
+    const pieces = !cut ? [[c0 - len / 2, c0 + len / 2, 0, hgt]] : [[c0 - len / 2, gz0, 0, hgt], [gz1, c0 + len / 2, 0, hgt], ...(hgt > TUNNEL.top ? [[gz0, gz1, TUNNEL.top, hgt]] : [])];
+    for (const [s0, s1, y0, y1] of pieces) {
+      const geo = axis === 'x' ? new THREE.BoxGeometry(0.95, y1 - y0, s1 - s0) : new THREE.BoxGeometry(s1 - s0, y1 - y0, 0.95);
+      const m = new THREE.Mesh(geo, standMat);
+      if (axis === 'x') m.position.set(sign * out, (y0 + y1) / 2, (s0 + s1) / 2); else m.position.set((s0 + s1) / 2, (y0 + y1) / 2, sign * out);
+      m.receiveShadow = true; scene.add(m);
+    }
     for (let s = c0 - len / 2 + 0.35; s < c0 + len / 2 - 0.3; s += 0.55) {
       if (axis === 'x' && Math.abs(Math.abs(s) - 15.2) < 0.7 && r < 4) continue; // aisle down to the corner tunnels
+      if (cut && Math.abs(s - TUNNEL.z) < TUNNEL.hw + 0.15 && hgt <= TUNNEL.top) continue; // the players' tunnel's portal
       if (aisles.some((a) => Math.abs(s - a) < 0.55)) continue;                          // stairs up through the section
       if (r >= 5 && r <= 8 && voms.some((a) => Math.abs(s - a) < 1.45)) continue;        // an entry tunnel into the stand
       const filled = Math.random() > 0.08;
@@ -3211,7 +3221,7 @@ const setHand = (T, pose, flagFist) => {
 const ACT = { roll: [0.5, 1, 1, 1], tip: [0.45, 1, 1, 1], huddle: [2.4, 1, 0.9, 0.6], pass: [0.55, 1, 1, 0.9], set: [0.5, 1, 1, 0.8], approachRun: [9, 1, 0.6, -1], spikeAir: [9, 1, 1, 1], swing: [0.5, 1, 1, 1],
   block: [0.9, 1, 1, 1], serveReady: [99, 1, 0.5, 0.45], serveToss: [0.9, 1, 1, 0.7], jumpToss: [0.5, 1, 0.8, 0.3], serve: [0.5, 1, 1, 0.7],
   floatHit: [0.6, 1, 1, 0.6], dive: [2.0, 1, 1, 1], celebrate: [1.6, 1, 0.35, 0], dejected: [1.8, 0.5, 0.4, 0],
-  sigInL: [1.3, 1, 0.1, 0], sigInR: [1.3, 1, 0.1, 0], sigOut: [1.3, 1, 0.1, 0], sigTouch: [1.3, 1, 0.1, 0], sigNet: [1.3, 1, 0.1, 0], flagTouch: [1.7, 1, 0.1, 0],
+  sigInL: [1.3, 1, 0.1, 0], sigInR: [1.3, 1, 0.1, 0], sigOut: [1.3, 1, 0.1, 0], sigTouch: [1.3, 1, 0.1, 0], sigNet: [1.3, 1, 0.1, 0], sigSub: [1.4, 1, 0.1, 0], flagTouch: [1.7, 1, 0.1, 0],
   whistle: [0.8, 1, 0.1, 0], signalL: [1.9, 1, 0.1, 0], signalR: [1.9, 1, 0.1, 0], beckonL: [1.4, 1, 0.1, 0], beckonR: [1.4, 1, 0.1, 0], flagUp: [1.7, 1, 0.1, 0], flagDown: [1.7, 1, 0.15, 0],
   sit: [1e9, 1, 1, 1], tout: [1e9, 1, 1, 1], dj: [1e9, 1, 0.7, 0.5], skyToss: [0.6, 1, 1, 1], skyServe: [0.8, 1, 0.8, 0.6], introPose: [1e9, 0, 0.15, 0] }; // the folded-arms clip does the pose
 const smooth01 = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
@@ -3719,6 +3729,32 @@ const BENCH_X = 7.75, benchPeople = [], benchCheer = [-9, -9], benchClap = [-9, 
 const LIBERO_COL = [0xf2f3f5, 0xffc93a]; // white (orange trim) for the home libero, gold for the away libero
 // The libero swaps in for whichever middle blocker is in the back row, except a middle who is about to serve,
 // and comes off when that middle rotates to the front. Swapping trades the two models; the one off court waits by the bench.
+function serveSub(team) {
+  const cur = team.serveSub;
+  if (cur && team.idx !== servingTeam) { swapSub(team, cur, false); team.serveSub = null; return; } // the serve was lost: back off
+  if (cur || BEACH || TUT.on || NET.on || team.idx !== servingTeam || !(team.idx === 1 || demo)) return;
+  const m = MATCH[settings.match], target = m.sets === 3 && setNo === 3 ? 15 : m.points;
+  if (Math.max(home.score, away.score) < target - COACH.late || Math.random() > COACH.sub) return;
+  if (team.subN && team.subN.set === setNo && team.subN.n >= COACH.subsPerSet) return;
+  const pl = playerAtSpot(team, 5), r = roleOf(pl);
+  if (r !== 'OH' && r !== 'OPP' || pl === lockedPl()) return;
+  const entry = benchPeople.find((b) => b.team === team && b.kind === 'sub');
+  if (!entry) return;
+  team.serveSub = { pl, entry }; swapSub(team, team.serveSub, true);
+  if (!team.subN || team.subN.set !== setNo) team.subN = { set: setNo, n: 0 }; team.subN.n++;
+}
+function freshLegs(k = 0) { for (const t of teams) for (const p of t.roster || t.players) p.load = (p.load || 0) * k; }
+function subsOff() { for (const t of teams) if (t.serveSub) { swapSub(t, t.serveSub, false, true); t.serveSub = null; } } // a new set or match: everyone back
+function swapSub(team, ss, on, quiet) {
+  const { pl, entry } = ss, m = pl.mesh; pl.mesh = entry.mesh; entry.mesh = m;
+  entry.mesh.g.position.set(entry.x - 0.05, 0, entry.z); entry.mesh.g.rotation.y = entry.yaw; // the one coming off sits where the sub sat
+  pl.subOn = on; if (quiet) return;
+  pl.pos.set(5.2, 0, team.side * 2.6); pl.vel.set(0, 0, 0); // the substitution zone, by the scorer's table
+  const r2 = officials.find((o) => o.role === 'r2'); officialCue(r2, 'whistle', 0); officialCue(r2, 'sigSub', 0.45);
+  window.__rp?.log.push('sub:' + (on ? 'on' : 'off'));
+  if (!demo) feedback(on ? `Serving sub · ${teamName(team)}` : 'Sub back off', team.idx === 0 ? 'c-home' : 'c-away');
+}
+const LIB_WALK = { inX: 4.8, inZ: 5.2, speed: 1.5 };
 function updateLibero(team) {
   if (!team.libEntry) return;
   for (const pl of team.players) {
@@ -3726,8 +3762,12 @@ function updateLibero(team) {
     const want = !isFront(pl) && !(team.idx === servingTeam && spotOf(pl) === 5);
     if (want !== !!pl.libero) {
       const off = pl.mesh; pl.mesh = team.libEntry.mesh; team.libEntry.mesh = off; pl.libero = want;
-      // the incoming player jogs on from the sideline by the bench
-      pl.pos.set(4.8, 0, team.side * 5.2); pl.vel.set(0, 0, 0);
+      // the replacement happens at the sideline (LIB_WALK): the one coming off walks from their spot to the waiting
+      // place by the bench (benchPose), and the one coming on jogs in from the sideline by the attack line
+      const from = { x: pl.pos.x, z: pl.pos.z };
+      pl.pos.set(LIB_WALK.inX, 0, team.side * LIB_WALK.inZ); pl.vel.set(0, 0, 0);
+      team.libEntry.walk = { x: from.x, z: from.z, t0: now };
+      window.__rp?.log.push('libswap');
       if (want && team.idx === 0 && !demo) feedback('Libero in', 'c-home');
     }
   }
@@ -3802,6 +3842,16 @@ function benchPose(bp, t) {
     if (bp.kind === 'head') { // wandering in front of the bench (walking back from a huddle, not jumping)
       const g = m.g.position, tx = bp.x + Math.sin(t * 0.3 + bp.ph) * 0.25, tz = bp.z + Math.sin(t * 0.21 + bp.ph) * 0.4, far = Math.hypot(tx - g.x, tz - g.z);
       if (far > 4 || far < 0.3) g.set(tx, 0, tz); else { const e = 0.1; g.x += (tx - g.x) * e; g.z += (tz - g.z) * e; bp.busy = true; }
+    } else if (bp.walk) { // the player the libero replaced, walking off to the waiting place (LIB_WALK)
+      const w = bp.walk, dx = bp.x - w.x, dz = bp.z - w.z, D = Math.hypot(dx, dz), u = Math.min(1, ((now - w.t0) * LIB_WALK.speed) / Math.max(D, 0.01));
+      m.g.position.set(w.x + dx * u, 0, w.z + dz * u); bp.busy = true;
+      if (u >= 1 || now < w.t0) { bp.walk = null; m.g.rotation.y = bp.yaw; }
+      else {
+        m.g.rotation.y = Math.atan2(dx, dz);
+        const ph = (now - w.t0) * LIB_WALK.speed * 5.2, sw = Math.sin(ph); // a stride ~1.2 m
+        Object.assign(T, ARMS.relaxed, { hipL: -0.32 * sw, hipR: 0.32 * sw, kneeL: 0.12 + 0.4 * Math.max(0, -Math.cos(ph)), kneeR: 0.12 + 0.4 * Math.max(0, Math.cos(ph)),
+          shL: 0.22 * sw - 0.05, shR: -0.22 * sw - 0.05, lean: 0.06, hipLz: 0.02, hipRz: -0.02 });
+      }
     } else m.g.position.set(bp.x, 0, bp.z);
     m.g.rotation.set(0, bp.yaw, 0);
     }
@@ -3837,7 +3887,7 @@ function benchPose(bp, t) {
   else if (clapWho) Object.assign(T, { wfL: -0.2, cuL: 0.08, spL: 0.08, thL: 0.1, wfR: -0.2, cuR: 0.08, spR: 0.08, thR: 0.1 }); // flat hands
   else if (active) Object.assign(T, { wfL: 0.15, cuL: 0.5, spL: 0.05, thL: 0.35, wfR: 0.15, cuR: 0.5, spR: 0.05, thR: 0.35 });
   // ease into new postures rather than snapping (by time: busy people are posed every frame, the rest every third)
-  const dt = clamp(t - (bp.lastT ?? t), 0, 0.2), e = dt > 0 ? 1 - Math.exp(-dt * (clapWho ? 30 : 7)) : 0.3; bp.lastT = t;
+  const dt = clamp(t - (bp.lastT ?? t), 0, 0.2), e = dt > 0 ? 1 - Math.exp(-dt * (clapWho || bp.walk ? 30 : 7)) : 0.3; bp.lastT = t;
   for (const k in T) c[k] = c[k] == null ? T[k] : c[k] + (T[k] - c[k]) * e;
   // stand up in front of the bench, sit back down on it
   if (active) { const tx = up ? BENCH_X - 0.5 : BENCH_X - 0.05; m.g.position.x += (tx - m.g.position.x) * Math.min(1, e * 1.2); }
@@ -3857,6 +3907,7 @@ function benchPose(bp, t) {
 const CLAP_IN = 0.56; // how far each arm swings in for the hands to meet (palms ~5 cm apart, measured)
 const BENCH_SIP = { anim: { type: 'sit' }, sipAmt: 0, set(s) { this.sipAmt = s; return this; } };
 function buildBenches() {
+  subsOff(); // a serving sub back to their own seat before the bench is rebuilt
   for (const bp of benchPeople) scene.remove(bp.mesh.g);
   benchPeople.length = 0;
   for (const team of teams) {
@@ -4011,11 +4062,126 @@ const champPoleMat = new THREE.MeshStandardMaterial({ color: 0xd9dde2, roughness
   const tunnelSign = canvasTex(256, 64, (g, w, h) => { g.fillStyle = '#0a0d14'; g.fillRect(0, 0, w, h); g.font = '800 34px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#1fd1a5'; g.fillText('TEAM ENTRANCE', w / 2, h / 2 + 2); });
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     const t = new THREE.Group(); t.position.set(sx * 10.47, 0, sz * 15.2); t.rotation.y = sx > 0 ? -Math.PI / 2 : Math.PI / 2;
-    const mouth = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.1), new THREE.MeshBasicMaterial({ color: 0x020203 })); mouth.position.y = 1.05; t.add(mouth);
+    if (!(sx > 0 && sz > 0)) { const mouth = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.1), new THREE.MeshBasicMaterial({ color: 0x020203 })); mouth.position.y = 1.05; t.add(mouth); } // (the near one on the bench side is the real players' tunnel)
     const frameM = new THREE.MeshStandardMaterial({ color: 0x22262f, emissive: 0x1fd1a5, emissiveIntensity: 0.25, roughness: 0.5 });
     for (const [w, h, x, y] of [[0.1, 2.2, -0.8, 1.1], [0.1, 2.2, 0.8, 1.1], [1.7, 0.12, 0, 2.16]]) { const f = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.08), frameM); f.position.set(x, y, 0.02); t.add(f); }
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.35), new THREE.MeshBasicMaterial({ map: tunnelSign, toneMapped: false })); sign.position.set(0, 2.45, 0.05); t.add(sign);
     scene.add(t);
+  }
+  // The players' tunnel (TUNNEL) behind the near TEAM ENTRANCE on the bench side: the stand is cut away round it (see
+  // stand()), a concrete portal covers its first rows, and inside runs a lit hallway out under the stand to the home
+  // locker room beyond the wall. Only the indoor intro's drone goes in there (startIndoorIntro); every surface faces
+  // inward, so from the court it's the same dark mouth it always was.
+  {
+    const T = TUNNEL, z0 = T.z, L = T.x1 - T.x0;
+    const basic = (map, o = {}) => new THREE.MeshBasicMaterial({ map, ...o });
+    const inward = (w, h, mat, pos, ry, rx = 0) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.copy(pos); m.rotation.set(rx, ry, 0, 'YXZ'); scene.add(m); return m; };
+    // the portal over the first rows: two concrete cheeks and a slab, kept clear of the hallway's own walls and ceiling
+    // (a solid block would show its back face to the drone once it's further in)
+    const conc = new THREE.MeshStandardMaterial({ color: 0x1a1d24, roughness: 0.95 }), PL = T.px - T.x0, pcx = (T.x0 + T.px) / 2 + 0.03;
+    for (const s of [-1, 1]) { const c = new THREE.Mesh(new THREE.BoxGeometry(PL, T.top, 0.2), conc); c.position.set(pcx, T.top / 2, z0 + s * (T.hw + 0.15)); scene.add(c); }
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(PL, T.top - T.h - 0.05, 2 * T.hw + 0.5), conc); slab.position.set(pcx, (T.top + T.h + 0.05) / 2, z0); scene.add(slab);
+    // hallway walls: painted block, a dark lower band with the club's orange stripe, a pool of light under each ceiling light
+    const TILE = L / 6;
+    const wallT = canvasTex(256, 128, (g, w, h) => {
+      const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#3d4454'); gr.addColorStop(0.55, '#323846'); gr.addColorStop(1, '#262b36'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      g.strokeStyle = 'rgba(0,0,0,0.18)'; g.lineWidth = 1; for (let y = 0; y < h; y += 10) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); for (let x = (y / 10) % 2 ? 0 : 20; x < w; x += 40) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 10); g.stroke(); } }
+      const pool = g.createRadialGradient(w / 2, 0, 4, w / 2, 0, h * 1.1); pool.addColorStop(0, 'rgba(255,240,215,0.42)'); pool.addColorStop(1, 'rgba(255,240,215,0)'); g.fillStyle = pool; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#12151c'; g.fillRect(0, h * 0.62, w, h * 0.38); g.fillStyle = KABOOM_ORANGE; g.fillRect(0, h * 0.6, w, 5);
+    }, [6, 1]);
+    const floorT = canvasTex(128, 256, (g, w, h) => {
+      g.fillStyle = '#1b1e25'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(255,240,215,0.08)'; g.beginPath(); g.ellipse(w / 2, h / 2, w * 0.4, h * 0.35, 0, 0, 7); g.fill();
+      g.fillStyle = KABOOM_ORANGE; g.fillRect(6, 0, 4, h); g.fillRect(w - 10, 0, 4, h);
+    }, [1, 6]);
+    const ceilT = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#16181e'; g.fillRect(0, 0, w, h); g.strokeStyle = '#0c0d11'; g.strokeRect(0, 0, w, h); }, [6, 1]);
+    const hwM = basic(wallT, { side: THREE.FrontSide });
+    // walls along the hallway (x0 → x1), facing in
+    inward(L, T.h, hwM, new V3((T.x0 + T.x1) / 2, T.h / 2, z0 - T.hw), 0);
+    inward(L, T.h, hwM, new V3((T.x0 + T.x1) / 2, T.h / 2, z0 + T.hw), Math.PI);
+    inward(2 * T.hw, L, basic(floorT), new V3((T.x0 + T.x1) / 2, 0.005, z0), Math.PI / 2, -Math.PI / 2);
+    inward(2 * T.hw, L, basic(ceilT), new V3((T.x0 + T.x1) / 2, T.h, z0), Math.PI / 2, Math.PI / 2);
+    const lamp = new THREE.MeshBasicMaterial({ color: 0xfff3dc, toneMapped: false });
+    for (let k = 0; k < 6; k++) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.04, 0.32), lamp); m.position.set(T.x0 + (k + 0.5) * TILE, T.h - 0.02, z0); scene.add(m); }
+    // a mural on the left going out (KABOOM, the club) and the way to the court on the right
+    const mural = canvasTex(1024, 256, (g, w, h) => {
+      g.fillStyle = '#111318'; g.fillRect(0, 0, w, h); g.fillStyle = KABOOM_ORANGE; g.beginPath(); g.moveTo(0, h); g.lineTo(w * 0.18, 0); g.lineTo(w * 0.26, 0); g.lineTo(w * 0.08, h); g.fill();
+      drawLockup(g, SPONSORS.find((b) => b.kind === 'kaboom'), w * 0.3, h * 0.48, h * 0.5);
+    });
+    inward(5.2, 1.3, basic(mural), new V3(T.x0 + L * 0.42, 1.55, z0 - T.hw + 0.01), 0);
+    const toCourt = canvasTex(1024, 128, (g, w, h) => {
+      g.fillStyle = '#0d0f14'; g.fillRect(0, 0, w, h); g.font = '800 82px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textBaseline = 'middle'; g.fillStyle = '#ffffff';
+      g.textAlign = 'left'; g.fillText('COURT  →', 40, h / 2 + 4); g.fillStyle = KABOOM_ORANGE; g.textAlign = 'right'; g.fillText('PLAY HARD · PLAY TOGETHER', w - 40, h / 2 + 4);
+    });
+    inward(4.6, 0.58, basic(toCourt), new V3(T.x0 + L * 0.6, 1.75, z0 + T.hw - 0.01), Math.PI);
+    // the locker room: x1 → x1 + LR.d, open lockers with a jersey hanging in each round three walls, two benches, the logo on the floor
+    const R = T.room, rx0 = T.x1, rx1 = T.x1 + R.d, rz0 = z0 - R.w / 2, rz1 = z0 + R.w / 2;
+    const lockerT = canvasTex(512, 256, (g, w, h) => {
+      g.fillStyle = '#2a1e16'; g.fillRect(0, 0, w, h);
+      for (let k = 0; k < 4; k++) {
+        const x = k * 128, num = [7, 12, 3, 9, 14, 1, 5, 10, 2, 11, 8, 4][k];
+        g.fillStyle = '#4a3324'; g.fillRect(x, 0, 128, h); g.fillStyle = '#17110d'; g.fillRect(x + 8, 22, 112, 196);
+        const glow = g.createLinearGradient(0, 22, 0, 218); glow.addColorStop(0, 'rgba(255,190,110,0.35)'); glow.addColorStop(1, 'rgba(255,190,110,0)'); g.fillStyle = glow; g.fillRect(x + 8, 22, 112, 196);
+        // a jersey on its hanger
+        g.strokeStyle = '#9aa3b2'; g.lineWidth = 3; g.beginPath(); g.moveTo(x + 46, 52); g.quadraticCurveTo(x + 64, 38, x + 82, 52); g.stroke();
+        g.fillStyle = KABOOM_ORANGE; g.beginPath(); g.moveTo(x + 40, 54); g.lineTo(x + 88, 54); g.lineTo(x + 104, 74); g.lineTo(x + 94, 84); g.lineTo(x + 88, 78); g.lineTo(x + 88, 150); g.lineTo(x + 40, 150); g.lineTo(x + 40, 78); g.lineTo(x + 34, 84); g.lineTo(x + 24, 74); g.closePath(); g.fill();
+        g.fillStyle = '#111318'; g.font = '700 40px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(num), x + 64, 108);
+        g.fillStyle = '#e8e2d6'; g.beginPath(); g.arc(x + 46, 196, 13, 0, 7); g.fill(); g.fillStyle = '#26303f'; g.fillRect(x + 70, 190, 34, 16); // a ball and a pair of shoes
+        g.fillStyle = '#3a2a1e'; g.fillRect(x + 8, 172, 112, 6); // the shelf
+        g.fillStyle = '#d7d2c6'; g.fillRect(x + 34, 4, 60, 14); g.fillStyle = '#111318'; g.font = '600 12px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillText('#' + num, x + 64, 11);
+      }
+    }, [1, 1]);
+    const lockM = (rep) => { const t = lockerT.clone(); t.wrapS = THREE.RepeatWrapping; t.repeat.set(rep, 1); t.needsUpdate = true; return basic(t); };
+    const LH = 2.3; // lockers to 2.3 m, painted wall above
+    const upper = basic(canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#20242e'; g.fillRect(0, 0, w, h); }));
+    inward(R.d, LH, lockM(R.d / 2.4), new V3((rx0 + rx1) / 2, LH / 2, rz0), 0);
+    inward(R.d, LH, lockM(R.d / 2.4), new V3((rx0 + rx1) / 2, LH / 2, rz1), Math.PI);
+    inward(R.w, LH, lockM(R.w / 2.4), new V3(rx1, LH / 2, z0), -Math.PI / 2);
+    for (const [w, x, z, ry] of [[R.d, (rx0 + rx1) / 2, rz0, 0], [R.d, (rx0 + rx1) / 2, rz1, Math.PI], [R.w, rx1, z0, -Math.PI / 2]]) inward(w, R.h - LH, upper, new V3(x, LH + (R.h - LH) / 2, z), ry);
+    // the door wall (x1), facing into the room, with the doorway to the hallway
+    const doorWall = basic(canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#4a5162'; g.fillRect(0, 0, w, h); g.fillStyle = '#1c2029'; g.fillRect(0, h * 0.7, w, h * 0.3); g.fillStyle = KABOOM_ORANGE; g.fillRect(0, h * 0.68, w, 2); }));
+    const side = (R.w / 2 - T.hw);
+    inward(side, R.h, doorWall, new V3(rx0, R.h / 2, z0 - T.hw - side / 2), Math.PI / 2);
+    inward(side, R.h, doorWall, new V3(rx0, R.h / 2, z0 + T.hw + side / 2), Math.PI / 2);
+    inward(2 * T.hw, R.h - T.h, doorWall, new V3(rx0, T.h + (R.h - T.h) / 2, z0), Math.PI / 2);
+    const overDoor = canvasTex(512, 96, (g, w, h) => { g.fillStyle = '#111318'; g.fillRect(0, 0, w, h); g.font = '800 64px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = KABOOM_ORANGE; g.fillText('TO THE COURT', w / 2, h / 2 + 3); });
+    inward(1.9, 0.36, basic(overDoor), new V3(rx0 + 0.01, T.h + 0.33, z0), Math.PI / 2);
+    const lrFloor = canvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#3b3f48'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(0,0,0,0.25)'; for (let x = 0; x < w; x += 64) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); g.beginPath(); g.moveTo(0, x); g.lineTo(w, x); g.stroke(); }
+      const pool = g.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w * 0.6); pool.addColorStop(0, 'rgba(255,235,205,0.25)'); pool.addColorStop(1, 'rgba(0,0,0,0.25)'); g.fillStyle = pool; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#111318'; g.beginPath(); g.arc(w / 2, h / 2, 120, 0, 7); g.fill(); g.strokeStyle = KABOOM_ORANGE; g.lineWidth = 8; g.stroke();
+      drawMark(g, 'kaboom', w / 2, h / 2, 140, '#ffffff');
+    });
+    inward(R.d, R.w, basic(lrFloor), new V3((rx0 + rx1) / 2, 0.005, z0), 0, -Math.PI / 2);
+    inward(R.d, R.w, basic(ceilT), new V3((rx0 + rx1) / 2, R.h, z0), 0, Math.PI / 2);
+    for (const dz of [-1.4, 1.4]) for (const dx of [-1.8, 0, 1.8]) { const m = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.04, 0.5), lamp); m.position.set((rx0 + rx1) / 2 + dx, R.h - 0.02, z0 + dz); scene.add(m); }
+    // benches in front of the side lockers, and a whiteboard with a play drawn on it at the end
+    const benchM = new THREE.MeshStandardMaterial({ color: 0x6b4a32, roughness: 0.7, emissive: 0x3a2818, emissiveIntensity: 0.6 });
+    for (const sz of [-1, 1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(R.d - 1.6, 0.06, 0.42), benchM); b.position.set((rx0 + rx1) / 2 + 0.3, 0.46, z0 + sz * (R.w / 2 - 0.75)); scene.add(b);
+      for (const dx of [-2.4, 0, 2.4]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.46, 0.34), benchM); l.position.set((rx0 + rx1) / 2 + 0.3 + dx, 0.23, b.position.z); scene.add(l); } }
+    const board = canvasTex(512, 256, (g, w, h) => {
+      g.fillStyle = '#eef0f2'; g.fillRect(0, 0, w, h); g.strokeStyle = '#59606b'; g.lineWidth = 6; g.strokeRect(3, 3, w - 6, h - 6);
+      g.strokeStyle = '#2b2f36'; g.lineWidth = 3; g.strokeRect(60, 40, 392, 176); g.beginPath(); g.moveTo(256, 40); g.lineTo(256, 216); g.stroke();
+      g.font = '700 26px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      for (const [x, y] of [[300, 70], [300, 128], [300, 186], [400, 80], [400, 176], [380, 128]]) { g.fillStyle = '#1c55c9'; g.fillText('O', x, y); }
+      for (const [x, y] of [[210, 70], [210, 128], [210, 186], [120, 80], [120, 176], [140, 128]]) { g.fillStyle = '#c92a1c'; g.fillText('X', x, y); }
+      g.strokeStyle = '#c92a1c'; g.lineWidth = 3; g.beginPath(); g.moveTo(140, 128); g.quadraticCurveTo(200, 30, 245, 60); g.stroke(); g.beginPath(); g.moveTo(245, 60); g.lineTo(232, 54); g.moveTo(245, 60); g.lineTo(238, 72); g.stroke();
+      g.fillStyle = '#c92a1c'; g.font = '700 30px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillText('SERVE TOUGH', 256, 20);
+    });
+    inward(2.4, 1.2, basic(board), new V3(rx1 - 0.02, 1.55, z0), -Math.PI / 2);
+    // the double doors into the hallway: two leaves hinged at the hallway's walls, swinging out into it (tunnelDoor)
+    const leafM = new THREE.MeshStandardMaterial({ color: 0x3a4150, roughness: 0.5, metalness: 0.4, emissive: 0x1a1e26, emissiveIntensity: 0.6 });
+    const plate = new THREE.MeshBasicMaterial({ color: 0xffa800 }), pane = new THREE.MeshBasicMaterial({ color: 0x9fb6cf });
+    const leaves = [];
+    for (const s of [-1, 1]) {
+      const hinge = new THREE.Group(); hinge.position.set(rx0 - 0.03, 0, z0 + s * (T.hw - 0.04));
+      const w = T.hw - 0.05, leaf = new THREE.Mesh(new THREE.BoxGeometry(0.05, T.h - 0.1, w), leafM); leaf.position.set(0, (T.h - 0.1) / 2, -s * w / 2); hinge.add(leaf);
+      for (const fx of [-0.03, 0.03]) {
+        const p = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.12, 0.3), plate); p.position.set(fx, 1.05, -s * (w - 0.22)); hinge.add(p);
+        const win = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.5, 0.22), pane); win.position.set(fx, 1.65, -s * w / 2); hinge.add(win);
+      }
+      scene.add(hinge); leaves.push([hinge, s]);
+    }
+    tunnelDoor = (open) => { for (const [h, s] of leaves) h.rotation.y = s * (Math.PI / 2) * smooth01(open) * 0.96; };
   }
   // championship banners hanging from the rafters along the far wall
   const bannerTex = (title, year, col) => canvasTex(256, 512, (g, w, h) => {
@@ -4690,6 +4856,7 @@ const officialIdx = (role, near) => {
   if (near) o.sort((a, b) => hdist(a.pos, near) - hdist(b.pos, near));
   return o[0] ? actors.indexOf(o[0]) : -1;
 };
+const REF_END = { near: 0.6, from: 0.38, t1: 1.62 }; // the call (SIG) is cued 0.5 s after the whistle and held until the arm points at 1.75 s
 function clipFor(winner, reason, landPos) {
   if (!settings.replays || !modelsReady || demo) return null;
   const ev = highlight.ev, last = (t) => [...ev].reverse().find((e) => e.type === t);
@@ -4717,13 +4884,16 @@ function clipFor(winner, reason, landPos) {
   if (digs && title === 'Kill') title = 'Kill after a dig';
   const kp = key.pt.clone();
   // now and then the replay ends on the official making the call, then the players' reaction
-  const refShot = Math.random() < 0.35 && !(key.type === 'pancake' && now - key.t > 1.5);
-  const callByLine = landPos && (reason === 'out' || reason === 'tooled');
+  // a call worth seeing (REF_END: touched, out, net, or a ball landing near a line) always ends on the first referee's signal
+  const touchedCall = reason === 'tooled' || (reason === 'out' && lastAction.type === 'blocktouch');
+  const endOnRef = !(key.type === 'pancake' && now - key.t > 1.5) && (touchedCall || ['out', 'antenna', 'net'].includes(reason) || (landPos && Math.abs(lineCall(landPos).margin) < REF_END.near));
+  const refShot = endOnRef || (Math.random() < 0.35 && !(key.type === 'pancake' && now - key.t > 1.5));
+  const callByLine = !endOnRef && landPos && (reason === 'out' || reason === 'tooled');
   const dirZ = key.type === 'dig' || key.type === 'pancake' ? -Math.sign(kp.z || 1) : key.type === 'block' ? -Math.sign(key.actor ? key.actor.pos.z : kp.z || 1) : Math.sign(kp.z || 1);
   const side = Math.random() < 0.5 ? -1 : 1;
   const lp = landPos ? landPos.clone() : kp.clone();
-  return { kind: key.type, title, score, keyT: key.t, deadT: now, t0: key.t - (key.type === 'serve' ? 1.0 : 1.7), t1: key.type === 'pancake' && now - key.t > 1.5 ? key.t + 2.2 : now + (refShot ? 1.75 : 0.85), kp, dirZ, side,
-    refShot, refIdx: callByLine ? officialIdx('lj', landPos) : officialIdx('r1'), refFrom: now + (callByLine ? 0.12 : 0.3), reactIdx,
+  return { kind: key.type, title, score, keyT: key.t, deadT: now, t0: key.t - (key.type === 'serve' ? 1.0 : 1.7), t1: key.type === 'pancake' && now - key.t > 1.5 ? key.t + 2.2 : now + (endOnRef ? REF_END.t1 : refShot ? 1.75 : 0.85), kp, dirZ, side,
+    refShot, endOnRef, refIdx: callByLine ? officialIdx('lj', landPos) : officialIdx('r1'), refFrom: now + (endOnRef ? REF_END.from : callByLine ? 0.12 : 0.3), reactIdx,
     actor: key.actor ? actors.indexOf(key.actor) : -1, ang0: dirZ > 0 ? side * 0.95 : Math.PI - side * 0.95,
     // the slow-motion angle: an orbit for everything; spikes and blocks may instead get the net-line view or the reverse from behind the block
     style: key.type === 'pancake' ? 'pancake' : key.type === 'spike' || key.type === 'block' ? ['net', 'net', 'orbit', 'reverse'][Math.floor(Math.random() * 4)] : 'orbit',
@@ -4826,7 +4996,7 @@ function replayCamera() {
   const callEnd = c.refFrom + (c.kind === 'line' ? 0.55 : 0.85);
   let shot = dk < -0.4 ? 0 : dk < 0.6 ? 1 : 2;
   if (c.kind === 'line') shot = dk < -0.3 ? 'lineIn' : dk < 0.95 ? 'lineLow' : 'lineMark';
-  if (c.refShot && ref && replay.pt >= c.refFrom) shot = replay.pt < callEnd || !react ? 'ref' : 'react';
+  if (c.refShot && ref && replay.pt >= c.refFrom) shot = replay.pt < callEnd || !react || c.endOnRef ? 'ref' : 'react';
   let pos, look, fov;
   if (shot === 'ref') {
     // the official's call: tight on face and arms, from the front
@@ -5083,7 +5253,7 @@ function hitterOptions(team, setter) {
     .sort((a, b) => LANE_ORDER.indexOf(a.lane) - LANE_ORDER.indexOf(b.lane));
 }
 function aiPickHitter(opts, lowBall) {
-  const w = opts.map((o) => (lowBall && o.lane === 'FM' ? 0.3 : LANE_WEIGHT[o.lane]));
+  const w = opts.map((o) => (lowBall && o.lane === 'FM' ? 0.3 : LANE_WEIGHT[o.lane]) * (o.pl.team.passer === o.pl && !BEACH ? FATIGUE.pickPasser : 1) * Math.max(0.35, 1 - FATIGUE.pickTired * fatOver(o.pl)));
   let r = Math.random() * w.reduce((a, b) => a + b, 0);
   for (let i = 0; i < opts.length; i++) { r -= w[i]; if (r <= 0) return opts[i]; }
   return opts[0];
@@ -5111,7 +5281,7 @@ function rotate(team) { if (BEACH) { team.srv = 1 - team.srv; return; } team.spo
 let now = 0;                 // game clock (seconds)
 let state = 'menu';          // menu | serve | rally | dead | over
 let demo = true, paused = false;
-let servingTeam = 0, firstServer = 0, setNo = 1, server = null, matchNo = 0;
+let servingTeam = 0, firstServer = 0, setNo = 1, server = null, matchNo = 0, serveRun = 0;
 let lastTeam = 0, touches = 0, lastPlayer = null, serveInFlight = false, lastAction = { team: 0, type: 'serve' };
 let deadT0 = 0, afterDead = null, humanPlayer = null;
 let charging = false, chargeT0 = 0, aiServeAt = 0;
@@ -5231,13 +5401,13 @@ function clearsNet(from, v) {
   const s = -from.z / v.z;
   return from.y + v.y * s - 0.5 * G * s * s >= NET_H + BALL_R + 0.08;
 }
-let jumpSetRoll = 1, skyBall = -9;
+let jumpSetRoll = 1, freeRoll = 1, skyBall = -9;
 const _kn = new V3();
 function setBall(p, v, acc = null) {
   ball.p0.copy(p); ball.v0.copy(v); ball.t0 = NET.contactAt ?? now; ball.pos.copy(p); ball.unplayable = false;
   if (acc) ball.acc.copy(acc); else ball.acc.set(0, 0, 0); // every touch takes the spin off unless it puts some on
   ball.knuckle = 0;
-  jumpSetRoll = Math.random(); // decided once per flight, so re-planning can't flip a jump set on and off
+  jumpSetRoll = Math.random(); freeRoll = Math.random(); // decided once per flight, so re-planning can't flip a jump set (or a free ball) on and off
   const hv = new V3(v.x, 0, v.z);
   if (hv.lengthSq() > 0.01) ball.spinAxis.set(hv.z, 0, -hv.x).normalize();
   ball.spin = v.length() * 1.2;
@@ -5541,7 +5711,10 @@ function buildPlan(sideIdx, deadline) {
   else {
     const qs = team.quickSet; // a quick: met at the hand on the set's own clock, often still rising
     if (qs && Math.abs(ball.t0 - qs.at) < 1e-6 && qs.t > now + 0.03) cands.push(['spike', QUICK_HIT, 'quick']);
-    if (apex > H_SPIKE + 0.15) cands.push(['spike', H_SPIKE]); if (apex > H_SET + 0.2) cands.push(['free', H_SET]); cands.push(['free', H_PASS]); }
+    // a bad set the computer can't swing at properly goes over as a free ball (FREE.poorSet) — the other side calls it
+    const giveUp = !BEACH && !TUT.on && ['set', 'bumpset'].includes(lastAction.type) && freeRoll < (lastAction.q === 'poor' ? FREE.poorSet : team.oos && lastAction.q !== 'perfect' ? FREE.oos : 0) && !(team === home && !demo && !NET.on);
+    if (giveUp && window.__rp) window.__rp.log.push('giveUp');
+    if (apex > H_SPIKE + 0.15 && !giveUp) cands.push(['spike', H_SPIKE]); if (apex > H_SET + 0.2) cands.push(['free', H_SET]); cands.push(['free', H_PASS]); }
   for (let [type, h, flag] of cands) {
     const jumpSet = flag === true;
     let tc = flag === 'quick' ? team.quickSet.t : timeToHeight(h);
@@ -5589,10 +5762,20 @@ function buildPlan(sideIdx, deadline) {
 }
 
 // ------------------------------------------------------------------ contacts
+// Tired legs and the passer who has to hit (FATIGUE), from coaching on serving the hitter and on a hitter's workload: an
+// attacker who took the first touch of the possession (often the outside, served at on purpose — SAIM 'hitter') comes
+// in late off the pass, so the attack is worse (FATIGUE.passHit) and the computer setter looks elsewhere more
+// (FATIGUE.pickPasser); each attack past FATIGUE.free in a set slows the hitter's arm (fatSlow: a longer flight) and
+// costs a little quality, and the computer setter spreads the ball away from a tired hitter. A timeout gets some back;
+// a new set starts fresh.
+const FATIGUE = { free: 10, perSpike: 0.008, slow: 0.008, maxSlow: 0.12, passHit: 0.12, pickPasser: 0.55, pickTired: 0.05, rest: 0.75 };
+const fatOver = (pl) => Math.max(0, (pl.load || 0) - FATIGUE.free);
+const fatSlow = (pl) => 1 + Math.min(FATIGUE.maxSlow, FATIGUE.slow * fatOver(pl));
 function quality(team, a) {
   if (TUT.on && lesson() !== 'point') return team === home ? 'perfect' : 'good'; // lessons: clean touches around the one you're learning
   const sk = team.idx === 1 && !demo ? diff().skill : 0.74;
   let r = Math.random();
+  if (a.type === 'spike') { r += FATIGUE.perSpike * fatOver(a.player); if (team.passer === a.player && !BEACH) r += FATIGUE.passHit; }
   if (a.type === 'pass' && a.player.libero) r -= 0.12; // the specialist passer
   if (a.type === 'pass') {
     if (a.inSpeed > 13) r += (a.inSpeed - 13) * 0.08;
@@ -5839,7 +6022,7 @@ function resolveContact(team, a, q) {
     tgt.x += gauss() * err * 0.55; tgt.z += gauss() * err * 0.55;
     const pw = human ? a.power ?? 0.6 : 0.6;
     if (human && pw > 0.85 && q !== 'perfect') tgt.z -= s * rand(0.4, 1.8) * (pw - 0.7) * 3; // overhit: full power that isn't timed perfectly sails deep
-    let T = human ? { perfect: 0.5, good: 0.62, poor: 0.8 }[q] * (settings.diff === 'easy' ? 0.9 : 1) * lerp(1.32, 0.86, pw) : (team.idx === 1 && !demo ? diff().spikeT : 0.55) * ({ perfect: 0.88, good: 1, poor: 1.25 }[q]);
+    let T = (human ? { perfect: 0.5, good: 0.62, poor: 0.8 }[q] * (settings.diff === 'easy' ? 0.9 : 1) * lerp(1.32, 0.86, pw) : (team.idx === 1 && !demo ? diff().spikeT : 0.55) * ({ perfect: 0.88, good: 1, poor: 1.25 }[q])) * fatSlow(pl);
     if (human && a.late) { tgt.set(from.x + gauss() * 0.4, BALL_R, -s * rand(0.6, 1.4)); T = 0.3; } // the ball has dropped: driven into the tape
     v = launchTime(from, tgt, T);
     if (q !== 'poor') for (let i = 0; i < 14 && !clearsNet(from, v); i++) { T += 0.04; v = launchTime(from, tgt, T); }
@@ -5856,6 +6039,8 @@ function resolveContact(team, a, q) {
   }
   lastAction = { team: team.idx, type: a.type === 'spike' && ball.shot === 'tip' ? 'tip' : a.type, q, tool: a.type === 'spike' && ball.shot === 'tool', shot: a.type === 'spike' ? ball.shot : null };
   if (a.type !== 'set' && a.type !== 'bumpset') team.oos = a.type === 'pass' && (q === 'poor' || q === 'shank'); // out of system: OOS
+  if (a.n === 1) team.passer = pl;                       // FATIGUE: who took the first touch of this possession
+  if (a.type === 'spike') pl.load = (pl.load || 0) + 1;  // FATIGUE: attacks this set
   if (a.type === 'spike' && ball.shot === 'roll') ball.spin = 17; // heavy topspin dips it in
   if (a.type !== 'spike') ball.shot = null;
   { // what touched the ball decides the sound
@@ -6208,6 +6393,7 @@ function aiServeType() {
 function startServe() {
   state = 'serve'; commitBallMark(); joust = null;
   for (const t of teams) { t.active = null; t.blockPlan = null; updateLibero(t); t.formation = serveFormation(t); }
+  for (const t of teams) serveSub(t);
   const team = teams[servingTeam];
   server = playerAtSpot(team, 5);
   server.serveType = practising() && servingTeam === 1 ? pracServeType() : practising() && youServe() ? (settings.serveType === 'sky' ? 'float' : settings.serveType) : TUT.on ? 'standing' : youServe() && !demo ? (settings.serveType === 'sky' && !BEACH ? 'float' : settings.serveType) : aiServeType(); // no skyball indoors
@@ -6367,7 +6553,7 @@ function aiServe() {
   if (TUT.on && lesson() !== 'point') { const t = server.serveType || 'standing'; beginServe(t, (t === 'jump' ? 0.75 : 0.72) + gauss() * 0.015, rand(-2.4, 2.4)); return; } // lessons and drills: a steady serve, in
 
   const type = server.serveType;
-  const err = (demo ? 0.07 : servingTeam === 1 ? diff().serveErr : 0.07) * (type === 'jump' ? 1.35 : type === 'float' ? 1.1 : type === 'sky' ? 0.8 : 0.9);
+  const err = (demo ? 0.07 : servingTeam === 1 ? diff().serveErr : 0.07) * (type === 'jump' ? 1.35 : type === 'float' ? 1.1 : type === 'sky' ? 0.8 : 0.9) * (server.subOn ? COACH.subErr : 1);
   let p = (type === 'jump' ? 0.75 : 0.73) + gauss() * err;
   if (Math.random() < 0.04) p += (Math.random() < 0.5 ? -1 : 1) * 0.25;
   const aim = serveAim(type);
@@ -6494,12 +6680,12 @@ function land() {
 const CHAL_NEAR = 0.25, CHAL_OFFER = 3.5, CHAL = { left: [2, 2], last: null, run: null, ring: null };
 const challengesOn = () => !demo && !TUT.on && !NET.on;
 function snapGame() {
-  return { score: [home.score, away.score], sets: [home.sets, away.sets], servingTeam, setNo, pointRun: pointRun.slice(), toUsed: toUsed.slice(),
+  return { score: [home.score, away.score], sets: [home.sets, away.sets], servingTeam, setNo, pointRun: pointRun.slice(), toUsed: toUsed.slice(), toCnt: toCnt.slice(), serveRun,
     spot: teams.map((t) => t.spot && t.spot.slice()), srv: teams.map((t) => t.srv), stats: JSON.stringify(stats), ttoSet, timeoutTeam };
 }
 function restoreGame(s) {
   [home.score, away.score] = s.score; [home.sets, away.sets] = s.sets; servingTeam = s.servingTeam; setNo = s.setNo;
-  pointRun = s.pointRun.slice(); toUsed = s.toUsed.slice(); teams.forEach((t, i) => { if (s.spot[i]) t.spot = s.spot[i].slice(); t.srv = s.srv[i]; });
+  pointRun = s.pointRun.slice(); toUsed = s.toUsed.slice(); toCnt = (s.toCnt || [0, 0]).slice(); serveRun = s.serveRun || 0; teams.forEach((t, i) => { if (s.spot[i]) t.spot = s.spot[i].slice(); t.srv = s.srv[i]; });
   stats = JSON.parse(s.stats); ttoSet = s.ttoSet; timeoutTeam = s.timeoutTeam; afterDead = null;
 }
 const canChallenge = () => state === 'dead' && !CHAL.run && CHAL.last && CHAL.last.call[0] === 1 && CHAL.left[0] > 0 && now - CHAL.last.t < CHAL_OFFER;
@@ -6636,7 +6822,7 @@ function endRally(winner, reason) {
   cheer = winner === 0 || demo ? 1 : 0.45;
   crowdPoint(winner, reason);
   if (Math.random() < 0.12) waveT0 = performance.now() / 1000 + 0.8;
-  if (winner !== servingTeam) { servingTeam = winner; rotate(W_); }
+  if (winner !== servingTeam) { servingTeam = winner; rotate(W_); serveRun = 0; } else serveRun++;
   afterDead = null;
   const m = MATCH[settings.match];
   const target = demo ? 99 : (m.sets === 3 && setNo === 3 ? 15 : BEACH && settings.match === 'full' ? 21 : m.points);
@@ -6646,12 +6832,20 @@ function endRally(winner, reason) {
     afterDead = W_.sets >= Math.ceil(m.sets / 2) ? 'match' : 'set';
   }
   pointRun[winner]++; pointRun[1 - winner] = 0;
-  if (!BEACH && !demo && !TUT.on && !NET.on && !afterDead && pointRun[winner] >= POINT_RUN && toUsed[1 - winner] !== setNo && W_.score + L_.score >= 6) {
-    afterDead = 'timeout'; timeoutTeam = 1 - winner; toUsed[timeoutTeam] = setNo; pointRun = [0, 0]; // their coach stops the run
+  if (!BEACH && !demo && !TUT.on && !NET.on && !afterDead && pointRun[winner] >= POINT_RUN && toAvail(1 - winner) && W_.score + L_.score >= 6) {
+    afterDead = 'timeout'; timeoutTeam = 1 - winner; useTimeout(timeoutTeam); pointRun = [0, 0]; // their coach stops the run
+  }
+  // icing the server: the side about to receive stops a hot server, or calls one in a tight finish
+  if (!BEACH && !demo && !TUT.on && !NET.on && !afterDead && toAvail(1 - servingTeam)) {
+    const rc = 1 - servingTeam, mx = Math.max(home.score, away.score), tight = mx >= target - COACH.late && Math.abs(home.score - away.score) <= 2;
+    if ((serveRun >= 2 && home.score + away.score >= COACH.iceFrom && Math.random() < COACH.ice) || (tight && Math.random() < COACH.tight)) {
+      afterDead = 'timeout'; timeoutTeam = rc; useTimeout(rc); pointRun = [0, 0];
+      window.__rp?.log.push('to:' + (serveRun >= 2 ? 'ice' : 'tight'));
+    }
   }
   // beach: halfway through a set (the points add up to the target) both pairs take a technical timeout and switch ends
   if (BEACH && !demo && !afterDead && ttoSet !== setNo && home.score + away.score === target) { afterDead = 'tto'; ttoSet = setNo; }
-  if (demo && W_.score >= 15) { home.score = away.score = 0; }
+  if (demo && W_.score >= 15) { home.score = away.score = 0; freshLegs(); }
   if (!demo) { const call = pick(DJ_LINES[reason] || DJ_LINES.point); djSay(afterDead === 'match' ? 'Game, set and match!' : afterDead === 'set' ? call + " That's the set!" : call, !!afterDead); }
   updateScorebug();
 }
@@ -6676,7 +6870,7 @@ function updateDead(dt) {
     if (afterDead === 'timeout') { startBreak('timeout'); return; }
     if (afterDead === 'set') {
       if (FIREWORKS && !demo) FIREWORKS.salvo(6); // a set won under the lights
-      setNo++; home.score = away.score = 0; firstServer = 1 - firstServer; servingTeam = firstServer; pointRun = [0, 0]; resetChallenges();
+      setNo++; home.score = away.score = 0; firstServer = 1 - firstServer; servingTeam = firstServer; pointRun = [0, 0]; serveRun = 0; subsOff(); freshLegs(); resetChallenges();
       if (BEACH && !demo) { startBreak(); return; } // a rest in the shade first (ends switch there)
       if (!demo) setEnds(true); // a new set: the teams switch ends
       callout(`Set ${setNo}`, 'c-gold', `${home.sets}–${away.sets}`);
@@ -6701,7 +6895,17 @@ let breakEnd = 0, breakKind = 'set', ttoSet = 0;
 // set), once per team per set; both teams go to their benches and huddle round their head coach (`huddleSpots`, stood
 // in a ring in front of the bench, coach on the bench side), a drink and a word, then back out. Not in lessons, online or
 // the menu's demo.
-let pointRun = [0, 0], toUsed = [-1, -1], timeoutTeam = -1;
+let pointRun = [0, 0], toUsed = [-1, -1], toCnt = [0, 0], timeoutTeam = -1;
+// two timeouts a team a set (FIVB): toUsed = the set the count is for, toCnt = how many taken in it
+const toAvail = (t) => toUsed[t] !== setNo || toCnt[t] < COACH.toPerSet;
+function useTimeout(t) { if (toUsed[t] !== setNo) { toUsed[t] = setNo; toCnt[t] = 0; } toCnt[t]++; }
+// The coach (COACH), from coaching on in-match management: a timeout to stop a run (POINT_RUN), to 'ice' a server who has
+// just won their side two or more points in a row (serveRun), or in a tight finish (both within COACH.late of the target
+// and the margin ≤ 2) before the other side serves; and late in a set a serving specialist comes on for an outside or
+// opposite who is about to serve (serveSub), going back off when the serve is lost — the sub jogs on from the
+// substitution zone and the second referee whistles and rolls the forearms (sigSub). Computer side (both in the demo),
+// indoors, not in lessons or online.
+const COACH = { toPerSet: 2, ice: 0.3, iceFrom: 10, tight: 0.3, late: 4, sub: 0.55, subsPerSet: 2, subErr: 0.65 };
 const POINT_RUN = 3, HUDDLE_X = 5.8, HUDDLE_R = 0.95;
 const huddleCentre = (team) => new V3(HUDDLE_X, 0, team.side * 3.4);
 function huddleSpots(team) {
@@ -6716,6 +6920,7 @@ function huddleSpots(team) {
 // and both pairs come back out at the other end)
 function startBreak(kind = 'set') {
   breakKind = kind; state = 'break'; breakEnd = now + (kind === 'tto' ? 13 : kind === 'timeout' ? 14 : BREAK_S);
+  if (kind !== 'set') freshLegs(FATIGUE.rest); // a breather
   if (kind === 'set') setEnds(true); // the set is over: they come back out at the other end
   for (const t of teams) { t.active = null; t.blockPlan = null; t.huddle = null; t.formation = serveFormation(t); const huddle = kind === 'timeout' && !BEACH ? huddleSpots(t) : null; t.players.forEach((pl, j) => { pl.rest = huddle ? huddle[j] : BEACH_SEATS[t.idx][j]; pl.decoy = null; if (pl.jumpT0 < 0 && pl.anim.type !== 'dive') setAnim(pl, 'idle'); }); }
   if (kind === 'tto') { callout('Technical timeout', 'c-gold', `${home.score}–${away.score} · tap to skip`); djSay('Technical timeout! Grab some water.', true); }
@@ -6724,10 +6929,10 @@ function startBreak(kind = 'set') {
   updateScorebug();
 }
 // your own timeout: between rallies, one a set (not in lessons, online or the demo) — beach pairs go to their chairs
-const canCallTimeout = () => state === 'serve' && !serveSeq && !charging && !demo && !paused && !TUT.on && !NET.on && toUsed[0] !== setNo;
+const canCallTimeout = () => state === 'serve' && !serveSeq && !charging && !demo && !paused && !TUT.on && !NET.on && toAvail(0);
 function callTimeout() {
   if (!canCallTimeout()) return;
-  timeoutTeam = 0; toUsed[0] = setNo; pointRun = [0, 0]; humanPlayer = null;
+  timeoutTeam = 0; useTimeout(0); pointRun = [0, 0]; humanPlayer = null;
   $('#toBtn').hidden = true; startBreak('timeout');
 }
 $('#toBtn').addEventListener('click', (e) => { e.currentTarget.blur(); callTimeout(); });
@@ -6829,6 +7034,75 @@ function updateIntro() {
     if (u > 0.8 && pl.anim.type !== 'celebrate') setAnim(pl, 'celebrate');
   }
 }
+// The indoor intro (IN_INTRO): a drone shot from the home locker room, out through its double doors, down the players'
+// tunnel under the bench-side stand (TUNNEL) and out into the arena, then up round the bowl past the video cube and the
+// rafters and down in a spiral to rest behind the first server, exactly where the serve shot picks up. The server is
+// placed first (startServe, with the whistle and the AI's serve held back), so the drone knows where to land. Not in
+// lessons or online; a tap skips it.
+const IN_INTRO = { end: 20, spiral: 9.6, hold: 0.7, cube: new V3(0, 14.2, 0), lockerLook: [29.6, 1.3, -3.3] };
+// [time, x, height, z from the tunnel's line] through the locker room, the door (x1), the hallway and the mouth (x0)
+const IN_KEYS = [[0, 31.8, 1.75, 2.2], [1.6, 29.6, 1.55, 1.0], [3.0, 27.3, 1.45, 0.15], [3.9, 25.2, 1.45, 0], [5.6, 18.4, 1.5, 0],
+  [7.1, 12.6, 1.6, 0], [7.7, 10.2, 1.8, -0.1], [8.6, 8.1, 3.2, -1.3], [9.6, 6.0, 6.5, -3.7]];
+let inCurve = null, inCheered = false, inCalled = false;
+function startIndoorIntro() {
+  startServe(); // everyone in place, the server on the end line with the ball...
+  officialQueue.length = 0; aiServeAt = Infinity; serveRoutine = null; setAnim(server, 'idle'); // ...but nobody serves yet
+  state = 'intro'; introT0 = now; introPhase = -1; introList = []; inCheered = inCalled = false;
+  ball.pos.set(0, -2, 0);
+  inCurve = new THREE.CatmullRomCurve3(IN_KEYS.map(([, x, y, dz]) => new V3(x, y, TUNNEL.z + dz)), false, 'centripetal');
+  tunnelDoor(0);
+}
+function endIndoorIntro() {
+  tunnelDoor(0);
+  callout('Game on', 'c-gold', `First to ${MATCH[settings.match].points}`);
+  startServe();
+}
+function inParam(k) { // time → the curve's parameter, segment by segment, so each stretch takes the time it's given
+  const n = IN_KEYS.length;
+  for (let i = 0; i < n - 1; i++) if (k < IN_KEYS[i + 1][0]) return (i + clamp((k - IN_KEYS[i][0]) / (IN_KEYS[i + 1][0] - IN_KEYS[i][0]), 0, 1)) / (n - 1);
+  return 1;
+}
+// where the serve shot (serveNear in updateCamera) will put the camera, so the drone ends exactly there
+function serveShotPose() {
+  const k = clamp((camera.aspect - 0.55) / (1.35 - 0.55), 0, 1), sp = server.pos, S = server.team.side;
+  return { tp: new V3(sp.x + S * lerp(0.6, 1.0, k), lerp(3.0, 1.95, k), sp.z + S * lerp(5.2, 3.7, k)), tl: new V3(sp.x * 0.35, lerp(0.6, 1.55, k), sp.z - S * lerp(8, 9.5, k)), fov: lerp(62, 44, k) };
+}
+function standTop(x, z) { // the top of the seating under a point (so the spiral never dips into the stands)
+  const ax = Math.abs(x); let t = 0;
+  if (ax > 10.5) t = Math.max(t, 0.6 + 0.42 * clamp((ax - 11) / 0.95 + 0.5, 0, 13));
+  if (z < -14) t = Math.max(t, 0.6 + 0.42 * clamp((-z - 14.5) / 0.95 + 0.5, 0, 13));
+  if (z > 18.5) t = Math.max(t, 0.6 + 0.42 * clamp((z - 19) / 0.95 + 0.5, 0, 10));
+  return t;
+}
+function indoorDrone(k) {
+  const F = serveShotPose(), I = IN_INTRO;
+  if (k < I.spiral) {
+    const u = inParam(k), p = inCurve.getPoint(u), ahead = inCurve.getPoint(Math.min(1, u + 0.05)).sub(p);
+    let tl = ahead.lengthSq() > 1e-6 ? p.clone().addScaledVector(ahead.normalize(), 4) : p.clone().add(new V3(-4, 0, 0));
+    tl.y = lerp(tl.y, p.y - 0.1, 0.7);
+    tl.lerp(new V3(I.lockerLook[0], I.lockerLook[1], TUNNEL.z + I.lockerLook[2]), 1 - smooth01((k - 0.6) / 2.0)); // first a look along the lockers
+    tl.lerp(I.cube, smooth01((k - 7.9) / (I.spiral - 7.9)));                                                      // out of the tunnel: up at the cube
+    return { tp: p, tl, fov: lerp(64, 60, smooth01((k - 7.4) / 2)) };
+  }
+  // the spiral: from where the tunnel shot left off, out and up to the rafters, round the bowl and down to the serve shot
+  const e = clamp((k - I.spiral) / (I.end - I.hold - I.spiral), 0, 1), C = inCurve.getPoint(1);
+  const a0 = Math.atan2(C.x, C.z), r0 = Math.hypot(C.x, C.z), af = Math.atan2(F.tp.x, F.tp.z), rf = Math.hypot(F.tp.x, F.tp.z);
+  let aEnd = af; while (aEnd - a0 < Math.PI * 1.8) aEnd += Math.PI * 2; while (aEnd - a0 > Math.PI * 3.8) aEnd -= Math.PI * 2;
+  const up = 0.3, a = lerp(a0, aEnd, smooth01(e));
+  const r = e < up ? lerp(r0, 19.5, smooth01(e / up)) : lerp(19.5, rf, smooth01((e - up) / (1 - up)));
+  let h = e < up ? lerp(C.y, 17, smooth01(e / up)) : lerp(17, F.tp.y, Math.pow(smooth01((e - up) / (1 - up)), 0.85));
+  const tp = new V3(Math.sin(a) * r, h, Math.cos(a) * r);
+  if (e < 0.97) tp.y = Math.max(tp.y, standTop(tp.x, tp.z) + 1.6);
+  const tl = I.cube.clone().lerp(F.tl, smooth01((e - 0.4) / 0.5));
+  return { tp, tl, fov: lerp(60, F.fov, smooth01(e)) };
+}
+function updateIndoorIntro() {
+  const k = now - introT0;
+  tunnelDoor(clamp((k - 2.4) / 0.9, 0, 1));
+  if (!inCheered && k > 7.5) { inCheered = true; cheer = 1; crowdCheer(1.2); } // out of the tunnel: the place erupts
+  if (!inCalled && k > 9.4) { inCalled = true; callout(`${teamName(home)} vs ${teamName(away)}`, 'c-gold', 'Welcome to the arena'); }
+  if (k >= IN_INTRO.end) endIndoorIntro();
+}
 // ------------------------------------------------------------------ player movement & animation
 function phaseOf(team) {
   if (state === 'serve' || serveInFlight) return team.idx === servingTeam ? 'defense' : 'receive';
@@ -6914,6 +7188,19 @@ function coverSpot(team, pl) {
   }
   return a.cover.get(pl)?.clone() || null;
 }
+// The free-ball call (FREE), from coaching on transition: when the other side's next touch can't be an attack (their
+// third touch is a free ball, or a pass/set going over), the side that will receive it calls "Free!" and drops off the
+// net into receive: front-row hitters back to their approach spots, the setter to the setting spot, the back row to their
+// passing places — nobody stays up to block a ball that's only being bumped over. Indoors.
+const FREE = { poorSet: 0.6, oos: 0.45 };
+function freeSpot(team, pl) {
+  const foe = teams[1 - team.idx], fa = foe.active;
+  const free = !BEACH && !TUT.on && fa && !fa.done && lastTeam === foe.idx && (fa.type === 'free' || (fa.n === 3 && fa.type !== 'spike'));
+  if (!free) return null;
+  if (team.freeFor !== fa) { team.freeFor = fa; window.__rp?.log.push('free'); if (team === home && !demo) feedback('Free!', 'c-home'); }
+  if (roleOf(pl) === 'S') return new V3(SET_SPOT[0] * team.side, 0, SET_SPOT[1] * team.side);
+  return rolePos(team, pl, isFront(pl) ? 'attack' : 'receive');
+}
 function aiTarget(team, pl) {
   if (state === 'serve' && pl === server) return null;
   if (state === 'break' && pl.rest) {
@@ -6950,6 +7237,7 @@ function aiTarget(team, pl) {
   const mine = bp && bp.call !== 'none' && bp.blockers.find((b) => b.pl === pl); // a fist behind the back (BSIG): pull off the net and dig
   if (mine) return new V3(isHuman(pl) && bp.blocker === pl ? clamp(bp.x, -4.3, 4.3) : mine.x, 0, team.side * 0.3);
   const cv = coverSpot(team, pl); if (cv) return cv;
+  const fs = freeSpot(team, pl); if (fs) return fs;
   let sp = rolePos(team, pl, phaseOf(team));
   const atk = teams[1 - team.idx].active;
   if (atk && atk.type === 'spike' && !atk.done) sp = perimeterPos(team, pl, atk, bp) || sp;
@@ -7558,6 +7846,7 @@ function pose(pl, dt, team) {
     case 'sigInR': if (k < 1.3) { Object.assign(T, SIG.inR); rate = 12; } break;
     case 'sigOut': if (k < 1.3) { Object.assign(T, SIG.out); rate = 12; } break;
     case 'sigTouch': if (k < 1.3) { Object.assign(T, SIG.touch, { elL: SIG.touch.elL + 0.25 * Math.sin(k * 14) }); rate = 14; } break;
+    case 'sigSub': if (k < 1.4) { const w = k * 9; Object.assign(T, { shL: -0.9 + 0.25 * Math.sin(w), shLz: 0.35, elL: -1.7, shR: -0.9 - 0.25 * Math.sin(w), shRz: -0.35, elR: -1.7 }); rate = 16; } break;
     case 'sigNet': if (k < 1.3) { Object.assign(T, SIG.net); rate = 12; } break;
     case 'flagTouch': if (k < 1.7) { Object.assign(T, SIG.flagTouch, { elL: SIG.flagTouch.elL + 0.15 * Math.sin(k * 12) }); rate = 14; } break;
     case 'flagDown': if (k < 1.7) { Object.assign(T, { shR: -0.6, shRz: 0.55, elR: -0.05, lean: 0.12 }); rate = 14; } break;
@@ -7694,7 +7983,7 @@ function pose(pl, dt, team) {
     hand = { pass: 'platform', set: k < 0.05 ? 'setAbsorb' : k < 0.16 ? 'setRelease' : 'relaxed', approachRun: 'relaxed', spikeAir: k < 0.1 && spikeIn(pl) > 0.22 ? 'relaxed' : spikeIn(pl) < 0.1 ? 'spikeHit' : 'spikeCock',
       swing: k < 0.035 ? 'spikeHit' : k < 0.12 ? 'spikeSnap' : 'follow', tip: 'setRelease', roll: k < 0.05 ? 'spikeHit' : 'setRelease', block: 'block', serveReady: 'holdBall', serveToss: 'serveToss', jumpToss: 'serveToss',
       serve: k < 0.06 ? 'spikeHit' : 'follow', floatHit: 'floatHit', dive: (k > 0.78 && k < 1.4) || (pl.dive?.pancake && k > 0.1) ? 'palmsDown' : !pl.dive?.pancake && k < 0.78 ? 'platform' : 'flat', celebrate: pl.cel === 'clap' ? 'flat' : 'fist', huddle: 'flat', dejected: 'relaxed', whistle: 'whistle',
-      sigInL: 'flat', sigInR: 'flat', sigOut: 'flat', sigTouch: 'flat', sigNet: 'flat', flagTouch: 'flat', signalL: 'flat', signalR: 'flat', beckonL: 'flat', beckonR: 'flat', flagUp: 'flat', flagDown: 'flat' }[an.type] || hand;
+      sigInL: 'flat', sigInR: 'flat', sigOut: 'flat', sigTouch: 'flat', sigNet: 'flat', sigSub: 'fist', flagTouch: 'flat', signalL: 'flat', signalR: 'flat', beckonL: 'flat', beckonR: 'flat', flagUp: 'flat', flagDown: 'flat' }[an.type] || hand;
   }
   if (pl.greetHand) hand = pl.greetHand.kind === 'bump' ? 'fist' : 'flat';
   setHand(T, hand, flagFist);
@@ -7809,7 +8098,7 @@ function actionDown() {
   if (state === 'replay') { endReplay(); return; }
   if (demo || paused) return;
   if (state === 'break') { endBreak(true); return; } // skip the rest
-  if (state === 'intro') { endIntro(); return; }     // skip the introductions
+  if (state === 'intro') { if (BEACH) endIntro(); else endIndoorIntro(); return; }     // skip the introductions
   $('#actionBtn').classList.add('down');
   if (state === 'serve' && youServe() && !charging && !serveSeq && !(NET.role === 'guest' && now - (NET.served ?? -9) < 2)) { charging = true; chargeT0 = now; $('#power').hidden = false; return; }
   if (state !== 'rally') return;
@@ -8064,7 +8353,7 @@ syncControls();
 function showMenu() {
   tutExit(); $('#tutOffer').hidden = true; $('#learnMenu').hidden = true;
   if (replay) { replay = null; $('#replayBadge').hidden = true; bokeh.enabled = false; gradePass.uniforms.uBars.value = 0; }
-  demo = true; paused = false; humanPlayer = null;
+  demo = true; paused = false; humanPlayer = null; subsOff();
   $('#hud').hidden = true; $('#menu').hidden = false; $('#endMenu').hidden = true; $('#pauseMenu').hidden = true;
   home.score = away.score = 0; home.sets = away.sets = 0; setNo = 1; matchNo++;
   servingTeam = Math.random() < 0.5 ? 0 : 1;
@@ -8082,12 +8371,13 @@ function newMatch() {
   setNo = 1; firstServer = 0; servingTeam = 0;
   for (const k in tipSeen) if (settings.diff === 'easy') tipSeen[k] = Math.min(tipSeen[k], 1);
   clearPrints(); // a raked court for every match
-  setEnds(false); ttoSet = 0; pointRun = [0, 0]; toUsed = [-1, -1]; resetChallenges(); // back to your own end
+  setEnds(false); ttoSet = 0; pointRun = [0, 0]; toUsed = [-1, -1]; toCnt = [0, 0]; serveRun = 0; subsOff(); freshLegs(); for (const t of teams) t.subN = null; resetChallenges(); // back to your own end
   placeTeams(true); updateScorebug();
   if (NET.role === 'host') NET.matchId = crypto.randomUUID ? crypto.randomUUID() : null; // each online match is filed under its own id
   if (BEACH && !NET.on) store.set('rallypoint-beach-seen', true);
   if (TUT.on) tutDrill(); // Learn to play: the first lesson's drill
   else if (BEACH && !NET.on) startIntro(); // on the sand the players are introduced first (not online: straight to it)
+  else if (!NET.on) startIndoorIntro(); // indoors: the drone from the locker room (IN_INTRO)
   else { callout('Game on', 'c-gold', `First to ${MATCH[settings.match].points}`); startServe(); }
   abtn.focus?.({ preventScroll: true });
 }
@@ -9685,7 +9975,8 @@ function updateCamera(dt) {
     tp = m.clone().addScaledVector(out, -0.5 * back).addScaledVector(along, back).setY(lerp(1.8, 0.9, smooth01(k2)));
     tl = m.clone().setY(0.05); fov = lerp(40, 30, k2); rate = 4;
   } else if (shot.startsWith('intro')) {
-    if (introPhase < 0) { // a drone: high over the whole venue (sea, boardwalk, houses), spiralling down round the court
+    if (!BEACH) { const c = indoorDrone(now - introT0); tp = c.tp; tl = c.tl; fov = c.fov; } // indoors: locker room, tunnel, the bowl
+    else if (introPhase < 0) { // a drone: high over the whole venue (sea, boardwalk, houses), spiralling down round the court
       const u = clamp((now - introT0) / INTRO_FLY, 0, 1), e = smooth01(u), a = lerp(1.35 - Math.PI * 2 * 1.15, 1.35, e);
       const r = lerp(44, 9.5, Math.pow(e, 0.85)), h = lerp(36, 3.4, Math.pow(e, 0.75));
       tp = new V3(Math.sin(a) * r, h, Math.cos(a) * r); tl = new V3(0, lerp(0, 1.0, e), 0); fov = lerp(66, 48, e);
@@ -9909,7 +10200,7 @@ function step(dt) {
       if (ball.pos.y <= BALL_R || Math.abs(ball.pos.z) > 40 || Math.abs(ball.pos.x) > 40 || ballBoxHit(ball.pos)) land();
     }
   } else if (state === 'intro') {
-    updateIntro();
+    if (BEACH) updateIntro(); else updateIndoorIntro();
   } else if (state === 'break') {
     if (now >= breakEnd) endBreak(false);
   } else if (state === 'dead') {
