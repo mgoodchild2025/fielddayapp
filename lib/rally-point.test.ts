@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { cleanFinal, cleanLook, cleanPractice, cleanStats, cleanTeamSet, fielddayRoster, isOurStorageUrl, isUuid, jerseyNumber, leaderboardName, rankRows } from './rally-point'
+import { cleanCups, cleanFinal, cleanLook, cleanPractice, cleanTour, cleanStats, cleanTeamSet, fielddayRoster, isOurStorageUrl, isUuid, jerseyNumber, leaderboardName, rankRows } from './rally-point'
 
 describe('cleanPractice', () => {
   it('keeps known skill:level bests as whole numbers and drops the rest', () => {
@@ -145,5 +145,38 @@ describe('cleanTeamSet logos', () => {
     const out = cleanTeamSet({ teams: [{ name: 'A', kit: 'k', players: [], logo: id }, { name: 'B', kit: 'k', players: [], logo: 'https://x/y.png' }] })
     expect(out?.teams[0]?.logo).toBe(id)
     expect(out?.teams[1] && 'logo' in out.teams[1]).toBe(false)
+  })
+})
+
+describe('cleanTour', () => {
+  const team = (n: number) => ({ name: `T${n}`, kit: 'brazil', country: 'brazil', str: 0.7, players: [{ name: 'SILVA', num: 4 }] })
+  const tour = () => ({ v: 1, at: 123, court: 'beach', match: 'standard', year: 2026, teams: [{ ...team(0), you: true }, ...[1, 2, 3, 4, 5, 6, 7].map(team)],
+    games: [{ a: 0, b: 1, sa: 2, sb: 1, stage: 'pool' }], round: 1, stage: 'pool', place: null, hack: 'x' })
+  it('keeps a tournament and drops unknown keys', () => {
+    const t = cleanTour(tour())!
+    expect(t.court).toBe('beach'); expect(t.at).toBe(123); expect('hack' in t).toBe(false)
+    expect((t.teams as { you?: boolean }[])[0].you).toBe(true)
+    expect(t.games).toEqual([{ a: 0, b: 1, sa: 2, sb: 1, stage: 'pool' }])
+  })
+  it('keeps the knockouts', () => {
+    const t = cleanTour({ ...tour(), stage: 'semi', round: 3, ko: { semis: [[0, 5], [4, 1]], mySemi: 5 } })!
+    expect(t.ko).toEqual({ semis: [[0, 5], [4, 1]], mySemi: 5 })
+  })
+  it('refuses the wrong shape', () => {
+    expect(cleanTour({ ...tour(), teams: [team(0)] })).toBeNull()
+    expect(cleanTour({ ...tour(), games: [{ a: 0, b: 9, sa: 2, sb: 0, stage: 'pool' }] })).toBeNull()
+    expect(cleanTour({ ...tour(), stage: 'party' })).toBeNull()
+    expect(cleanTour({ ...tour(), v: 2 })).toBeNull()
+    expect(cleanTour(null)).toBeNull()
+  })
+})
+
+describe('cleanCups', () => {
+  it('keeps gold banners, six at most', () => {
+    const cup = { placement: 'gold', color: '#ff0000', team: 'KABOOM', event: 'KABOOM Cup', org: 'Indoor · 8 nations', year: 2026, extra: 1 }
+    expect(cleanCups([cup])).toEqual([{ placement: 'gold', color: '#ff0000', team: 'KABOOM', event: 'KABOOM Cup', org: 'Indoor · 8 nations', year: 2026 }])
+    expect(cleanCups(Array(9).fill(cup))!.length).toBe(6)
+    expect(cleanCups([{ ...cup, placement: 'silver' }, { ...cup, color: 'red' }])).toEqual([{ placement: 'gold', color: null, team: 'KABOOM', event: 'KABOOM Cup', org: 'Indoor · 8 nations', year: 2026 }])
+    expect(cleanCups('x')).toBeNull()
   })
 })

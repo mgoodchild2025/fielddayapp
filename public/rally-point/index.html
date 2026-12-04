@@ -8646,7 +8646,7 @@ const LEVELS = ['easy', 'normal', 'hard'];
 let CUPS = store.get('rallypoint-cups', []);
 const bannerList = () => [...(ACCT?.signedIn && ACCT.medals ? ACCT.medals : []), ...CUPS];
 const tourTitle = (t) => (t.court === 'beach' ? 'KABOOM Beach Open' : 'KABOOM Cup');
-const tourSave = () => store.set('rallypoint-tour', TOUR.t);
+const tourSave = () => { if (TOUR.t) TOUR.t.at = Date.now(); store.set('rallypoint-tour', TOUR.t); acctSave({ tour: TOUR.t }); }; // (it follows the account too)
 const kitHex = (id) => '#' + (KITS.find((k) => k.id === id) || KITS[0]).j.toString(16).padStart(6, '0');
 function tourNew(pick) {
   const own = TEAMSET?.teams?.[0] ? { ...TEAMSET.teams[0] } : { ...DEFAULT_TEAM[0] };
@@ -8714,7 +8714,7 @@ function tourRecord(sa, sb) {
   if (t.place === 1) { // champions: a banner for the rafters
     const me = t.teams[0];
     CUPS = [{ placement: 'gold', color: kitHex(me.kit), team: me.name, event: tourTitle(t), org: `${t.court === 'beach' ? 'Beach' : 'Indoor'} · 8 nations`, year: t.year }, ...CUPS].slice(0, 6);
-    store.set('rallypoint-cups', CUPS); hangChampionBanners(bannerList());
+    store.set('rallypoint-cups', CUPS); acctSave({ cups: CUPS }); hangChampionBanners(bannerList());
   }
   tourSave();
 }
@@ -12687,7 +12687,7 @@ function cupRender(note) {
     if (champ === CUP.me && !CUP.banked) {
       CUP.banked = true; const me = t.places[champ].team;
       CUPS = [{ placement: 'gold', color: kitHex(me.kit), team: me.name, event: 'Friends Cup', org: `Online · ${t.n} friends`, year: new Date().getFullYear() }, ...CUPS].slice(0, 6);
-      store.set('rallypoint-cups', CUPS); hangChampionBanners(bannerList());
+      store.set('rallypoint-cups', CUPS); acctSave({ cups: CUPS }); hangChampionBanners(bannerList());
     }
   } else if (!say) {
     if (CUP.report) say = 'Your result is in · waiting for it to be filed…';
@@ -13117,6 +13117,16 @@ async function acctLoad() {
     store.set('rallypoint-practice', PRACTICE);
     if (mine) acctSave({ practice: PRACTICE });
     if (!$('#learnMenu').hidden) renderLearn();
+    // the tournament: the newer copy wins (saved with `at`); cups from both, the account's first
+    const at = (t) => (t && Number.isFinite(t.at) ? t.at : 0);
+    if (a.tour && a.tour.v === 1 && Array.isArray(a.tour.teams) && a.tour.teams.length === 8 && at(a.tour) > at(TOUR.t) && !TOUR.live) { TOUR.t = a.tour; store.set('rallypoint-tour', TOUR.t); }
+    else if (TOUR.t && at(TOUR.t) > at(a.tour)) acctSave({ tour: TOUR.t });
+    const cupKey = (c) => `${c.event}|${c.team}|${c.year}`, acctCups = Array.isArray(a.cups) ? a.cups.filter((c) => c && c.placement === 'gold') : [];
+    const keys = new Set(acctCups.map(cupKey)), extra = CUPS.filter((c) => !keys.has(cupKey(c)));
+    CUPS = [...acctCups, ...extra].slice(0, 6); store.set('rallypoint-cups', CUPS);
+    if (extra.length) acctSave({ cups: CUPS });
+    hangChampionBanners(bannerList());
+    if (!$('#tourMenu').hidden) renderTour();
   }
   renderAcct();
 }
