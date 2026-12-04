@@ -11,7 +11,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient, getUserBeforeMfa } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { createRateLimiter } from '@/lib/rate-limit'
-import { cleanLook, cleanPractice, cleanTeamSet } from '@/lib/rally-point'
+import { cleanCups, cleanLook, cleanPractice, cleanTeamSet, cleanTour } from '@/lib/rally-point'
 import type { Json } from '@/types/database'
 
 export const dynamic = 'force-dynamic'
@@ -28,7 +28,7 @@ export async function GET() {
   }
   const db = createServiceRoleClient()
   const [player, record, pending, profile, bio, medals] = await Promise.all([
-    db.from('rally_point_players').select('look, team, hide_from_leaderboard, tutorial_done_at, practice').eq('user_id', user.id).maybeSingle(),
+    db.from('rally_point_players').select('look, team, hide_from_leaderboard, tutorial_done_at, practice, tour, cups').eq('user_id', user.id).maybeSingle(),
     db.from('rally_point_records').select('matches, wins, losses, aces, kills, blocks, perfects').eq('user_id', user.id).maybeSingle(),
     db.from('rally_point_reports').select('match_id', { count: 'exact', head: true }).eq('user_id', user.id).eq('credited', false),
     db.from('profiles').select('full_name').eq('id', user.id).maybeSingle(),
@@ -47,6 +47,8 @@ export async function GET() {
     medals,
     tutorialDone: !!player.data?.tutorial_done_at,
     practice: cleanPractice(player.data?.practice) ?? {},
+    tour: cleanTour(player.data?.tour),
+    cups: cleanCups(player.data?.cups) ?? [],
   }, { headers: NO_STORE })
 }
 
@@ -91,13 +93,17 @@ export async function PUT(req: NextRequest) {
   const body: unknown = await req.json().catch(() => null)
   if (!body || typeof body !== 'object') return NextResponse.json({ error: 'Bad request' }, { status: 400 })
   const b = body as Record<string, unknown>
-  const row: { user_id: string; updated_at: string; look?: Json; team?: Json; hide_from_leaderboard?: boolean; tutorial_done_at?: string; practice?: Json } = { user_id: user.id, updated_at: new Date().toISOString() }
+  const row: { user_id: string; updated_at: string; look?: Json; team?: Json; hide_from_leaderboard?: boolean; tutorial_done_at?: string; practice?: Json; tour?: Json; cups?: Json } = { user_id: user.id, updated_at: new Date().toISOString() }
   if ('look' in b) { const look = cleanLook(b.look); if (!look) return NextResponse.json({ error: 'Bad player' }, { status: 400 }); row.look = look as Json }
   if ('team' in b) { const team = cleanTeamSet(b.team); if (!team) return NextResponse.json({ error: 'Bad team' }, { status: 400 }); row.team = team as Json }
   if (typeof b.leaderboard === 'boolean') row.hide_from_leaderboard = !b.leaderboard
   if (b.tutorial === true) row.tutorial_done_at = row.updated_at
   if ('practice' in b) { const pr = cleanPractice(b.practice); if (!pr) return NextResponse.json({ error: 'Bad practice' }, { status: 400 }); row.practice = pr as Json }
-  if (!('look' in row) && !('team' in row) && !('hide_from_leaderboard' in row) && !('tutorial_done_at' in row) && !('practice' in row)) return NextResponse.json({ error: 'Nothing to save' }, { status: 400 })
+  if ('tour' in b) { // null = no tournament on the go
+    const t = b.tour === null ? null : cleanTour(b.tour); if (b.tour !== null && !t) return NextResponse.json({ error: 'Bad tournament' }, { status: 400 }); row.tour = t as Json
+  }
+  if ('cups' in b) { const c = cleanCups(b.cups); if (!c) return NextResponse.json({ error: 'Bad cups' }, { status: 400 }); row.cups = c as Json }
+  if (!('look' in row) && !('team' in row) && !('hide_from_leaderboard' in row) && !('tutorial_done_at' in row) && !('practice' in row) && !('tour' in row) && !('cups' in row)) return NextResponse.json({ error: 'Nothing to save' }, { status: 400 })
   const { error } = await createServiceRoleClient().from('rally_point_players').upsert(row, { onConflict: 'user_id' })
   if (error) return NextResponse.json({ error: 'Couldn’t save' }, { status: 500 })
   return NextResponse.json({ ok: true }, { headers: NO_STORE })

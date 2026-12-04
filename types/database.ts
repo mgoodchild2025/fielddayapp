@@ -2472,6 +2472,8 @@ export type Database = {
           hide_from_leaderboard: boolean
           look: Json | null
           practice: Json | null
+          tour: Json | null
+          cups: Json | null
           team: Json | null
           tutorial_done_at: string | null
           updated_at: string
@@ -2481,6 +2483,8 @@ export type Database = {
           hide_from_leaderboard?: boolean
           look?: Json | null
           practice?: Json | null
+          tour?: Json | null
+          cups?: Json | null
           team?: Json | null
           tutorial_done_at?: string | null
           updated_at?: string
@@ -2490,6 +2494,8 @@ export type Database = {
           hide_from_leaderboard?: boolean
           look?: Json | null
           practice?: Json | null
+          tour?: Json | null
+          cups?: Json | null
           team?: Json | null
           tutorial_done_at?: string | null
           updated_at?: string

@@ -76,6 +76,55 @@ export function cleanPractice(v: unknown): Record<string, number> | null {
   return out
 }
 
+const TOUR_STAGES = ['pool', 'semi', 'final', 'bronze'] as const
+const TOUR_MATCHES = ['quick', 'standard', 'full'] as const
+type TourTeam = CleanTeam & { str: number; you?: true }
+const teamIdx = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 7 ? v : null)
+/**
+ * The tournament (eight teams, pools then knockouts): a known shape only — eight teams, up to 24 results between
+ * teams 0–7 with small set counts, a stage, a place. `at` is when the device saved it (the newer copy wins). Else null.
+ */
+export function cleanTour(v: unknown): Record<string, unknown> | null {
+  if (!isObj(v) || v.v !== 1 || !Array.isArray(v.teams) || v.teams.length !== 8 || !Array.isArray(v.games)) return null
+  const teams: TourTeam[] = []
+  for (const t of v.teams) {
+    const c = cleanOneTeam(t)
+    if (!c || !isObj(t)) return null
+    teams.push({ ...c, str: Math.min(1, Math.max(0, typeof t.str === 'number' && Number.isFinite(t.str) ? t.str : 0.5)), ...(t.you === true ? { you: true as const } : {}) })
+  }
+  const games = []
+  for (const g of v.games.slice(0, 24)) {
+    if (!isObj(g)) return null
+    const a = teamIdx(g.a), b = teamIdx(g.b)
+    if (a === null || b === null || a === b || !TOUR_STAGES.includes(g.stage as never)) return null
+    games.push({ a, b, sa: int(g.sa, 0, 3), sb: int(g.sb, 0, 3), stage: g.stage })
+  }
+  const stage = v.stage === 'done' || TOUR_STAGES.includes(v.stage as never) ? v.stage : null
+  if (!stage) return null
+  const out: Record<string, unknown> = {
+    v: 1, at: int(v.at, 0, 8.64e15), court: v.court === 'beach' ? 'beach' : 'indoor',
+    match: TOUR_MATCHES.includes(v.match as never) ? v.match : 'quick', year: int(v.year, 2020, 2200),
+    teams, games, round: int(v.round, 0, 3), stage, place: v.place == null ? null : int(v.place, 1, 8),
+  }
+  if (isObj(v.ko)) {
+    const pair = (p: unknown) => (Array.isArray(p) && p.length === 2 && teamIdx(p[0]) !== null && teamIdx(p[1]) !== null ? [p[0], p[1]] : null)
+    const semis = Array.isArray(v.ko.semis) ? v.ko.semis.slice(0, 2).map(pair) : []
+    if (semis.length !== 2 || semis.some((s) => !s)) return null
+    const ko: Record<string, unknown> = { semis }
+    for (const k of ['mySemi', 'myFinal', 'myBronze']) { const i = teamIdx(v.ko[k]); if (i !== null) ko[k] = i }
+    out.ko = ko
+  }
+  return JSON.stringify(out).length <= TEAM_MAX_BYTES ? out : null
+}
+/** Tournaments won: up to six banners { placement 'gold', color #rrggbb|null, team, event, org, year }. */
+export function cleanCups(v: unknown): Record<string, unknown>[] | null {
+  if (!Array.isArray(v)) return null
+  return v.slice(0, 6).filter(isObj).filter((c) => c.placement === 'gold').map((c) => ({
+    placement: 'gold', color: typeof c.color === 'string' && /^#[0-9a-f]{6}$/i.test(c.color) ? c.color : null,
+    team: str(c.team, 16), event: str(c.event, 40), org: str(c.org, 40), year: int(c.year, 2020, 2200),
+  }))
+}
+
 /** A final score: four small whole numbers, a believable volleyball result. */
 export function cleanFinal(v: unknown): RallyFinal | null {
   if (!Array.isArray(v) || v.length !== 4) return null
