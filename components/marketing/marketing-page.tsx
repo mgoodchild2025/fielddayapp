@@ -807,7 +807,7 @@ function ScoreboardPromo() {
   )
 }
 
-// ── Rally Point ───────────────────────────────────────────────────────────────
+// ── KABOOM Volleyball (Rally Point) ───────────────────────────────────────────────────────────
 // The free 3D volleyball game at /rally-point (a static page, see CLAUDE.md), a
 // short strip under the scoreboard promo. Plain <a>: it isn't a Next route.
 
@@ -824,7 +824,7 @@ function RallyPointPromo() {
         />
         <div className="flex-1">
           <p className="text-xs font-semibold uppercase tracking-widest text-emerald-400 mb-2">Free game · plays in your browser</p>
-          <h2 className="text-2xl font-extrabold tracking-tight mb-2">Rally Point: 3D volleyball</h2>
+          <h2 className="text-2xl font-extrabold tracking-tight mb-2">KABOOM Volleyball</h2>
           <p className="text-slate-300 leading-relaxed max-w-xl">
             Between matches? Bump, set and spike on timing against the computer in a full arena.
             No download, no account, and it installs to your home screen to play offline.
@@ -834,7 +834,7 @@ function RallyPointPromo() {
           href="/rally-point"
           className="shrink-0 inline-block px-7 py-3 bg-white/10 hover:bg-white/15 border border-white/15 text-white font-semibold rounded-xl transition-colors"
         >
-          Play Rally Point →
+          Play KABOOM Volleyball →
         </a>
       </div>
     </section>

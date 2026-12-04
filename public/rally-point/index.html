@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en">
-<!-- Rally Point: a 3D arcade volleyball game, served at fielddayapp.ca/rally-point (rewrite in next.config.mjs).
+<!-- KABOOM Volleyball (code name Rally Point): a 3D arcade volleyball game, served at fielddayapp.ca/rally-point (rewrite in next.config.mjs).
      The same page is published as a Claude artifact; this copy adds the doctype, lang and the <base> below so the
      relative models/... paths resolve under /rally-point/. three.js comes pinned from jsDelivr (CSP allows it on these paths only).
      Everything from here down to the <base> tag is hosted-only too: it makes the page an installable app (PWA). -->
@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/rally-point/icons/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Rally Point">
+<meta name="apple-mobile-web-app-title" content="KABOOM">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <script>
   // the offline/fast-start worker (public/rally-point-sw.js); scope '/rally-point' covers this page and its files only
@@ -18,8 +18,8 @@
 <base href="/rally-point/">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Rally Point · Fieldday</title>
-<meta name="description" content="Rally Point: a free 3D arcade volleyball game in your browser. Bump, set and spike on timing against the computer.">
+<title>KABOOM Volleyball · Fieldday</title>
+<meta name="description" content="KABOOM Volleyball: a free 3D arcade volleyball game in your browser. Bump, set and spike on timing against the computer.">
 <meta name="theme-color" content="#070b18">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -483,12 +483,12 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
   <button id="actionBtn" class="touch-only" aria-label="Action"><span id="actionLabel">SERVE</span></button>
 </div>
 
-<div id="stinger" aria-hidden="true"><div class="slab s3"></div><div class="slab s2"></div><div class="slab s1"></div><div class="logo"><b>Rally</b> Point<small>Instant replay</small></div></div>
+<div id="stinger" aria-hidden="true"><div class="slab s3"></div><div class="slab s2"></div><div class="slab s1"></div><div class="logo"><b>KABOOM</b> Volleyball<small>Instant replay</small></div></div>
 <div id="replayBadge" hidden><span class="rec">Replay</span><span id="replayTitle"></span><small>Tap or press Space to skip</small></div>
 <div id="menu" class="overlay" hidden>
   <div class="panel">
     <div class="kicker">Arcade volleyball · 6 on 6 · 5-1 system</div>
-    <h1>Rally <span>Point</span></h1>
+    <h1>KABOOM <span>Volleyball</span></h1>
     <p class="lede">Bump, set and spike on timing. Read the ring, pick your hitter, and put the ball where their defence isn't.</p>
     <div class="hero">
       <button class="play" id="playBtn">Play match<small id="playSum"></small></button>
@@ -1340,7 +1340,7 @@ const ledCanvas = document.createElement('canvas'); ledCanvas.width = 2048; ledC
 const ledTex = new THREE.CanvasTexture(ledCanvas); ledTex.colorSpace = THREE.SRGBColorSpace; ledTex.wrapS = THREE.RepeatWrapping;
 {
   const g = ledCanvas.getContext('2d');
-  const msgs = [['RALLY POINT', '#1fd1a5', '#06131c'], sponsorOf('kaboom'), sponsorOf('orvex'), sponsorOf('vantra'), ['WORLD VOLLEYBALL SERIES', '#ffffff', '#0d2a5c'],
+  const msgs = [['KABOOM VOLLEYBALL', '#1fd1a5', '#06131c'], sponsorOf('kaboom'), sponsorOf('orvex'), sponsorOf('vantra'), ['WORLD VOLLEYBALL SERIES', '#ffffff', '#0d2a5c'],
     sponsorOf('tidewell'), sponsorOf('kaboom'), ['SIDE OUT', '#ffcf3a', '#111318'], sponsorOf('kado'), ['BLOCK PARTY', '#ffffff', '#7a1f2e']];
   let x = 0;
   for (let i = 0; x < 2048; i++) {
@@ -3170,6 +3170,7 @@ function lookAtBall(pl, m, r, c, full) {
 const SPIKE_BOW = { shL: -2.7, shLz: -0.75, elL: -2.05, shR: -2.6, shRz: 0.05, elR: -0.15, twist: -1.0, spine: -0.26, lean: -0.08, headX: -0.5, bodyYaw: -0.42, kneeL: 1.45, kneeR: 1.2, hipL: 0.22, hipR: 0.1 }; // legs bent back behind (a bow through the whole body)
 const SPIKE_WHIP = { shL: -2.74, shLz: -0.08, elL: -0.03, shR: -1.1, shRz: 0.35, elR: -1.3, twist: 0.5, spine: 0.06, lean: 0.12, headX: -0.45, bodyYaw: 0.1, kneeL: 0.12, kneeR: 0.22, hipL: -0.5, hipR: -0.35 }; // legs snap through straight and forward as the arm strikes
 const SPIKE_FOLLOW = { shL: -0.3, shLz: 0.8, elL: -0.2, shR: -0.35, shRz: 0.1, elR: -1.35, twist: 1.0, spine: 0.36, lean: 0.5, headX: 0.35, bodyYaw: 0.45, kneeL: 0.55, kneeR: 0.4, hipL: -0.3, hipR: -0.2 };
+const GUIDE_REACH = 0.7; // the guide arm in the air: reached for this far from the shoulder along the line to the ball — past the palm, so the arm goes straight
 const SPIKE_AT = [0.3, 1.1, 0.2]; // where the ball is met, from the pelvis: forward, up, toward the hitting side — about 0.5 m over and 0.2 m in front of the hitting shoulder at contact (the spike's reach in animateActor)
 function lerpPose(T, A, B, u) { for (const k in B) T[k] = lerp(A[k] ?? B[k], B[k], u); }
 // The hitting hand onto the ball at contact: damped least-squares steps on the hitting arm (shoulder forward,
@@ -3497,6 +3498,17 @@ function animateActor(pl, dt) {
       off.y = clamp(off.y, -0.3, 0.45); const hz = Math.hypot(off.x, off.z); if (hz > 0.35) { off.x *= 0.35 / hz; off.z *= 0.35 / hz; }
       m.g.position.set(pl.pos.x + off.x * bell, (pl.gBaseY ?? m.g.position.y) + off.y * bell, pl.pos.z + off.z * bell);
       if (Math.abs(tc) < 0.045) reachBall(pl, m, r, c, full, P, 1 - Math.abs(tc) / 0.045); // hand on the ball, then let the follow-through go
+    }
+    if (pl.anim.type === 'spikeAir' && pl.jumpY > 0.02) {
+      // the guide arm points at the ball (fitted to match footage): straight, from the shoulder toward the ball, from the
+      // two-arm lift until the whip pulls it down. It used to be held straight up wherever the ball was.
+      const k = now - pl.anim.t0, si = spikeIn(pl), w = smooth01((k - 0.08) / 0.1) * (1 - smooth01((0.13 - si) / 0.07));
+      if (w > 0.01) {
+        m.g.updateMatrixWorld(true);
+        const sh = r.bones['upperarm_' + r.tpl.R].getWorldPosition(new V3()), d = ball.pos.clone().sub(sh);
+        d.y = Math.max(d.y, 0.25 * Math.hypot(d.x, d.z)); // never below a little over level
+        reachBall(pl, m, r, c, full, sh.addScaledVector(d.normalize(), GUIDE_REACH), w, true, 3, 'R');
+      }
     }
   }
   if (HEAD_ON_BALL.has(pl.anim.type) && r.bones.Head && !(pl.fakeUntil && now < pl.fakeUntil) && state !== 'break') lookAtBall(pl, m, r, c, full); // (not a decoy's fake, not a dead ball)
@@ -3892,8 +3904,8 @@ const champPoleMat = new THREE.MeshStandardMaterial({ color: 0xd9dde2, roughness
       }
       g.fillStyle = '#0b2b28'; g.fillRect(x, y(1.5), 512, y(0.7) - y(1.5));
       g.font = 'italic 800 44px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'left';
-      g.fillStyle = '#1fd1a5'; g.fillText('RALLY POINT', x + 30, mid);
-      g.fillStyle = '#ffcf3a'; g.fillText('WORLD SERIES', x + 280, mid);
+      g.fillStyle = '#1fd1a5'; g.fillText('KABOOM', x + 30, mid);
+      g.fillStyle = '#ffcf3a'; g.fillText('WORLD SERIES', x + 200, mid);
     }
     // concourse: warm light behind a rail, people-shaped silhouettes walking past
     const cg = g.createLinearGradient(0, y(4.3), 0, y(2.2)); cg.addColorStop(0, '#2a2117'); cg.addColorStop(1, '#6b5233');
@@ -4132,8 +4144,8 @@ const venue = {};
   }
   // logos painted on the free zone behind both end lines
   const logoTex = canvasTex(1024, 192, (g, w, h) => {
-    g.clearRect(0, 0, w, h); g.font = 'italic 800 150px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = 'rgba(255,255,255,0.9)'; g.fillText('RALLY POINT', w / 2, h / 2 + 6);
+    g.clearRect(0, 0, w, h); g.font = 'italic 800 112px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = 'rgba(255,255,255,0.9)'; g.fillText('KABOOM VOLLEYBALL', w / 2, h / 2 + 6);
   });
   for (const sz of [1, -1]) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 1.16), new THREE.MeshBasicMaterial({ map: logoTex, transparent: true, opacity: 0.32, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
@@ -7189,7 +7201,7 @@ function updateScorebug() {
       : t.kitFlag ? `center / cover no-repeat url(${flagUrl(t.kitFlag)})` // the team's country
       : `linear-gradient(115deg, ${'#' + k.j.toString(16).padStart(6, '0')} 0 55%, ${'#' + (k.t ?? k.s).toString(16).padStart(6, '0')} 55% 100%)`;
   }
-  venue.drawCube?.(home.score, away.score, m.sets > 1 ? `Set ${setNo}` : 'Rally Point');
+  venue.drawCube?.(home.score, away.score, m.sets > 1 ? `Set ${setNo}` : 'KABOOM');
   if (BEACH && BIG_SCREEN) BIG_SCREEN(m.sets > 1 ? `Set ${setNo}` : 'First to ' + m.points); // the big screen behind the near end
   const target = m.sets === 3 && setNo === 3 ? 15 : m.points;
   $('#setLabel').textContent = `${m.sets > 1 ? `Set ${setNo} · to ${target}` : `First to ${target}`} · ${BEACH ? 'Beach' : `Rot ${rotationNo(home)}`}`;
@@ -9610,7 +9622,7 @@ freezeStatics();
         const g = scr.getContext('2d'), w = 640, h = 360;
         const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#0c1830'); gr.addColorStop(1, '#05080f'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
         g.fillStyle = '#ffcf3a'; g.fillRect(0, 0, w, 46); g.fillStyle = '#111318'; g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.font = '900 28px "Montserrat", "Arial Black", sans-serif'; g.fillText('RALLY POINT BEACH OPEN', w / 2, 24);
+        g.font = '900 28px "Montserrat", "Arial Black", sans-serif'; g.fillText('KABOOM BEACH OPEN', w / 2, 24);
         for (const [t, x] of [[home, 160], [away, 480]]) {
           g.fillStyle = hex(kitOf(t).j); g.fillRect(x - 120, 74, 240, 16);
           g.fillStyle = '#ffffff'; g.font = '900 40px "Montserrat", "Arial Black", sans-serif'; g.fillText(boardCode(t), x, 122);
