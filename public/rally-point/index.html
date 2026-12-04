@@ -5454,9 +5454,10 @@ function resolveContact(team, a, q) {
       else if (nBlock === 1) shot = r < 0.1 ? 'cut' : r < 0.17 ? 'roll' : r < 0.24 ? 'tip' : 'hit';
       else shot = r < 0.06 ? 'cut' : 'hit';
     }
-    // the bounce: indoors, tight on the net with nobody up to block, a big hitter can smash it straight down just over the
-    // net so it rockets up off the floor into the crowd (a human: full power, timed perfectly; the computer now and then)
-    const bounceOk = !BEACH && !offNet && Math.abs(from.z) < 1.0 && nBlock === 0 && bounceSpot(from) && (shot === 'hit' || shot === 'cut');
+    // the bounce: indoors, tight on the net, a big hitter can smash it straight down just over the net so it rockets up
+    // off the floor to the rafters (a human: full power, timed perfectly; the computer now and then). A block doesn't stop
+    // it when its hands are below the ball's line (late, early or beaten for height): it goes in right behind them
+    const bounceOk = !BEACH && !offNet && Math.abs(from.z) < 1.0 && bounceSpot(from) && !bounceBlocked(team, from) && (shot === 'hit' || shot === 'cut');
     if (bounceOk && (human ? q === 'perfect' && (a.power ?? 0) >= 0.9 && !a.late && !a.early : q !== 'poor' && Math.random() < 0.3)) shot = 'bounce';
     ball.shot = shot;
   }
@@ -5559,6 +5560,12 @@ function bounceSpot(from) {
   const D = (h * dz) / clear + 0.1; // the distance from the hand to the landing spot, along the court
   const past = Math.max(1.1, D - dz);
   return past <= 4.5 ? past : null;
+}
+// would a block in the air stop a bounce from `from`? The ball's straight line to bounceSpot crosses the net at `y`; any
+// blocker up and in front of it (handHeight within 0.15 m of that line, or above it) gets a hand on it
+function bounceBlocked(team, from) {
+  const d = bounceSpot(from), dz = Math.abs(from.z), y = from.y - (from.y - BALL_R) * dz / (dz + d);
+  return teams[1 - team.idx].players.some((pl) => pl.jumpT0 >= 0 && Math.abs(pl.pos.z) < 1.4 && Math.abs(pl.pos.x - from.x) < 0.9 && handHeight(pl) >= y - 0.15);
 }
 const SHOT_NAME = { roll: 'Roll shot', cut: 'Cut shot', tip: 'Tip', bounce: 'Bounced it!' };
 
@@ -6146,10 +6153,11 @@ function endRally(winner, reason) {
   ball.dv.copy(v);
   if (ball.pos.y <= BALL_R) {
     ball.pos.y = BALL_R; ball.dv.y = Math.abs(v.y) * 0.55; ball.dv.x *= 0.7; ball.dv.z *= 0.7; sfxBounce(); rollSpin(0.8);
-    if (lastAction?.shot === 'bounce' && reason === 'kill') { // the bounce: up toward the roof and on over the end line into the crowd
+    if (lastAction?.shot === 'bounce' && reason === 'kill') { // the bounce, as in match footage: almost straight up to the
+      // rafters (9–11.5 m, about three seconds in the air), drifting on a little the way it was hit, and back down near the net
       const dz = Math.sign(v.z || -teams[lastAction.team].side);
-      ball.dv.set(v.x * 0.5, Math.min(18, Math.abs(v.y) * 0.85), dz * rand(4.5, 6.5)); shake = Math.max(shake, 0.5);
-      cheer = 1.4; crowdReact('oohaah', 1);
+      ball.dv.set(v.x * 0.08 + gauss() * 0.25, rand(BOUNCE_UP[0], BOUNCE_UP[1]), dz * rand(0.5, 1.1)); shake = Math.max(shake, 0.5);
+      cheer = 1.4; crowdReact('oohaah', 1); bounceUp = now;
     }
   }
   bounceOffBoxes(); // flown into a board, the stands, a bench…
@@ -6234,7 +6242,11 @@ function endRally(winner, reason) {
 }
 
 // a replay waits until everything it shows has been recorded (the huddle, the call, the reaction)
-const clipDelay = (c) => Math.max(teams.some((t) => t.huddle) ? 2.4 : 0.95, c.t1 - c.deadT + 0.08);
+// a bounce to the rafters: everyone watches it come back down before the replay and the next serve (`BOUNCE_WATCH` s)
+const BOUNCE_UP = [13.5, 15], BOUNCE_WATCH = 3.4;
+let bounceUp = -9;
+const bounceWatch = () => (bounceUp === deadT0 ? BOUNCE_WATCH : 0);
+const clipDelay = (c) => Math.max(teams.some((t) => t.huddle) ? 2.4 : 0.95, c.t1 - c.deadT + 0.08, bounceWatch());
 function updateDead(dt) {
   ball.dv.y -= G * dt;
   ball.pos.addScaledVector(ball.dv, dt);
@@ -6242,7 +6254,7 @@ function updateDead(dt) {
   bounceOffBoxes();
   if (TUT.on && state === 'dead') { if (now - deadT0 > 1.5) tutNext(); return; }
   if (state === 'dead' && challengeTick()) return; // a challenge on offer or being reviewed
-  if (now - deadT0 > Math.max(teams.some((t) => t.huddle) ? 2.6 : 2.1, pendingClip ? clipDelay(pendingClip) + 0.05 : 0)) {
+  if (now - deadT0 > Math.max(teams.some((t) => t.huddle) ? 2.6 : 2.1, pendingClip ? clipDelay(pendingClip) + 0.05 : 0, bounceWatch() + 0.1)) {
     for (const t of teams) t.huddle = null;
     if (afterDead === 'match') { endMatch(); return; }
     if (afterDead === 'tto') { startBreak('tto'); return; }
@@ -9045,6 +9057,7 @@ function updateCamera(dt) {
   const baseFov = lerp(66, 47, k);
   let shot = 'main';
   if (state === 'serve' && server && !demo) shot = server.team === home ? 'serveNear' : 'serveFar';
+  else if (state === 'dead' && bounceWatch() && now - deadT0 < BOUNCE_WATCH && !reduceMotion) shot = 'sky'; // ride the bounce up and back down
   else if (state === 'dead' && reactActor && now - deadT0 > 0.25 && now - deadT0 < 1.9 && !reduceMotion) shot = 'reaction';
   else if (state === 'rally' && now - skyBall < 6 && ball.pos.y > (director.shot === 'sky' ? 3.6 : 5)) shot = 'sky';
   else if ((state === 'break' || state === 'over') && FIREWORKS && FIREWORKS.watch() && !NET.on) shot = 'fireworks';
@@ -9075,7 +9088,7 @@ function updateCamera(dt) {
     tl = ball.pos.clone(); fov = lerp(56, 24, clamp((ball.pos.y - 5) / 9, 0, 1)); rate = 3.2; // tighten as it climbs so the ball stays readable
     // on the way down, pull back and up to a wide shot behind your end and frame the ball together with the player
     // waiting under it, so you see the team set up and play it (from 16 m down to 5 m it blends all the way)
-    if (velAt(now).y < 0) {
+    if ((state === 'dead' ? ball.dv.y : velAt(now).y) < 0) {
       const u = smooth01((16 - ball.pos.y) / 11);
       const R = act ? new V3(act.P.x, act.P.y, act.P.z) : new V3(ball.pos.x, 1, ball.pos.z);
       const wide = mainPos.clone().add(new V3(0, 1.6, 2.2 * S));
