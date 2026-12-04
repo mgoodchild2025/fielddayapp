@@ -3133,6 +3133,10 @@ const FREE_FOLLOW = [2.55, 0.32]; // a free-ball pass's follow-through: arm angl
 // how long before contact the player shapes up for a touch: 0.45 s, but a setter who has got there puts the hands up
 // SET_EARLY before the ball arrives (fitted to match footage: hands high ~0.6 s before contact, before a jump set's take-off)
 const SET_EARLY = 0.65;
+// the jump serve, fitted to match footage (Germany's #5, ~7:22): off the floor SERVE_TAKE behind the end line and
+// SERVE_BROAD forward through the air — over the line at contact (the ball ~0.3 m in front of the pelvis), down about
+// 0.9 m inside the court
+const SERVE_TAKE = 1.0, SERVE_BROAD = 1.9;
 // landing after a spike / jump serve: down by [0], held to [1], standing by [2] (s after touchdown); knees, hips, lean at
 // the bottom; moving off is held to a walk for LAND_HOLD
 const LAND_DEEP = new Set(['spikeAir', 'swing', 'tip', 'roll', 'serve']), LAND_DEEP_T = [0.12, 0.42, 0.85], LAND_DEEP_POSE = [1.75, -1.35, 0.7], LAND_HOLD = 0.32;
@@ -3161,7 +3165,11 @@ function passStance(T, dig, x = 0, side = 0, ls = 1) {
 }
 const platformArms = (T, world) => { T.shL = T.shR = -(world + T.lean + T.spine); };
 // seconds until this player's spike contact (9 when they aren't about to hit)
-const spikeIn = (pl) => { const a = pl.team.active; return a && a.player === pl && !a.done && a.type === 'spike' && a.tc >= now ? a.tc - now : 9; };
+const spikeIn = (pl) => {
+  const a = pl.team.active;
+  if (a && a.player === pl && !a.done && a.type === 'spike' && a.tc >= now) return a.tc - now;
+  return pl === server && state === 'serve' && serveSeq && serveSeq.type === 'jump' && serveSeq.tContact >= now ? serveSeq.tContact - now : 9; // a jump serve is a spike off a toss
+};
 const setHand = (T, pose, flagFist) => {
   const [l, r] = HAND[pose];
   [T.wfL, T.cuL, T.spL, T.thL] = l; [T.wfR, T.cuR, T.spR, T.thR] = r;
@@ -3508,6 +3516,7 @@ function animateActor(pl, dt) {
     const sa = pl.team.active;
     let P = null, tc = 9;
     if (pl.anim.type === 'spikeAir' && sa && sa.player === pl && sa.type === 'spike' && !sa.done) { P = sa.P; tc = now - sa.tc; }
+    else if (pl.anim.type === 'spikeAir' && pl === server && state === 'serve' && serveSeq && serveSeq.type === 'jump' && serveSeq.toss) { P = tossPos(serveSeq, serveSeq.tContact); tc = now - serveSeq.tContact; } // a jump serve: the same reach to its toss
     else if ((pl.anim.type === 'swing' || pl.anim.type === 'tip' || pl.anim.type === 'roll') && pl.hitP) { P = pl.hitP; tc = now - pl.anim.t0; } // carried on after contact (tips and rolls too), so the body eases back
     if (P && Math.abs(tc) < 0.22) {
       // a hitter meets the ball with a straight arm, high and a little in front of the hitting shoulder (fitted to match
@@ -5860,7 +5869,7 @@ function beginServe(type, p, aimX) {
   const seq = { type, p, aimX };
   if (type === 'jump') {
     seq.tToss = now + 0.1; seq.a0 = now + 0.42; seq.a1 = now + 1.2; seq.tContact = seq.a1 + JUMP_T * 0.92;
-    seq.take = new V3(x, 0, s * (HALF_L + 0.45));
+    seq.take = new V3(x, 0, s * (HALF_L + SERVE_TAKE)); // a broad jump: off the floor about a metre behind the line, through the air to the ball over it
     seq.contact = new V3(x + 0.18 * s, 3.2, s * (HALF_L - 0.2));
     setAnim(server, 'jumpToss');
   } else if (type === 'sky') {
@@ -5935,6 +5944,7 @@ function performServe(p, aimX, type = 'standing', from = null) {
   recContact(server, 'hit', from);
   lastActor = server;
   setAnim(server, type === 'float' ? 'floatHit' : type === 'jump' ? 'swing' : type === 'sky' ? 'skyServe' : 'serve');
+  if (type === 'jump') server.hitP = from.clone(); // the reach carries on through the follow-through, like a spike's
   if (type === 'sky' && !demo) djSay('Skyball!');
   sfxContact(type === 'float' ? 'float' : 'serve', type === 'jump' ? 1.1 : perfect ? 0.95 : 0.7, ball.pos);
   if (BEACH && type === 'jump' && server) sfxGrunt(server, ball.pos, 1);
@@ -6509,7 +6519,7 @@ function updatePlayers(dt) {
     if (state === 'serve' && pl === server && serveSeq && serveSeq.type === 'jump' && pl.jumpT0 < 0 && now >= serveSeq.a0) {
       // jump serve: three-step approach to the line
       if (!serveSeq.from) { serveSeq.from = pl.pos.clone(); pl.appr = { t0: serveSeq.a0, t1: serveSeq.a1 }; setAnim(pl, 'approachRun'); }
-      const u = clamp((now - serveSeq.a0) / (serveSeq.a1 - serveSeq.a0), 0, 1), np = serveSeq.from.clone().lerp(serveSeq.take, Math.pow(u, 1.6));
+      const u = clamp((now - serveSeq.a0) / (serveSeq.a1 - serveSeq.a0), 0, 1), np = serveSeq.from.clone().lerp(serveSeq.take, approachF(u, serveSeq.a1 - serveSeq.a0));
       pl.vel.copy(np).sub(pl.pos).divideScalar(Math.max(dt, 1e-4)); pl.pos.copy(np);
       pose(pl, dt, team);
       continue;
@@ -6573,6 +6583,10 @@ function updatePlayers(dt) {
     if (dv.length() > maxDv) dv.setLength(maxDv);
     pl.vel.add(dv);
     pl.pos.addScaledVector(pl.vel, dt);
+    if (pl.broad) { // a jump server's broad jump: carried forward through the whole flight, into the court
+      if (pl.jumpT0 >= 0) { const b = pl.broad, u = clamp((now - b.t0) / (2 * JUMP_T), 0, 1); pl.pos.x = b.from.x; pl.pos.z = b.from.z + b.dir.z * SERVE_BROAD * u; pl.vel.copy(b.dir).multiplyScalar(SERVE_BROAD / (2 * JUMP_T)); }
+      else pl.broad = null;
+    }
     if (pl.jumpT0 < 0 && (state === 'rally' || state === 'serve' || state === 'dead')) squeakCheck(pl);
     // in the air on a spike, hitters drift into the ball: it should meet the hand just in front of the hitting (right) shoulder
     if (pl.jumpT0 >= 0 && ac && ac.type === 'spike' && ac.player === pl && !ac.done && now < ac.tc) {
@@ -9240,7 +9254,7 @@ function step(dt) {
   if (TUT.on) tutTick();
   if (state === 'serve') {
     if (serveSeq) {
-      if (serveSeq.type === 'jump' && server.jumpT0 < 0 && now >= serveSeq.a1) { startJump(server, 'spike'); server.vel.multiplyScalar(0.3); }
+      if (serveSeq.type === 'jump' && server.jumpT0 < 0 && now >= serveSeq.a1) { startJump(server, 'spike'); server.broad = { t0: now, from: server.pos.clone().setY(0), dir: new V3(0, 0, -teams[servingTeam].side) }; }
       if (now >= serveSeq.tContact) { const q = serveSeq; serveSeq = null; performServe(q.p, q.aimX, q.type, tossPos(q, now)); }
     } else if (remoteOf(server)) {
       const rm = remoteOf(server);
