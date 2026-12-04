@@ -3175,11 +3175,12 @@ function setPose(T, e, dir, air) {
   const sh = -2.78 + 0.18 * L - (back ? 0.42 : -0.08) * X;
   Object.assign(T, { shL: sh, shR: sh, shLz: -0.34 - 0.08 * L + 0.22 * X, shRz: 0.34 + 0.08 * L - 0.22 * X,
     elL: -1.45 - 0.4 * L + 1.4 * X, elR: -1.45 - 0.4 * L + 1.4 * X,
-    lean: -0.04 + 0.06 * L + (back ? -0.24 : 0.06) * X, headX: -0.55 - 0.15 * L + (back ? -0.2 : 0.1) * X });
+    lean: -0.04 + 0.06 * L + (back ? -0.24 : 0.06) * X, headX: -0.55 - 0.15 * L + (back ? -0.2 : 0.1) * X,
+    hrL: SET_HR * (1 - 0.5 * X), hrR: -SET_HR * (1 - 0.5 * X) }); // the elbows out wide, either side of the face
   // the legs stay nearly straight (a deep crouch put the ball far above the head, so the arms had to be straight to
   // reach it — no elbow bend): a little give as the ball comes, then up onto the toes with the push
   if (!air) Object.assign(T, { kneeL: 0.22 + 0.2 * L - 0.2 * X, kneeR: 0.18 + 0.2 * L - 0.16 * X, hipL: -0.18 - 0.14 * L + 0.18 * X, hipR: -0.14 - 0.14 * L + 0.14 * X,
-    ankleL: 0.3 * X, ankleR: 0.3 * X });
+    ankleL: 0.45 * L + 0.3 * X, ankleR: 0.45 * L + 0.3 * X }); // up onto the toes as the ball comes (the feet keep the floor: groundFeet)
 }
 // where a congratulating hand goes: between the two right shoulders (raised for a high five, a little below for fists),
 // or on the teammate's backside (behind the pelvis, a touch low)
@@ -3216,25 +3217,25 @@ function reachBall(pl, m, r, c, full, P, w, air = true, iters = 2, ch = 'L') {
 const _sAx = new V3(), _sM = new V3(), _sD = new V3(), _sQ = new THREE.Quaternion(), _sQ2 = new THREE.Quaternion(), _sMa = new THREE.Matrix4(), _sMb = new THREE.Matrix4();
 function setReach(pl, m, r, c, full) {
   const act = pl.team.active, air = pl.jumpY > 0.02;
-  let C = null, w = 0;
+  let C = null, w = 0, bw = 0;
   if (act && act.player === pl && !act.done && act.P && (act.type === 'set' || (act.type === 'free' && act.h > 2))) {
     const tl = act.tc - now;
     if (tl > 0.45 || tl < -0.05) return false;
     // the window: hands shaped round where the ball will be, a little high, then down with it in the last 0.15 s (the give)
     C = _sM.copy(act.P); C.y += SET_WINDOW_UP * smooth01(clamp(tl / 0.15, 0, 1));
-    w = smooth01(clamp((0.45 - tl) / 0.15, 0, 1));
+    w = smooth01(clamp((0.45 - tl) / 0.15, 0, 1)); bw = smooth01(clamp((0.45 - tl) / 0.3, 0, 1));
     // the set goes up and toward the hitter: the hands are behind the ball from there
     const hit = act.suggested?.pl, fx = hit ? hit.pos.x - pl.pos.x : Math.sin(pl.yaw), fz = hit ? hit.pos.z - pl.pos.z : Math.cos(pl.yaw), fl = Math.hypot(fx, fz) || 1;
     _sD.set(fx / fl * 0.35, 1, fz / fl * 0.35).normalize();
-    pl.setC = C.clone(); pl.setDirV = null;
+    pl.setC = C.clone(); pl.setDirV = null; setPlace(pl, m, r, bw);
   } else if (pl.anim.type === 'set' && pl.setC) {
     const k = now - pl.anim.t0;
-    if (k > 0.4) { pl.setC = null; return false; }
+    if (k > 0.45) { pl.setC = null; return false; }
     if (!pl.setDirV) { const v = velAt(now); pl.setDirV = v.lengthSq() > 1 ? v.normalize() : new V3(0, 1, 0); }
     // the push: out along the ball's path, as far as the arms go
     C = _sM.copy(pl.setC).addScaledVector(pl.setDirV, SET_PUSH * smooth01(k / 0.14));
     _sD.copy(pl.setDirV);
-    w = 1 - smooth01(clamp((k - 0.2) / 0.2, 0, 1));
+    w = 1 - smooth01(clamp((k - 0.2) / 0.2, 0, 1)); bw = 1 - smooth01(clamp((k - 0.2) / 0.25, 0, 1)); setPlace(pl, m, r, bw, true); // (dumps too)
     if (pl.dumpT != null && Math.abs(pl.dumpT - pl.anim.t0) < 0.02) { // a dump: set shape until contact (the disguise), then
       m.g.updateMatrixWorld(true);                                    // the hand nearer the net pushes it over, palm behind it
       const hz = (s) => Math.abs(r.bones['hand_' + r.tpl[s]].getWorldPosition(_cq).z), ch = hz('L') < hz('R') ? 'L' : 'R';
@@ -3314,6 +3315,22 @@ function orientSetHand(r, ch, n, w, side, sgn) {
   hb.updateMatrixWorld(true);
 }
 // fitted by measuring every fingertip against the ball: within ~1.5 cm of its surface, palms ~4 cm off it, thumbs ~5 cm apart
+// the setter meets the ball centred over the face, a little in front of the forehead (fitted to match footage): the body
+// slides (≤ 22 cm, across the floor only — a lift would float the feet, which groundFeet has already put down) so the
+// contact point is SET_AT forward of the head with nothing to either side; held through the push, then back. From the
+// frame's base position, so it never adds up. SET_HR turns the upper arms so the elbows bend out wide.
+const SET_AT = 0.1, SET_HR = 1.4;
+function setPlace(pl, m, r, bw, held) {
+  if (held) { if (pl.setOff) m.g.position.addScaledVector(pl.setOff, bw); return; } // after contact: the slide as it was then (the turn after a set moves the head)
+  if (bw < 0.01 || !pl.setC) { pl.setOff = null; return; }
+  m.g.updateMatrixWorld(true);
+  const y = m.g.rotation.y, H = r.bones.Head.getWorldPosition(new V3());
+  const off = pl.setC.clone().sub(H); off.x -= Math.sin(y) * SET_AT; off.z -= Math.cos(y) * SET_AT; off.y = 0;
+  const hz = Math.hypot(off.x, off.z); if (hz > 0.22) { off.x *= 0.22 / hz; off.z *= 0.22 / hz; }
+  // eased (a jump set's take-off moves the head ~3 cm a frame)
+  if (pl.setOff && now - pl.setOffT < 0.1) pl.setOff.lerp(off, 1 - Math.exp(-25 * (now - pl.setOffT))); else pl.setOff = off;
+  pl.setOffT = now; m.g.position.addScaledVector(pl.setOff, bw);
+}
 const SET_WINDOW_UP = 0.05, SET_PUSH = 0.45, SET_SPLAY = 0.5, SET_PALM_D = 0.17, SET_ROLL = 0.9, SET_ROLL_SIGN = 1;
 // Clips and technique both bend the knees with their own idea of leg length, so measure where the soles really are
 // and stand the body on the floor whenever the player isn't jumping or diving.
@@ -6546,7 +6563,7 @@ const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 function pose(pl, dt, team) {
   const m = pl.mesh;
   const T = { lean: 0, twist: 0, spine: 0, hipL: 0, hipLz: 0, kneeL: 0.08, hipR: 0, hipRz: 0, kneeR: 0.08,
-    shL: -0.08, shLz: -0.1, elL: -0.25, shR: -0.08, shRz: 0.1, elR: -0.25, headX: 0, headY: 0, bodyYaw: 0, ankleL: 0, ankleR: 0, prot: 0 };
+    shL: -0.08, shLz: -0.1, elL: -0.25, shR: -0.08, shRz: 0.1, elR: -0.25, headX: 0, headY: 0, bodyYaw: 0, ankleL: 0, ankleR: 0, prot: 0, hrL: 0, hrR: 0 };
   let rate = 11, pyOverride = null;
   // locomotion: stride follows speed, split into running (forward/back) and side shuffles
   const sp = Math.hypot(pl.vel.x, pl.vel.z), a = Math.min(1, sp / 5);
