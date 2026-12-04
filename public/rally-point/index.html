@@ -78,7 +78,28 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .sb-pts.bump { animation: sbBump .5s cubic-bezier(.2,.9,.2,1); }
 @keyframes sbBump { 0% { filter: brightness(1.8); transform: scale(1.12); } 100% { filter: none; transform: none; } }
 .sb-info { grid-column: 1 / -1; justify-self: start; margin-left: 34px; padding: 3px 12px; background: rgba(9,13,30,.88); color: var(--muted); font-size: 12px; letter-spacing: .14em; clip-path: polygon(0 0, 100% 0, 94% 100%, 0 100%); }
+/* momentum (MOMO): a bar under the score in the colour of the side the match is running for */
+.sb-momo { grid-column: 1 / -1; justify-self: stretch; margin-left: 34px; height: 14px; position: relative; background: rgba(9,13,30,.82); overflow: hidden; transition: opacity .4s; }
+.sb-momo i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; transition: width .6s cubic-bezier(.2,.9,.2,1), background-color .4s; }
+.sb-momo b { position: relative; display: block; padding-left: 8px; font-size: 10px; line-height: 14px; letter-spacing: .16em; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.8); }
+.sb-momo.off { opacity: 0; }
+.sb-wind { grid-column: 1 / -1; justify-self: start; margin-left: 34px; display: flex; align-items: center; gap: 6px; padding: 1px 8px 1px 4px; background: rgba(9,13,30,.82); font-size: 10px; letter-spacing: .12em; color: #fff; line-height: 16px; }
+.sb-wind i { display: inline-block; font-style: normal; font-size: 12px; color: #7fd8ff; transition: transform .6s; }
+.sb-wind[hidden] { display: none; }
 @media (max-width: 560px) { #scorebug { transform: scale(.8); } }
+/* between sets: the broadcast stats card (SET_CARD) */
+#setCard { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -38%); min-width: min(320px, 88vw); padding: 12px 18px 14px; background: rgba(9,13,30,.92);
+  border-top: 4px solid var(--gold); font-family: var(--display); text-transform: uppercase; color: #fff; filter: drop-shadow(0 10px 24px rgba(0,0,0,.55)); animation: scIn .45s cubic-bezier(.2,.9,.2,1); pointer-events: none; }
+@keyframes scIn { from { opacity: 0; transform: translate(-50%, -30%); } }
+#setCard .sc-kick { font-size: 12px; letter-spacing: .2em; color: var(--gold); text-align: center; }
+#setCard .sc-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; margin: 6px 0 8px; font-weight: 800; }
+#setCard .sc-head span { font-size: 15px; letter-spacing: .06em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#setCard .sc-head span:last-child { text-align: right; }
+#setCard .sc-head b { font-size: 30px; font-variant-numeric: tabular-nums; }
+#setCard .sc-row { display: grid; grid-template-columns: 3em 1fr 3em; align-items: center; padding: 4px 0; border-top: 1px solid rgba(255,255,255,.1); font-size: 14px; }
+#setCard .sc-row span { text-align: center; color: var(--muted); letter-spacing: .12em; font-size: 12px; }
+#setCard .sc-row b { font-size: 19px; font-variant-numeric: tabular-nums; }
+#setCard .sc-row b:last-child { text-align: right; }
 /* replay stinger: brand slabs sweep across the screen, the logo plate flashes, then they sweep off */
 #stinger { position: fixed; inset: 0; pointer-events: none; z-index: 30; overflow: hidden; visibility: hidden; }
 #stinger.go { visibility: visible; }
@@ -423,6 +444,32 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
 .stat { background: rgba(255,255,255,.05); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
 .stat b { display: block; font-family: var(--display); font-size: 30px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
 .stat span { font-size: 12px; color: var(--muted); }
+.tour-next { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: rgba(255,168,0,.08); }
+.tour-next b { font-family: var(--display); font-size: 22px; font-weight: 800; letter-spacing: .04em; display: block; line-height: 1.1; }
+.tour-next small { color: var(--muted); font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
+.tour-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 640px) { .tour-grid { grid-template-columns: 1fr; } }
+.tour-tbl { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.tour-tbl caption { text-align: left; font-family: var(--display); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-size: 12px; padding-bottom: 4px; }
+.tour-tbl td, .tour-tbl th { padding: 5px 6px; border-bottom: 1px solid var(--line); text-align: right; }
+.tour-tbl th { font-size: 11px; color: var(--muted); font-weight: 600; }
+.tour-tbl td:first-child, .tour-tbl th:first-child { text-align: left; }
+.tour-tbl tr.you td { color: var(--home); font-weight: 700; }
+.tour-tbl tr.thru td:first-child::after { content: ' ✓'; color: #4ad991; }
+.tour-team { display: inline-flex; align-items: center; gap: 6px; }
+.tour-team img { width: 21px; height: 14px; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
+.tour-team .sw { width: 14px; height: 14px; border-radius: 3px; display: inline-block; }
+.tour-ko { display: grid; gap: 6px; font-size: 14px; }
+.tour-ko div { display: flex; justify-content: space-between; gap: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: rgba(255,255,255,.03); }
+.tour-ko em { font-style: normal; color: var(--muted); font-size: 12px; letter-spacing: .1em; text-transform: uppercase; min-width: 62px; }
+.podium { display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: end; gap: 6px; text-align: center; }
+.podium div { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.podium i { display: block; width: 100%; border-radius: 8px 8px 0 0; font-style: normal; font-family: var(--display); font-weight: 800; font-size: 28px; color: #111318; padding-top: 6px; }
+.podium .p1 i { height: 96px; background: linear-gradient(#ffe08a, #d9a521); }
+.podium .p2 i { height: 70px; background: linear-gradient(#eef1f5, #a9b1bd); }
+.podium .p3 i { height: 52px; background: linear-gradient(#f1c8a0, #b87333); }
+.podium .tour-team { font-weight: 700; font-size: 13px; flex-direction: column; }
+.podium .tour-team img { width: 36px; height: 24px; }
 .final { font-family: var(--display); font-weight: 700; font-size: 22px; letter-spacing: .06em; color: var(--muted); }
 #replayBadge {
   position: fixed; left: calc(16px + env(safe-area-inset-left, 0px)); top: calc(max(12vh, 112px) + env(safe-area-inset-top, 0px)); display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
@@ -457,6 +504,8 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
     <div class="sb-row home"><span class="sb-chev"></span><span class="sb-flag"></span><span class="sb-code">You</span><span class="sb-serve" id="homeServe"></span><span class="sb-sets" id="homeSets">0</span><span class="sb-pts" id="homePts">0</span></div>
     <div class="sb-row away"><span class="sb-chev"></span><span class="sb-flag"></span><span class="sb-code">CPU</span><span class="sb-serve" id="awayServe"></span><span class="sb-sets" id="awaySets">0</span><span class="sb-pts" id="awayPts">0</span></div>
     <div class="sb-info" id="setLabel">Set 1</div>
+    <div class="sb-momo off" id="momo" aria-hidden="true"><i></i><b></b></div>
+    <div class="sb-wind" id="wind" hidden title="Wind"><i>➤</i><b></b></div>
   </div>
   <button id="pauseBtn" aria-label="Pause">II</button>
   <button id="chatBtn" aria-label="Chat" hidden>💬</button>
@@ -465,6 +514,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
   <div id="chatFeed" aria-live="polite"></div>
   <div id="callout" role="status" aria-live="polite"></div>
   <div id="feedback"></div>
+  <div id="setCard" hidden aria-live="polite"></div>
   <div id="tip" hidden></div>
   <div id="tutCard" hidden role="region" aria-label="Learn to play">
     <div class="tut-top"><span class="tut-step" id="tutStep"></span><button type="button" id="tutSkip">Skip</button><button type="button" id="tutExit">Exit</button></div>
@@ -493,6 +543,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
     <div class="hero">
       <button class="play" id="playBtn">Play match<small id="playSum"></small></button>
       <button class="ghost" id="netBtn" hidden>Play online</button>
+      <button class="ghost" id="tourBtn">Tournament<small id="tourSum">8 nations · pools · finals</small></button>
       <button class="ghost" id="learnBtn">Learn &amp; practise<small>lessons · skill drills</small></button>
     </div>
     <p class="install-hint" id="netNote" hidden></p>
@@ -710,9 +761,19 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
     <h2 id="endTitle">You win</h2>
     <div class="final" id="endScore"></div>
     <div class="stats" id="endStats"></div>
+    <div class="opt" id="endMvp" hidden></div>
     <div class="opt" id="endMine" hidden></div>
     <p class="net-status" id="endAcct" role="status" aria-live="polite" hidden></p>
     <div class="actions"><button class="play" id="againBtn">Rematch</button><button class="ghost" id="reelBtn" hidden>Watch highlights</button><button class="ghost" id="menuBtn">Menu</button></div>
+  </div>
+</div>
+
+<div id="tourMenu" class="overlay" hidden>
+  <div class="panel">
+    <div class="kicker" id="tourKicker">Tournament</div>
+    <h2 id="tourTitle">KABOOM Cup</h2>
+    <div id="tourBody"></div>
+    <div class="actions"><button class="play" id="tourGo">Play</button><button class="ghost" id="tourNew">New tournament</button><button class="ghost" id="tourBack">Back</button></div>
   </div>
 </div>
 
@@ -825,6 +886,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
+const TOUR = { live: null, t: store.get('rallypoint-tour', null), confirmNew: 0 }; // the tournament (see TOUR_NATIONS)
 const settings = Object.assign({ court: 'indoor', tod: 'day', gfx: 'auto', diff: 'normal', match: 'quick', squad: 'mixed', assist: true, sound: true, zoom: true, replays: true, serveType: 'float', hints: true, pracLevel: 'easy', pracHelp: true }, store.get('rallypoint-settings', {}));
 // volume of each kind of sound, 0..1 (the Sound screen); merged so older saved settings pick up new channels
 settings.vol = Object.assign({ master: 1, fx: 1, crowd: 1, whistle: 1, music: 1, voice: 1, ocean: 1 }, settings.vol || {});
@@ -3753,6 +3815,7 @@ function swapSub(team, ss, on, quiet) {
   const r2 = officials.find((o) => o.role === 'r2'); officialCue(r2, 'whistle', 0); officialCue(r2, 'sigSub', 0.45);
   window.__rp?.log.push('sub:' + (on ? 'on' : 'off'));
   if (!demo) feedback(on ? `Serving sub · ${teamName(team)}` : 'Sub back off', team.idx === 0 ? 'c-home' : 'c-away');
+  if (on) paSay(`Substitution, ${spokenName(teamName(team))}. Number ${numOf(team, pl.idx)}.`);
 }
 const LIB_WALK = { inX: 4.8, inZ: 5.2, speed: 1.5 };
 function updateLibero(team) {
@@ -4110,7 +4173,7 @@ const champPoleMat = new THREE.MeshStandardMaterial({ color: 0xd9dde2, roughness
     inward(5.2, 1.3, basic(mural), new V3(T.x0 + L * 0.42, 1.55, z0 - T.hw + 0.01), 0);
     const toCourt = canvasTex(1024, 128, (g, w, h) => {
       g.fillStyle = '#0d0f14'; g.fillRect(0, 0, w, h); g.font = '800 82px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textBaseline = 'middle'; g.fillStyle = '#ffffff';
-      g.textAlign = 'left'; g.fillText('COURT  →', 40, h / 2 + 4); g.fillStyle = KABOOM_ORANGE; g.textAlign = 'right'; g.fillText('PLAY HARD · PLAY TOGETHER', w - 40, h / 2 + 4);
+      g.textAlign = 'left'; g.fillText('COURT  →', 40, h / 2 + 4); g.fillStyle = KABOOM_ORANGE; g.textAlign = 'right'; g.fillText('PLAY TOGETHER', w - 40, h / 2 + 4);
     });
     inward(4.6, 0.58, basic(toCourt), new V3(T.x0 + L * 0.6, 1.75, z0 + T.hw - 0.01), Math.PI);
     // the locker room: x1 → x1 + LR.d, open lockers with a jersey hanging in each round three walls, two benches, the logo on the floor
@@ -5286,6 +5349,30 @@ let lastTeam = 0, touches = 0, lastPlayer = null, serveInFlight = false, lastAct
 let deadT0 = 0, afterDead = null, humanPlayer = null;
 let charging = false, chargeT0 = 0, aiServeAt = 0;
 let timeScale = 1, slowUntil = 0, shake = 0, cheer = 0.2;
+// Momentum (MOMO, `momo`: + = running home's way): each point pushes it toward the winner (an ace or a stuff block
+// more), older points fade (decay), and a timeout takes most of it away. The side it's running against feels it: more
+// serve errors (press) and a worse first pass (pass). The home crowd rides it: loud while the visitors serve into a home
+// run, and louder after the points. The computer's coach is quicker to stop a run against it (ice).
+const MOMO = { point: 0.17, big: 0.08, decay: 0.86, timeout: 0.35, press: 0.45, pass: 0.07, crowd: 0.32, show: 0.15, ice: 0.55 };
+let momo = 0;
+// Beach wind (BREEZE): each beach match gets a breeze (calm a quarter of the time, else up to `max` m/s from any direction,
+// shifting a little each set). It pushes serves — `k` m/s² of drift per m/s of wind; a float, which has no spin to hold
+// its line, `float` times as much, and the skyball, four seconds up, `sky` — and the computer allows for `ai` of it.
+// Shown as an arrow on the scorebug, turned to your camera. Teams already switch ends every set, so the wind is with
+// each side in turn; there are no extra mid-set switches. Not indoors, online or in lessons.
+const BREEZE = { max: 5.5, calm: 0.25, k: 0.11, float: 2.4, sky: 0.4, ai: 0.6, shift: 0.35 };
+const wind = new V3();
+function rollWind(fresh) {
+  if (!BEACH || NET.on || TUT.on) { wind.set(0, 0, 0); return; }
+  if (fresh) { if (Math.random() < BREEZE.calm) { wind.set(0, 0, 0); return; } const a = rand(0, Math.PI * 2), sp = rand(1.5, BREEZE.max); wind.set(Math.cos(a) * sp, 0, Math.sin(a) * sp); return; }
+  if (wind.lengthSq() < 0.01) return;
+  const sp = clamp(wind.length() + gauss() * 0.6, 1, BREEZE.max), a = Math.atan2(wind.z, wind.x) + gauss() * BREEZE.shift;
+  wind.set(Math.cos(a) * sp, 0, Math.sin(a) * sp);
+}
+// the palms and flags lean with it (their sway shader's direction; its length is how far they lean)
+function windSway() { const sp = wind.length(); if (sp < 0.3) WIND_DIR.value.set(0.35, 0, 1).normalize(); else WIND_DIR.value.copy(wind).multiplyScalar((0.7 + sp / BREEZE.max * 0.7) / sp); }
+const windAcc = (type) => wind.clone().multiplyScalar(BREEZE.k * (type === 'float' ? BREEZE.float : type === 'sky' ? BREEZE.sky : 1));
+const momoOf = (team) => (team.idx === 0 ? momo : -momo);
 let stats; const plStats = new Map(); // `${team}:${idx}` → { aces, kills, blocks, perfects }
 const plStat = (pl) => { const k = `${pl.team.idx}:${pl.idx}`; let o = plStats.get(k); if (!o) plStats.set(k, (o = { aces: 0, kills: 0, blocks: 0, perfects: 0 })); return o; };
 const tipSeen = { pass: 0, set: 0, spike: 0, block: 0, serve: 0, free: 0 };
@@ -5337,7 +5424,7 @@ const tutAutoServe = () => TUT.on && lesson() !== 'serve' && lesson() !== 'point
 let lastMiss = null, lastServeP = null, lastServeType = null, lastServeCurve = 0, touchNo = 0;
 const noteMiss = (why) => { lastMiss = { t: now, why }; };
 const ball = { p0: new V3(), v0: new V3(), t0: 0, pos: new V3(0, 1, 0), dv: new V3(), inPlay: false, spinAxis: new V3(1, 0, 0), spin: 0, acc: new V3() };
-const diff = () => (TUT.on ? DIFF[TUT.mode === 'practice' ? TUT.level : 'easy'] : DIFF[settings.diff]);
+const diff = () => (TUT.on ? DIFF[TUT.mode === 'practice' ? TUT.level : 'easy'] : DIFF[TOUR.live ? TOUR.live.lvl : settings.diff]);
 const W = () => (demo ? 1 : !TUT.on ? diff().window : TUT.mode === 'practice' ? diff().window : DIFF.easy.window * (lesson() === 'point' ? 1 : 1 + 0.3 * TUT.help)); // the lessons widen it after misses
 const isHuman = (pl) => !demo && (pl === humanPlayer || !!remoteOf(pl));
 // Play as one player (settings.playAs = a roster index, null = the whole team): control stays on that player; teammates
@@ -5782,6 +5869,7 @@ function quality(team, a) {
     if (lastAction.type === 'serve' && lastAction.perfect) r += 0.15;
     if (lastAction.type === 'serve' && lastAction.serve === 'float') r += 0.08;
     if (lastAction.type === 'serve' && lastAction.serve === 'jump') r += 0.05;
+    if (!TUT.on) r += MOMO.pass * Math.max(0, -momoOf(team)); // passing against the run
     // a serve the passer has to move for, or one that splits two passers (who takes it?), is passed worse (SR_MOVE)
     if (lastAction.type === 'serve' && a.player.rcvFrom) {
       r += SR_MOVE[0] * Math.max(0, hdist(a.player.rcvFrom, a.P) - SR_MOVE[1]);
@@ -6409,6 +6497,7 @@ function startServe() {
   for (const t of teams) t.signals = null;
   if (BEACH && !TUT.on) { const bl = team.players.find((p) => roleOf(p) === 'BLK'); if (bl) team.signals = { pl: bl !== server ? bl : null, left: pickSignal(), right: pickSignal(), t0: now + 0.3, t1: now + 1.75 }; }
   aiServeAt = now + (serveRoutine ? serveRoutine.dur + rand(0.35, 0.8) : rand(1.3, 2.0));
+  if (setCardUntil) aiServeAt = Math.max(aiServeAt, setCardUntil + 0.3); // the set card first
   officialsOnServe();
   if (!demo && youServe()) humanPlayer = server;
 }
@@ -6450,6 +6539,7 @@ function routineBall(pl, held) {
 }
 // Toss, (approach and jump), then the hit at the planned contact point.
 function beginServe(type, p, aimX) {
+  if (setCardUntil) hideSetCard();
   const s = teams[servingTeam].side, x = server.pos.x;
   const seq = { type, p, aimX };
   if (type === 'jump') {
@@ -6515,6 +6605,14 @@ function performServe(p, aimX, type = 'standing', from = null) {
   } else {
     v = launchApex(from, to, perfect ? 3.45 : 3.75 + rand(0, 0.3));
   }
+  if (wind.lengthSq() > 0.01) { // the breeze: a steady push for the whole flight; the computer aims off for most of it
+    const wa = windAcc(type);
+    if (!youServe() || demo) {
+      const T = Math.hypot(to.x - from.x, to.z - from.z) / Math.max(1, Math.hypot(v.x, v.z)), aimTo = to.clone().addScaledVector(wa, -BREEZE.ai * 0.5 * T * T);
+      v = spinAcc ? launchSpin(from, aimTo, T, spinAcc) : type === 'sky' ? launchApex(from, aimTo, v.y * v.y / (2 * G) + from.y) : v.add(new V3(aimTo.x - to.x, 0, aimTo.z - to.z).divideScalar(T));
+    }
+    spinAcc = (spinAcc || new V3()).add(wa);
+  }
   setBall(from, v, spinAcc);
   for (const p of teams[1 - servingTeam].players) p.rcvFrom = p.pos.clone(); // quality: SR_MOVE
   if (type === 'jump') {
@@ -6553,7 +6651,8 @@ function aiServe() {
   if (TUT.on && lesson() !== 'point') { const t = server.serveType || 'standing'; beginServe(t, (t === 'jump' ? 0.75 : 0.72) + gauss() * 0.015, rand(-2.4, 2.4)); return; } // lessons and drills: a steady serve, in
 
   const type = server.serveType;
-  const err = (demo ? 0.07 : servingTeam === 1 ? diff().serveErr : 0.07) * (type === 'jump' ? 1.35 : type === 'float' ? 1.1 : type === 'sky' ? 0.8 : 0.9) * (server.subOn ? COACH.subErr : 1);
+  const err = (demo ? 0.07 : servingTeam === 1 ? diff().serveErr : 0.07) * (type === 'jump' ? 1.35 : type === 'float' ? 1.1 : type === 'sky' ? 0.8 : 0.9) * (server.subOn ? COACH.subErr : 1)
+    * (1 + MOMO.press * Math.max(0, -momoOf(teams[servingTeam]))); // serving into the other side's run
   let p = (type === 'jump' ? 0.75 : 0.73) + gauss() * err;
   if (Math.random() < 0.04) p += (Math.random() < 0.5 ? -1 : 1) * 0.25;
   const aim = serveAim(type);
@@ -6823,6 +6922,7 @@ function endRally(winner, reason) {
   crowdPoint(winner, reason);
   if (Math.random() < 0.12) waveT0 = performance.now() / 1000 + 0.8;
   if (winner !== servingTeam) { servingTeam = winner; rotate(W_); serveRun = 0; } else serveRun++;
+  momo = clamp(momo * MOMO.decay + (winner === 0 ? 1 : -1) * (MOMO.point + (reason === 'ace' || reason === 'stuff' ? MOMO.big : 0)), -1, 1);
   afterDead = null;
   const m = MATCH[settings.match];
   const target = demo ? 99 : (m.sets === 3 && setNo === 3 ? 15 : BEACH && settings.match === 'full' ? 21 : m.points);
@@ -6838,7 +6938,8 @@ function endRally(winner, reason) {
   // icing the server: the side about to receive stops a hot server, or calls one in a tight finish
   if (!BEACH && !demo && !TUT.on && !NET.on && !afterDead && toAvail(1 - servingTeam)) {
     const rc = 1 - servingTeam, mx = Math.max(home.score, away.score), tight = mx >= target - COACH.late && Math.abs(home.score - away.score) <= 2;
-    if ((serveRun >= 2 && home.score + away.score >= COACH.iceFrom && Math.random() < COACH.ice) || (tight && Math.random() < COACH.tight)) {
+    if ((serveRun >= 2 && home.score + away.score >= COACH.iceFrom && Math.random() < COACH.ice) || (tight && Math.random() < COACH.tight)
+      || (momoOf(teams[rc]) < -MOMO.ice && Math.random() < COACH.ice)) {
       afterDead = 'timeout'; timeoutTeam = rc; useTimeout(rc); pointRun = [0, 0];
       window.__rp?.log.push('to:' + (serveRun >= 2 ? 'ice' : 'tight'));
     }
@@ -6847,6 +6948,15 @@ function endRally(winner, reason) {
   if (BEACH && !demo && !afterDead && ttoSet !== setNo && home.score + away.score === target) { afterDead = 'tto'; ttoSet = setNo; }
   if (demo && W_.score >= 15) { home.score = away.score = 0; freshLegs(); }
   if (!demo) { const call = pick(DJ_LINES[reason] || DJ_LINES.point); djSay(afterDead === 'match' ? 'Game, set and match!' : afterDead === 'set' ? call + " That's the set!" : call, !!afterDead); }
+  if (!BEACH && !demo) { // the PA: the play by name, then what's at stake
+    const by = lastActor && lastActor.team.idx === winner ? lastActor : null;
+    const play = !by ? '' : reason === 'ace' ? `Ace, ${paWho(by)}.` : reason === 'stuff' ? `Stuff block, ${paWho(by)}!` : ['kill', 'tooled', 'tip'].includes(reason) && (reason !== 'kill' || Math.random() < 0.6) ? `Kill, ${paWho(by)}.` : '';
+    const L2 = teams[1 - winner], need = Math.ceil(m.sets / 2);
+    const atStake = afterDead ? '' : [W_, L2].find((t) => t.score >= target - 1 && t.score > teams[1 - t.idx].score);
+    const stake = afterDead === 'match' ? `Game, set and match, ${spokenName(teamName(W_))}!` : afterDead === 'set' ? `That's the set, ${spokenName(teamName(W_))}.`
+      : atStake ? (atStake.sets === need - 1 ? `Match point, ${spokenName(teamName(atStake))}.` : `Set point, ${spokenName(teamName(atStake))}.`) : '';
+    if (play || stake) paSay([play, stake].filter(Boolean).join(' '), !!stake);
+  }
   updateScorebug();
 }
 
@@ -6870,7 +6980,8 @@ function updateDead(dt) {
     if (afterDead === 'timeout') { startBreak('timeout'); return; }
     if (afterDead === 'set') {
       if (FIREWORKS && !demo) FIREWORKS.salvo(6); // a set won under the lights
-      setNo++; home.score = away.score = 0; firstServer = 1 - firstServer; servingTeam = firstServer; pointRun = [0, 0]; serveRun = 0; subsOff(); freshLegs(); resetChallenges();
+      if (!demo && !NET.on) showSetCard(setNo, home.score, away.score);
+      setNo++; rollWind(false); windSway(); home.score = away.score = 0; firstServer = 1 - firstServer; servingTeam = firstServer; pointRun = [0, 0]; serveRun = 0; subsOff(); freshLegs(); resetChallenges();
       if (BEACH && !demo) { startBreak(); return; } // a rest in the shade first (ends switch there)
       if (!demo) setEnds(true); // a new set: the teams switch ends
       callout(`Set ${setNo}`, 'c-gold', `${home.sets}–${away.sets}`);
@@ -6918,13 +7029,43 @@ function huddleSpots(team) {
 }
 // kind 'set' (between sets) or 'tto' (the technical timeout halfway through a set: a drink, a wipe with the towel,
 // and both pairs come back out at the other end)
+// Between sets: a broadcast stats card for the set just played (SET_CARD: kills, aces, blocks, errors and perfect touches
+// each side, from `stats` less the snapshot at the set's start). Indoors the next set's first serve waits for it; a serve
+// of yours, or the time running out, takes it away. On the sand it sits over the chairs in the set break.
+const SET_CARD = { show: 6 };
+let setBase = null, setCardUntil = 0;
+function setSnapshot() { setBase = stats.map((o) => ({ ...o })); }
+function showSetCard(no, h, a) {
+  const el = $('#setCard'), d = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  el.replaceChildren(d('div', 'sc-kick', `End of set ${no}`));
+  const head = d('div', 'sc-head'); head.append(d('span', 'c-home', boardName(home)), d('b', null, `${h}–${a}`), d('span', 'c-away', boardName(away))); el.append(head);
+  for (const [k, lab] of [['kills', 'Kills'], ['aces', 'Aces'], ['blocks', 'Blocks'], ['errors', 'Errors'], ['perfects', 'Perfect touches']]) {
+    const v = (t) => stats[t][k] - (setBase ? setBase[t][k] : 0), r = d('div', 'sc-row'); r.append(d('b', null, v(0)), d('span', null, lab), d('b', null, v(1))); el.append(r);
+  }
+  el.hidden = false; setCardUntil = now + SET_CARD.show; setSnapshot();
+}
+function hideSetCard() { $('#setCard').hidden = true; setCardUntil = 0; }
+// The match's MVP (MVP): kills, aces and blocks (and a little for perfect touches) from each player's numbers, with a
+// lift for the winners. Before the end screen the camera closes in on them celebrating, named in a callout.
+const MVP = { show: 3.6, min: 3 };
+let mvpShot = null;
+function pickMvp(won) {
+  let best = null, bs = MVP.min;
+  for (const t of teams) for (const pl of t.players) {
+    const o = plStats.get(`${t.idx}:${pl.idx}`); if (!o) continue;
+    const sc = o.kills + 1.5 * o.aces + 1.5 * o.blocks + 0.3 * o.perfects + ((t.idx === 0) === won ? 2 : 0);
+    if (sc > bs) { bs = sc; best = { pl, o }; }
+  }
+  return best;
+}
 function startBreak(kind = 'set') {
   breakKind = kind; state = 'break'; breakEnd = now + (kind === 'tto' ? 13 : kind === 'timeout' ? 14 : BREAK_S);
   if (kind !== 'set') freshLegs(FATIGUE.rest); // a breather
+  momo *= MOMO.timeout; updateScorebug(); // a timeout (or a set break) takes the heat out of a run
   if (kind === 'set') setEnds(true); // the set is over: they come back out at the other end
   for (const t of teams) { t.active = null; t.blockPlan = null; t.huddle = null; t.formation = serveFormation(t); const huddle = kind === 'timeout' && !BEACH ? huddleSpots(t) : null; t.players.forEach((pl, j) => { pl.rest = huddle ? huddle[j] : BEACH_SEATS[t.idx][j]; pl.decoy = null; if (pl.jumpT0 < 0 && pl.anim.type !== 'dive') setAnim(pl, 'idle'); }); }
   if (kind === 'tto') { callout('Technical timeout', 'c-gold', `${home.score}–${away.score} · tap to skip`); djSay('Technical timeout! Grab some water.', true); }
-  else if (kind === 'timeout') callout(`Timeout · ${teamName(teams[timeoutTeam])}`, timeoutTeam === 0 ? 'c-home' : 'c-away', `${home.score}–${away.score} · tap to skip`);
+  else if (kind === 'timeout') { callout(`Timeout · ${teamName(teams[timeoutTeam])}`, timeoutTeam === 0 ? 'c-home' : 'c-away', `${home.score}–${away.score} · tap to skip`); paSay(`Timeout, ${spokenName(teamName(teams[timeoutTeam]))}.`, true); }
   else callout('Set break', 'c-gold', `${home.sets}–${away.sets} · then switch ends · tap to skip`);
   updateScorebug();
 }
@@ -6941,7 +7082,7 @@ function endBreak(skip) {
   placeTeams(!!skip || teams.some((t) => t.players.some((pl) => pl.pos.z * t.side < 0.2))); // anyone still walking round is put on their end
   if (breakKind === 'tto') { callout('Back to it', 'c-gold', `${home.score}–${away.score}`); djSay('And we are back!', true); }
   else if (breakKind === 'timeout') callout('Back to it', 'c-gold', `${home.score}–${away.score}`);
-  else { callout(`Set ${setNo}`, 'c-gold', `${home.sets}–${away.sets}`); djSay(`Here we go, set ${setNo === 3 ? 'three' : 'two'}!`, true); }
+  else { callout(`Set ${setNo}`, 'c-gold', `${home.sets}–${away.sets}`); djSay(`Here we go, set ${setNo === 3 ? 'three' : 'two'}!`, true); paSay(`Set ${['one', 'two', 'three', 'four', 'five'][setNo - 1] || setNo}.`, true); }
   startServe();
 }
 // a water bottle in the right hand, built with the player (in the bind pose) and shown while they sit
@@ -7043,16 +7184,46 @@ const IN_INTRO = { end: 20, spiral: 9.6, hold: 0.7, cube: new V3(0, 14.2, 0), lo
 // [time, x, height, z from the tunnel's line] through the locker room, the door (x1), the hallway and the mouth (x0)
 const IN_KEYS = [[0, 31.8, 1.75, 2.2], [1.6, 29.6, 1.55, 1.0], [3.0, 27.3, 1.45, 0.15], [3.9, 25.2, 1.45, 0], [5.6, 18.4, 1.5, 0],
   [7.1, 12.6, 1.6, 0], [7.7, 10.2, 1.8, -0.1], [8.6, 8.1, 3.2, -1.3], [9.6, 6.0, 6.5, -3.7]];
-let inCurve = null, inCheered = false, inCalled = false;
+let inCurve = null, inCheered = false, inCalled = false, inSaid = 0;
+// The home team runs out of the tunnel ahead of the drone (RUN_OUT): they wait in the hallway in two files facing the
+// court while the doors open, set off together as the drone comes through the doors, and each jogs from the mouth to
+// their own spot for the first serve (where startServe put them), easing in and turning to face the net.
+const RUN_OUT = { t0: 3.6, v: 4.3, first: 15.6, gap: 1.3, lane: 0.42, mouth: 9.4 };
 function startIndoorIntro() {
   startServe(); // everyone in place, the server on the end line with the ball...
   officialQueue.length = 0; aiServeAt = Infinity; serveRoutine = null; setAnim(server, 'idle'); // ...but nobody serves yet
-  state = 'intro'; introT0 = now; introPhase = -1; introList = []; inCheered = inCalled = false;
+  state = 'intro'; introT0 = now; introPhase = -1; introList = []; inCheered = inCalled = false; inSaid = 0;
   ball.pos.set(0, -2, 0);
   inCurve = new THREE.CatmullRomCurve3(IN_KEYS.map(([, x, y, dz]) => new V3(x, y, TUNNEL.z + dz)), false, 'centripetal');
   tunnelDoor(0);
+  // the line-up in the hallway: the server last out, so they have the furthest to go
+  const order = [...home.players].sort((a, b) => (a === server) - (b === server) || Math.abs(a.pos.z) - Math.abs(b.pos.z));
+  order.forEach((pl, i) => {
+    const start = new V3(RUN_OUT.first + i * RUN_OUT.gap, 0, TUNNEL.z + (i % 2 ? RUN_OUT.lane : -RUN_OUT.lane));
+    pl.runOut = { start, spot: pl.pos.clone(), yaw: pl.yaw }; pl.pos.copy(start); pl.vel.set(0, 0, 0); pl.yaw = -Math.PI / 2; setAnim(pl, 'idle');
+  });
+}
+function runOutAt(r, d) { // where a runner is d metres along their route: down the hallway to the mouth, then to their spot
+  const M = new V3(RUN_OUT.mouth, 0, TUNNEL.z), a = r.start.distanceTo(M);
+  if (d <= a) return r.start.clone().lerp(M, d / a);
+  const b = M.distanceTo(r.spot); return M.clone().lerp(r.spot, Math.min(1, (d - a) / b));
+}
+function runOutStep(pl, dt) {
+  const r = pl.runOut, k = now - introT0, M = new V3(RUN_OUT.mouth, 0, TUNNEL.z), len = r.start.distanceTo(M) + M.distanceTo(r.spot);
+  // full speed, easing in over the last 1.5 m (distance travelled = the integral of an eased speed)
+  const t = Math.max(0, k - RUN_OUT.t0), full = len - 1.5, tFull = full / RUN_OUT.v;
+  const d = t <= tFull ? t * RUN_OUT.v : Math.min(len, full + 1.5 * (1 - Math.pow(1 - Math.min(1, (t - tFull) * RUN_OUT.v / 3), 2)));
+  const p = runOutAt(r, d), prev = pl.pos.clone();
+  pl.pos.copy(p); pl.vel.copy(p.clone().sub(prev).multiplyScalar(dt > 0 ? 1 / dt : 0));
+  if (d >= len - 0.02) { pl.vel.set(0, 0, 0); pl.yaw += angleDiff(r.yaw, pl.yaw) * (1 - Math.exp(-6 * dt)); if (Math.abs(angleDiff(r.yaw, pl.yaw)) < 0.05) { pl.yaw = r.yaw; pl.runOut = null; } }
+  else if (pl.vel.lengthSq() > 0.04) { const want = Math.atan2(pl.vel.x, pl.vel.z); pl.yaw += angleDiff(want, pl.yaw) * (1 - Math.exp(-10 * dt)); }
+}
+function runLook() { // the middle of the home team, for the drone's look as it comes out after them
+  const c = new V3(); for (const pl of home.players) c.add(pl.pos); return c.multiplyScalar(1 / home.players.length).setY(1.2);
 }
 function endIndoorIntro() {
+  for (const pl of home.players) if (pl.runOut) { pl.pos.copy(pl.runOut.spot); pl.yaw = pl.runOut.yaw; pl.vel.set(0, 0, 0); pl.runOut = null; }
+  if (inSaid && now - introT0 < IN_INTRO.end - 0.1 && 'speechSynthesis' in window) try { speechSynthesis.cancel(); } catch {} // skipped: the PA stops too
   tunnelDoor(0);
   callout('Game on', 'c-gold', `First to ${MATCH[settings.match].points}`);
   startServe();
@@ -7081,7 +7252,7 @@ function indoorDrone(k) {
     let tl = ahead.lengthSq() > 1e-6 ? p.clone().addScaledVector(ahead.normalize(), 4) : p.clone().add(new V3(-4, 0, 0));
     tl.y = lerp(tl.y, p.y - 0.1, 0.7);
     tl.lerp(new V3(I.lockerLook[0], I.lockerLook[1], TUNNEL.z + I.lockerLook[2]), 1 - smooth01((k - 0.6) / 2.0)); // first a look along the lockers
-    tl.lerp(I.cube, smooth01((k - 7.9) / (I.spiral - 7.9)));                                                      // out of the tunnel: up at the cube
+    tl.lerp(runLook(), smooth01((k - 7.6) / (I.spiral - 7.6)));                                                   // out of the tunnel: after the team
     return { tp: p, tl, fov: lerp(64, 60, smooth01((k - 7.4) / 2)) };
   }
   // the spiral: from where the tunnel shot left off, out and up to the rafters, round the bowl and down to the serve shot
@@ -7093,14 +7264,18 @@ function indoorDrone(k) {
   let h = e < up ? lerp(C.y, 17, smooth01(e / up)) : lerp(17, F.tp.y, Math.pow(smooth01((e - up) / (1 - up)), 0.85));
   const tp = new V3(Math.sin(a) * r, h, Math.cos(a) * r);
   if (e < 0.97) tp.y = Math.max(tp.y, standTop(tp.x, tp.z) + 1.6);
-  const tl = I.cube.clone().lerp(F.tl, smooth01((e - 0.4) / 0.5));
+  const tl = runLook().lerp(I.cube, smooth01(e / 0.22)).lerp(F.tl, smooth01((e - 0.4) / 0.5)); // the team, up to the cube, down to the serve
   return { tp, tl, fov: lerp(60, F.fov, smooth01(e)) };
 }
 function updateIndoorIntro() {
   const k = now - introT0;
   tunnelDoor(clamp((k - 2.4) / 0.9, 0, 1));
-  if (!inCheered && k > 7.5) { inCheered = true; cheer = 1; crowdCheer(1.2); } // out of the tunnel: the place erupts
+  if (!inCheered && k > RUN_OUT.t0 + (RUN_OUT.first - RUN_OUT.mouth) / RUN_OUT.v) { inCheered = true; cheer = 1; crowdCheer(1.3); } // the first one out: the place erupts
   if (!inCalled && k > 9.4) { inCalled = true; callout(`${teamName(home)} vs ${teamName(away)}`, 'c-gold', 'Welcome to the arena'); }
+  // the PA over the intro: welcome, the home team out of the tunnel, the visitors, then the home six by name
+  const line = [[0.5, () => `Ladies and gentlemen, welcome to the KABOOM Arena!`], [RUN_OUT.t0, () => `And now, please welcome, your ${spokenName(teamName(home))}!`],
+    [9.6, () => `Visiting today, ${spokenName(teamName(away))}.`], [12.2, () => `Starting for ${spokenName(teamName(home))}: ` + home.players.map((p) => `${numOf(home, p.idx)}, ${spokenName(nameOf(home, p.idx)).replace(/\.$/, '')}`).join('. ') + '.']];
+  if (inSaid < line.length && k >= line[inSaid][0]) { paSay(line[inSaid][1](), true); inSaid++; }
   if (k >= IN_INTRO.end) endIndoorIntro();
 }
 // ------------------------------------------------------------------ player movement & animation
@@ -7267,7 +7442,8 @@ function updatePlayers(dt) {
     const engaged = human && ((team.active && team.active.player === pl && !team.active.done) || (team.blockPlan && team.blockPlan.blocker === pl));
     // whose stick moves this player: yours, or (on the host) your friend's; each from behind their own end (team.side)
     const pst = remoteOf(pl)?.stick || st, pin = human && Math.hypot(pst.x, pst.y) > 0.15;
-    if (state === 'intro') { // the introductions: stand on the spot, turning where the intro says
+    if (state === 'intro') { // the introductions: stand on the spot, turning where the intro says (indoors: run out of the tunnel)
+      if (pl.runOut) { runOutStep(pl, dt); pose(pl, dt, team); continue; }
       pl.vel.set(0, 0, 0); if (pl.introYaw != null) pl.yaw += angleDiff(pl.introYaw, pl.yaw) * (1 - Math.exp(-10 * dt));
       pose(pl, dt, team); continue;
     }
@@ -8234,6 +8410,12 @@ function updateScorebug() {
   if (BEACH && BIG_SCREEN) BIG_SCREEN(m.sets > 1 ? `Set ${setNo}` : 'First to ' + m.points); // the big screen behind the near end
   const target = m.sets === 3 && setNo === 3 ? 15 : m.points;
   $('#setLabel').textContent = `${m.sets > 1 ? `Set ${setNo} · to ${target}` : `First to ${target}`} · ${BEACH ? 'Beach' : `Rot ${rotationNo(home)}`}`;
+  const mo = $('#momo'), lead = momo >= 0 ? home : away, mk = kitOf(lead);
+  mo.classList.toggle('off', Math.abs(momo) < MOMO.show || demo || TUT.on);
+  const wn = $('#wind'), ws = wind.length(); wn.hidden = ws < 0.3 || demo || TUT.on;
+  if (!wn.hidden) { const S = home.side; wn.querySelector('i').style.transform = `rotate(${Math.atan2(wind.z * S, wind.x * S) * 180 / Math.PI}deg)`; wn.querySelector('b').textContent = `WIND ${Math.round(ws * 3.6)} KM/H`; }
+  mo.querySelector('i').style.width = `${Math.round(Math.abs(momo) * 100)}%`; mo.querySelector('i').style.backgroundColor = '#' + mk.j.toString(16).padStart(6, '0');
+  mo.querySelector('b').textContent = `Momentum · ${boardCode(lead)}`;
   $('#homeServe').classList.toggle('on', servingTeam === 0);
   $('#awayServe').classList.toggle('on', servingTeam === 1);
 }
@@ -8350,7 +8532,205 @@ document.querySelectorAll('.toggle[data-key]').forEach((t) => t.addEventListener
 }));
 syncControls();
 
+
+// ---------------------------------------------------------------- Tournament mode (TOUR)
+// Eight teams: you and three nations in pool A, four more in pool B. Each pool plays a round robin (you play your
+// three; the other games are simulated from each team's strength as you play yours), the top two of each pool go
+// into the semis (A1 v B2, B1 v A2), then the final — or the bronze match after a lost semi. You play as your own
+// team (the Teams screen) or a nation. Each nation has a strength that moves the computer's level one step either side
+// of the Opponent setting (`TOUR.live.lvl`, read by `diff()`). The court and match length are fixed when it starts.
+// Saved as localStorage `rallypoint-tour`. Winning it raises a banner in the rafters (and on the sand, a flag):
+// `rallypoint-cups`, hung with the Fieldday championship banners (`bannerList`). Quitting a match doesn't forfeit it.
+const TOUR_NATIONS = {
+  brazil: ['SILVA', 'SANTOS', 'SOUZA', 'LIMA', 'COSTA', 'ROCHA'], canada: ['TREMBLAY', 'MACDONALD', 'GAGNON', 'CAMPBELL', 'ROY', 'WILSON'],
+  usa: ['JOHNSON', 'MILLER', 'DAVIS', 'GARCIA', 'TAYLOR', 'MOORE'], italy: ['ROSSI', 'BIANCHI', 'ROMANO', 'COLOMBO', 'RICCI', 'GALLO'],
+  japan: ['SATO', 'SUZUKI', 'TANAKA', 'ITO', 'WATANABE', 'KATO'], netherlands: ['DE JONG', 'JANSEN', 'VISSER', 'SMIT', 'BAKKER', 'MEIJER'],
+  poland: ['NOWAK', 'KOWALSKI', 'WOJCIK', 'KAMINSKI', 'ZIELINSKI', 'SZYMANSKI'], france: ['MARTIN', 'BERNARD', 'DUBOIS', 'MOREAU', 'LAURENT', 'PETIT'],
+  serbia: ['JOVANOVIC', 'PETROVIC', 'NIKOLIC', 'MARKOVIC', 'DJORDJEVIC', 'ILIC'], argentina: ['GONZALEZ', 'RODRIGUEZ', 'FERNANDEZ', 'LOPEZ', 'DIAZ', 'ROMERO'],
+};
+const TOUR_PAIRS = [[[0, 1], [2, 3]], [[0, 2], [1, 3]], [[0, 3], [1, 2]]]; // round robin rounds, by place in the pool
+const LEVELS = ['easy', 'normal', 'hard'];
+let CUPS = store.get('rallypoint-cups', []);
+const bannerList = () => [...(ACCT?.signedIn && ACCT.medals ? ACCT.medals : []), ...CUPS];
+const tourTitle = (t) => (t.court === 'beach' ? 'KABOOM Beach Open' : 'KABOOM Cup');
+const tourSave = () => store.set('rallypoint-tour', TOUR.t);
+const kitHex = (id) => '#' + (KITS.find((k) => k.id === id) || KITS[0]).j.toString(16).padStart(6, '0');
+function tourNew(pick) {
+  const own = TEAMSET?.teams?.[0] ? { ...TEAMSET.teams[0] } : { ...DEFAULT_TEAM[0] };
+  const mine = pick === 'own' ? { ...own, name: teamName(0) } : { ...own, name: KITS.find((k) => k.id === pick).name.toUpperCase(), kit: pick, country: pick, logo: undefined };
+  const others = Object.keys(TOUR_NATIONS).filter((id) => id !== pick && id !== countryOf(0)).sort(() => Math.random() - 0.5).slice(0, 7);
+  const teams = [{ ...mine, str: 0.6, you: true }, ...others.map((id) => {
+    const used = new Set(), num = () => { let n; do n = 1 + Math.floor(Math.random() * 24); while (used.has(n)); used.add(n); return n; };
+    return { name: KITS.find((k) => k.id === id).name.toUpperCase(), kit: id, country: id, str: rand(0.3, 0.95), players: TOUR_NATIONS[id].map((name) => ({ name, num: num() })) };
+  })];
+  TOUR.t = { v: 1, court: settings.court, match: settings.match, year: new Date().getFullYear(), teams, games: [], round: 0, stage: 'pool', place: null };
+  tourSave();
+}
+const tourWin = (t, i) => t.games.filter((g) => (g.a === i && g.sa > g.sb) || (g.b === i && g.sb > g.sa)).length;
+function tourTable(t, pool) {
+  const ids = pool === 'A' ? [0, 1, 2, 3] : [4, 5, 6, 7];
+  return ids.map((i) => {
+    const gs = t.games.filter((g) => g.stage === 'pool' && (g.a === i || g.b === i));
+    const w = gs.filter((g) => (g.a === i ? g.sa > g.sb : g.sb > g.sa)).length, sf = gs.reduce((n, g) => n + (g.a === i ? g.sa : g.sb), 0), sa = gs.reduce((n, g) => n + (g.a === i ? g.sb : g.sa), 0);
+    return { i, p: gs.length, w, l: gs.length - w, sf, sa };
+  }).sort((x, y) => y.w - x.w || (y.sf - y.sa) - (x.sf - x.sa) || y.sf - x.sf || t.teams[y.i].str - t.teams[x.i].str);
+}
+function tourSim(t, a, b, stage) { // a simulated match: the stronger side wins more often, sets to match the length
+  const need = MATCH[t.match].sets > 1 ? 2 : 1, pa = clamp(0.5 + (t.teams[a].str - t.teams[b].str) * 0.9, 0.1, 0.9);
+  let sa = 0, sb = 0; while (sa < need && sb < need) { if (Math.random() < pa) sa++; else sb++; }
+  t.games.push({ a, b, sa, sb, stage });
+}
+// your next match: { opp, stage, label } (null once you're done)
+function tourNext(t) {
+  if (!t || t.stage === 'done') return null;
+  if (t.stage === 'pool') { const r = t.round, opp = TOUR_PAIRS[r][0][1]; return { opp, stage: 'pool', label: `Pool A · Match ${r + 1} of 3` }; }
+  const ko = t.ko;
+  if (t.stage === 'semi') return { opp: ko.mySemi, stage: 'semi', label: 'Semi-final' };
+  if (t.stage === 'final') return { opp: ko.myFinal, stage: 'final', label: 'Final' };
+  if (t.stage === 'bronze') return { opp: ko.myBronze, stage: 'bronze', label: 'Bronze medal match' };
+  return null;
+}
+// your result is in (your sets, theirs): the other games of that round are played and the tournament moves on
+function tourRecord(sa, sb) {
+  const t = TOUR.t, nx = tourNext(t); if (!nx) return;
+  t.games.push({ a: 0, b: nx.opp, sa, sb, stage: nx.stage });
+  const won = sa > sb;
+  if (nx.stage === 'pool') {
+    const r = t.round, [x, y] = TOUR_PAIRS[r][1]; tourSim(t, x, y, 'pool');
+    for (const [p, q] of TOUR_PAIRS[r]) tourSim(t, 4 + p, 4 + q, 'pool');
+    t.round++;
+    if (t.round === 3) {
+      const A = tourTable(t, 'A').map((r) => r.i), B = tourTable(t, 'B').map((r) => r.i);
+      t.ko = { semis: [[A[0], B[1]], [B[0], A[1]]] };
+      const mine = t.ko.semis.find((s) => s.includes(0));
+      if (mine) { t.ko.mySemi = mine[1] === 0 ? mine[0] : mine[1]; t.stage = 'semi'; }
+      else { // out in the pools: the knockouts are played without you
+        const [s1, s2] = t.ko.semis; tourSim(t, ...s1, 'semi'); tourSim(t, ...s2, 'semi');
+        const res = t.games.slice(-2), win = (g) => (g.sa > g.sb ? g.a : g.b), lose = (g) => (g.sa > g.sb ? g.b : g.a);
+        tourSim(t, win(res[0]), win(res[1]), 'final'); tourSim(t, lose(res[0]), lose(res[1]), 'bronze');
+        t.place = A.indexOf(0) === 2 ? 5 : 7; t.stage = 'done';
+      }
+    }
+  } else if (nx.stage === 'semi') {
+    const other = t.ko.semis.find((s) => !s.includes(0)); tourSim(t, ...other, 'semi');
+    const g = t.games[t.games.length - 1], ow = g.sa > g.sb ? g.a : g.b, ol = g.sa > g.sb ? g.b : g.a;
+    if (won) { t.ko.myFinal = ow; t.stage = 'final'; tourSim(t, ol, nx.opp, 'bronze'); }
+    else { t.ko.myBronze = ol; t.stage = 'bronze'; tourSim(t, ow, nx.opp, 'final'); }
+  } else if (nx.stage === 'final') { t.place = won ? 1 : 2; t.stage = 'done'; }
+  else if (nx.stage === 'bronze') { t.place = won ? 3 : 4; t.stage = 'done'; }
+  if (t.place === 1) { // champions: a banner for the rafters
+    const me = t.teams[0];
+    CUPS = [{ placement: 'gold', color: kitHex(me.kit), team: me.name, event: tourTitle(t), org: `${t.court === 'beach' ? 'Beach' : 'Indoor'} · 8 nations`, year: t.year }, ...CUPS].slice(0, 6);
+    store.set('rallypoint-cups', CUPS); hangChampionBanners(bannerList());
+  }
+  tourSave();
+}
+// a tournament match: the two teams go on for it (your own Teams screen is put back afterwards: tourLeave)
+function tourPlay() {
+  const t = TOUR.t, nx = tourNext(t); if (!nx) return;
+  const opp = t.teams[nx.opp], step = opp.str < 0.45 ? -1 : opp.str > 0.78 ? 1 : 0;
+  TOUR.live = { nx, lvl: LEVELS[clamp(LEVELS.indexOf(settings.diff) + step + (nx.stage === 'final' ? 1 : 0), 0, 2)], saved: TEAMSET, court: settings.court, match: settings.match, done: false };
+  TEAMSET = { teams: [t.teams[0], opp], saved: TEAMSET?.saved };
+  settings.match = t.match;
+  if (settings.court !== t.court) { settings.court = t.court; applyCourt(); }
+  applyTeamKits(); rebuildPlayers(); if (BEACH) updateNameSigns(); updateScorebug();
+  $('#tourMenu').hidden = true;
+  newMatch();
+  if (BEACH) callout(nx.label, 'c-gold', `${tourTitle(t)} · vs ${opp.name}`);
+}
+function tourLeave() {
+  const L = TOUR.live; if (!L) return;
+  TOUR.live = null; TEAMSET = L.saved; settings.match = L.match;
+  if (settings.court !== L.court) { settings.court = L.court; applyCourt(); }
+  applyTeamKits(); rebuildPlayers(); if (BEACH) updateNameSigns(); updateScorebug();
+}
+function tourTeamEl(t, i) {
+  const tm = t.teams[i], sp = document.createElement('span'); sp.className = 'tour-team';
+  const fl = tm.country && FLAGS[tm.country] ? tm.country : FLAGS[tm.kit] ? tm.kit : null;
+  if (fl) { const im = document.createElement('img'); im.src = flagUrl(fl); im.alt = ''; sp.append(im); }
+  else { const sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = kitHex(tm.kit); sp.append(sw); }
+  sp.append(document.createTextNode(tm.name)); return sp;
+}
+const tourPlaceText = (p) => ({ 1: 'Champions', 2: 'Silver medal', 3: 'Bronze medal', 4: 'Fourth place', 5: 'Out in the pools · 5th–6th', 7: 'Out in the pools · 7th–8th' }[p] || '');
+function openTour() {
+  $('#menu').hidden = true; $('#tourMenu').hidden = false; TOUR.confirmNew = 0;
+  renderTour(); $('#tourGo').focus({ preventScroll: true });
+}
+function renderTour() {
+  const t = TOUR.t, body = $('#tourBody'), el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  body.replaceChildren(); body.style.display = 'grid'; body.style.gap = '12px';
+  $('#tourNew').textContent = 'New tournament';
+  if (!t) { // start one: who you play as (court and length come from the menu)
+    $('#tourKicker').textContent = 'Tournament'; $('#tourTitle').textContent = settings.court === 'beach' ? 'KABOOM Beach Open' : 'KABOOM Cup';
+    body.append(el('p', 'lede', `Eight teams, two pools of four. Top two of each pool go through to the semis, then the final. ${settings.court === 'beach' ? 'Beach' : 'Indoor'} · ${{ quick: '1 set to 11', standard: 'best of 3 to 15', full: 'best of 3 to 25' }[settings.match]} (change them on the menu first).`));
+    const opt = el('div', 'opt'), lb = el('span', 'lbl', 'Play as'); lb.id = 'tourAsLbl';
+    const grid = el('div', 'kits'); grid.setAttribute('role', 'group'); grid.setAttribute('aria-labelledby', 'tourAsLbl');
+    const choices = [['own', teamName(0), kitOf(0).id], ...Object.keys(TOUR_NATIONS).map((id) => [id, KITS.find((k) => k.id === id).name, id])];
+    TOUR.pick = TOUR.pick || 'own';
+    for (const [id, name, kit] of choices) {
+      const b = el('button'); b.type = 'button'; b.setAttribute('aria-pressed', String(TOUR.pick === id));
+      const sh = el('span', 'shirt'); sh.style.background = kitHex(kit); b.append(sh, document.createTextNode(id === 'own' ? `${name} (yours)` : name));
+      b.addEventListener('click', () => { TOUR.pick = id; renderTour(); }); grid.append(b);
+    }
+    opt.append(lb, grid); body.append(opt);
+    $('#tourGo').textContent = 'Start tournament'; $('#tourNew').hidden = true; return;
+  }
+  $('#tourNew').hidden = false;
+  $('#tourKicker').textContent = `Tournament · ${t.court === 'beach' ? 'Beach' : 'Indoor'} · ${t.year}`; $('#tourTitle').textContent = tourTitle(t);
+  const nx = tourNext(t);
+  if (nx) {
+    const card = el('div', 'tour-next'), txt = el('div'); txt.append(el('small', null, nx.label), el('b', null, 'vs '));
+    txt.querySelector('b').append(tourTeamEl(t, nx.opp));
+    const str = t.teams[nx.opp].str; txt.append(el('small', null, str > 0.78 ? 'Tournament favourites' : str < 0.45 ? 'Underdogs' : 'Evenly matched'));
+    card.append(txt); body.append(card);
+    $('#tourGo').textContent = nx.stage === 'pool' && t.round === 0 ? 'Play first match' : `Play the ${nx.stage === 'pool' ? 'next match' : nx.label.toLowerCase()}`; $('#tourGo').hidden = false;
+  } else {
+    $('#tourGo').hidden = true;
+    const head = el('div', 'tour-next'), tx = el('div'); tx.append(el('small', null, 'Your result'), el('b', null, tourPlaceText(t.place))); head.append(tx); body.append(head);
+  }
+  // the podium, once the medals are decided
+  const fin = t.games.find((g) => g.stage === 'final'), br = t.games.find((g) => g.stage === 'bronze');
+  if (fin && br) {
+    const w = (g) => (g.sa > g.sb ? g.a : g.b), l = (g) => (g.sa > g.sb ? g.b : g.a), pod = el('div', 'podium');
+    for (const [cls, i, n] of [['p2', l(fin), 2], ['p1', w(fin), 1], ['p3', w(br), 3]]) { const d = el('div', cls); d.append(tourTeamEl(t, i), el('i', null, String(n))); pod.append(d); }
+    body.append(pod);
+  }
+  // knockouts
+  if (t.ko) {
+    const ko = el('div', 'tour-ko');
+    const row = (lbl, g, a, b) => { const d = el('div'); d.append(el('em', null, lbl)); const m = el('span'); m.append(tourTeamEl(t, a), document.createTextNode(' v '), tourTeamEl(t, b)); d.append(m, el('b', null, g ? (g.a === a ? `${g.sa}–${g.sb}` : `${g.sb}–${g.sa}`) : '–')); return d; };
+    const find = (st, a, b) => t.games.find((g) => g.stage === st && ((g.a === a && g.b === b) || (g.a === b && g.b === a)));
+    for (const [a, b] of t.ko.semis) ko.append(row('Semi', find('semi', a, b), a, b));
+    for (const st of ['final', 'bronze']) { const g = t.games.find((x) => x.stage === st); if (g) ko.append(row(st === 'final' ? 'Final' : 'Bronze', g, g.a, g.b)); }
+    body.append(ko);
+  }
+  // the pools
+  const grid = el('div', 'tour-grid');
+  for (const pool of ['A', 'B']) {
+    const tb = el('table', 'tour-tbl'); tb.append(el('caption', null, `Pool ${pool}`));
+    const hr = el('tr'); for (const h of ['Team', 'P', 'W', 'L', 'Sets']) hr.append(el('th', null, h)); tb.append(hr);
+    tourTable(t, pool).forEach((r, k) => {
+      const tr = el('tr', (r.i === 0 ? 'you ' : '') + (t.ko && k < 2 ? 'thru' : '')); const td = el('td'); td.append(tourTeamEl(t, r.i)); tr.append(td);
+      for (const v of [r.p, r.w, r.l, `${r.sf}–${r.sa}`]) tr.append(el('td', null, String(v))); tb.append(tr);
+    });
+    grid.append(tb);
+  }
+  body.append(grid);
+}
+$('#tourBtn').addEventListener('click', openTour);
+$('#tourBack').addEventListener('click', () => { $('#tourMenu').hidden = true; $('#menu').hidden = false; $('#tourBtn').focus({ preventScroll: true }); syncTourSum(); });
+$('#tourGo').addEventListener('click', () => { audioInit(); if (!TOUR.t) { tourNew(TOUR.pick || 'own'); renderTour(); $('#tourGo').focus({ preventScroll: true }); return; } tourPlay(); });
+$('#tourNew').addEventListener('click', () => { // two taps to throw away one in progress
+  if (TOUR.t && TOUR.t.stage !== 'done' && !TOUR.confirmNew) { TOUR.confirmNew = 1; $('#tourNew').textContent = 'Tap again to abandon it'; return; }
+  TOUR.t = null; tourSave(); TOUR.confirmNew = 0; renderTour();
+});
+function syncTourSum() {
+  const t = TOUR.t, nx = tourNext(t);
+  $('#tourSum').textContent = !t ? '8 nations · pools · finals' : nx ? `${tourTitle(t)} · next: ${nx.label}` : `${tourTitle(t)} · ${tourPlaceText(t.place)}`;
+}
+syncTourSum();
 function showMenu() {
+  hideSetCard(); mvpShot = null; tourLeave(); $('#tourMenu').hidden = true; syncTourSum(); hangChampionBanners(bannerList());
   tutExit(); $('#tutOffer').hidden = true; $('#learnMenu').hidden = true;
   if (replay) { replay = null; $('#replayBadge').hidden = true; bokeh.enabled = false; gradePass.uniforms.uBars.value = 0; }
   demo = true; paused = false; humanPlayer = null; subsOff();
@@ -8371,7 +8751,7 @@ function newMatch() {
   setNo = 1; firstServer = 0; servingTeam = 0;
   for (const k in tipSeen) if (settings.diff === 'easy') tipSeen[k] = Math.min(tipSeen[k], 1);
   clearPrints(); // a raked court for every match
-  setEnds(false); ttoSet = 0; pointRun = [0, 0]; toUsed = [-1, -1]; toCnt = [0, 0]; serveRun = 0; subsOff(); freshLegs(); for (const t of teams) t.subN = null; resetChallenges(); // back to your own end
+  setEnds(false); ttoSet = 0; momo = 0; rollWind(true); windSway(); setSnapshot(); hideSetCard(); mvpShot = null; pointRun = [0, 0]; toUsed = [-1, -1]; toCnt = [0, 0]; serveRun = 0; subsOff(); freshLegs(); for (const t of teams) t.subN = null; resetChallenges(); // back to your own end
   placeTeams(true); updateScorebug();
   if (NET.role === 'host') NET.matchId = crypto.randomUUID ? crypto.randomUUID() : null; // each online match is filed under its own id
   if (BEACH && !NET.on) store.set('rallypoint-beach-seen', true);
@@ -8388,6 +8768,13 @@ function endMatch() {
   $('#endKicker').textContent = won ? 'Final · you take it' : 'Final · they take it';
   $('#endTitle').textContent = won ? 'You win' : NET.on ? `${teamName(1)} wins` : 'CPU wins';
   $('#againBtn').hidden = false; $('#againBtn').disabled = false; $('#againBtn').textContent = 'Rematch';
+  if (TOUR.live && !TOUR.live.done) { // a tournament match: file it, and the button goes on with the tournament
+    TOUR.live.done = true; const nx = TOUR.live.nx; tourRecord(home.sets, away.sets);
+    const t = TOUR.t; $('#endKicker').textContent = `${tourTitle(t)} · ${nx.label}`; $('#againBtn').textContent = t.stage === 'done' ? 'See the results' : 'Continue tournament';
+    if (t.place === 1) { $('#endTitle').textContent = 'Champions!'; callout('Champions!', 'c-gold', 'Your banner goes up in the rafters'); paSay(`${spokenName(teamName(0))} are the champions!`, true); }
+    else if (t.place === 3) $('#endTitle').textContent = 'Bronze medal';
+    else if (t.place === 2) $('#endTitle').textContent = 'Silver medal';
+  }
   $('#endTitle').className = won ? 'c-home' : 'c-away';
   const m = MATCH[settings.match];
   $('#endScore').textContent = m.sets > 1 ? `Sets ${home.sets}–${away.sets}` : `${home.score}–${away.score}`;
@@ -8409,6 +8796,19 @@ function endMatch() {
   $('#reelBtn').hidden = !reel.length;
   $('#endAcct').hidden = true; if (NET.on) netReport(); // online: to your record
   if (won) crowdCheer(1.4); else crowdVoice('aww', 0.9); cheer = won ? 1.2 : 0.4;
+  hideSetCard();
+  const mvp = !NET.on && !demo ? pickMvp(won) : null, mv = $('#endMvp');
+  mv.hidden = !mvp; mvpShot = null;
+  if (mvp) {
+    const { pl, o } = mvp, who = `#${numOf(pl.team, pl.idx)} ${nameOf(pl.team, pl.idx)}`, line = [o.kills && `${o.kills} kills`, o.aces && `${o.aces} aces`, o.blocks && `${o.blocks} blocks`].filter(Boolean).join(' · ');
+    const h = document.createElement('div'); h.className = 'lbl'; h.textContent = `MVP · ${who} · ${teamName(pl.team)}`; const b = document.createElement('div'); b.textContent = line; mv.replaceChildren(h, b);
+    mvpShot = { pl, t0: now }; const c = introCam(pl, 0.5); pl.yaw = Math.atan2(c.tp.x - pl.pos.x, c.tp.z - pl.pos.z); pl.cel = 'double'; pl.celPh = 0; setAnim(pl, 'celebrate');
+    callout(`MVP · ${who}`, pl.team.idx === 0 ? 'c-home' : 'c-away', line || teamName(pl.team));
+    paSay(`Your most valuable player: ${paWho(pl)}!`, true);
+    $('#endMenu').hidden = true; $('#hud').hidden = false;
+    const shot = mvpShot; setTimeout(() => { if (state === 'over' && mvpShot === shot) { $('#hud').hidden = true; $('#endMenu').hidden = false; $('#againBtn').focus({ preventScroll: true }); } }, MVP.show * 1000);
+    return;
+  }
   $('#againBtn').focus({ preventScroll: true });
 }
 function pause(on) {
@@ -8682,7 +9082,7 @@ function tutFinish() {
   crowdCheer(1.2); cheer = 1.2;
   $('#tutPlay').focus({ preventScroll: true });
 }
-$('#againBtn').addEventListener('click', () => (NET.on ? netRematch() : newMatch()));
+$('#againBtn').addEventListener('click', () => (NET.on ? netRematch() : TOUR.live ? (showMenu(), openTour()) : newMatch()));
 $('#menuBtn').addEventListener('click', () => { if (NET.on) netLeave(); showMenu(); });
 $('#reelBtn').addEventListener('click', () => { reel.sort((a, b) => a.keyT - b.keyT); playReel(); });
 renderer.domElement.addEventListener('pointerdown', () => { if (state === 'replay') endReplay(); });
@@ -9860,11 +10260,18 @@ function djVoice() {
   const vs = speechSynthesis.getVoices(); if (!vs.length) return null;
   return (djVoice.v = vs.find((v) => /^en[-_]US/i.test(v.lang) && v.localService) || vs.find((v) => /^en/i.test(v.lang)) || null);
 }
-function djSay(text, force = false) {
-  if (!BEACH || !audible() || paused || !('speechSynthesis' in window)) return;
+function djSay(text, force = false) { if (BEACH) micSay(text, force, 1.1, 0.9); }
+// Indoors the arena's PA announcer (PA) takes the mic: slower and deeper, and only for what a PA calls — the intro,
+// aces, kills and blocks by name and number, timeouts, subs, set and match point, the end of a set and the match.
+const PA = { rate: 0.94, pitch: 0.72 };
+function paSay(text, force = false) { if (!BEACH && !demo && !TUT.on) micSay(text, force, PA.rate, PA.pitch); }
+const paWho = (pl) => `number ${numOf(pl.team, pl.idx)}, ${spokenName(nameOf(pl.team, pl.idx))}`;
+function micSay(text, force, rate, pitch) {
+  if (!audible() || paused || !('speechSynthesis' in window)) return;
   const w = performance.now() / 1000; if (!force && w - micAt < 2.2) return;
+  window.__rp?.log.push('mic:' + text);
   try {
-    const u = new SpeechSynthesisUtterance(text); u.rate = 1.1; u.pitch = 0.9; u.volume = clamp(settings.vol.voice * settings.vol.master, 0, 1);
+    const u = new SpeechSynthesisUtterance(text); u.rate = rate; u.pitch = pitch; u.volume = clamp(settings.vol.voice * settings.vol.master, 0, 1);
     const v = djVoice(); if (v) u.voice = v;
     u.onstart = () => { speaking = true; }; u.onend = u.onerror = () => { speaking = false; audioRevive(); setTimeout(audioRevive, 350); }; // the phone's speech parks the game's sound
     speechSynthesis.cancel(); speechSynthesis.speak(u); micAt = w;
@@ -9879,7 +10286,8 @@ function audioTick(dt) {
   const on = audible() && !paused;
   const rally = state === 'rally' ? clamp(0.18 + 0.075 * highlight.crossings + (ball.v0.length() > 15 ? 0.12 : 0), 0, highlight.crossings >= 8 ? 1 : 0.85) : 0;
   rallyClaps(on && !TUT.on);
-  const target = !on ? 0 : state === 'serve' ? 0.05 : state === 'rally' ? rally : state === 'dead' ? 0.35 : 0.15;
+  const home_ = !BEACH && !demo && !TUT.on ? Math.max(0, momo) : 0; // the home crowd rides a home run (MOMO)
+  const target = !on ? 0 : state === 'serve' ? 0.05 + (servingTeam === 1 ? MOMO.crowd * home_ : 0) : state === 'rally' ? rally : state === 'dead' ? 0.35 + 0.25 * home_ : 0.15;
   crowdEx += (target - crowdEx) * (1 - Math.exp(-dt * (target > crowdEx ? 1.4 : 0.5)));
   const t = actx.currentTime;
   const fans = on && !TUT.on; // the practice gym is empty
@@ -9929,6 +10337,7 @@ function updateCamera(dt) {
   else if (state === 'dead' && bounceWatch() && now - deadT0 < BOUNCE_WATCH && !reduceMotion) shot = 'sky'; // ride the bounce up and back down
   else if (state === 'dead' && reactActor && now - deadT0 > 0.25 && now - deadT0 < 1.9 && !reduceMotion) shot = 'reaction';
   else if (state === 'rally' && now - skyBall < 6 && ball.pos.y > (director.shot === 'sky' ? 3.6 : 5)) shot = 'sky';
+  else if (state === 'over' && mvpShot && now - mvpShot.t0 < MVP.show + 0.5 && !NET.on) shot = 'mvp'; // the MVP close-up
   else if ((state === 'break' || state === 'over') && FIREWORKS && FIREWORKS.watch() && !NET.on) shot = 'fireworks';
   else if (state === 'break' && now < breakEnd - BREAK_BACK + 0.6) shot = 'break';
   else if (state === 'intro') shot = 'intro' + introPhase;
@@ -9982,12 +10391,13 @@ function updateCamera(dt) {
       tp = new V3(Math.sin(a) * r, h, Math.cos(a) * r); tl = new V3(0, lerp(0, 1.0, e), 0); fov = lerp(66, 48, e);
     } else { const c = introCam(introList[introPhase], clamp((now - introT0 - INTRO_FLY - introPhase * INTRO_EACH) / INTRO_EACH, 0, 1)); tp = c.tp; tl = c.tl; fov = c.fov; }
     rate = 12;
+  } else if (shot === 'mvp') { const c = introCam(mvpShot.pl, clamp((now - mvpShot.t0) / MVP.show, 0, 1)); tp = c.tp; tl = c.tl; fov = c.fov; rate = 8;
   } else if (shot === 'fireworks') { // a set or the match won at night: low on the court, looking past the stands at the show over the pier
     tp = new V3(-5, 2.2, 9); tl = FIREWORKS.at; fov = lerp(64, 48, k); rate = 1.2;
   } else if (shot === 'break') { // across the court to the two umbrellas (indoors: the two huddles in front of the benches)
     tp = new V3(-7.6, 4.6, 1.6); tl = BEACH ? new V3(7.3, 0.7, 0) : new V3(HUDDLE_X + 0.4, 1.0, 0); fov = lerp(62, BEACH ? 30 : 34, k); rate = 1.5; // from the far sideline, so the net is edge-on
   } else { tp = mainPos; tl = mainLook; fov = baseFov - (F.z < -3 ? 4 : 0); rate = director.shot === 'serveNear' || director.shot === 'serveFar' ? 2.2 : 3; }
-  const cut = shot !== director.shot && (shot === 'serveNear' || shot === 'reaction' || shot === 'break' || shot === 'fireworks' || shot === 'challenge' || shot.startsWith('intro') || director.shot === 'reaction');
+  const cut = shot !== director.shot && (shot === 'serveNear' || shot === 'reaction' || shot === 'break' || shot === 'fireworks' || shot === 'challenge' || shot === 'mvp' || shot.startsWith('intro') || director.shot === 'reaction');
   director.shot = shot;
   if (cut) { camPos.copy(tp); camLook.copy(tl); director.fov = fov; }
   else { const s = 1 - Math.exp(-rate * dt); camPos.lerp(tp, s); camLook.lerp(tl, s); director.fov += (fov - director.fov) * s; }
@@ -10184,7 +10594,7 @@ function step(dt) {
       ball.floatKicks.shift();
       if (serveInFlight) {
         const k = ball.knuckle || 1, v = velAt(now);
-        const push = new V3(gauss() * 2.6 * k, gauss() * 1.3 * k - 0.35, gauss() * 0.6 * k); // a new shove from the air
+        const push = new V3(gauss() * 2.6 * k, gauss() * 1.3 * k - 0.35, gauss() * 0.6 * k).add(windAcc('float')); // a new shove from the air (and the breeze)
         setBall(ball.pos.clone(), v, push); ball.spin = 0; ball.knuckle = k; plan();
       }
     }
@@ -10208,6 +10618,7 @@ function step(dt) {
     if (pendingClip && now - deadT0 > clipDelay(pendingClip)) { const c = pendingClip; pendingClip = null; if (startReplay(c)) return; }
     updateDead(dt);
   }
+  if (setCardUntil && now > setCardUntil) hideSetCard();
   updatePlayers(dt);
   updateOfficials(dt);
 }
@@ -12201,7 +12612,7 @@ async function acctLoad() {
   try { const r = await fetch('/api/rally-point/me', { cache: 'no-store', credentials: 'same-origin' }); if (!r.ok) return; a = await r.json(); } catch { return; }
   ACCT = a && a.signedIn ? { signedIn: true, name: String(a.name || 'Player').slice(0, 40), record: a.record || {}, unconfirmed: a.unconfirmed | 0,
     num: Number.isInteger(a.num) && a.num >= 0 && a.num <= 99 ? a.num : null, medals: cleanRealMedals(a.medals) } : { signedIn: false, mfaPending: a?.mfaPending === true };
-  hangChampionBanners(ACCT.signedIn ? ACCT.medals : []);
+  hangChampionBanners(bannerList());
   setMatchBall(ME?.ball | 0); // (an unlocked ball comes with the record)
   if (ACCT.signedIn && !acctAdopted) {
     acctAdopted = true; // the account's player and team win over this device's (they follow you from device to device)
@@ -12285,7 +12696,7 @@ function renderAcct() {
 function acctSignIn() { location.href = '/login?redirect=' + encodeURIComponent('/rally-point'); }
 async function acctSignOut() {
   try { await fetch('/api/rally-point/signout', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: '{}' }); } catch {}
-  ACCT = { signedIn: false }; acctAdopted = false; renderAcct(); hangChampionBanners([]);
+  ACCT = { signedIn: false }; acctAdopted = false; renderAcct(); hangChampionBanners(bannerList());
 }
 function endAcct(text) { const el = $('#endAcct'); el.textContent = text; el.hidden = !text; }
 // the end of an online match: your report, in the host's frame (team 0 = the host's team)
