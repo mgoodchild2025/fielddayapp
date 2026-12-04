@@ -6616,6 +6616,30 @@ function sfxGreet(kind, pos) { // skin on skin: a sharp slap for a high five, a 
   else if (kind === 'bump') burst(o, t, { type: 'lowpass', f: 650 * v, q: 0.7, peak: 0.24, a: 0.001, d: 0.04 });
   else burst(o, t, { f: 1250 * v, q: 0.8, peak: 0.28, a: 0.001, d: 0.045 });
 }
+// Covering the hitter, fitted to coaching diagrams ("Volleyball Covering Explained: Where Should You Stand?"): once
+// the ball is set, the hitter's teammates ring them in a low cup, ready for a ball blocked straight back — the two
+// nearest close in (`COVER.inner`, ~1.5–2 m: one inside, one behind), the next two further back (`COVER.outer`,
+// ~3.5–4 m), anyone left deep in the middle. Offsets are [toward the middle of the court, back off the net] from the
+// hitter, in the team's frame; decoys, jumpers and the hitter themselves aren't asked. Worked out once per attack.
+const COVER = { inner: [[1.5, 0.6], [0.3, 1.8]], outer: [[2.6, 3.1], [-0.4, 3.6]], deep: [[1.8, 6.2]] };
+function coverSpot(team, pl) {
+  const a = team.active;
+  if (BEACH || TUT.on || state !== 'rally' || !a || a.type !== 'spike' || a.done || a.player === pl || lastTeam !== team.idx) return null;
+  if (!a.cover) {
+    const s = team.side, hx = a.P.x * s, hz = clamp(Math.abs(a.P.z), 0.6, 4), mid = Math.abs(hx) < 1.2, inw = -Math.sign(hx || 1);
+    const spots = mid ? [[-1.4, 1.0], [1.4, 1.0], [-2.2, 3.4], [2.2, 3.4], [0, 6.2]].map(([x, z]) => [hx + x, hz + z])
+      : [...COVER.inner, ...COVER.outer, ...COVER.deep].map(([i, z]) => [hx + inw * i, hz + z]);
+    const free = team.players.filter((p) => p !== a.player && !p.decoy && !p.quickUp && p.jumpT0 < 0 && !p.dive && !(p.fakeUntil > now));
+    a.cover = new Map();
+    for (const [x, z] of spots) { // closest free player to each spot, inner spots first
+      if (!free.length) break;
+      const P = new V3(clamp(x, -4.2, 4.2) * s, 0, clamp(z, 0.6, 8.3) * s);
+      let bi = 0; free.forEach((p, i) => { if (hdist(p.pos, P) < hdist(free[bi].pos, P)) bi = i; });
+      a.cover.set(free.splice(bi, 1)[0], P);
+    }
+  }
+  return a.cover.get(pl)?.clone() || null;
+}
 function aiTarget(team, pl) {
   if (state === 'serve' && pl === server) return null;
   if (state === 'break' && pl.rest) {
@@ -6644,6 +6668,7 @@ function aiTarget(team, pl) {
   const bp = team.blockPlan;
   const mine = bp && bp.blockers.find((b) => b.pl === pl);
   if (mine) return new V3(isHuman(pl) && bp.blocker === pl ? clamp(bp.x, -4.3, 4.3) : mine.x, 0, team.side * 0.3);
+  const cv = coverSpot(team, pl); if (cv) return cv;
   let sp = rolePos(team, pl, phaseOf(team));
   const atk = teams[1 - team.idx].active;
   if (atk && atk.type === 'spike' && !atk.done) sp = perimeterPos(team, pl, atk, bp) || sp;
