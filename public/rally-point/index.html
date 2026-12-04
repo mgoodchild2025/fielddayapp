@@ -3133,6 +3133,10 @@ const FREE_FOLLOW = [2.55, 0.32]; // a free-ball pass's follow-through: arm angl
 // how long before contact the player shapes up for a touch: 0.45 s, but a setter who has got there puts the hands up
 // SET_EARLY before the ball arrives (fitted to match footage: hands high ~0.6 s before contact, before a jump set's take-off)
 const SET_EARLY = 0.65;
+// the approach's last two steps (time before take-off): the penultimate from APP_PEN, the close from APP_CLOSE; earlier
+// steps run at APP_CADENCE (rad/s of the gait cycle, ~0.24 s a step). Arms: straight and far back at the end of the
+// penultimate, swinging down past the hips by take-off (the lift carries on from there)
+const APP_PEN = 0.42, APP_CLOSE = 0.17, APP_CADENCE = 13, APP_ARMS_BACK = 1.6, APP_ARMS_PLANT = 0.55;
 const prepLead = (pl, act) => (act.type === 'set' || (act.type === 'free' && act.h > 2)) && Math.hypot(pl.vel.x, pl.vel.z) < 1.5 ? SET_EARLY : 0.45;
 const DIG_LUNGE = 0.5; // how far to the side of a dig the defender stops (moveTarget) and lunges instead
 const PASS_LUNGE = [0.35, 0.3, 0.12, 0.75, 0.65, 0.3], PASS_ROLL = 0.35; // the lunge at full side: near leg + knee, + hip, + out; far leg × knee, × hip, + out; torso tip (rad)
@@ -5151,6 +5155,16 @@ function plan() {
   if (a.type === 'spike') planBlock(teams[1 - team.idx], a);
 }
 // Three-step approach: start ~2.5 m off the net (outside hitters angle in from the sideline), accelerate, plant, take off.
+// how far along the run-up the hitter is at u (0..1 of the time): speeding up to the penultimate step, then braking through
+// the close (fitted to footage: the plant turns the run into height; the speed falls to ~35% by take-off)
+function approachF(u, dur) {
+  const uc = 1 - APP_CLOSE / Math.max(dur, 1e-3);
+  if (uc < 0.3) return Math.pow(u, 1.35); // too short a run for a step-close
+  const vc = 1.35 * Math.pow(uc, 0.35), A = 1 / (Math.pow(uc, 1.35) + vc * (1 - uc) * 0.675);
+  if (u <= uc) return A * Math.pow(u, 1.35);
+  const s = u - uc, D = 1 - uc;
+  return Math.min(1, A * (Math.pow(uc, 1.35) + vc * (s - 0.65 * s * s / (2 * D))));
+}
 function planApproach(team, a) {
   const s = team.side, t1 = a.tc - JUMP_T, t0 = Math.max(now + 0.15, t1 - 1.05);
   // take off so the ball meets the hand just in front of the hitting (right) shoulder: the hitter stands a little to the
@@ -6523,7 +6537,7 @@ function updatePlayers(dt) {
     const ac = team.active, ap = ac && ac.player === pl && !ac.done && ac.appr;
     if (ap && pl.jumpT0 < 0 && now >= ap.t0 && now < ap.t1 + 0.12) { // the run-up is automatic; during it the stick only aims the spike
       if (!ap.from) { ap.from = pl.pos.clone(); pl.appr = { t0: ap.t0, t1: ap.t1 }; setAnim(pl, 'approachRun'); }
-      const u = clamp((now - ap.t0) / (ap.t1 - ap.t0), 0, 1), f = Math.pow(u, 1.35);
+      const u = clamp((now - ap.t0) / (ap.t1 - ap.t0), 0, 1), f = approachF(u, ap.t1 - ap.t0);
       const np = ap.from.clone().lerp(ap.take, f);
       pl.vel.copy(np).sub(pl.pos).divideScalar(Math.max(dt, 1e-4));
       pl.pos.copy(np);
@@ -6727,18 +6741,38 @@ function pose(pl, dt, team) {
       rate = 34;
     } break;
     case 'approachRun': {
-      // three-step approach: relaxed first step, arms swing back on the long second step, plant and load on the close
-      const ap = pl.appr, u = ap ? clamp((now - ap.t0) / (ap.t1 - ap.t0), 0, 1) : 1;
-      if (u < 0.42) Object.assign(T, { shL: -0.45, shR: -0.45, elL: -0.7, elR: -0.7, lean: 0.25 });
-      else if (u < 0.88) { const b = ease((u - 0.42) / 0.3); Object.assign(T, { shL: lerp(-0.45, 1.05, b), shR: lerp(-0.45, 1.05, b), shLz: -0.15, shRz: 0.15, elL: -0.1, elR: -0.1, lean: 0.25 + 0.3 * b }); }
-      else Object.assign(T, { shL: 1.2, shR: 1.2, shLz: -0.15, shRz: 0.15, elL: -0.05, elR: -0.05, lean: 0.58, kneeL: 1.05, kneeR: 0.95, hipL: -0.85, hipR: -0.75 });
-      rate = 16;
+      // fitted to match footage (France's #14 on a quick, ~7:26): the run ends in a step-close. The penultimate step, on the
+      // hitting side's leg, is the longest and lowest, with both arms flung far back; the other foot closes up beside it
+      // and both plant, heels first, as the arms swing down and through into the lift. Before it, the steps run in time
+      // with the take-off (phase locked), so the hitting-side leg is always the one reaching out for the penultimate
+      const ap = pl.appr, tau = ap ? ap.t1 - now : 0, A = Math.min(1, sp / 5);
+      if (tau > APP_PEN) {
+        const ph = -Math.PI / 2 - APP_CADENCE * (tau - APP_PEN), s = Math.sin(ph), c = Math.cos(ph);
+        Object.assign(T, { hipL: -s * 0.85 * A, hipR: s * 0.85 * A, kneeL: 0.08 + A * (0.25 + 1.15 * Math.max(0, c)), kneeR: 0.08 + A * (0.25 + 1.15 * Math.max(0, -c)),
+          shL: s * 0.6 * A - 0.1, shR: -s * 0.6 * A - 0.1, elL: -0.9, elR: -0.9, lean: 0.25 });
+      } else if (tau > APP_CLOSE) {
+        const p = (APP_PEN - tau) / (APP_PEN - APP_CLOSE), b = ease(p), r = smooth01((p - 0.15) / 0.6);
+        Object.assign(T, {
+          hipL: lerp(0.45, -0.95, b), kneeL: p < 0.55 ? lerp(0.9, 1.3, p / 0.55) : lerp(1.3, 0.35, (p - 0.55) / 0.45), // swings through bent, reaches out, lands on the heel
+          hipR: lerp(-0.35, 0.5, r), kneeR: p < 0.7 ? lerp(0.55, 0.22, p / 0.7) : lerp(0.22, 0.85, (p - 0.7) / 0.3),   // drives off long behind, then lifts to come through
+          shL: lerp(0.1, APP_ARMS_BACK, b), shR: lerp(0.1, APP_ARMS_BACK, b), shLz: -0.12, shRz: 0.12, elL: lerp(-0.8, -0.12, b), elR: lerp(-0.8, -0.12, b),
+          lean: lerp(0.3, 0.62, b) });
+      } else {
+        const q = 1 - Math.max(0, tau) / APP_CLOSE, b = ease(q), land = smooth01(q / 0.75);
+        Object.assign(T, {
+          hipL: lerp(-0.95, -0.85, land), kneeL: lerp(0.35, 1.05, land),               // the penultimate leg loads
+          hipR: lerp(0.5, -1.12, land), kneeR: q < 0.4 ? lerp(0.85, 1.3, q / 0.4) : lerp(1.3, 1.08, (q - 0.4) / 0.6), // the close foot comes up level with it, a touch ahead
+          shL: lerp(APP_ARMS_BACK, APP_ARMS_PLANT, b), shR: lerp(APP_ARMS_BACK, APP_ARMS_PLANT, b), shLz: -0.12, shRz: 0.12, elL: -0.08, elR: -0.08,
+          lean: lerp(0.62, 0.45, b) });
+      }
+      if (tau <= APP_PEN) pyOverride = 'appr'; // set after the joints settle (below): the low step
+      rate = 26;
     } break;
     case 'spikeAir': {
       if (k < 0.1 && spikeIn(pl) > 0.22) {
         // two-arm lift off the floor
         const b = ease(k / 0.1);
-        Object.assign(T, { shL: lerp(1.1, -2.7, b), shR: lerp(1.1, -2.8, b), elL: -0.3, elR: -0.2, lean: lerp(0.5, 0, b) });
+        Object.assign(T, { shL: lerp(APP_ARMS_PLANT, -2.7, b), shR: lerp(APP_ARMS_PLANT, -2.8, b), elL: -0.3, elR: -0.2, lean: lerp(0.5, 0, b) });
         rate = 40;
       } else {
         // bow and arrow, then the whip into the ball. The whip is driven by the time left to contact (not left to a
@@ -7035,7 +7069,7 @@ function pose(pl, dt, team) {
   if (live) {
     const cfg = ACT[an.type];
     la = cfg[1]; ls = cfg[2];
-    ll = cfg[3] >= 0 ? cfg[3] : (pl.appr && (now - pl.appr.t0) / (pl.appr.t1 - pl.appr.t0) > 0.86 ? 0.85 : 0.15);
+    ll = cfg[3] >= 0 ? cfg[3] : pl.appr ? 0.15 + 0.82 * smooth01((APP_PEN + 0.1 - (pl.appr.t1 - now)) / 0.12) : 0.15; // the run is the captured jog/sprint; the step-close is technique
     if (an.type === 'celebrate' && ['hops', 'pump', 'double'].includes(pl.cel)) { ll = 0.85; ls = 0.8; } // these use the legs
   }
   if (pl.greetW > 0) { la = Math.max(la, pl.greetW); ls = Math.max(ls, 0.6 * pl.greetW); }
@@ -7072,6 +7106,12 @@ function pose(pl, dt, team) {
     const aF = Math.acos(clamp(hn / legHeight(c['hip' + f], c['knee' + f]), 0, 1));
     if (aF > Math.abs(c['hip' + f + 'z'])) c['hip' + f + 'z'] = (f === 'L' ? -1 : 1) * aF;
     pyOverride = hn;
+  }
+  if (pyOverride === 'appr') {
+    // the penultimate step goes low: once the reaching leg is out in front its height carries the body, and the back
+    // leg pushing off long behind (on its toes) no longer holds it up; through the close it stays on that leg (the other is swinging up beside it)
+    const hL = legHeight(c.hipL, c.kneeL), hR = legHeight(c.hipR, c.kneeR), tau = pl.appr ? pl.appr.t1 - now : 0;
+    pyOverride = tau > APP_CLOSE ? lerp(Math.max(hL, hR), hL, smooth01((APP_PEN - tau) / (APP_PEN - APP_CLOSE) * 1.6 - 0.4)) : hL;
   }
   const py = pyOverride ?? Math.max(legHeight(c.hipL, c.kneeL), legHeight(c.hipR, c.kneeR));
   c.py += (py - c.py) * (1 - Math.exp(-25 * dt));
