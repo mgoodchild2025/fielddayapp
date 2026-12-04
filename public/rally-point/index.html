@@ -3137,6 +3137,9 @@ const SET_EARLY = 0.65;
 // SERVE_BROAD forward through the air — over the line at contact (the ball ~0.3 m in front of the pelvis), down about
 // 0.9 m inside the court
 const SERVE_TAKE = 1.0, SERVE_BROAD = 1.9;
+// the jump float (Serbia, ~3:04): FLOAT_STEPS forward in two steps, then a hop [height, airtime, forward]; after contact
+// the arm is held at FLOAT_ARM (straight, ~40° above level, toward the target) until FLOAT_HOLD, then drops
+const FLOAT_STEPS = 0.6, FLOAT_HOP = [0.3, 0.46, 0.4], FLOAT_ARM = -2.3, FLOAT_HOLD = 0.32, FLOAT_CONTACT_Y = 2.75; // contact: met with a straight arm ~0.6 m over the shoulder at the top of the hop
 // landing after a spike / jump serve: down by [0], held to [1], standing by [2] (s after touchdown); knees, hips, lean at
 // the bottom; moving off is held to a walk for LAND_HOLD
 const LAND_DEEP = new Set(['spikeAir', 'swing', 'tip', 'roll', 'serve']), LAND_DEEP_T = [0.12, 0.42, 0.85], LAND_DEEP_POSE = [1.75, -1.35, 0.7], LAND_HOLD = 0.32;
@@ -3517,7 +3520,8 @@ function animateActor(pl, dt) {
     let P = null, tc = 9;
     if (pl.anim.type === 'spikeAir' && sa && sa.player === pl && sa.type === 'spike' && !sa.done) { P = sa.P; tc = now - sa.tc; }
     else if (pl.anim.type === 'spikeAir' && pl === server && state === 'serve' && serveSeq && serveSeq.type === 'jump' && serveSeq.toss) { P = tossPos(serveSeq, serveSeq.tContact); tc = now - serveSeq.tContact; } // a jump serve: the same reach to its toss
-    else if ((pl.anim.type === 'swing' || pl.anim.type === 'tip' || pl.anim.type === 'roll') && pl.hitP) { P = pl.hitP; tc = now - pl.anim.t0; } // carried on after contact (tips and rolls too), so the body eases back
+    else if (pl.anim.type === 'serveToss' && pl === server && state === 'serve' && serveSeq && serveSeq.type === 'float' && serveSeq.toss && serveSeq.a0) { P = tossPos(serveSeq, serveSeq.tContact); tc = now - serveSeq.tContact; } // a jump float too
+    else if ((pl.anim.type === 'swing' || pl.anim.type === 'tip' || pl.anim.type === 'roll' || (pl.anim.type === 'floatHit' && pl === server)) && pl.hitP) { P = pl.hitP; tc = now - pl.anim.t0; } // carried on after contact (tips and rolls too), so the body eases back
     if (P && Math.abs(tc) < 0.22) {
       // a hitter meets the ball with a straight arm, high and a little in front of the hitting shoulder (fitted to match
       // footage). Place the body so the ball is there: rise to a high ball, sink under a low one, slide across to one
@@ -5767,7 +5771,7 @@ function placeTeams(snap) {
     team.formation = serveFormation(team);
     for (const pl of team.players) {
       const p = team.formation.get(pl);
-      if (snap) { pl.pos.copy(p); pl.vel.set(0, 0, 0); pl.jumpT0 = -1; pl.jumpY = 0; }
+      if (snap) { pl.pos.copy(p); pl.vel.set(0, 0, 0); pl.jumpT0 = -1; pl.jumpY = 0; pl.floatHop = null; }
     }
   }
 }
@@ -5877,6 +5881,12 @@ function beginServe(type, p, aimX) {
     seq.tToss = now + 0.08; seq.tContact = now + 0.55;
     seq.contact = new V3(x + 0.2 * s, 0.95, server.pos.z - s * 0.45);
     setAnim(server, 'skyToss');
+  } else if (type === 'float') {
+    // a jump float (fitted to match footage): the toss, two quick steps and a low hop, the ball met near the top
+    seq.tToss = now + 0.08; seq.a0 = now + 0.12; seq.a1 = now + 0.5; seq.tContact = seq.a1 + FLOAT_HOP[1] * 0.46;
+    seq.take = new V3(x, 0, server.pos.z - s * FLOAT_STEPS);
+    seq.contact = new V3(x + 0.18 * s, FLOAT_CONTACT_Y, seq.take.z - s * (FLOAT_HOP[2] * 0.46 + 0.3));
+    setAnim(server, 'serveToss');
   } else {
     seq.tToss = now + 0.08; seq.tContact = now + 0.68;
     seq.contact = new V3(x + 0.18 * s, 2.75, server.pos.z - s * 0.25);
@@ -5944,7 +5954,7 @@ function performServe(p, aimX, type = 'standing', from = null) {
   recContact(server, 'hit', from);
   lastActor = server;
   setAnim(server, type === 'float' ? 'floatHit' : type === 'jump' ? 'swing' : type === 'sky' ? 'skyServe' : 'serve');
-  if (type === 'jump') server.hitP = from.clone(); // the reach carries on through the follow-through, like a spike's
+  if (type === 'jump' || type === 'float') server.hitP = from.clone(); // the reach carries on through the follow-through, like a spike's
   if (type === 'sky' && !demo) djSay('Skyball!');
   sfxContact(type === 'float' ? 'float' : 'serve', type === 'jump' ? 1.1 : perfect ? 0.95 : 0.7, ball.pos);
   if (BEACH && type === 'jump' && server) sfxGrunt(server, ball.pos, 1);
@@ -6516,6 +6526,15 @@ function updatePlayers(dt) {
       }
       if (pl.anim.type === 'sit' || pl.anim.type === 'tout') { setAnim(pl, 'idle'); if (pl.bottle) pl.bottle.visible = false; if (pl.towel) pl.towel.visible = false; }
     }
+    if (state === 'serve' && pl === server && serveSeq && serveSeq.type === 'float' && serveSeq.a0 && now >= serveSeq.a0 && !pl.floatHop) {
+      // jump float: two steps up to the hop
+      if (!serveSeq.from) serveSeq.from = pl.pos.clone();
+      const u = clamp((now - serveSeq.a0) / (serveSeq.a1 - serveSeq.a0), 0, 1), np = serveSeq.from.clone().lerp(serveSeq.take, Math.pow(u, 1.5));
+      pl.vel.copy(np).sub(pl.pos).divideScalar(Math.max(dt, 1e-4)); pl.pos.copy(np);
+      if (now >= serveSeq.a1) pl.floatHop = { t0: serveSeq.a1, from: serveSeq.take.clone(), dir: new V3(0, 0, -team.side) };
+      pose(pl, dt, team);
+      continue;
+    }
     if (state === 'serve' && pl === server && serveSeq && serveSeq.type === 'jump' && pl.jumpT0 < 0 && now >= serveSeq.a0) {
       // jump serve: three-step approach to the line
       if (!serveSeq.from) { serveSeq.from = pl.pos.clone(); pl.appr = { t0: serveSeq.a0, t1: serveSeq.a1 }; setAnim(pl, 'approachRun'); }
@@ -6586,6 +6605,11 @@ function updatePlayers(dt) {
     if (pl.broad) { // a jump server's broad jump: carried forward through the whole flight, into the court
       if (pl.jumpT0 >= 0) { const b = pl.broad, u = clamp((now - b.t0) / (2 * JUMP_T), 0, 1); pl.pos.x = b.from.x; pl.pos.z = b.from.z + b.dir.z * SERVE_BROAD * u; pl.vel.copy(b.dir).multiplyScalar(SERVE_BROAD / (2 * JUMP_T)); }
       else pl.broad = null;
+    }
+    if (pl.floatHop) { // the jump float's low hop: a little forward, up and down off both feet
+      const h = pl.floatHop, u = (now - h.t0) / FLOAT_HOP[1];
+      if (u >= 1) { pl.floatHop = null; pl.jumpY = 0; pl.landT = now; pl.landKind = null; sfxLand(pl.pos, 0.6); }
+      else { pl.pos.x = h.from.x; pl.pos.z = h.from.z + h.dir.z * FLOAT_HOP[2] * u; pl.jumpY = 4 * FLOAT_HOP[0] * u * (1 - u); pl.vel.copy(h.dir).multiplyScalar(FLOAT_HOP[2] / FLOAT_HOP[1]); }
     }
     if (pl.jumpT0 < 0 && (state === 'rally' || state === 'serve' || state === 'dead')) squeakCheck(pl);
     // in the air on a spike, hitters drift into the ball: it should meet the hand just in front of the hitting (right) shoulder
@@ -6854,6 +6878,8 @@ function pose(pl, dt, team) {
       Object.assign(T, { shR: lerp(-1.0, -2.95, b), shRz: 0.1, elR: -0.05, shL: lerp(-0.8, -2.45, b), shLz: lerp(0.25, -0.75, b), elL: lerp(-0.9, -2.0, b),
         twist: -0.45 * b, spine: -0.12 * b, kneeL: 0.3, kneeR: 0.15, hipL: -0.25, hipR: 0.15, headX: -0.55 });
       rate = 22;
+      const ti = pl === server && serveSeq && serveSeq.type === 'float' && serveSeq.a0 ? serveSeq.tContact - now : 9;
+      if (ti < 0.12) { const w = smooth01(1 - ti / 0.12); T.shL = lerp(T.shL, -2.8, w); T.elL = lerp(T.elL, -0.05, w); T.shLz = lerp(T.shLz, -0.2, w); T.twist *= 1 - 0.6 * w; rate = 60; } // the jump float's arm comes through to the ball
     } break;
     case 'jumpToss': {
       // high one-hand toss with the HITTING hand (fitted to match footage): it lifts the ball from the waist, lets go in
@@ -6880,10 +6906,13 @@ function pose(pl, dt, team) {
         lean: lerp(0.3, -0.05, smooth01(k / 0.3)), kneeL: 0.2, kneeR: 0.2, hipL: -0.15, hipR: -0.1, headX: -0.7 });
       rate = 24;
     } break;
-    case 'floatHit': if (k < 0.6) {
-      // float: firm wrist, the arm stops at contact (no follow-through) so the ball doesn't spin
-      Object.assign(T, { shL: -2.85, shLz: -0.2, elL: -0.05, shR: -1.0, elR: -0.9, twist: 0.1, lean: 0.12, headX: -0.25 });
-      rate = 40;
+    case 'floatHit': if (k < 0.75) {
+      // float: firm wrist, the arm stops at contact (no follow-through) so the ball doesn't spin. Fitted to match footage
+      // (Serbia, ~3:04): a short punch through the ball, then the arm held straight out toward the target, then it drops
+      const punch = smooth01(k / 0.07), drop = smooth01((k - FLOAT_HOLD) / 0.3);
+      Object.assign(T, { shL: lerp(lerp(-2.85, FLOAT_ARM, punch), -0.2, drop), shLz: lerp(-0.15, 0.1, drop), elL: lerp(-0.04, -0.3, drop), shR: lerp(-1.0, -0.3, punch), shRz: 0.15, elR: lerp(-0.9, -0.5, punch),
+        twist: 0.12 * punch, lean: 0.14, spine: 0.05, headX: -0.15 });
+      rate = k < 0.07 ? 60 : 26;
     } break;
     case 'dive': if (k < (pl.mesh.rig ? DIVE_END : 1.45)) {
       const w = diveWeight(k);
@@ -7102,7 +7131,7 @@ function pose(pl, dt, team) {
   if (live) {
     const cfg = ACT[an.type];
     la = cfg[1]; ls = cfg[2];
-    ll = cfg[3] >= 0 ? cfg[3] : pl.appr ? 0.15 + 0.82 * smooth01((APP_PEN + 0.1 - (pl.appr.t1 - now)) / 0.12) : 0.15; // the run is the captured jog/sprint; the step-close is technique
+    ll = an.type === 'serveToss' && sp > 0.5 ? 0.2 : cfg[3] >= 0 ? cfg[3] : pl.appr ? 0.15 + 0.82 * smooth01((APP_PEN + 0.1 - (pl.appr.t1 - now)) / 0.12) : 0.15; // the run is the captured jog/sprint; the step-close is technique
     if (an.type === 'celebrate' && ['hops', 'pump', 'double'].includes(pl.cel)) { ll = 0.85; ls = 0.8; } // these use the legs
   }
   if (pl.greetW > 0) { la = Math.max(la, pl.greetW); ls = Math.max(ls, 0.6 * pl.greetW); }
