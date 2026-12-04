@@ -3129,6 +3129,7 @@ const SUP = { relaxed: [0.1, 0.1], ready: [0.25, 0.25], platform: [1.25, 1.25], 
 // dig — knees well bent, hips low and back, chest over the knees; `x` (0..1) is the drive through the ball after contact,
 // mostly the legs straightening a little. PASS_LEGS[dig] = [knees, hips, lean, feet apart (hip abduction)].
 const PASS_LEGS = [[1.2, -1.05, 0.65, 0.24], [1.65, -1.4, 0.85, 0.5]];
+const FREE_FOLLOW = [2.55, 0.32]; // a free-ball pass's follow-through: arm angle from straight down (rad) at the top, and when it gets there (s after contact)
 const DIG_LUNGE = 0.5; // how far to the side of a dig the defender stops (moveTarget) and lunges instead
 const PASS_LUNGE = [0.35, 0.3, 0.12, 0.75, 0.65, 0.3], PASS_ROLL = 0.35; // the lunge at full side: near leg + knee, + hip, + out; far leg × knee, × hip, + out; torso tip (rad)
 // how far to the side a ball is met (the player's left +), as −1..1: nothing inside 0.15 m, a full lunge by 0.6 m, nothing
@@ -5283,7 +5284,7 @@ function buildPlan(sideIdx, deadline) {
     if (n === 1) team.intendedHitter = null;
     const tL = timeToHeight(BALL_R), pL = posAt(tL ?? tc);
     const outBy = Math.max(Math.abs(pL.x) - HALF_W, Math.abs(pL.z) - HALF_L) - BALL_R;
-    return { player: best, type, tc, P, h, n, outBy, chase, press: null, done: false, inSpeed: velAt(tc).length(), jumpSet: !!jumpSet, pancake: flag === 'pancake',
+    return { player: best, type, tc, P, h, n, outBy, chase, press: null, done: false, inSpeed: velAt(tc).length(), jumpSet: !!jumpSet, pancake: flag === 'pancake', freeBall: n === 1 && lastAction.type === 'free',
       jumpAt: jumpSet ? tc - JUMP_T * 0.9 : tc - JUMP_T + gauss() * 0.03, readErr: gauss() * 0.9,
       suggested: type === 'set' || type === 'bumpset' ? (callPick(team, hitterOptions(team, best)) || aiPickHitter(hitterOptions(team, best), type === 'bumpset')) : null,
       reactAt: now + (lastTeam === sideIdx ? 0.05 : (team.idx === 1 && !demo ? lerp(0.3, 0.08, diff().skill) : 0.22) + Math.random() * 0.08) };
@@ -5389,6 +5390,7 @@ function resolveContact(team, a, q) {
       v = launchApex(from, scatter(hs.to, err, true), hs.apex - (q === 'poor' ? Math.min(0.9, Math.max(0, hs.apex - 3.6)) : 0));
     }
     setAnim(pl, 'pass'); strength = 0.5;
+    if (a.freeBall) pl.anim.free = 1; // a free ball: pushed up with a long follow-through (the 'pass' anim)
   } else if (a.type === 'set' && !human && isFront(pl) && q !== 'poor' && Math.abs(from.z) < 1.5 && from.y > 2.3 && Math.random() < 0.12) {
     // setter dump: a front-row setter tips the second ball over into the open court
     const to = new V3(rand(-3.4, 3.4), BALL_R, -s * rand(1.0, 3.0));
@@ -5402,6 +5404,7 @@ function resolveContact(team, a, q) {
     const to = scatter(new V3(rand(-3, 3), BALL_R, -s * rand(3, 7.5)), err, false);
     v = launchApex(from, to, Math.max(from.y + 1.4, rand(3.8, 4.6)));
     setAnim(pl, from.y > 1.8 ? 'set' : 'pass'); strength = 0.5;
+    if (from.y <= 1.8) pl.anim.free = 1; // sending a free ball over off the forearms: the same follow-through
   } else {
     // against a block, set tight to the net: sometimes tip over it, sometimes wipe it off the blockers' hands
     // the shot the play calls for: a big block tight on the net invites a tip, a wipe, a sharp cut or a roll over the top;
@@ -6700,6 +6703,17 @@ function pose(pl, dt, team) {
       lungeNear = passStance(T, pl.anim.dig, x, (pl.passSide || 0) * (1 - 0.5 * x), m.rig?.tpl.L === 'l' ? 1 : -1);
       platformArms(T, 0.88 + 0.12 * x);
       rate = 20;
+      if (an.free) {
+        // a free ball (fitted to match footage: a libero taking one): a soft ball has to be pushed, so the arms keep rising
+        // after contact, joined and straight, to above the head while the legs straighten and the passer comes up onto
+        // the toes; then the arms come down
+        const up = ease(k / FREE_FOLLOW[1]), down = smooth01((k - FREE_FOLLOW[1] - 0.04) / 0.18), ext = ease((k - 0.02) / 0.26);
+        lungeNear = null;
+        Object.assign(T, { kneeL: lerp(T.kneeL, 0.12, ext), kneeR: lerp(T.kneeR, 0.1, ext), hipL: lerp(T.hipL, -0.05, ext), hipR: lerp(T.hipR, 0, ext),
+          hipLz: lerp(T.hipLz, -0.08, ext), hipRz: lerp(T.hipRz, 0.08, ext), lean: lerp(T.lean, 0.02, ext), roll: 0, headX: lerp(0.12, -0.35, up), ankleL: 0.35 * ext * (1 - down), ankleR: 0.35 * ext * (1 - down) });
+        platformArms(T, lerp(lerp(0.88, FREE_FOLLOW[0], up), 0.5, down));
+        rate = 22;
+      }
     } break;
     case 'set': if (k < 0.42) {
       // the push carries on through the release to full extension, arms finishing toward where the ball went (up and back
