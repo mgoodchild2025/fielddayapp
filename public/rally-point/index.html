@@ -3150,6 +3150,12 @@ const SERVE_TAKE = 1.0, SERVE_BROAD = 1.9;
 // crosses over toward their approach spot, then hops and turns in the air to land facing the net, ready to approach
 // (the "open-cross-hop"). TRANS: [start when this far from home, hop when this close].
 const TRANS = [1.4, 0.75];
+// Block footwork, fitted to a blocking breakdown ("All of the Blocking Footwork You Need"): under BLK_FW[0] it's a straight
+// "bip" (up from where they stand); to BLK_FW[1] a two-step slide, square to the net; to BLK_FW[2] the three-step crossover —
+// the first step opens the hips along the net, the second crosses over, the third closes at 45° so the hips come square
+// (like a hitter's last two steps); further, a shuffle first and then the crossover. A blocker reads, then goes: the move
+// is timed (BLK_DUR, s per kind + per metre) to end as they plant for the jump. BLK_OPEN = how far the hips open.
+const BLK_FW = [0.35, 1.2, 3.4], BLK_DUR = { two: [0.3, 0.08], cross: [0.42, 0.1], five: [0.62, 0.09] }, BLK_OPEN = 1.15;
 const SPLIT = { h: 0.06, dur: 0.22, land: 0.32, wide: 0.2, lag: 0.05 };
 const FLOAT_STEPS = 0.6, FLOAT_HOP = [0.3, 0.46, 0.4], FLOAT_ARM = -2.3, FLOAT_HOLD = 0.32, FLOAT_CONTACT_Y = 2.75; // contact: met with a straight arm ~0.6 m over the shoulder at the top of the hop
 // landing after a spike / jump serve: down by [0], held to [1], standing by [2] (s after touchdown); knees, hips, lean at
@@ -5228,7 +5234,7 @@ function plan() {
   team.active = a;
   if (team === home && (a.type === 'set' || a.type === 'bumpset')) pickKey = 0;
   if (a.type === 'set') { planQuickRun(team, a); planTwo(team, a); }
-  if (a.type === 'spike') { if (quickOf(a.player)?.real) quickAttack(a); else planApproach(team, a); planDecoys(team, a); }
+  if (a.type === 'spike') { if (quickOf(a.player)?.real) quickAttack(a); else planApproach(team, a); planDecoys(team, a); planShow(team, a); }
   if (a.type === 'spike') planBlock(teams[1 - team.idx], a);
 }
 // Three-step approach: start ~2.5 m off the net (outside hitters angle in from the sideline), accelerate, plant, take off.
@@ -5369,7 +5375,17 @@ function planBlock(def, a) {
     if (!bl || Math.abs(bl.pos.z) > 3.2) { def.blockPlan = null; return; }
     const blockers = [{ pl: bl, x: clamp(a.P.x + gauss() * 0.22 * (1.1 - sk), -(HALF_W - 0.2), HALF_W - 0.2), jumpAt: a.tc + 0.06 - JUMP_T + gauss() * 0.07 * (1.25 - sk),
       attempt: Math.random() < 0.6 + sk * 0.35 }];
-    def.blockPlan = { blocker: bl, blockers, n: 1, x: a.P.x, tc: a.tc, offset: 0 };
+    // the call given behind the back before the serve (BSIG): the first attack is played to it
+    const sg = def.signals; let call = null;
+    if (sg && !sg.used) {
+      sg.used = true; call = a.P.x * def.side < 0 ? sg.left : sg.right; // the blocker faces the net: their left is x·side < 0
+      const out = Math.sign(a.P.x || 0.001);                            // toward the hitter's sideline
+      if (call === 'line') blockers[0].x = clamp(blockers[0].x + out * BSIG.shift, -(HALF_W - 0.2), HALF_W - 0.2);
+      if (call === 'angle') blockers[0].x = clamp(blockers[0].x - out * BSIG.shift, -(HALF_W - 0.2), HALF_W - 0.2);
+      if (call === 'none') blockers[0].attempt = false; else blockers[0].attempt = true;
+      window.__rp?.log.push('call:' + call);
+    }
+    def.blockPlan = { blocker: bl, blockers, n: 1, x: a.P.x, tc: a.tc, offset: 0, call };
     return;
   }
   const sk = def.idx === 1 && !demo ? diff().block : 0.55;
@@ -5419,6 +5435,9 @@ function planBlock(def, a) {
   def.blockPlan = { blocker: chosen[0], blockers, n, x: a.P.x, tc: a.tc, offset: 0, read: qRead };
 }
 
+// The libero's second ball (LIB2): when the setter makes the first touch, the libero sets (from behind the 3 m line
+// overhead, else a bump set), high to a pin, and the setter stays out of it.
+const LIB2 = { line: 3.0 };
 function buildPlan(sideIdx, deadline) {
   if (serveInFlight && sideIdx === servingTeam) return null;
   const team = teams[sideIdx];
@@ -5467,6 +5486,11 @@ function buildPlan(sideIdx, deadline) {
     }
     const canReach = (pl) => pl && pl !== exclude && hdist(pl.pos, P) <= SPEED * Math.max(0, tc - now - 0.25) + REACH;
     if ((type === 'set' || type === 'bumpset') && canReach(setterOf(team))) best = setterOf(team);
+    // the setter dug it (LIB2): the libero takes the second ball — overhead from behind the 3 m line, a bump set in front
+    // of it (a libero's finger set from the front zone can't be attacked above the net)
+    const lib2 = (type === 'set' || type === 'bumpset') && n === 2 && !BEACH && !TUT.on && lastPlayer === setterOf(team)
+      ? team.players.find((p) => p.libero && p !== exclude && canReach(p)) : null;
+    if (lib2) { if (type === 'set' && Math.abs(P.z) <= LIB2.line) continue; best = lib2; }
     // a short ball nobody can get under in time is played off the floor instead
     if (flag !== 'pancake' && cands.some((c) => c[2] === 'pancake') && hdist(best.pos, P) > SPEED * Math.max(0, tc - now - 0.55) + REACH * 0.7) continue; // a tip takes a moment to read
     if (type === 'spike' && team.intendedHitter && canReach(team.intendedHitter)) best = team.intendedHitter;
@@ -5503,7 +5527,9 @@ const downgrade = (q) => ({ perfect: 'good', good: 'poor', poor: 'shank', shank:
 const ERR = { perfect: 0.22, good: 0.7, poor: 1.6, shank: 4 };
 
 function hitSpot(team, a, humanAim) {
-  const sd = team.side, opts = hitterOptions(team, a.player);
+  const sd = team.side;
+  let opts = hitterOptions(team, a.player);
+  if (a.player.libero && !humanAim) { const pins = opts.filter((o) => o.lane !== 'FM'); if (pins.length) opts = pins; } // LIB2: the libero's ball goes high to a pin
   if (BEACH && opts.length) {
     const h = opts[0].pl; team.intendedHitter = h;
     const side = Math.sign(h.pos.x * sd) || 1, scrambled = a.type === 'bumpset' || Math.abs(ball.pos.z) > 3.2;
@@ -5514,7 +5540,7 @@ function hitSpot(team, a, humanAim) {
   if (!opts.length) return { to: new V3(-3.0 * sd, H_SPIKE, 1.0 * sd), apex: 4.9 };
   let pick = humanAim ? currentPick(team, a, opts) : (callPick(team, opts) || opts.find((o) => o.pl === a.suggested?.pl) || aiPickHitter(opts, a.type === 'bumpset'));
   // the middle running the quick: the setter puts it to their hand just past the top of the jump
-  const qo = a.type === 'set' && opts.find((o) => { const q = quickOf(o.pl); if (!q) return false; const T = q.t1 + QUICK_T - (NET.contactAt ?? now); return T >= 0.15 && T <= 0.75; });
+  const qo = a.type === 'set' && !a.player.libero && opts.find((o) => { const q = quickOf(o.pl); if (!q) return false; const T = q.t1 + QUICK_T - (NET.contactAt ?? now); return T >= 0.15 && T <= 0.75; });
   // the AI setter reads the other middle: committed to the quick → go elsewhere; stayed home → feed the quick more
   const qRead = team.idx === 1 && !demo ? diff().skill : 0.6, qcom = teams[1 - team.idx].qCommit;
   const qFeed = !qo ? 0 : qcom && qcom.on === qo.pl ? lerp(QUICK_PICK, QREAD.feedCommit, qRead) : lerp(QUICK_PICK, QREAD.feedHome, qRead);
@@ -5536,7 +5562,23 @@ function hitSpot(team, a, humanAim) {
   return { to: new V3(st.hit[0] * sd, H_SPIKE, st.hit[1] * sd), apex: st.apex, name: st.name };
 }
 
-function spikeTarget(team, pl, humanAim) {
+// Reading the hitter (HREAD): an AI hitter on a pin decides line or cross as the approach starts and shows it — the
+// shoulders open toward it in the run and the jump (the facing in updatePlayers). The back-row defender nearest that
+// shot reads it from HREAD.at before contact and shifts into its path (aiTarget), by their side's read skill. Some
+// hitters turn it late (a.hitDir, from HREAD.turnT before contact): the read goes the wrong way. The spot (a.tgtEarly)
+// is picked when the read starts, so the hitter can't re-aim at whoever is left open after the defence has moved.
+const HREAD = { cross: 0.6, turn: 0.22, yaw: 0.35, at: 0.55, ramp: 0.25, w: 0.8, line: [3.2, 6.6], xc: [2.6, 6.0], turnT: 0.14 };
+function planShow(team, a) {
+  a.show = a.hitDir = null;
+  if (isHuman(a.player) || TUT.on || NET.on || Math.abs(a.P.x) < 1.2) return;
+  const show = Math.random() < HREAD.cross ? 'cross' : 'line', sk = team.idx === 1 && !demo ? diff().skill : 0.6;
+  a.show = show; a.hitDir = Math.random() < HREAD.turn * sk / 0.6 ? (show === 'line' ? 'cross' : 'line') : show;
+}
+function showSpot(team, a, dir) { // the floor spot a shown line / cross shot heads for
+  const sg = Math.sign(a.P.x), [x, d] = dir === 'line' ? HREAD.line : HREAD.xc;
+  return new V3(sg * (dir === 'line' ? x : -x) * CX(), 0, -team.side * d * CZ());
+}
+function spikeTarget(team, pl, humanAim, dir) {
   const opp = -team.side;
   if (humanAim) {
     const st = stick();
@@ -5553,12 +5595,14 @@ function spikeTarget(team, pl, humanAim) {
   const foes = teams[1 - team.idx].players;
   const sk = team.idx === 1 && !demo ? diff().skill : 0.6;
   let best = null, bs = -1;
+  const sg = Math.sign(pl.pos.x || 1);
   for (const x of [-3.7, -1.8, 0, 1.8, 3.7]) for (const d of [3.2, 5.6, 8.0]) {
+    if (dir && (dir === 'line' ? x * sg < 1.8 : x * sg > 0)) continue; // the shot this hitter chose (HREAD)
     const c = new V3(x * CX(), BALL_R, opp * d * CZ());
     const sc = Math.min(...foes.map((f) => hdist(f.pos, c))) + Math.random() * 0.8;
     if (sc > bs) { bs = sc; best = c; }
   }
-  if (Math.random() > sk) best = new V3(rand(-3.8, 3.8) * CX(), BALL_R, opp * rand(2.5, 8.4) * CZ());
+  if (Math.random() > sk) best = new V3((dir === 'line' ? sg * rand(1.8, 3.8) : dir === 'cross' ? -sg * rand(0, 3.8) : rand(-3.8, 3.8)) * CX(), BALL_R, opp * rand(2.5, 8.4) * CZ());
   return best;
 }
 
@@ -5669,7 +5713,7 @@ function resolveContact(team, a, q) {
     // cut shot: a sharp angle across the body inside the block, landing short near the far sideline
     const cutSide = -Math.sign(from.x || (Math.random() < 0.5 ? 1 : -1));
     const tgt = ball.shot === 'tool' ? new V3(Math.sign(from.x || 1) * rand(HALF_W + 0.6, HALF_W + 2.2), BALL_R, -s * rand(1.5, 5))
-      : ball.shot === 'cut' ? new V3(cutSide * rand(3.2, 4.2), BALL_R, -s * rand(1.6, 3.2)) : spikeTarget(team, pl, human);
+      : ball.shot === 'cut' ? new V3(cutSide * rand(3.2, 4.2), BALL_R, -s * rand(1.6, 3.2)) : !human && a.tgtEarly ? a.tgtEarly.clone() : spikeTarget(team, pl, human, !human && a.hitDir);
     tgt.x += gauss() * err * 0.55; tgt.z += gauss() * err * 0.55;
     const pw = human ? a.power ?? 0.6 : 0.6;
     if (human && pw > 0.85 && q !== 'perfect') tgt.z -= s * rand(0.4, 1.8) * (pw - 0.7) * 3; // overhit: full power that isn't timed perfectly sails deep
@@ -6025,6 +6069,10 @@ function startServe() {
   lastTeam = servingTeam; touches = 0; lastPlayer = null; ball.inPlay = false; serveInFlight = false; ball.floatKicks = null;
   charging = false; $('#power').hidden = true; serveSeq = null;
   serveRoutine = routineFor(server);
+  // beach: the blocker at the net tells the server's partner the plan behind the back (BSIG), one hand per attacker
+  // (a serving blocker gave it before walking back: played, not shown)
+  for (const t of teams) t.signals = null;
+  if (BEACH && !TUT.on) { const bl = team.players.find((p) => roleOf(p) === 'BLK'); if (bl) team.signals = { pl: bl !== server ? bl : null, left: pickSignal(), right: pickSignal(), t0: now + 0.3, t1: now + 1.75 }; }
   aiServeAt = now + (serveRoutine ? serveRoutine.dur + rand(0.35, 0.8) : rand(1.3, 2.0));
   officialsOnServe();
   if (!demo && youServe()) humanPlayer = server;
@@ -6034,6 +6082,14 @@ function startServe() {
 // held (updateVisuals) and a tweak to 'serveReady' (pose). Your own server does it too while you wait; pressing
 // to serve ends it at once. Not in lessons or online (the guests would see a different ball).
 let serveRoutine = null;
+// Beach block signals (BSIG): one finger = block the line, two = the angle, a fist = no block (pull off and defend),
+// an open hand = go for the ball. The left hand is for the attacker on the blocker's left, the right for the one on the right.
+// The first attack of the rally is played to the call: the block shifts toward the line or the angle and the defender
+// takes the other shot (perimeterPos); later attacks are read as before.
+const SIG_ARM = [0.7, -0.2, -0.5, 0], SIG_SUP = [-1.3, -1.3]; // arms back, in a little, elbows soft; palms turned to face the partner behind
+const BSIG = { w: [['line', 0.4], ['angle', 0.35], ['none', 0.15], ['ball', 0.1]], shift: 0.32, show: [0.3, 1.75],
+  hand: { line: [0.1, 1.45, 0, 0.95, 'pt'], angle: [-0.1, 0.1, 0.5, 1.0, 'pk'], none: [0.1, 1.5, 0, 0.95], ball: [-0.15, 0.08, 0.35, 0.1] } };
+function pickSignal() { let r = Math.random(); for (const [k, w] of BSIG.w) { r -= w; if (r <= 0) return k; } return 'ball'; }
 const ROUTINES = ['bounce', 'spin', 'bounce', 'breath', 'bounce', 'spin'];
 function routineFor(pl) {
   if (TUT.on || NET.on || !pl) return null;
@@ -6614,7 +6670,7 @@ function perimeterPos(team, pl, atk, bp) {
     const blocking = bp && bp.blockers.some((b) => b.attempt);
     if (bp && bp.blockers.some((b) => b.pl === pl) && blocking) return null;
     const dir = sgn || 1;
-    const p = roleOf(pl) === 'DEF' ? (blocking ? [-dir * 1.5, 5.2] : [-dir * 1.9, 5.0]) : [dir * 1.9, 4.2];
+    const p = roleOf(pl) === 'DEF' ? (blocking ? (bp.call === 'angle' ? [dir * 2.5, 5.6] : [-dir * 1.5, 5.2]) : [-dir * 1.9, 5.0]) : [dir * 1.9, 4.2]; // angle blocked: the defender takes the line
     return new V3(p[0] * team.side, 0, p[1] * team.side);
   }
   let p;
@@ -6705,12 +6761,21 @@ function aiTarget(team, pl) {
   if (tw && tw.via && tw.viaT == null) { if (hdist(pl.pos, tw.via) > 0.35) return tw.via.clone(); tw.viaT = now; tw.from = pl.pos.clone(); }
   if (tw) { const t0 = tw.viaT ?? tw.t0; return tw.from.clone().lerp(tw.to, smooth01((now - t0) / Math.max(0.2, tw.tc - t0))); }
   const bp = team.blockPlan;
-  const mine = bp && bp.blockers.find((b) => b.pl === pl);
+  const mine = bp && bp.call !== 'none' && bp.blockers.find((b) => b.pl === pl); // a fist behind the back (BSIG): pull off the net and dig
   if (mine) return new V3(isHuman(pl) && bp.blocker === pl ? clamp(bp.x, -4.3, 4.3) : mine.x, 0, team.side * 0.3);
   const cv = coverSpot(team, pl); if (cv) return cv;
   let sp = rolePos(team, pl, phaseOf(team));
   const atk = teams[1 - team.idx].active;
   if (atk && atk.type === 'spike' && !atk.done) sp = perimeterPos(team, pl, atk, bp) || sp;
+  if (atk && atk.type === 'spike' && !atk.done && atk.show && (BEACH ? roleOf(pl) === 'DEF' : !isFront(pl))) { // HREAD: read the hitter
+    const u = smooth01((now - (atk.tc - HREAD.at)) / HREAD.ramp);
+    if (u > 0) {
+      const aim = showSpot(teams[1 - team.idx], atk, atk.show), shot = new V3(atk.P.x, 0, atk.P.z).lerp(aim, (H_SPIKE - H_PASS) / (H_SPIKE - BALL_R));
+      let near = null, nd = Infinity;
+      for (const p of team.players) { if (BEACH ? roleOf(p) !== 'DEF' : isFront(p)) continue; const d = hdist(perimeterPos(team, p, atk, bp) || rolePos(team, p, 'defense'), shot); if (d < nd) { nd = d; near = p; } }
+      if (near === pl) { const w = HREAD.w * (team.idx === 1 && !demo ? diff().skill : 0.6) / 0.6 * u; sp = sp.clone(); sp.x = lerp(sp.x, shot.x + atk.readErr * 0.4, Math.min(1, w)); sp.z = lerp(sp.z, shot.z, Math.min(1, w) * 0.7); }
+    }
+  }
   if (atk && atk.type === 'spike' && !atk.done && !isFront(pl)) {
     const read = team.idx === 1 && !demo ? diff().skill : 0.6;
     // read the hitter: the back-row defender nearest the shot drifts into its path
@@ -6803,6 +6868,29 @@ function updatePlayers(dt) {
       pose(pl, dt, team);
       continue;
     }
+    // block footwork: a scripted move along the net, timed to the blocker's jump (BLK_FW)
+    const bpm = !human && state === 'rally' && !BEACH && team.blockPlan && pl.jumpT0 < 0 ? team.blockPlan.blockers.find((b) => b.pl === pl && b.attempt) : null;
+    if (bpm && (!pl.blkMove || pl.blkMove.b !== bpm || pl.blkMove.x !== bpm.x) && now < bpm.jumpAt - 0.06) {
+      const d = Math.abs(bpm.x - pl.pos.x), kind = d < BLK_FW[0] ? null : d < BLK_FW[1] ? 'two' : d < BLK_FW[2] ? 'cross' : 'five';
+      if (!kind) pl.blkMove = { b: bpm, x: bpm.x, kind: 'bip' };
+      else { const t1 = bpm.jumpAt - 0.02, dur = BLK_DUR[kind][0] + BLK_DUR[kind][1] * d;
+        pl.blkMove = { b: bpm, x: bpm.x, kind, t1, t0: Math.max(now, t1 - dur), from: pl.pos.clone(), to: new V3(clamp(bpm.x, -4.3, 4.3), 0, team.side * 0.3) }; }
+    } else if (!bpm) pl.blkMove = null;
+    const bm = pl.blkMove;
+    if (bm && bm.from && now >= bm.t0 && now < bm.t1 + 0.04) {
+      const u = clamp((now - bm.t0) / Math.max(0.15, bm.t1 - bm.t0), 0, 1), net = Math.atan2(0, -team.side), dir = Math.sign(bm.to.x - bm.from.x) || 1;
+      const sh = bm.kind === 'five' ? 0.4 : 0; // the five-step's shuffle: square, the first 40% of the time and a third of the way
+      const f = u < sh ? (u / sh) / 3 : sh ? 1 / 3 + (2 / 3) * smooth01((u - sh) / (1 - sh)) : smooth01(u);
+      const np = bm.from.clone().lerp(bm.to, f);
+      pl.vel.copy(np).sub(pl.pos).divideScalar(Math.max(dt, 1e-4)); pl.pos.copy(np);
+      // the crossover: hips open toward where they're going, then the close step brings them square by the plant
+      const cu = sh ? (u - sh) / (1 - sh) : u, open = bm.kind === 'two' || u < sh ? 0 : BLK_OPEN * (cu < 0.2 ? cu / 0.2 : cu < 0.55 ? 1 : 1 - smooth01((cu - 0.55) / 0.35));
+      const want = net + open * dir * (team.side > 0 ? -1 : 1);
+      pl.yaw += angleDiff(want, pl.yaw) * (1 - Math.exp(-16 * dt));
+      pose(pl, dt, team);
+      continue;
+    }
+    if (bm && bm.from && now < bm.t0) { pl.vel.multiplyScalar(Math.exp(-10 * dt)); pl.yaw += angleDiff(Math.atan2(0, -team.side), pl.yaw) * (1 - Math.exp(-8 * dt)); pose(pl, dt, team); continue; } // reading the set, square to the net
     if (pl.fakeSwingAt && now >= pl.fakeSwingAt) { pl.fakeSwingAt = null; pl.hitP = null; if (pl.anim.type === 'spikeAir') setAnim(pl, 'swing'); }
     const dc = pl.decoy;
     if (dc && (now > dc.t1 + 0.3 || (!dc.quick && (ac !== team.active || !ac || ac.type !== 'spike' || ac.done)))) pl.decoy = null;
@@ -6888,6 +6976,12 @@ function updatePlayers(dt) {
     else if (state === 'dead' && greeterOf(pl)) { const gb = greeterOf(pl); fx = gb.pos.x - pl.pos.x; fz = gb.pos.z - pl.pos.z; }
     else { fx = ball.pos.x - pl.pos.x; fz = ball.pos.z - pl.pos.z; }
     let want = Math.atan2(fx, fz);
+    const sa = team.active; // HREAD: the hitter's shoulders show the shot (and turn late when they change it)
+    if (sa && sa.type === 'spike' && sa.player === pl && sa.show && !sa.done && state === 'rally' && sa.tc - now < 1.0) {
+      if (!sa.tgtEarly && sa.tc - now < HREAD.at) sa.tgtEarly = spikeTarget(team, pl, false, sa.hitDir); // committed: the spot is picked as the defence starts to read
+      const S = showSpot(team, sa, sa.tc - now < HREAD.turnT ? sa.hitDir : sa.show);
+      want += clamp(angleDiff(Math.atan2(S.x - pl.pos.x, S.z - pl.pos.z), want), -HREAD.yaw, HREAD.yaw);
+    }
     // the setter squares up to the left-side hitter (toward the left antenna, a little toward the net) as the ball arrives,
     // like a real setter: a set to the left goes out the front, one to the right side over the head behind (setPose's back set)
     if (ac && (ac.type === 'set' || ac.jumpSet) && ac.player === pl && !ac.done && !BEACH && state === 'rally') {
@@ -6901,6 +6995,7 @@ function updatePlayers(dt) {
       const run = Math.atan2(pl.vel.x, pl.vel.z), w = clamp((spd - 3) / 2, 0, 1) * 0.8;
       want += angleDiff(run, want) * w;
     }
+    if (bpm && bpm.jumpAt - now < 0.3) want = Math.atan2(0, -team.side); // every blocker squares up to take off
     const twc = twoOf(team, pl);
     if (twc && (!twc.via || twc.viaT != null)) want = Math.atan2(0, -team.side); // the Two's shuffle: square to the net, stepping sideways
     else if (pl.trans && !pl.trans.hop && spd > 0.6) want = Math.atan2(pl.vel.x, pl.vel.z); // transition: open up and run, no backpedal
@@ -6931,8 +7026,9 @@ const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 function pose(pl, dt, team) {
   const m = pl.mesh;
   const T = { lean: 0, twist: 0, spine: 0, hipL: 0, hipLz: 0, kneeL: 0.08, hipR: 0, hipRz: 0, kneeR: 0.08,
-    shL: -0.08, shLz: -0.1, elL: -0.25, shR: -0.08, shRz: 0.1, elR: -0.25, headX: 0, headY: 0, bodyYaw: 0, ankleL: 0, ankleR: 0, prot: 0, hrL: 0, hrR: 0, roll: 0 };
+    shL: -0.08, shLz: -0.1, elL: -0.25, shR: -0.08, shRz: 0.1, elR: -0.25, headX: 0, headY: 0, bodyYaw: 0, ankleL: 0, ankleR: 0, prot: 0, hrL: 0, hrR: 0, roll: 0, pkL: 0, pkR: 0, ptL: 0, ptR: 0 };
   let rate = 11, pyOverride = null, lungeNear = null;
+  pl.sigW = 0;
   // locomotion: stride follows speed, split into running (forward/back) and side shuffles
   const sp = Math.hypot(pl.vel.x, pl.vel.z), a = Math.min(1, sp / 5);
   const fx = Math.sin(pl.yaw), fz = Math.cos(pl.yaw);
@@ -6953,8 +7049,15 @@ function pose(pl, dt, team) {
   // before the serve: the serving team's front row puts hands on heads (elbows out, no screen), its back row
   // stands easy; the receiving team sinks into the serve-receive ready position, weight forward, arms out in front
   if (state === 'serve' && pl !== server && team.idx >= 0) {
-    const r = 1 - a * 0.7;
-    if (team.idx === servingTeam && isFront(pl)) {
+    const r = 1 - a * 0.7, sg = team.signals;
+    if (sg && sg.pl === pl && now > sg.t0 - 0.3 && now < sg.t1 + 0.3 && !serveSeq) {
+      // BSIG: both hands behind the back, below the shorts, fingers down so the partner behind can read them
+      const u = smooth01((now - sg.t0 + 0.3) / 0.3) * (1 - smooth01((now - sg.t1) / 0.3));
+      pl.sigW = u;
+      T.shL = lerp(T.shL, SIG_ARM[0], u); T.shR = lerp(T.shR, SIG_ARM[0], u); T.shLz = lerp(T.shLz, -SIG_ARM[1], u); T.shRz = lerp(T.shRz, SIG_ARM[1], u);
+      T.elL = lerp(T.elL, SIG_ARM[2], u); T.elR = lerp(T.elR, SIG_ARM[2], u); T.hrL = lerp(T.hrL, SIG_ARM[3], u); T.hrR = lerp(T.hrR, -SIG_ARM[3], u);
+      T.kneeL += 0.25 * u; T.kneeR += 0.25 * u; T.hipL -= 0.2 * u; T.hipR -= 0.2 * u; T.lean += 0.18 * u; rate = 10;
+    } else if (team.idx === servingTeam && isFront(pl)) {
       T.shL = lerp(T.shL, -2.62, r); T.shR = lerp(T.shR, -2.62, r); T.shLz = lerp(T.shLz, -0.95, r); T.shRz = lerp(T.shRz, 0.95, r);
       T.elL = lerp(T.elL, -2.3, r); T.elR = lerp(T.elR, -2.3, r); T.headX = 0.08; rate = 9;
     } else if (team.idx === servingTeam) {
@@ -7388,6 +7491,15 @@ function pose(pl, dt, team) {
   }
   if (pl.greetHand) hand = pl.greetHand.kind === 'bump' ? 'fist' : 'flat';
   setHand(T, hand, flagFist);
+  if (pl.sigW > 0.01 && state === 'serve' && team.signals?.pl === pl) { // BSIG: the call on each hand (channel L = the character's right)
+    const sg = team.signals, u = pl.sigW;
+    for (const [ch, call] of [['L', sg.right], ['R', sg.left]]) {
+      const h = BSIG.hand[call];
+      T['wf' + ch] = lerp(T['wf' + ch], h[0], u); T['cu' + ch] = lerp(T['cu' + ch], h[1], u); T['sp' + ch] = lerp(T['sp' + ch], h[2], u); T['th' + ch] = lerp(T['th' + ch], h[3], u);
+      if (h[4]) T[h[4] + ch] = u;
+      T['sup' + ch] = lerp(T['sup' + ch] || 0, SIG_SUP[ch === 'L' ? 0 : 1], u);
+    }
+  } else pl.sigW = 0;
   if (an.type === 'sit' || an.type === 'tout') Object.assign(T, { wfR: 0.1, cuR: 1.15, spR: 0, thR: 0.9, supR: 0.2 }); // the hand round the bottle
   pl.handPose = hand;
   T.prot = hand === 'platform' ? 0.2 : 0; // shoulders roll forward to make the platform
