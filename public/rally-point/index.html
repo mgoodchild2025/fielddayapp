@@ -3124,6 +3124,15 @@ const SUP = { relaxed: [0.1, 0.1], ready: [0.25, 0.25], platform: [1.25, 1.25], 
   spikeHit: [-0.35, 0.1], follow: [-1.0, -0.2], block: [-0.35, -0.35], blockReady: [-0.2, -0.2], holdBall: [0.3, 1.0], serveToss: [0.1, 1.1],
   floatHit: [0.0, 0.1], fist: [-0.4, 0.1], flat: [0, 0], palmsDown: [-0.9, -0.9], whistle: [0.1, 0.4], peace: [0.8, 0.1] };
 // a platform is set against the floor, not the chest: shoulder flexion = the arm angle wanted in the world + however far the torso leans
+// the passer's base (fitted to match footage): feet wide — about shoulder width and a half on a receive, twice it on a
+// dig — knees well bent, hips low and back, chest over the knees; `x` (0..1) is the drive through the ball after contact,
+// mostly the legs straightening a little. PASS_LEGS[dig] = [knees, hips, lean, feet apart (hip abduction)].
+const PASS_LEGS = [[1.2, -1.05, 0.65, 0.24], [1.65, -1.4, 0.85, 0.5]];
+function passStance(T, dig, x = 0) {
+  const [kn, hp, ln, ab] = PASS_LEGS[dig];
+  Object.assign(T, { shLz: 0.42, shRz: -0.42, elL: 0, elR: 0, kneeL: kn * (1 - 0.45 * x), kneeR: kn * (1 - 0.45 * x) - 0.05, hipL: hp * (1 - 0.4 * x), hipR: hp * (1 - 0.4 * x) + 0.05,
+    hipLz: -ab * (1 - 0.3 * x), hipRz: ab * (1 - 0.3 * x), lean: ln - 0.15 * x, headX: 0.12 });
+}
 const platformArms = (T, world) => { T.shL = T.shR = -(world + T.lean + T.spine); };
 // seconds until this player's spike contact (9 when they aren't about to hit)
 const spikeIn = (pl) => { const a = pl.team.active; return a && a.player === pl && !a.done && a.type === 'spike' && a.tc >= now ? a.tc - now : 9; };
@@ -6616,8 +6625,7 @@ function pose(pl, dt, team) {
       } else {
         // platform: arms straight and together, low, behind the ball; digs go lower still
         const dig = act.inSpeed > 13;
-        Object.assign(T, { shLz: 0.42, shRz: -0.42, elL: 0, elR: 0,
-          kneeL: dig ? 1.3 : 0.95, kneeR: dig ? 1.2 : 0.95, hipL: dig ? -1.15 : -0.8, hipR: dig ? -1.05 : -0.8, lean: dig ? 0.75 : 0.5, headX: 0.1 });
+        passStance(T, dig ? 1 : 0);
         platformArms(T, dig ? 0.95 : 0.85);
         rate = 16;
       }
@@ -6641,9 +6649,9 @@ function pose(pl, dt, team) {
     case 'pass': if (k < 0.55) {
       // drive through the ball with the legs; the platform rises a little but never swings
       const x = ease((k - 0.02) / 0.2);
-      Object.assign(T, { shLz: 0.42, shRz: -0.42, elL: 0, elR: 0,
-        kneeL: 1.0 - 0.6 * x, kneeR: 0.95 - 0.55 * x, hipL: -0.85 + 0.5 * x, hipR: -0.8 + 0.45 * x, lean: 0.55 - 0.2 * x, headX: 0.15 });
-      platformArms(T, 0.88 + 0.22 * x);
+      if (pl.anim.dig == null) pl.anim.dig = (lastAction?.inSpeed ?? 0) > 13 ? 1 : 0;
+      passStance(T, pl.anim.dig, x);
+      platformArms(T, 0.88 + 0.12 * x);
       rate = 20;
     } break;
     case 'set': if (k < 0.42) {
