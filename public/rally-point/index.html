@@ -5326,16 +5326,18 @@ function planBlock(def, a) {
   }));
   // decoys: a blocker who reads a fake as the real attack goes with it, to the decoy's spot and on the decoy's jump.
   // The middle bites on a quick most often; better teams read the set instead.
+  // A middle on a quick run is often already in the air when the setter goes elsewhere (jump, set, hit): their run lives
+  // on as `quickUp`, and a blocker who bites commits with them at once (jumpAt now) — that's what the fake is for.
   for (const dc of teams[1 - def.idx].players) {
-    const d = dc.decoy;
-    if (!d || Math.abs(d.take.x - a.P.x) < 1.2) continue;
+    const d = dc.decoy || (dc.quickUp && dc !== a.player ? dc.quickUp : null);
+    if (!d || dc === a.player || Math.abs(d.take.x - a.P.x) < 1.2) continue;
     const quickFake = roleOf(dc) === 'MB';
     const b = quickFake ? blockers.find((q) => q.pl === mb) : blockers.filter((q) => q.pl !== mb).sort((p, q) => Math.abs(p.pl.pos.x - d.take.x) - Math.abs(q.pl.pos.x - d.take.x))[0];
     if (!b || b.fooled || isHuman(b.pl)) continue;
     if (Math.random() < (quickFake ? 0.62 - 0.6 * sk : 0.35 - 0.35 * sk)) {
       b.fooled = dc; b.attempt = true;
       b.x = clamp(d.take.x, -4.3, 4.3);
-      b.jumpAt = d.t1 + 0.05 + gauss() * 0.03;
+      b.jumpAt = Math.max(now + 0.03, d.t1 + 0.05 + gauss() * 0.03); // (a quick already up: jump with them now)
       window.__rp?.log.push('fooled' + (quickFake ? 'Q' : 'W'));
     }
   }
