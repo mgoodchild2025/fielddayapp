@@ -1461,11 +1461,13 @@ const ballTex = ballTexOf('classic');
 const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(BALL_R * 1.1, 48, 32),
   new THREE.MeshPhysicalMaterial({ map: ballTex.map, normalMap: ballTex.normalMap, normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.48, clearcoat: 0.2, clearcoatRoughness: 0.5, sheen: 0.3, sheenRoughness: 0.8 }));
 ballMesh.castShadow = true;
+ballMesh.material.emissiveMap = ballTex.map; // its glow when it's high (BALL_GLOW, updateVisuals) wears its own colours
+const BALL_GLOW = 0.55;
 scene.add(ballMesh);
 function setMatchBall(i) { // the ball in play (and on the Locker room bench): your choice, if it's unlocked
   const b = BALLS[i] && (!BALLS[i].wins || acctWins() >= BALLS[i].wins) ? BALLS[i] : BALLS[0], t = ballTexOf(b.id), m = ballMesh.material;
   if (m.map === t.map) return;
-  m.map = t.map; m.normalMap = t.normalMap; m.metalness = b.id === 'gold' ? 0.35 : 0; m.needsUpdate = true;
+  m.map = m.emissiveMap = t.map; m.normalMap = t.normalMap; m.metalness = b.id === 'gold' ? 0.35 : 0; m.needsUpdate = true;
 }
 const blob = new THREE.Mesh(new THREE.CircleGeometry(0.26, 24), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45, depthWrite: false }));
 blob.rotation.x = -Math.PI / 2; blob.position.y = 0.012; scene.add(blob);
@@ -6158,6 +6160,7 @@ function endRally(winner, reason) {
       const dz = Math.sign(v.z || -teams[lastAction.team].side);
       ball.dv.set(v.x * 0.08 + gauss() * 0.25, rand(BOUNCE_UP[0], BOUNCE_UP[1]), dz * rand(0.5, 1.1)); shake = Math.max(shake, 0.5);
       cheer = 1.4; crowdReact('oohaah', 1); bounceUp = now;
+      if (NET.role === 'host' && NET.lastPoint) NET.lastPoint.bu = 1; // friends' cameras ride it up too
     }
   }
   bounceOffBoxes(); // flown into a board, the stands, a bench…
@@ -9229,6 +9232,11 @@ function updateVisuals(dt) {
     }
   }
   ballMesh.position.copy(ball.pos).add(liveBallOffset());
+  { // up in the rafters the ball is a dark dot against the roof: it lifts itself (its own colours, glowing) from 5 m up,
+    // fully by 9 m — indoors and under the beach lights, not against a bright sky (`BALL_GLOW`)
+    const g = !BEACH || NIGHT ? BALL_GLOW * smooth01((ballMesh.position.y - 5) / 4) : 0;
+    if (Math.abs(ballMesh.material.emissive.r - g) > 0.004) ballMesh.material.emissive.setScalar(g);
+  }
   if (ball.spin) ballMesh.rotateOnWorldAxis(ball.spinAxis, ball.spin * dt);
   else if (ball.knuckle && state === 'rally') { // a knuckling ball barely turns: it shivers
     _kn.set(Math.sin(now * 23), Math.cos(now * 17), Math.sin(now * 29)).normalize();
@@ -11206,7 +11214,7 @@ function applySnap(s) {
     team.blockPlan = bpl ? { x: sx * bpl.x, n: bpl.n, tc: bpl.tc, blocker: bpl.bl >= 0 ? team.roster[bpl.bl] : null, blockers: bpl.bs.map((i) => ({ pl: team.roster[i] })), offset: 0 } : null;
     const hd = s.hd[k]; team.huddle = hd ? { t0: hd[0], c: mv(hd, 1) } : null;
   }
-  if (s.pt && s.pt.id !== NET.ptSeen) { NET.ptSeen = s.pt.id; if (!first) guestPoint(K(s.pt.w), s.pt.r, s.pt.lp ? mv(s.pt.lp) : null); }
+  if (s.pt && s.pt.id !== NET.ptSeen) { NET.ptSeen = s.pt.id; if (!first) { guestPoint(K(s.pt.w), s.pt.r, s.pt.lp ? mv(s.pt.lp) : null); if (s.pt.bu) bounceUp = deadT0 = s.dt; } }
   if (typeof s.mid === 'string' && /^[0-9a-f-]{36}$/i.test(s.mid)) NET.matchId = s.mid;
   if (s.stt && Array.isArray(s.stt.t)) {
     stats = [cleanStats(s.stt.t[H]), cleanStats(s.stt.t[A])];
