@@ -3133,6 +3133,9 @@ const FREE_FOLLOW = [2.55, 0.32]; // a free-ball pass's follow-through: arm angl
 // how long before contact the player shapes up for a touch: 0.45 s, but a setter who has got there puts the hands up
 // SET_EARLY before the ball arrives (fitted to match footage: hands high ~0.6 s before contact, before a jump set's take-off)
 const SET_EARLY = 0.65;
+// landing after a spike / jump serve: down by [0], held to [1], standing by [2] (s after touchdown); knees, hips, lean at
+// the bottom; moving off is held to a walk for LAND_HOLD
+const LAND_DEEP = new Set(['spikeAir', 'swing', 'tip', 'roll', 'serve']), LAND_DEEP_T = [0.12, 0.42, 0.85], LAND_DEEP_POSE = [1.75, -1.35, 0.7], LAND_HOLD = 0.32;
 // the approach's last two steps (time before take-off): the penultimate from APP_PEN, the close from APP_CLOSE; earlier
 // steps run at APP_CADENCE (rad/s of the gait cycle, ~0.24 s a step). Arms: straight and far back at the end of the
 // penultimate, swinging down past the hips by take-off (the lift carries on from there)
@@ -6526,6 +6529,7 @@ function updatePlayers(dt) {
         if (state === 'break') desired.clampLength(0, 3.0); // an easy jog to the shade and back
       }
     }
+    if (pl.landKind === 'spike' && pl.landT != null && now - pl.landT < LAND_HOLD && state !== 'break') desired.clampLength(0, 0.7); // still absorbing the landing
     if (pl.dive) {
       const k = now - pl.dive.t0;
       if (k < 0.3) desired.copy(pl.dive.dir).multiplyScalar(pl.dive.speed);
@@ -6583,7 +6587,7 @@ function updatePlayers(dt) {
     if (pl.jumpT0 >= 0) {
       const jt = now - pl.jumpT0;
       pl.jumpY = VJ * jt - 0.5 * GJ * jt * jt;
-      if (pl.jumpY <= 0 && jt > 0.1) { pl.jumpY = 0; pl.jumpT0 = -1; pl.landT = now; if (pl.anim.type === 'spikeAir') setAnim(pl, 'idle'); /* no ball came: drop the hitting pose */ sfxLand(pl.pos, 1); if (Math.random() < 0.35) sfxSqueak(pl.pos, 0.7); }
+      if (pl.jumpY <= 0 && jt > 0.1) { pl.jumpY = 0; pl.jumpT0 = -1; pl.landT = now; pl.landKind = LAND_DEEP.has(pl.anim.type) ? 'spike' : null; if (pl.anim.type === 'spikeAir') setAnim(pl, 'idle'); /* no ball came: drop the hitting pose */ sfxLand(pl.pos, 1); if (Math.random() < 0.35) sfxSqueak(pl.pos, 0.7); }
     }
     // AI block jumps
     const bp = team.blockPlan;
@@ -7040,6 +7044,21 @@ function pose(pl, dt, team) {
     T.headY = clamp(angleDiff(Math.atan2(cp.x - pl.pos.x, cp.z - pl.pos.z), pl.yaw), -0.9, 0.9) * (1 - (pl.huddleSip || 0)); T.headX = -0.35 * (pl.huddleSip || 0) + 0.1;
   }
   if (state === 'serve' && team.idx === servingTeam && pl !== server) { T.headY = 0; T.headX = isFront(pl) ? 0.1 : 0; }
+  // ---- the landing after a spike or a jump serve, fitted to match footage (Poland's #1, ~0:27): both feet, then a deep
+  // absorb — knees well bent, the torso folded forward, arms hanging toward the knees — held a moment, then up
+  const deepLand = pl.landKind === 'spike' && pl.landT != null && !air && an.type !== 'dive' && now - pl.landT < LAND_DEEP_T[2];
+  if (deepLand) {
+    const t = now - pl.landT;
+    let d = t < LAND_DEEP_T[0] ? ease(t / LAND_DEEP_T[0]) : t < LAND_DEEP_T[1] ? 1 : 1 - smooth01((t - LAND_DEEP_T[1]) / (LAND_DEEP_T[2] - LAND_DEEP_T[1]));
+    pl.landMove = 1 - smooth01((sp - 0.9) / 1.4); // setting off for the next ball: up out of it, and the run clips take the legs
+    d *= pl.landMove;
+    const [kn, hp, ln] = LAND_DEEP_POSE;
+    T.kneeL = lerp(T.kneeL, kn, d); T.kneeR = lerp(T.kneeR, kn - 0.08, d); T.hipL = lerp(T.hipL, hp, d); T.hipR = lerp(T.hipR, hp + 0.06, d);
+    T.lean = lerp(T.lean, ln, d); T.spine = lerp(T.spine, 0.18, d); T.twist *= 1 - d; T.headX = lerp(T.headX, -0.35, d); // the head stays up, eyes on the play
+    const ar = d * (an.type === 'swing' && k < 0.3 ? smooth01((k - 0.15) / 0.15) : 1); // after the whip
+    T.shL = lerp(T.shL, -0.55, ar); T.shR = lerp(T.shR, -0.5, ar); T.shLz = lerp(T.shLz, -0.08, ar); T.shRz = lerp(T.shRz, 0.08, ar); T.elL = lerp(T.elL, -0.35, ar); T.elR = lerp(T.elR, -0.35, ar);
+    T.ankleL = T.ankleR = 0; rate = Math.max(rate, t < LAND_DEEP_T[0] ? 34 : 16);
+  }
   // ---- hands for the skill being performed
   const prep = act && act.player === pl && !act.done && act.tc - now < prepLead(pl, act) && act.type !== 'spike' && !pl.dive
     ? (act.type === 'set' || (act.type === 'free' && act.h > 2) ? 'setHands' : 'platform') : null;
@@ -7076,6 +7095,7 @@ function pose(pl, dt, team) {
   if (air) ll = 1;
   const landing = pl.landT != null && now - pl.landT < 0.5 && !air && an.type !== 'dive';
   if (landing) ll = Math.min(ll, 0.15);
+  if (deepLand) { ll = lerp(ll, 0.95, pl.landMove); ls = Math.max(ls, 0.9 * pl.landMove); } // technique legs and torso for the absorb (the jumpLand clip is a light hop)
   T.lwA = la; T.lwS = ls; T.lwL = ll;
   // ---- clip targets (base layer)
   const CT = pl.clipT || (pl.clipT = {});
