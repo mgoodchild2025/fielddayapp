@@ -792,6 +792,7 @@ const REACH = 1.0, DIVE_REACH = 1.55, SPEED = 5.8;
 // how far off the court a player may run after a ball (to just short of the stands)
 const CHASE_X = () => (BEACH ? 10.0 : 10.3), CHASE_Z = () => (BEACH ? 4.4 : 4.9);
 const H_PASS = 0.85, H_SET = 1.98, H_SPIKE = 3.0, JUMP_SET_H = 0.78, PANCAKE_H = 0.17;
+const BLOCK_PRESS = 0.85, BLOCK_SPREAD = [0.13, 0.22]; // the block's press: arm angle forward of vertical (rad) at full press, the arms' outward swing [rising, + at full press]
 const JUMP_PEAK = 0.92, JUMP_T = 0.38, GJ = 2 * JUMP_PEAK / (JUMP_T * JUMP_T), VJ = GJ * JUMP_T;
 const LEAD = { pass: 0.12, bumpset: 0.12, set: 0.12, free: 0.12, spike: 0 }; // a spike is judged on the release, at contact
 const SPIKE_FULL = 0.55; // seconds of holding for a full-power swing
@@ -3455,7 +3456,7 @@ function animateActor(pl, dt) {
   const full = !A, c = pl.cur;
   applyRig(m, c, pl.jumpY > 0.02, full);
   groundFeet(pl, dt);
-  if (pl.anim.type === 'block' && pl.jumpY > 0.02 && now - pl.anim.t0 > 0.34) {
+  if (pl.anim.type === 'block' && pl.jumpY > 0.02 && now - pl.anim.t0 > JUMP_T + 0.08) {
     // coming down from a block: never let a hand hang over the net once it's near the tape
     const side = pl.team.side;
     for (let it = 0; it < 3; it++) {
@@ -6719,12 +6720,14 @@ function pose(pl, dt, team) {
     case 'block': if (k < 0.9) {
       // hands shoot straight up off the floor, then press forward over the tape at the top of the jump
       // (shoulders roll in, wrists bend down into the court) and come back before the drop so nothing touches the net
-      const press = ease((k - 0.12) / 0.16) * (1 - ease((k - 0.36) / 0.12)); // back off the net at the top of the jump, before the drop
-      Object.assign(T, { shLz: -0.13, shRz: 0.13, elL: -0.04, elR: -0.04, lean: 0.1 + 0.17 * press, spine: 0.04 + 0.11 * press, headX: -0.25 + 0.2 * press });
-      T.shL = T.shR = -(Math.PI - (0.22 + 0.78 * press) + T.lean + T.spine); // arm angle forward of vertical, measured in the world
+      // fitted to match footage: the press holds THROUGH the peak (JUMP_T) with straight arms ~45° forward of vertical, hands over the net and well
+      // over the tape, and the arms open into a V (hands about twice shoulder width apart); it comes off on the way down
+      const press = ease((k - 0.1) / 0.14) * (1 - ease((k - (JUMP_T + 0.06)) / 0.12)), wide = BLOCK_SPREAD[0] + BLOCK_SPREAD[1] * press;
+      Object.assign(T, { shLz: -wide, shRz: wide, elL: -0.04, elR: -0.04, lean: 0.1 + 0.12 * press, spine: 0.04 + 0.08 * press, headX: -0.25 + 0.15 * press });
+      T.shL = T.shR = -(Math.PI - (0.22 + (BLOCK_PRESS - 0.22) * press) + T.lean + T.spine); // arm angle forward of vertical, measured in the world
       // on the way down (the peak is at JUMP_T) the arms pull in — down to the chest, elbows bending — so they're in by touchdown
-      const drop = ease((k - (JUMP_T + 0.04)) / 0.26);
-      if (drop > 0) { T.shL = T.shR = lerp(T.shL, -1.2, drop); T.elL = T.elR = lerp(-0.04, -1.35, drop); T.shLz = lerp(-0.13, -0.32, drop); T.shRz = lerp(0.13, 0.32, drop); }
+      const drop = ease((k - (JUMP_T + 0.1)) / 0.24);
+      if (drop > 0) { T.shL = T.shR = lerp(T.shL, -1.2, drop); T.elL = T.elR = lerp(-0.04, -1.35, drop); T.shLz = lerp(-wide, -0.32, drop); T.shRz = lerp(wide, 0.32, drop); }
       if (air) { T.kneeL = T.kneeR = 0.2 + 0.15 * press; T.hipL = T.hipR = -0.05 - 0.2 * press; }
       rate = 30;
     } break;
