@@ -3155,6 +3155,11 @@ const TRANS = [1.4, 0.75];
 // the first step opens the hips along the net, the second crosses over, the third closes at 45° so the hips come square
 // (like a hitter's last two steps); further, a shuffle first and then the crossover. A blocker reads, then goes: the move
 // is timed (BLK_DUR, s per kind + per metre) to end as they plant for the jump. BLK_OPEN = how far the hips open.
+// Swing blocking (SWING), fitted to footage (a swing-block footwork drill and a coach's arm-action breakdown): on a high
+// set a wing with a crossover or five-step to make swings both arms back on the crossover step and up and through on the
+// close, like a hitter's approach, so the jump goes higher (`SWING.k` on the jump, so `handHeight` too). On the way up the
+// elbows bend and the hands go straight over the net (not swept round), then the press holds as usual.
+const SWING = { apex: 4.4, k: 1.11, back: 0.95, through: -1.55 };
 const BLK_FW = [0.35, 1.2, 3.4], BLK_DUR = { two: [0.3, 0.08], cross: [0.42, 0.1], five: [0.62, 0.09] }, BLK_OPEN = 1.15;
 const SPLIT = { h: 0.06, dur: 0.22, land: 0.32, wide: 0.2, lag: 0.05 };
 const FLOAT_STEPS = 0.6, FLOAT_HOP = [0.3, 0.46, 0.4], FLOAT_ARM = -2.3, FLOAT_HOLD = 0.32, FLOAT_CONTACT_Y = 2.75; // contact: met with a straight arm ~0.6 m over the shoulder at the top of the hop
@@ -3516,7 +3521,7 @@ function animateActor(pl, dt) {
   const full = !A, c = pl.cur;
   applyRig(m, c, pl.jumpY > 0.02, full);
   groundFeet(pl, dt);
-  if (pl.anim.type === 'block' && pl.jumpY > 0.02 && now - pl.anim.t0 > JUMP_T + 0.08) {
+  if (pl.anim.type === 'block' && pl.jumpY > 0.02 && now - pl.anim.t0 > JUMP_T + 0.08 && !(pl.joustUp && now - pl.joustUp < JOUST.dur + 0.15)) {
     // coming down from a block: never let a hand hang over the net once it's near the tape
     const side = pl.team.side;
     for (let it = 0; it < 3; it++) {
@@ -3602,6 +3607,14 @@ function animateActor(pl, dt) {
       if (Math.abs(err) < 0.008) break;
       c.shL = clamp(c.shL + err * 1.7, -3.14, -1.1); c.elL = 0;
       applyRig(m, c, false, full);
+    }
+  }
+  if (pl.joustUp && pl.jumpY > 0.02) { // JOUST: both hands on the ball from this side, fingers up
+    const k = now - pl.joustUp, w = k < -0.12 ? 0 : k < 0 ? (k + 0.12) / 0.12 : k < JOUST.dur ? 1 : Math.max(0, 1 - (k - JOUST.dur) / 0.12);
+    if (w > 0.01) {
+      const B = ballMesh.position, s = pl.team.side, o = BALL_R + 0.035;
+      reachBall(pl, m, r, c, full, new V3(B.x + s * 0.07, B.y - 0.06, B.z + s * o), w, true, 3, 'L');
+      reachBall(pl, m, r, c, full, new V3(B.x - s * 0.07, B.y - 0.06, B.z + s * o), w, true, 3, 'R');
     }
   }
   if (pl.greetHand && pl.greetW > 0.01 && pl.greetHand.mate.mesh?.rig) reachBall(pl, m, r, c, full, greetPoint(pl, r, pl.greetHand), pl.greetW, pl.jumpY > 0.02, 5);
@@ -5011,12 +5024,19 @@ function laneOf(pl) {
   if (r === 'MB') return f ? 'FM' : 'BM';
   return f ? 'FR' : 'BR'; // OPP (and the setter, who doesn't attack here)
 }
+// The setter's release (REL), from a coach's walkthrough of all six 5-1 receive rotations: a back-row setter waits
+// right behind the front-row player in their column (as close to the setting spot as the overlap rule lets them, out of
+// the passers' lanes) and sets off the moment the server hits it; the passers wait for the ball.
+const REL = { hide: [0.25, 0.6], go: true };
 function rolePos(team, pl, phase) {
   if (BEACH) return beachPos(team, pl, phase);
   const r = roleOf(pl), f = isFront(pl);
   let p;
   if (phase === 'receive') {
-    if (r === 'S') p = f ? [1.6, 0.9] : [2.3, 3.8];          // back-row setter hides, then penetrates
+    if (r === 'S' && !f) { // REL: the back-row setter hides right behind the front-row player in their column (overlap rule)
+      const fp = playerAtSpot(team, spotOf(pl) - 3), q = fp ? rolePos(team, fp, 'receive') : null;
+      p = q ? [q.x * team.side + REL.hide[0], q.z * team.side + REL.hide[1]] : [2.3, 3.8];
+    } else if (r === 'S') p = [1.6, 0.9];
     else if (r === 'OPP') p = f ? [2.9, 1.2] : [3.5, 7.8];
     else if (r === 'MB' && f) p = [-0.3, 1.2];
     else {
@@ -5208,9 +5228,55 @@ function setBall(p, v, acc = null) {
   ball.spin = v.length() * 1.2;
 }
 
-// ------------------------------------------------------------------ planning: who plays the ball next, where and when
+// The joust (JOUST), fitted to footage (a club match's joust at the net): a pass, set or free ball dropping onto the tape
+// that the side it came from can't play first, and that a front-row player on each side can get up to, is fought over:
+// both jump square to the net with straight arms and hands together, meet it at the top of the jump, and it's held
+// between the two pairs of hands for ~0.26 s (`JOUST.dur`) while it rocks a little; then one of them — the one still
+// going up, here a weighted coin — pushes it down on the other side (`joustEnd`). The side it lands on plays it as a
+// first touch. Not online or in lessons.
+const JOUST = { lo: 0.3, hi: 0.5, lead: 0.1, dur: 0.26, reach: 0.5, near: 0.42, types: ['pass', 'bumpset', 'set', 'free', 'dig'] };
+let joust = null;
+function tryJoust(fromIdx, tNet) {
+  if (NET.on || TUT.on || serveInFlight || !JOUST.types.includes(lastAction.type)) return false;
+  const P = posAt(tNet);
+  if (P.y < NET_H + JOUST.lo || P.y > NET_H + JOUST.hi || Math.abs(P.x) > HALF_W - 0.3 || tNet - now < JUMP_T - JOUST.lead + 0.15) return false;
+  const pick = (t) => {
+    let b = null, bd = Infinity;
+    for (const p of t.players) {
+      if (p.libero || !isFront(p) || p.jumpT0 >= 0 || p.dive) continue;
+      const d = hdist(p.pos, new V3(P.x, 0, t.side * JOUST.near));
+      if (d <= SPEED * Math.max(0, tNet - now - JUMP_T - 0.12) + JOUST.reach && d < bd) { bd = d; b = p; }
+    }
+    return b;
+  };
+  const A = pick(teams[fromIdx]), B = pick(teams[1 - fromIdx]);
+  if (!A || !B) return false;
+  joust = { pls: [A, B], tc: tNet, P: new V3(P.x, P.y, 0), from: fromIdx, held: false };
+  for (const t of teams) { t.active = null; t.blockPlan = null; }
+  window.__rp?.log.push('joust');
+  return true;
+}
+function joustTick() {
+  if (!joust.held && now >= joust.tc) { joust.held = true; joust.t1 = now + JOUST.dur; sfxContact('set', 0.9, joust.P); if (!demo) feedback('Joust!', 'c-gold'); }
+  if (!joust.held) return;
+  if (now < joust.t1) { // rocked between the hands
+    const k = now - joust.tc;
+    setBall(new V3(joust.P.x + Math.sin(k * 23) * 0.015, joust.P.y + Math.sin(k * 31) * 0.012, 0), new V3(0, 0, 0)); ball.spin = 0;
+    return;
+  }
+  // the one with more in it pushes it down on the other side
+  const [A, B] = joust.pls, sk = (pl) => (pl.team.idx === 1 && !demo ? diff().skill : 0.6);
+  const win = Math.random() < 0.5 + (sk(A) - sk(B)) * 0.4 ? A : B, lose = win === A ? B : A, ls = lose.team.side;
+  const from = new V3(joust.P.x, joust.P.y, ls * 0.05), to = new V3(clamp(joust.P.x + gauss() * 0.5, -HALF_W + 0.3, HALF_W - 0.3), BALL_R, ls * rand(0.7, 2.6));
+  joust = null;
+  setBall(from, launchTime(from, to, rand(0.38, 0.55)));
+  lastTeam = win.team.idx; touches = 1; lastPlayer = win; lastActor = win; lastAction = { team: win.team.idx, type: 'joust' };
+  sfxContact('bump', 0.8, from); win.joustWon = now;
+  plan();
+}
 function plan() {
   for (const t of teams) { t.active = null; t.blockPlan = commitPlan(t); }
+  if (joust) { for (const t of teams) t.blockPlan = null; return; } // the joust plays it
   if (!ball.inPlay || ball.unplayable) return;
   const tLow = timeToHeight(H_PASS);
   if (tLow == null) return;
@@ -5221,6 +5287,7 @@ function plan() {
   if (tNet != null && tNet < tLow) {
     // the ball reaches the net first: the team on this side may still play it before then
     a = buildPlan(curIdx, tNet - 0.03);
+    if (!a && tryJoust(curIdx, tNet)) return;
     if (!a && posAt(tNet).y >= NET_H + BALL_R) a = buildPlan(1 - curIdx, Infinity);
   } else {
     a = buildPlan(curIdx, Infinity);
@@ -5567,7 +5634,7 @@ function hitSpot(team, a, humanAim) {
 // shot reads it from HREAD.at before contact and shifts into its path (aiTarget), by their side's read skill. Some
 // hitters turn it late (a.hitDir, from HREAD.turnT before contact): the read goes the wrong way. The spot (a.tgtEarly)
 // is picked when the read starts, so the hitter can't re-aim at whoever is left open after the defence has moved.
-const HREAD = { cross: 0.6, turn: 0.22, yaw: 0.35, at: 0.55, ramp: 0.25, w: 0.8, line: [3.2, 6.6], xc: [2.6, 6.0], turnT: 0.14 };
+const HREAD = { lineX: 0.9, cross: 0.6, turn: 0.22, yaw: 0.35, at: 0.55, ramp: 0.25, w: 0.8, line: [3.2, 6.6], xc: [2.6, 6.0], turnT: 0.14 };
 function planShow(team, a) {
   a.show = a.hitDir = null;
   if (isHuman(a.player) || TUT.on || NET.on || Math.abs(a.P.x) < 1.2) return;
@@ -6057,7 +6124,7 @@ function aiServeType() {
   return r < 0.35 ? 'jump' : r < 0.75 ? 'float' : 'standing';
 }
 function startServe() {
-  state = 'serve'; commitBallMark();
+  state = 'serve'; commitBallMark(); joust = null;
   for (const t of teams) { t.active = null; t.blockPlan = null; updateLibero(t); t.formation = serveFormation(t); }
   const team = teams[servingTeam];
   server = playerAtSpot(team, 5);
@@ -6744,6 +6811,7 @@ function aiTarget(team, pl) {
   const gs = greetSpot(pl); if (gs) return gs;
   if (state === 'dead' && team.players.some((p) => p.greet && p.greet.to === pl)) return pl.pos.clone(); // being congratulated: stay for it
   if (state === 'serve' && team.formation) return team.formation.get(pl).clone();
+  if (joust && joust.pls.includes(pl)) return new V3(joust.P.x, 0, team.side * JOUST.near); // JOUST: to the net under it
   const a = team.active;
   if (a && a.player === pl && !a.done && !a.letGo && now >= (isHuman(pl) ? a.reactAt - 0.12 : a.reactAt)) {
     if (a.type === 'spike' && a.appr) return (now >= a.appr.t0 ? a.appr.take : a.appr.start).clone();
@@ -6757,6 +6825,9 @@ function aiTarget(team, pl) {
     return T0;
   }
   if (a && a.player === pl && !a.done && !a.letGo) return pl.pos.clone(); // still reacting: hold your ground
+  // REL: the back-row setter is off at the serve (not at the pass) and gets to the setting spot before the pass does
+  if (REL.go && !BEACH && !TUT.on && serveInFlight && team.idx !== servingTeam && roleOf(pl) === 'S' && !isFront(pl) && !(a && a.player === pl))
+    return new V3(SET_SPOT[0] * team.side, 0, SET_SPOT[1] * team.side);
   const tw = twoOf(team, pl); // the Two's shuffle: a moving target, so it arrives as the ball does
   if (tw && tw.via && tw.viaT == null) { if (hdist(pl.pos, tw.via) > 0.35) return tw.via.clone(); tw.viaT = now; tw.from = pl.pos.clone(); }
   if (tw) { const t0 = tw.viaT ?? tw.t0; return tw.from.clone().lerp(tw.to, smooth01((now - t0) / Math.max(0.2, tw.tc - t0))); }
@@ -6767,6 +6838,12 @@ function aiTarget(team, pl) {
   let sp = rolePos(team, pl, phaseOf(team));
   const atk = teams[1 - team.idx].active;
   if (atk && atk.type === 'spike' && !atk.done) sp = perimeterPos(team, pl, atk, bp) || sp;
+  // your own spike (HREAD): the defence reads where your run-up and shoulders say it's going as their read starts —
+  // the stick at that moment, as line or cross — never the stick itself after that, so a late change beats them
+  if (atk && atk.type === 'spike' && !atk.done && atk.show == null && isHuman(atk.player) && !remoteOf(atk.player) && atk.tc - now < HREAD.at) {
+    const aim = spikeTarget(teams[1 - team.idx], atk.player, true);
+    atk.show = aim.x * Math.sign(atk.P.x || 1) > HREAD.lineX * CX() ? 'line' : 'cross';
+  }
   if (atk && atk.type === 'spike' && !atk.done && atk.show && (BEACH ? roleOf(pl) === 'DEF' : !isFront(pl))) { // HREAD: read the hitter
     const u = smooth01((now - (atk.tc - HREAD.at)) / HREAD.ramp);
     if (u > 0) {
@@ -6774,19 +6851,6 @@ function aiTarget(team, pl) {
       let near = null, nd = Infinity;
       for (const p of team.players) { if (BEACH ? roleOf(p) !== 'DEF' : isFront(p)) continue; const d = hdist(perimeterPos(team, p, atk, bp) || rolePos(team, p, 'defense'), shot); if (d < nd) { nd = d; near = p; } }
       if (near === pl) { const w = HREAD.w * (team.idx === 1 && !demo ? diff().skill : 0.6) / 0.6 * u; sp = sp.clone(); sp.x = lerp(sp.x, shot.x + atk.readErr * 0.4, Math.min(1, w)); sp.z = lerp(sp.z, shot.z, Math.min(1, w) * 0.7); }
-    }
-  }
-  if (atk && atk.type === 'spike' && !atk.done && !isFront(pl)) {
-    const read = team.idx === 1 && !demo ? diff().skill : 0.6;
-    // read the hitter: the back-row defender nearest the shot drifts into its path
-    const atkTeam = teams[1 - team.idx];
-    const aim = isHuman(atk.player) ? spikeTarget(atkTeam, atk.player, true) : null;
-    if (aim) {
-      // the dig happens where the ball passes waist height, short of where it would land
-      const shot = new V3(atk.P.x, 0, atk.P.z).lerp(aim, (H_SPIKE - H_PASS) / (H_SPIKE - BALL_R));
-      let near = null, nd = Infinity;
-      for (const p of team.players) { if (isFront(p)) continue; const d = hdist(rolePos(team, p, 'defense'), shot); if (d < nd) { nd = d; near = p; } }
-      if (near === pl) { sp.x = lerp(sp.x, shot.x + atk.readErr, 0.6 * read); sp.z = lerp(sp.z, shot.z, 0.5 * read); }
     }
   }
   return sp;
@@ -6874,7 +6938,8 @@ function updatePlayers(dt) {
       const d = Math.abs(bpm.x - pl.pos.x), kind = d < BLK_FW[0] ? null : d < BLK_FW[1] ? 'two' : d < BLK_FW[2] ? 'cross' : 'five';
       if (!kind) pl.blkMove = { b: bpm, x: bpm.x, kind: 'bip' };
       else { const t1 = bpm.jumpAt - 0.02, dur = BLK_DUR[kind][0] + BLK_DUR[kind][1] * d;
-        pl.blkMove = { b: bpm, x: bpm.x, kind, t1, t0: Math.max(now, t1 - dur), from: pl.pos.clone(), to: new V3(clamp(bpm.x, -4.3, 4.3), 0, team.side * 0.3) }; }
+        pl.blkMove = { b: bpm, x: bpm.x, kind, t1, t0: Math.max(now, t1 - dur), from: pl.pos.clone(), to: new V3(clamp(bpm.x, -4.3, 4.3), 0, team.side * 0.3),
+          swing: kind !== 'two' && roleOf(pl) !== 'MB' && apexHeight() >= SWING.apex }; } // a wing on a high ball: a swing block (SWING)
     } else if (!bpm) pl.blkMove = null;
     const bm = pl.blkMove;
     if (bm && bm.from && now >= bm.t0 && now < bm.t1 + 0.04) {
@@ -6958,13 +7023,14 @@ function updatePlayers(dt) {
     pl.pos.x = clamp(pl.pos.x, -CHASE_X(), CHASE_X()); // room to chase a ball out past the benches and boards
     if (pl.jumpT0 >= 0) {
       const jt = now - pl.jumpT0;
-      pl.jumpY = VJ * jt - 0.5 * GJ * jt * jt;
-      if (pl.jumpY <= 0 && jt > 0.1) { pl.jumpY = 0; pl.jumpT0 = -1; pl.landT = now; pl.landKind = LAND_DEEP.has(pl.anim.type) ? 'spike' : null; pl.slide = false; pl.quickUp = null; if (pl.anim.type === 'spikeAir') setAnim(pl, 'idle'); /* no ball came: drop the hitting pose */ sfxLand(pl.pos, 1); if (Math.random() < 0.35) sfxSqueak(pl.pos, 0.7); }
+      pl.jumpY = (VJ * jt - 0.5 * GJ * jt * jt) * (pl.jumpK || 1);
+      if (pl.jumpY <= 0 && jt > 0.1) { pl.jumpY = 0; pl.jumpT0 = -1; pl.jumpK = 1; pl.swingB = null; pl.landT = now; pl.landKind = LAND_DEEP.has(pl.anim.type) ? 'spike' : null; pl.slide = false; pl.quickUp = null; if (pl.anim.type === 'spikeAir') setAnim(pl, 'idle'); /* no ball came: drop the hitting pose */ sfxLand(pl.pos, 1); if (Math.random() < 0.35) sfxSqueak(pl.pos, 0.7); }
     }
     // AI block jumps
     const bp = team.blockPlan;
     const bj = bp && !human && bp.blockers.find((b) => b.pl === pl);
-    if (bj && bj.attempt && pl.jumpT0 < 0 && now >= bj.jumpAt && now < bj.jumpAt + 0.2) startJump(pl, 'block');
+    if (bj && bj.attempt && pl.jumpT0 < 0 && now >= bj.jumpAt && now < bj.jumpAt + 0.2) { startJump(pl, 'block'); if (pl.blkMove?.swing) { pl.jumpK = SWING.k; pl.swingB = now; } } // a swing block goes higher
+    if (joust && joust.pls.includes(pl) && pl.jumpT0 < 0 && now >= joust.tc + JOUST.lead - JUMP_T && now < joust.tc) { startJump(pl, 'block'); pl.joustUp = joust.tc; } // JOUST: the top of the jump in the struggle
     if (ac && ac.jumpSet && ac.player === pl && !ac.done && pl.jumpT0 < 0 && now >= ac.jumpAt && now < ac.tc) startJump(pl, 'jumpSet');
     // facing
     let fx, fz;
@@ -6977,9 +7043,10 @@ function updatePlayers(dt) {
     else { fx = ball.pos.x - pl.pos.x; fz = ball.pos.z - pl.pos.z; }
     let want = Math.atan2(fx, fz);
     const sa = team.active; // HREAD: the hitter's shoulders show the shot (and turn late when they change it)
-    if (sa && sa.type === 'spike' && sa.player === pl && sa.show && !sa.done && state === 'rally' && sa.tc - now < 1.0) {
-      if (!sa.tgtEarly && sa.tc - now < HREAD.at) sa.tgtEarly = spikeTarget(team, pl, false, sa.hitDir); // committed: the spot is picked as the defence starts to read
-      const S = showSpot(team, sa, sa.tc - now < HREAD.turnT ? sa.hitDir : sa.show);
+    const youHit = sa && sa.player === pl && isHuman(pl) && !remoteOf(pl);
+    if (sa && sa.type === 'spike' && sa.player === pl && (sa.show || youHit) && !sa.done && state === 'rally' && sa.tc - now < 1.0) {
+      if (!youHit && !sa.tgtEarly && sa.tc - now < HREAD.at) sa.tgtEarly = spikeTarget(team, pl, false, sa.hitDir); // committed: the spot is picked as the defence starts to read
+      const S = youHit ? spikeTarget(team, pl, true) : showSpot(team, sa, sa.tc - now < HREAD.turnT ? sa.hitDir : sa.show); // yours: the shoulders follow your aim
       want += clamp(angleDiff(Math.atan2(S.x - pl.pos.x, S.z - pl.pos.z), want), -HREAD.yaw, HREAD.yaw);
     }
     // the setter squares up to the left-side hitter (toward the left antenna, a little toward the net) as the ball arrives,
@@ -7000,7 +7067,7 @@ function updatePlayers(dt) {
     if (twc && (!twc.via || twc.viaT != null)) want = Math.atan2(0, -team.side); // the Two's shuffle: square to the net, stepping sideways
     else if (pl.trans && !pl.trans.hop && spd > 0.6) want = Math.atan2(pl.vel.x, pl.vel.z); // transition: open up and run, no backpedal
     else if (pl.trans?.hop) want = Math.atan2(-pl.pos.x * 0.25, -team.side); // the hop turns them to face the net (a touch toward the middle)
-    if (pl.fakeUntil && now < pl.fakeUntil) want = Math.atan2(0, -team.side); // a decoy jumps and swings square to the net, not turned to the ball
+    if ((pl.fakeUntil && now < pl.fakeUntil) || (joust && joust.pls.includes(pl))) want = Math.atan2(0, -team.side); // a decoy jumps and swings square to the net, not turned to the ball
     pl.yaw += angleDiff(want, pl.yaw) * (1 - Math.exp(-(pl.trans ? (pl.trans.hop ? 18 : 12) : 7) * dt)); // (a transition turns quicker: the hop turns them in the air)
     pose(pl, dt, team);
   }
@@ -7474,6 +7541,22 @@ function pose(pl, dt, team) {
     const ar = d * (an.type === 'swing' && k < 0.3 ? smooth01((k - 0.15) / 0.15) : 1); // after the whip
     T.shL = lerp(T.shL, -0.55, ar); T.shR = lerp(T.shR, -0.5, ar); T.shLz = lerp(T.shLz, -0.08, ar); T.shRz = lerp(T.shRz, 0.08, ar); T.elL = lerp(T.elL, -0.35, ar); T.elR = lerp(T.elR, -0.35, ar);
     T.ankleL = T.ankleR = 0; rate = Math.max(rate, t < LAND_DEEP_T[0] ? 34 : 16);
+  }
+  if (pl.joustUp && pl.jumpT0 >= 0 && now - pl.joustUp < JOUST.dur + 0.3) { // JOUST: straight arms up, hands together
+    const u = smooth01((now - (pl.joustUp - JUMP_T * 0.75)) / 0.2);
+    T.shL = lerp(T.shL, -3.0, u); T.shR = lerp(T.shR, -3.0, u); T.shLz = lerp(T.shLz, 0.1, u); T.shRz = lerp(T.shRz, -0.1, u);
+    T.elL = lerp(T.elL, -0.2, u); T.elR = lerp(T.elR, -0.2, u); T.lean = lerp(T.lean, -0.05, u); rate = Math.max(rate, 22);
+  }
+  const bmv = pl.blkMove;
+  if (bmv && bmv.swing && bmv.from && pl.jumpT0 < 0 && now >= bmv.t0 && now < bmv.t1 + 0.05) { // SWING: back on the crossover, up and through on the close
+    const u = clamp((now - bmv.t0) / Math.max(0.15, bmv.t1 - bmv.t0), 0, 1), back = smooth01((u - 0.25) / 0.3), up = smooth01((u - 0.7) / 0.3);
+    const sh = lerp(lerp(-0.25, SWING.back, back), SWING.through, up), el = lerp(lerp(-0.4, -0.15, back), -0.55, up);
+    T.shL = T.shR = sh; T.shLz = lerp(T.shLz, -0.12, back); T.shRz = lerp(T.shRz, 0.12, back); T.elL = T.elR = el;
+    T.kneeL += 0.35 * up; T.kneeR += 0.35 * up; T.hipL -= 0.25 * up; T.hipR -= 0.25 * up; T.lean += 0.3 * back * (1 - up) + 0.15 * up; rate = Math.max(rate, 26);
+  }
+  if (pl.swingB && pl.jumpT0 >= 0 && an.type === 'block' && k < 0.22) { // SWING: the elbows break on the way up, then the arms reach over
+    const b = 1 - smooth01((k - 0.06) / 0.14);
+    T.elL = lerp(T.elL, -1.15, b); T.elR = lerp(T.elR, -1.15, b); T.shL = lerp(T.shL, -2.2, b); T.shR = lerp(T.shR, -2.2, b); rate = Math.max(rate, 26);
   }
   // ---- hands for the skill being performed
   const prep = act && act.player === pl && !act.done && act.tc - now < prepLead(pl, act) && act.type !== 'spike' && !pl.dive
@@ -9690,6 +9773,7 @@ function step(dt) {
         setBall(ball.pos.clone(), v, push); ball.spin = 0; ball.knuckle = k; plan();
       }
     }
+    if (joust) joustTick();
     const prev = ball.pos.clone();
     posAt(now, ball.pos);
     if (prev.z !== 0 && ball.pos.z !== 0 && Math.sign(prev.z) !== Math.sign(ball.pos.z)) {
