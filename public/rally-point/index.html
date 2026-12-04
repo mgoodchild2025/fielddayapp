@@ -4910,6 +4910,14 @@ const BACK_HIT = 3.1, BACK_BROAD = 1.5;
 // through onto the other foot and takes off from it alone, the hitting side's knee driven up until the thigh is level,
 // drifts on along the net through the jump (`SLIDE_DRIFT`, half of it by contact) and lands on both feet
 const SLIDE_DRIFT = 1.2, SLIDE_KNEE = [-1.45, 1.6];
+// The quick (first tempo), fitted to footage (a coach's slow-motion breakdown of a pro middle's quick): jump, set, hit.
+// While the pass is in the air the front-row middle runs a short approach timed to the SETTER, not to a set: they take
+// off ~0.1 s before the ball reaches the setter's hands (`QUICK_LEAD`), from about halfway between the 3 m line and the
+// net, to the setter's left and a little off the net (the set comes back toward them). If the setter picks them, the
+// ball is put up to the hand just past the top of the jump (`QUICK_T` after take-off, ~0.25–0.4 s of flight, still
+// rising to its peak) — `launchTime`, not an apex. If not, they're the decoy that freezes the middle blocker.
+const QUICK_LEAD = 0.08, QUICK_T = JUMP_T + 0.06, QUICK_HIT = 3.2, QUICK_GO = 0.75, QUICK_PICK = 0.3;
+const quickOf = (pl) => (pl.decoy?.quick ? pl.decoy : pl.quickUp) || null;
 // Attack lanes: every hitter attacks from the zone they play after switching.
 const LANES = {
   BS: { approach: [2.3, 4.0], hit: [2.0, 1.0], apex: 4.6, name: 'Hitter' }, // beach: the one attacker
@@ -5178,7 +5186,8 @@ function plan() {
   }
   team.active = a;
   if (team === home && (a.type === 'set' || a.type === 'bumpset')) pickKey = 0;
-  if (a.type === 'spike') { planApproach(team, a); planDecoys(team, a); }
+  if (a.type === 'set') planQuickRun(team, a);
+  if (a.type === 'spike') { if (quickOf(a.player)?.real) quickAttack(a); else planApproach(team, a); planDecoys(team, a); }
   if (a.type === 'spike') planBlock(teams[1 - team.idx], a);
 }
 // Three-step approach: start ~2.5 m off the net (outside hitters angle in from the sideline), accelerate, plant, take off.
@@ -5213,19 +5222,40 @@ function planApproach(team, a) {
   // a slide's last metre and a bit runs along the net: the path bends through a point that far short of the take-off
   a.appr = { t0, t1, start, take, slide, bend: slide ? new V3(take.x - s * 1.3, 0, take.z) : null };
 }
+// The middle's quick run: planned with the setter's touch, take-off just before it (see QUICK_LEAD).
+function planQuickRun(team, a) {
+  if (BEACH || TUT.on) return;
+  const s = team.side, P = a.P;
+  if (Math.abs(P.z) > 2.3 || Math.abs(P.x - SET_SPOT[0] * s) > 2.4) return; // a pass off the net: no first-tempo ball
+  const mb = team.players.find((p) => roleOf(p) === 'MB' && isFront(p) && p !== a.player && !p.libero);
+  if (!mb || isHuman(mb) || mb.jumpT0 >= 0 || mb.dive || mb === lastActor || mb.decoy?.from || Math.random() > QUICK_GO) return;
+  const hit = new V3(P.x - s * 0.75, 0, s * clamp(Math.abs(P.z) + 0.25, 1.0, 1.8)); // the setter's left, set back off the net a touch
+  const take = new V3(hit.x - s * 0.2, 0, hit.z + s * 0.3); // the ball just in front of the hitting shoulder (SPIKE_AT)
+  const t1 = a.tc - QUICK_LEAD, d = hdist(mb.pos, take), t0 = t1 - clamp(d / 3.2, 0.55, 1.0);
+  if (t0 < now + 0.05 || d > 4.5) return;
+  mb.decoy = { t0, t1, take, hit, from: null, quick: true };
+}
+// The setter gave the middle the quick: they're already running (or up); the swing is the real one.
+function quickAttack(a) {
+  const pl = a.player, q = quickOf(pl);
+  a.appr = null; a.jumpAt = q.t1; pl.fakeUntil = 0; pl.fakeSwingAt = null;
+}
 // Decoys: when the ball goes up to one hitter, the other front-row attackers run their own approaches and jump too,
 // the middle on a quick as the ball leaves the setter, the wings on the same beat as the real hitter.
 function planDecoys(team, a) {
   if (BEACH) return; // two players: nobody left to fake
   const s = team.side;
   for (const pl of team.players) {
+    if (pl.decoy?.quick || pl.quickUp) continue; // the middle's quick run: already the decoy
     pl.decoy = null;
     if (pl === a.player || !isFront(pl) || roleOf(pl) === 'S' || isHuman(pl) || pl.jumpT0 >= 0 || pl.dive || pl === lastActor) continue;
     if (Math.random() < 0.06) continue; // now and then someone stays home
     const mid = roleOf(pl) === 'MB';
     const take = new V3(clamp(mid ? (a.P.x > 0.8 ? -0.6 : 0.6) + rand(-0.3, 0.3) : Math.sign(pl.pos.x || 1) * rand(2.6, 3.6), -3.7, 3.7), 0, s * rand(0.85, 1.1));
-    if (hdist(take, a.appr.take) < 1.4) continue; // don't run into the real hitter's lane
-    const t1 = mid ? Math.max(now + 0.35, Math.min(a.appr.t1 - 0.25, now + 0.55)) : a.appr.t1 + rand(-0.12, 0.08);
+    const ap = a.appr || quickOf(a.player); // (a quick's hitter is already on their own run)
+    if (!a.appr && !mid) continue; // a quick is hit before the wings could get up: they're still on their way in
+    if (hdist(take, ap.take) < 1.4) continue; // don't run into the real hitter's lane
+    const t1 = mid ? Math.max(now + 0.35, Math.min(ap.t1 - 0.25, now + 0.55)) : Math.max(now + 0.3, ap.t1 + rand(-0.12, 0.08));
     const t0 = Math.max(now + 0.05, t1 - (mid ? 0.6 : 0.95));
     pl.decoy = { t0, t1, take, from: null };
   }
@@ -5300,10 +5330,13 @@ function buildPlan(sideIdx, deadline) {
     if (apex > H_SET + 0.2) cands.push(['set', H_SET]);
     cands.push(['bumpset', H_PASS]);
   }
-  else { if (apex > H_SPIKE + 0.15) cands.push(['spike', H_SPIKE]); if (apex > H_SET + 0.2) cands.push(['free', H_SET]); cands.push(['free', H_PASS]); }
+  else {
+    const qs = team.quickSet; // a quick: met at the hand on the set's own clock, often still rising
+    if (qs && Math.abs(ball.t0 - qs.at) < 1e-6 && qs.t > now + 0.03) cands.push(['spike', QUICK_HIT, 'quick']);
+    if (apex > H_SPIKE + 0.15) cands.push(['spike', H_SPIKE]); if (apex > H_SET + 0.2) cands.push(['free', H_SET]); cands.push(['free', H_PASS]); }
   for (let [type, h, flag] of cands) {
     const jumpSet = flag === true;
-    let tc = timeToHeight(h);
+    let tc = flag === 'quick' ? team.quickSet.t : timeToHeight(h);
     if (tc == null || tc < now + 0.05 || tc > deadline) continue;
     // a ball going out over a bench, a board or into the seats: play it (diving if need be) just before it gets there
     let chase = false;
@@ -5370,6 +5403,13 @@ function hitSpot(team, a, humanAim) {
   }
   if (!opts.length) return { to: new V3(-3.0 * sd, H_SPIKE, 1.0 * sd), apex: 4.9 };
   const pick = humanAim ? currentPick(team, a, opts) : (callPick(team, opts) || opts.find((o) => o.pl === a.suggested?.pl) || aiPickHitter(opts, a.type === 'bumpset'));
+  // the middle running the quick: the setter puts it to their hand just past the top of the jump
+  const qo = a.type === 'set' && opts.find((o) => { const q = quickOf(o.pl); if (!q) return false; const T = q.t1 + QUICK_T - (NET.contactAt ?? now); return T >= 0.15 && T <= 0.75; });
+  if (qo && (qo.pl === pick.pl || (!humanAim && !callPick(team, opts) && Math.random() < QUICK_PICK))) {
+    const q = quickOf(qo.pl); q.real = true;
+    team.intendedHitter = qo.pl; team.lastSet = 'Quick';
+    return { to: new V3(q.hit.x, QUICK_HIT, q.hit.z), T: q.t1 + QUICK_T - (NET.contactAt ?? now), name: 'Quick' };
+  }
   team.intendedHitter = pick.pl;
   const from = ball.pos, scrambled = a.type === 'bumpset' || Math.abs(from.z) > 2.3 || Math.abs(from.x - SET_SPOT[0] * sd) > 2.4;
   const st = pickSetType(team, pick.pl, pick.lane, from, scrambled);
@@ -5448,7 +5488,8 @@ function resolveContact(team, a, q) {
     setAnim(pl, 'set'); strength = 0.3; team.lastSet = 'Dump'; pl.dumpT = now; // (setReach: one hand pushes it over)
   } else if (a.type === 'set') {
     const hs = hitSpot(team, a, human);
-    v = launchApex(from, scatter(hs.to, err * 0.8, true), hs.apex - (q === 'poor' ? Math.min(0.8, Math.max(0, hs.apex - 3.6)) : 0));
+    if (hs.T) { v = launchTime(from, scatter(hs.to, err * 0.8, true), hs.T); team.quickSet = { at: NET.contactAt ?? now, t: (NET.contactAt ?? now) + hs.T }; }
+    else v = launchApex(from, scatter(hs.to, err * 0.8, true), hs.apex - (q === 'poor' ? Math.min(0.8, Math.max(0, hs.apex - 3.6)) : 0));
     setAnim(pl, 'set'); strength = 0.35;
   } else if (a.type === 'free') {
     const to = scatter(new V3(rand(-3, 3), BALL_R, -s * rand(3, 7.5)), err, false);
@@ -6615,17 +6656,17 @@ function updatePlayers(dt) {
     }
     if (pl.fakeSwingAt && now >= pl.fakeSwingAt) { pl.fakeSwingAt = null; pl.hitP = null; if (pl.anim.type === 'spikeAir') setAnim(pl, 'swing'); }
     const dc = pl.decoy;
-    if (dc && (now > dc.t1 + 0.3 || ac !== team.active || !ac || ac.type !== 'spike' || ac.done)) pl.decoy = null;
+    if (dc && (now > dc.t1 + 0.3 || (!dc.quick && (ac !== team.active || !ac || ac.type !== 'spike' || ac.done)))) pl.decoy = null;
     else if (dc && pl.jumpT0 < 0 && now >= dc.t0 && !pin) {
       if (!dc.from) {
         dc.from = pl.pos.clone(); pl.appr = { t0: dc.t0, t1: dc.t1 }; setAnim(pl, 'approachRun'); pl.fakeUntil = dc.t1 + 2 * JUMP_T + 0.45; // a decoy until they've landed
         // a real approach, not a sprint: on a fast set there's less run-up, so the decoy takes off further from the net
         const run = dc.take.clone().sub(dc.from), most = 5.0 * Math.max(0.25, dc.t1 - now); // average; the run speeds up into take-off
-        if (run.length() > most) dc.take = dc.from.clone().add(run.setLength(most));
+        if (!dc.quick && run.length() > most) dc.take = dc.from.clone().add(run.setLength(most));
       }
-      if (now >= dc.t1) { startJump(pl, 'spike'); pl.decoy = null; pl.fakeSwingAt = now + JUMP_T * 0.95; } // swing at the top, like the real hitter
+      if (now >= dc.t1) { startJump(pl, 'spike'); pl.decoy = null; if (dc.quick) pl.quickUp = dc; if (dc.real) pl.fakeUntil = 0; else pl.fakeSwingAt = now + JUMP_T * 0.95; } // swing at the top, like the real hitter
       else {
-        const u = clamp((now - dc.t0) / (dc.t1 - dc.t0), 0, 1), np = dc.from.clone().lerp(dc.take, Math.pow(u, 1.35));
+        const u = clamp((now - dc.t0) / (dc.t1 - dc.t0), 0, 1), np = dc.from.clone().lerp(dc.take, dc.quick ? approachF(u, dc.t1 - dc.t0) : Math.pow(u, 1.35));
         pl.vel.copy(np).sub(pl.pos).divideScalar(Math.max(dt, 1e-4)); pl.pos.copy(np);
         pl.yaw += angleDiff(Math.atan2((dc.take.x - dc.from.x) * 0.3, -team.side), pl.yaw) * (1 - Math.exp(-10 * dt));
         pose(pl, dt, team); continue;
@@ -6660,7 +6701,7 @@ function updatePlayers(dt) {
     if (pl.jumpT0 >= 0) {
       const jt = now - pl.jumpT0;
       pl.jumpY = VJ * jt - 0.5 * GJ * jt * jt;
-      if (pl.jumpY <= 0 && jt > 0.1) { pl.jumpY = 0; pl.jumpT0 = -1; pl.landT = now; pl.landKind = LAND_DEEP.has(pl.anim.type) ? 'spike' : null; pl.slide = false; if (pl.anim.type === 'spikeAir') setAnim(pl, 'idle'); /* no ball came: drop the hitting pose */ sfxLand(pl.pos, 1); if (Math.random() < 0.35) sfxSqueak(pl.pos, 0.7); }
+      if (pl.jumpY <= 0 && jt > 0.1) { pl.jumpY = 0; pl.jumpT0 = -1; pl.landT = now; pl.landKind = LAND_DEEP.has(pl.anim.type) ? 'spike' : null; pl.slide = false; pl.quickUp = null; if (pl.anim.type === 'spikeAir') setAnim(pl, 'idle'); /* no ball came: drop the hitting pose */ sfxLand(pl.pos, 1); if (Math.random() < 0.35) sfxSqueak(pl.pos, 0.7); }
     }
     // AI block jumps
     const bp = team.blockPlan;
