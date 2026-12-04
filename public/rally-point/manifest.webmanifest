@@ -1,6 +1,6 @@
 {
-  "name": "Rally Point",
-  "short_name": "Rally Point",
+  "name": "KABOOM Volleyball",
+  "short_name": "KABOOM",
   "description": "A 3D arcade volleyball game: bump, set and spike on timing against the computer.",
   "id": "/rally-point",
   "start_url": "/rally-point",
