@@ -3141,6 +3141,11 @@ const SET_EARLY = 0.65;
 const SERVE_TAKE = 1.0, SERVE_BROAD = 1.9;
 // the jump float (Serbia, ~3:04): FLOAT_STEPS forward in two steps, then a hop [height, airtime, forward]; after contact
 // the arm is held at FLOAT_ARM (straight, ~40° above level, toward the target) until FLOAT_HOLD, then drops
+// The split step, fitted to footage (a college serve-receive drill, "Split Step (Serve Receive)"): passers wait in a
+// medium stance, and as the server hits they hop off both feet (just clear of the floor) and land wide and low, ready
+// to move — "create separation at contact". h = hop height, dur = time off the floor, land = how long the low landing
+// holds, wide = extra hip abduction (each leg), lag = latest a passer leaves after contact.
+const SPLIT = { h: 0.06, dur: 0.22, land: 0.32, wide: 0.2, lag: 0.05 };
 const FLOAT_STEPS = 0.6, FLOAT_HOP = [0.3, 0.46, 0.4], FLOAT_ARM = -2.3, FLOAT_HOLD = 0.32, FLOAT_CONTACT_Y = 2.75; // contact: met with a straight arm ~0.6 m over the shoulder at the top of the hop
 // landing after a spike / jump serve: down by [0], held to [1], standing by [2] (s after touchdown); knees, hips, lean at
 // the bottom; moving off is held to a walk for LAND_HOLD
@@ -6097,6 +6102,7 @@ function performServe(p, aimX, type = 'standing', from = null) {
   }
   if (type === 'jump') ball.spin *= 1.8;
   ball.inPlay = true; state = 'rally'; serveInFlight = true;
+  for (const p of teams[1 - servingTeam].players) if (p.jumpT0 < 0 && !p.dive) p.split = { t0: now + rand(-0.02, SPLIT.lag) }; // the passers' split step
   lastTeam = servingTeam; touches = 0; lastPlayer = server;
   lastAction = { team: servingTeam, type: 'serve', perfect, serve: type };
   highlight.reset(); highlight.mark('serve', from, server, { perfect, serve: type });
@@ -6773,6 +6779,12 @@ function updatePlayers(dt) {
       if (u >= 1) { pl.floatHop = null; pl.jumpY = 0; pl.landT = now; pl.landKind = null; sfxLand(pl.pos, 0.6); }
       else { pl.pos.x = h.from.x; pl.pos.z = h.from.z + h.dir.z * FLOAT_HOP[2] * u; pl.jumpY = 4 * FLOAT_HOP[0] * u * (1 - u); pl.vel.copy(h.dir).multiplyScalar(FLOAT_HOP[2] / FLOAT_HOP[1]); }
     }
+    if (pl.split) { // the split step: a little hop off both feet as the serve is hit
+      const t = now - pl.split.t0;
+      if (pl.jumpT0 >= 0 || pl.floatHop || pl.dive || state !== 'rally' || t >= SPLIT.dur + SPLIT.land) { if (t < SPLIT.dur && pl.jumpT0 < 0 && !pl.floatHop) pl.jumpY = 0; pl.split = null; }
+      else if (t >= 0 && t < SPLIT.dur) { const u = t / SPLIT.dur; pl.jumpY = 4 * SPLIT.h * u * (1 - u); }
+      else if (t >= SPLIT.dur && !pl.split.down) { pl.split.down = true; pl.jumpY = 0; if (Math.random() < 0.5) sfxSqueak(pl.pos, 0.3); }
+    }
     if (pl.jumpT0 < 0 && (state === 'rally' || state === 'serve' || state === 'dead')) squeakCheck(pl);
     // in the air on a spike, hitters drift into the ball: it should meet the hand just in front of the hitting (right) shoulder
     if (pl.jumpT0 >= 0 && ac && ac.type === 'spike' && ac.player === pl && !ac.done && now < ac.tc) {
@@ -6872,9 +6884,10 @@ function pose(pl, dt, team) {
     } else if (team.idx === servingTeam) {
       T.kneeL += 0.12 * r; T.kneeR += 0.1 * r; T.lean += 0.06 * r; T.shL = lerp(T.shL, -0.15, r); T.shR = lerp(T.shR, -0.12, r); T.elL = lerp(T.elL, -0.4, r); T.elR = lerp(T.elR, -0.35, r);
     } else {
-      T.kneeL += 0.75 * r; T.kneeR += 0.72 * r; T.hipL -= 0.62 * r; T.hipR -= 0.6 * r; T.lean += 0.4 * r;
-      T.shL = lerp(T.shL, -0.75, r); T.shR = lerp(T.shR, -0.75, r); T.shLz = lerp(T.shLz, 0.1, r); T.shRz = lerp(T.shRz, -0.1, r);
-      T.elL = lerp(T.elL, -0.95, r); T.elR = lerp(T.elR, -0.95, r);
+      // a medium stance while the server gets ready (the split step at contact takes them low: see SPLIT)
+      T.kneeL += 0.45 * r; T.kneeR += 0.42 * r; T.hipL -= 0.36 * r; T.hipR -= 0.34 * r; T.lean += 0.28 * r;
+      T.shL = lerp(T.shL, -0.5, r); T.shR = lerp(T.shR, -0.5, r); T.shLz = lerp(T.shLz, 0.1, r); T.shRz = lerp(T.shRz, -0.1, r);
+      T.elL = lerp(T.elL, -0.7, r); T.elR = lerp(T.elR, -0.7, r);
     }
   }
   // ready position while this team has the ball coming
@@ -6911,6 +6924,15 @@ function pose(pl, dt, team) {
   }
   const air = pl.jumpY > 0.02;
   if (air) { T.kneeL = 0.75; T.kneeR = 0.5; T.hipL = -0.5; T.hipR = -0.25; }
+  pl.splitW = 0;
+  if (pl.split && now >= pl.split.t0) { // split step: wide off the floor, then landed wide and low, easing into the ready stance
+    const t = now - pl.split.t0, up = t < SPLIT.dur, w = up ? smooth01(t / 0.07) : 1 - smooth01((t - SPLIT.dur - 0.1) / (SPLIT.land - 0.1));
+    const [kn, hp, ln] = up ? [0.42, -0.38, 0.32] : [1.3, -1.05, 0.55];
+    T.kneeL = lerp(T.kneeL, kn, w); T.kneeR = lerp(T.kneeR, kn - 0.04, w); T.hipL = lerp(T.hipL, hp, w); T.hipR = lerp(T.hipR, hp + 0.04, w);
+    T.hipLz = lerp(T.hipLz, -SPLIT.wide, w); T.hipRz = lerp(T.hipRz, SPLIT.wide, w); T.lean = lerp(T.lean, ln, w);
+    T.shL = lerp(T.shL, -0.65, w); T.shR = lerp(T.shR, -0.65, w); T.elL = lerp(T.elL, -0.55, w); T.elR = lerp(T.elR, -0.55, w);
+    pl.splitW = w; rate = Math.max(rate, 22); // quick: the landing is a drop, not a slow sink
+  }
   if (pl.landT != null && now - pl.landT < 0.28) {
     const e = 1 - (now - pl.landT) / 0.28;
     T.kneeL += 0.85 * e; T.kneeR += 0.85 * e; T.hipL -= 0.6 * e; T.hipR -= 0.6 * e; T.lean += 0.3 * e;
@@ -7308,6 +7330,7 @@ function pose(pl, dt, team) {
   }
   if (pl.greetW > 0) { la = Math.max(la, pl.greetW); ls = Math.max(ls, 0.6 * pl.greetW); }
   if (air) ll = 1;
+  if (pl.splitW) { ll = Math.max(ll, pl.splitW); ls = Math.max(ls, 0.7 * pl.splitW); }
   const landing = pl.landT != null && now - pl.landT < 0.5 && !air && an.type !== 'dive';
   if (landing) ll = Math.min(ll, 0.15);
   if (deepLand) { ll = lerp(ll, 0.95, pl.landMove); ls = Math.max(ls, 0.9 * pl.landMove); } // technique legs and torso for the absorb (the jumpLand clip is a light hop)
