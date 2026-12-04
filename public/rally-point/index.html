@@ -3150,6 +3150,12 @@ const SERVE_TAKE = 1.0, SERVE_BROAD = 1.9;
 // crosses over toward their approach spot, then hops and turns in the air to land facing the net, ready to approach
 // (the "open-cross-hop"). TRANS: [start when this far from home, hop when this close].
 const TRANS = [1.4, 0.75];
+// Block footwork, fitted to a blocking breakdown ("All of the Blocking Footwork You Need"): under BLK_FW[0] it's a straight
+// "bip" (up from where they stand); to BLK_FW[1] a two-step slide, square to the net; to BLK_FW[2] the three-step crossover —
+// the first step opens the hips along the net, the second crosses over, the third closes at 45° so the hips come square
+// (like a hitter's last two steps); further, a shuffle first and then the crossover. A blocker reads, then goes: the move
+// is timed (BLK_DUR, s per kind + per metre) to end as they plant for the jump. BLK_OPEN = how far the hips open.
+const BLK_FW = [0.35, 1.2, 3.4], BLK_DUR = { two: [0.3, 0.08], cross: [0.42, 0.1], five: [0.62, 0.09] }, BLK_OPEN = 1.15;
 const SPLIT = { h: 0.06, dur: 0.22, land: 0.32, wide: 0.2, lag: 0.05 };
 const FLOAT_STEPS = 0.6, FLOAT_HOP = [0.3, 0.46, 0.4], FLOAT_ARM = -2.3, FLOAT_HOLD = 0.32, FLOAT_CONTACT_Y = 2.75; // contact: met with a straight arm ~0.6 m over the shoulder at the top of the hop
 // landing after a spike / jump serve: down by [0], held to [1], standing by [2] (s after touchdown); knees, hips, lean at
@@ -6803,6 +6809,29 @@ function updatePlayers(dt) {
       pose(pl, dt, team);
       continue;
     }
+    // block footwork: a scripted move along the net, timed to the blocker's jump (BLK_FW)
+    const bpm = !human && state === 'rally' && !BEACH && team.blockPlan && pl.jumpT0 < 0 ? team.blockPlan.blockers.find((b) => b.pl === pl && b.attempt) : null;
+    if (bpm && (!pl.blkMove || pl.blkMove.b !== bpm || pl.blkMove.x !== bpm.x) && now < bpm.jumpAt - 0.06) {
+      const d = Math.abs(bpm.x - pl.pos.x), kind = d < BLK_FW[0] ? null : d < BLK_FW[1] ? 'two' : d < BLK_FW[2] ? 'cross' : 'five';
+      if (!kind) pl.blkMove = { b: bpm, x: bpm.x, kind: 'bip' };
+      else { const t1 = bpm.jumpAt - 0.02, dur = BLK_DUR[kind][0] + BLK_DUR[kind][1] * d;
+        pl.blkMove = { b: bpm, x: bpm.x, kind, t1, t0: Math.max(now, t1 - dur), from: pl.pos.clone(), to: new V3(clamp(bpm.x, -4.3, 4.3), 0, team.side * 0.3) }; }
+    } else if (!bpm) pl.blkMove = null;
+    const bm = pl.blkMove;
+    if (bm && bm.from && now >= bm.t0 && now < bm.t1 + 0.04) {
+      const u = clamp((now - bm.t0) / Math.max(0.15, bm.t1 - bm.t0), 0, 1), net = Math.atan2(0, -team.side), dir = Math.sign(bm.to.x - bm.from.x) || 1;
+      const sh = bm.kind === 'five' ? 0.4 : 0; // the five-step's shuffle: square, the first 40% of the time and a third of the way
+      const f = u < sh ? (u / sh) / 3 : sh ? 1 / 3 + (2 / 3) * smooth01((u - sh) / (1 - sh)) : smooth01(u);
+      const np = bm.from.clone().lerp(bm.to, f);
+      pl.vel.copy(np).sub(pl.pos).divideScalar(Math.max(dt, 1e-4)); pl.pos.copy(np);
+      // the crossover: hips open toward where they're going, then the close step brings them square by the plant
+      const cu = sh ? (u - sh) / (1 - sh) : u, open = bm.kind === 'two' || u < sh ? 0 : BLK_OPEN * (cu < 0.2 ? cu / 0.2 : cu < 0.55 ? 1 : 1 - smooth01((cu - 0.55) / 0.35));
+      const want = net + open * dir * (team.side > 0 ? -1 : 1);
+      pl.yaw += angleDiff(want, pl.yaw) * (1 - Math.exp(-16 * dt));
+      pose(pl, dt, team);
+      continue;
+    }
+    if (bm && bm.from && now < bm.t0) { pl.vel.multiplyScalar(Math.exp(-10 * dt)); pl.yaw += angleDiff(Math.atan2(0, -team.side), pl.yaw) * (1 - Math.exp(-8 * dt)); pose(pl, dt, team); continue; } // reading the set, square to the net
     if (pl.fakeSwingAt && now >= pl.fakeSwingAt) { pl.fakeSwingAt = null; pl.hitP = null; if (pl.anim.type === 'spikeAir') setAnim(pl, 'swing'); }
     const dc = pl.decoy;
     if (dc && (now > dc.t1 + 0.3 || (!dc.quick && (ac !== team.active || !ac || ac.type !== 'spike' || ac.done)))) pl.decoy = null;
@@ -6901,6 +6930,7 @@ function updatePlayers(dt) {
       const run = Math.atan2(pl.vel.x, pl.vel.z), w = clamp((spd - 3) / 2, 0, 1) * 0.8;
       want += angleDiff(run, want) * w;
     }
+    if (bpm && bpm.jumpAt - now < 0.3) want = Math.atan2(0, -team.side); // every blocker squares up to take off
     const twc = twoOf(team, pl);
     if (twc && (!twc.via || twc.viaT != null)) want = Math.atan2(0, -team.side); // the Two's shuffle: square to the net, stepping sideways
     else if (pl.trans && !pl.trans.hop && spd > 0.6) want = Math.atan2(pl.vel.x, pl.vel.z); // transition: open up and run, no backpedal
