@@ -3145,6 +3145,11 @@ const SERVE_TAKE = 1.0, SERVE_BROAD = 1.9;
 // medium stance, and as the server hits they hop off both feet (just clear of the floor) and land wide and low, ready
 // to move — "create separation at contact". h = hop height, dur = time off the floor, land = how long the low landing
 // holds, wide = extra hip abduction (each leg), lag = latest a passer leaves after contact.
+// Transition off the net, fitted to a coaching tutorial ("Outside Hitter TRANSITION Footwork"): a front-row attacker at
+// the net when their side digs opens up to the court (turns to face where they're going — never a backpedal), steps and
+// crosses over toward their approach spot, then hops and turns in the air to land facing the net, ready to approach
+// (the "open-cross-hop"). TRANS: [start when this far from home, hop when this close].
+const TRANS = [1.4, 0.75];
 const SPLIT = { h: 0.06, dur: 0.22, land: 0.32, wide: 0.2, lag: 0.05 };
 const FLOAT_STEPS = 0.6, FLOAT_HOP = [0.3, 0.46, 0.4], FLOAT_ARM = -2.3, FLOAT_HOLD = 0.32, FLOAT_CONTACT_Y = 2.75; // contact: met with a straight arm ~0.6 m over the shoulder at the top of the hop
 // landing after a spike / jump serve: down by [0], held to [1], standing by [2] (s after touchdown); knees, hips, lean at
@@ -6816,6 +6821,14 @@ function updatePlayers(dt) {
       if (u >= 1) { pl.floatHop = null; pl.jumpY = 0; pl.landT = now; pl.landKind = null; sfxLand(pl.pos, 0.6); }
       else { pl.pos.x = h.from.x; pl.pos.z = h.from.z + h.dir.z * FLOAT_HOP[2] * u; pl.jumpY = 4 * FLOAT_HOP[0] * u * (1 - u); pl.vel.copy(h.dir).multiplyScalar(FLOAT_HOP[2] / FLOAT_HOP[1]); }
     }
+    if (!BEACH && !human && state === 'rally' && !TUT.on) { // transition off the net (TRANS)
+      const tr = pl.trans, home = phaseOf(team) === 'attack' && isFront(pl) && roleOf(pl) !== 'S' && !pl.libero ? rolePos(team, pl, 'attack') : null;
+      const busy = pl.jumpT0 >= 0 || pl.dive || pl.decoy || pl.appr || pl.quickUp || (team.active && team.active.player === pl) || (team.blockPlan && team.blockPlan.blockers.some((b) => b.pl === pl));
+      if (!tr && home && !busy && Math.abs(pl.pos.z) < 1.8 && hdist(pl.pos, home) > TRANS[0]) pl.trans = { home, hop: false };
+      else if (tr && (!home || busy && !tr.hop)) pl.trans = null;
+      else if (tr && !tr.hop && hdist(pl.pos, tr.home) < TRANS[1]) { tr.hop = true; pl.split = { t0: now }; } // the hop: the split step's hop and wide landing
+      else if (tr && tr.hop && !pl.split) pl.trans = null;
+    }
     if (pl.split) { // the split step: a little hop off both feet as the serve is hit
       const t = now - pl.split.t0;
       if (pl.jumpT0 >= 0 || pl.floatHop || pl.dive || state !== 'rally' || t >= SPLIT.dur + SPLIT.land) { if (t < SPLIT.dur && pl.jumpT0 < 0 && !pl.floatHop) pl.jumpY = 0; pl.split = null; }
@@ -6866,8 +6879,10 @@ function updatePlayers(dt) {
       const run = Math.atan2(pl.vel.x, pl.vel.z), w = clamp((spd - 3) / 2, 0, 1) * 0.8;
       want += angleDiff(run, want) * w;
     }
+    if (pl.trans && !pl.trans.hop && spd > 0.6) want = Math.atan2(pl.vel.x, pl.vel.z); // transition: open up and run, no backpedal
+    else if (pl.trans?.hop) want = Math.atan2(-pl.pos.x * 0.25, -team.side); // the hop turns them to face the net (a touch toward the middle)
     if (pl.fakeUntil && now < pl.fakeUntil) want = Math.atan2(0, -team.side); // a decoy jumps and swings square to the net, not turned to the ball
-    pl.yaw += angleDiff(want, pl.yaw) * (1 - Math.exp(-7 * dt));
+    pl.yaw += angleDiff(want, pl.yaw) * (1 - Math.exp(-(pl.trans ? (pl.trans.hop ? 18 : 12) : 7) * dt)); // (a transition turns quicker: the hop turns them in the air)
     pose(pl, dt, team);
   }
 }
