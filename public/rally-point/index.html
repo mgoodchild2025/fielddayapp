@@ -4945,11 +4945,16 @@ const QA = { lead: 0.0, beside: 0.55, drift: 0.7, behind: 0.6, share: 0.3 };
 const QREAD = { fooled: 0.13, burnt: 0.1, min: 0.06, max: 0.85, feedHome: 0.75, feedCommit: 0.08 };
 const quickOf = (pl) => (pl.decoy?.quick ? pl.decoy : pl.quickUp) || null;
 // Attack lanes: every hitter attacks from the zone they play after switching.
+// The right side's home base, fitted to a coaching breakdown ("Rightside Hitting Routes, Speeds, Tempo"): a right-handed
+// opposite waits 1–2 ft behind the 10-ft line, just inside the right sideline, for EVERY front-row ball (the same spot
+// keeps the blockers guessing), takes the first (momentum) step as the ball comes into the setter's hands and the
+// directional step as it's released. The fly ('Back set') goes out to the antenna; the 'Two' peaks just in front of the setter.
+const RS_HOME = [4.2, 3.45];
 const LANES = {
   BS: { approach: [2.3, 4.0], hit: [2.0, 1.0], apex: 4.6, name: 'Hitter' }, // beach: the one attacker
   FL: { approach: [-5.0, 3.9], hit: [-3.0, 1.0], apex: 4.9, name: 'Outside' },
   FM: { approach: [0.2, 3.1], hit: [-0.2, 0.9], apex: 3.75, name: 'Quick' },
-  FR: { approach: [4.9, 3.9], hit: [3.0, 1.0], apex: 4.9, name: 'Right side' },
+  FR: { approach: RS_HOME, hit: [3.0, 1.0], apex: 4.9, name: 'Right side' },
   BL: { approach: [-2.8, 7.2], hit: [-2.6, BACK_HIT], apex: 5.0, name: 'Back row' },
   BM: { approach: [0, 7.4], hit: [0, BACK_HIT], apex: 5.0, name: 'Pipe' },
   BR: { approach: [2.8, 7.2], hit: [2.6, BACK_HIT], apex: 5.0, name: 'D ball' },
@@ -4962,7 +4967,7 @@ const SET_TYPES = {
   FL: [{ name: 'High ball', hit: [-3.1, 1.0], apex: 4.9, w: 2 }, { name: 'Go', hit: [-3.5, 0.9], apex: 3.95, w: 1.3 }],
   FM: [{ name: 'Quick', hit: [0.55, 0.75], apex: 3.55, w: 1.4 }, { name: '31', hit: [-1.2, 0.9], apex: 3.75, w: 0.9 },
     { name: 'Slide', hit: [3.1, 0.75], apex: 3.85, w: 1.8 }, { name: 'Back quick', hit: [2.25, 0.75], apex: 3.65, w: 1.0 }],
-  FR: [{ name: 'Back set', hit: [3.3, 1.0], apex: 4.6, w: 1.6 }, { name: 'Red', hit: [3.6, 0.9], apex: 4.0, w: 1.6 }],
+  FR: [{ name: 'Back set', hit: [3.8, 1.0], apex: 4.6, w: 1.6 }, { name: 'Red', hit: [3.6, 0.9], apex: 4.0, w: 1.6 }, { name: 'Two', hit: [0.6, 1.0], apex: 4.2, w: 0.7 }],
   BL: [{ name: 'A', hit: [-2.6, BACK_HIT], apex: 5.0, w: 1 }],
   BM: [{ name: 'Pipe', hit: [0.2, BACK_HIT], apex: 4.9, w: 1.4 }, { name: 'Bic', hit: [0.6, BACK_HIT - 0.1], apex: 4.35, w: 0.8 }],
   BR: [{ name: 'D', hit: [2.6, BACK_HIT], apex: 5.0, w: 1 }],
@@ -5228,7 +5233,9 @@ function approachF(u, dur, back = false) {
   return Math.min(1, A * (Math.pow(uc, 1.35) + vc * (s - shed * s * s / (2 * D))));
 }
 function planApproach(team, a) {
-  const s = team.side, t1 = a.tc - JUMP_T, t0 = Math.max(now + 0.15, t1 - 1.05);
+  // (a front-row right side goes as the set leaves: the momentum step went with the ball into the setter's hands)
+  const rs = !BEACH && laneOf(a.player) === 'FR' && !isHuman(a.player);
+  const s = team.side, t1 = a.tc - JUMP_T, t0 = Math.max(now + (rs ? 0.01 : 0.15), t1 - 1.05);
   // take off so the ball meets the hand just in front of the hitting (right) shoulder: the hitter stands a little to the
   // ball's left and back from it (the jump still carries them forward a touch before contact)
   // a back-row hitter flies forward half of BACK_BROAD by contact, so takes off that much further back (behind the 3 m line)
