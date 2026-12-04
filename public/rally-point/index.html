@@ -4934,6 +4934,10 @@ const Q31 = { dist: 2.5, pinch: 1.8, lead: 0.0, share: 0.4 };
 // to hip (`QA.beside` off the net from them), and the jump floats along the net (`QA.drift`) into the A zone — the ball
 // met ~0.6 m behind the setter (`QA.behind`). Taking off behind the setter would float them past the ball.
 const QA = { lead: 0.0, beside: 0.55, drift: 0.7, behind: 0.6, share: 0.3 };
+// Reading the middle: the other side's middle decides as the quick run starts whether to commit to it (jump with the
+// quick) or stay home and read the set. The setter sees it and goes where the block isn't. A middle who's been fooled
+// commits less for the rest of the set; one burnt by the quick they let go commits more.
+const QREAD = { fooled: 0.13, burnt: 0.1, min: 0.06, max: 0.85, feedHome: 0.75, feedCommit: 0.08 };
 const quickOf = (pl) => (pl.decoy?.quick ? pl.decoy : pl.quickUp) || null;
 // Attack lanes: every hitter attacks from the zone they play after switching.
 const LANES = {
@@ -5046,7 +5050,7 @@ function rotate(team) { if (BEACH) { team.srv = 1 - team.srv; return; } team.spo
 let now = 0;                 // game clock (seconds)
 let state = 'menu';          // menu | serve | rally | dead | over
 let demo = true, paused = false;
-let servingTeam = 0, firstServer = 0, setNo = 1, server = null;
+let servingTeam = 0, firstServer = 0, setNo = 1, server = null, matchNo = 0;
 let lastTeam = 0, touches = 0, lastPlayer = null, serveInFlight = false, lastAction = { team: 0, type: 'serve' };
 let deadT0 = 0, afterDead = null, humanPlayer = null;
 let charging = false, chargeT0 = 0, aiServeAt = 0;
@@ -5180,7 +5184,7 @@ function setBall(p, v, acc = null) {
 
 // ------------------------------------------------------------------ planning: who plays the ball next, where and when
 function plan() {
-  for (const t of teams) { t.active = null; t.blockPlan = null; }
+  for (const t of teams) { t.active = null; t.blockPlan = commitPlan(t); }
   if (!ball.inPlay || ball.unplayable) return;
   const tLow = timeToHeight(H_PASS);
   if (tLow == null) return;
@@ -5255,6 +5259,7 @@ function planQuickRun(team, a) {
     const hit = new V3(P.x + s * QA.behind, 0, take.z - s * 0.3);
     mb.decoy = { t0, t1, take, hit, from: null, quick: true, kA, drift: (QA.behind - 0.2) / (QUICK_T / (2 * JUMP_T)),
       bend: new V3(P.x - s * 1.0, 0, P.z + s * 1.3) }; // the first steps drive toward the 1
+    readQuick(teams[1 - team.idx], mb);
     return;
   }
   const hit = k31 ? new V3(Math.max(-2.3, P.x * s - (off ? Q31.pinch : Q31.dist)) * s, 0, s * clamp(Math.abs(P.z) + 0.1, 0.9, 1.6))
@@ -5263,6 +5268,34 @@ function planQuickRun(team, a) {
   const t1 = a.tc - (k31 ? Q31.lead : QUICK_LEAD), d = hdist(mb.pos, take), t0 = t1 - clamp(d / 3.2, 0.55, 1.0);
   if (t0 < now + 0.05 || d > 4.5) return;
   mb.decoy = { t0, t1, take, hit, from: null, quick: true, k31 };
+  readQuick(teams[1 - team.idx], mb);
+}
+// The other side's middle reads the quick run: commit (go up with the quick) or stay home. Decided now, so it shows
+// before the set — the middle shuffles over to the quick and jumps with it — and the setter can read it.
+function readQuick(def, dc) {
+  def.qCommit = null;
+  if (BEACH || TUT.on) return;
+  const mb = def.players.find((p) => roleOf(p) === 'MB' && isFront(p) && !p.libero);
+  if (!mb || isHuman(mb) || mb.jumpT0 >= 0 || mb.dive) return;
+  const sk = def.idx === 1 && !demo ? diff().block : 0.55, l = qLearn(def);
+  const p = clamp(0.62 - 0.6 * sk - QREAD.fooled * l.fooled + QREAD.burnt * l.burnt, QREAD.min, QREAD.max);
+  const roll = Math.random() < p;
+  window.__rp?.log.push(roll ? 'commit' : 'home');
+  if (!roll) return;
+  const d = dc.decoy;
+  def.qCommit = { mb, on: dc, x: clamp(d.take.x, -4.3, 4.3), jumpAt: d.t1 + 0.05 + gauss() * 0.03, tc: d.t1 + QUICK_T };
+  def.blockPlan = commitPlan(def);
+}
+// What this middle has learnt this set: how often a commit was fooled, how often the quick beat them at home.
+function qLearn(def) {
+  if (!def.qLearn || def.qLearn.set !== setNo || def.qLearn.match !== matchNo) def.qLearn = { set: setNo, match: matchNo, fooled: 0, burnt: 0 };
+  return def.qLearn;
+}
+// A committed middle's block, kept until the quick runner lands (plan() rebuilds team plans on every contact).
+function commitPlan(def) {
+  const c = def.qCommit;
+  if (!c || !(c.on.decoy?.quick || c.on.quickUp) || state !== 'rally') { def.qCommit = null; return null; }
+  return { blocker: c.mb, blockers: [{ pl: c.mb, x: c.x, jumpAt: c.jumpAt, attempt: true, commit: true }], n: 1, x: c.x, tc: c.tc, offset: 0, commit: c.on };
 }
 // The setter gave the middle the quick: they're already running (or up); the swing is the real one.
 function quickAttack(a) {
@@ -5324,13 +5357,21 @@ function planBlock(def, a) {
     jumpAt: a.tc + 0.06 - JUMP_T + gauss() * 0.07 * (1.25 - sk) + (k ? 0.03 : 0),
     attempt: Math.random() < 0.55 + sk * 0.42,
   }));
+  // the middle already decided on the quick run (readQuick): committed = with the quick, fooled if the ball went elsewhere
+  const qc = def.qCommit, mbB = blockers.find((b) => b.pl === mb);
+  if (qc && qc.mb === mb && mbB) {
+    mbB.x = qc.x; mbB.jumpAt = qc.jumpAt; mbB.attempt = true;
+    if (a.player !== qc.on) { mbB.fooled = qc.on; qLearn(def).fooled++; window.__rp?.log.push('fooledQ'); }
+  } else if (!qc && quickOf(a.player)?.real && !isHuman(mb)) { qLearn(def).burnt++; window.__rp?.log.push('burnt'); }
+  const qRead = qc && qc.mb === mb ? (a.player !== qc.on ? 'fooled' : 'onQuick') : quickOf(a.player)?.real ? 'home' : null;
+  def.qCommit = null;
   // decoys: a blocker who reads a fake as the real attack goes with it, to the decoy's spot and on the decoy's jump.
   // The middle bites on a quick most often; better teams read the set instead.
   // A middle on a quick run is often already in the air when the setter goes elsewhere (jump, set, hit): their run lives
   // on as `quickUp`, and a blocker who bites commits with them at once (jumpAt now) — that's what the fake is for.
   for (const dc of teams[1 - def.idx].players) {
     const d = dc.decoy || (dc.quickUp && dc !== a.player ? dc.quickUp : null);
-    if (!d || dc === a.player || Math.abs(d.take.x - a.P.x) < 1.2) continue;
+    if (!d || dc === a.player || Math.abs(d.take.x - a.P.x) < 1.2 || d.quick || dc.quickUp) continue; // (a quick run: read already, above)
     const quickFake = roleOf(dc) === 'MB';
     const b = quickFake ? blockers.find((q) => q.pl === mb) : blockers.filter((q) => q.pl !== mb).sort((p, q) => Math.abs(p.pl.pos.x - d.take.x) - Math.abs(q.pl.pos.x - d.take.x))[0];
     if (!b || b.fooled || isHuman(b.pl)) continue;
@@ -5341,7 +5382,7 @@ function planBlock(def, a) {
       window.__rp?.log.push('fooled' + (quickFake ? 'Q' : 'W'));
     }
   }
-  def.blockPlan = { blocker: chosen[0], blockers, n, x: a.P.x, tc: a.tc, offset: 0 };
+  def.blockPlan = { blocker: chosen[0], blockers, n, x: a.P.x, tc: a.tc, offset: 0, read: qRead };
 }
 
 function buildPlan(sideIdx, deadline) {
@@ -5433,14 +5474,21 @@ function hitSpot(team, a, humanAim) {
     return { to: new V3(side * (shoot ? 2.4 : 1.8) * sd, H_SPIKE, (shoot ? 0.9 : 1.1) * sd), apex: shoot ? 4.1 : 4.7, name: team.lastSet };
   }
   if (!opts.length) return { to: new V3(-3.0 * sd, H_SPIKE, 1.0 * sd), apex: 4.9 };
-  const pick = humanAim ? currentPick(team, a, opts) : (callPick(team, opts) || opts.find((o) => o.pl === a.suggested?.pl) || aiPickHitter(opts, a.type === 'bumpset'));
+  let pick = humanAim ? currentPick(team, a, opts) : (callPick(team, opts) || opts.find((o) => o.pl === a.suggested?.pl) || aiPickHitter(opts, a.type === 'bumpset'));
   // the middle running the quick: the setter puts it to their hand just past the top of the jump
   const qo = a.type === 'set' && opts.find((o) => { const q = quickOf(o.pl); if (!q) return false; const T = q.t1 + QUICK_T - (NET.contactAt ?? now); return T >= 0.15 && T <= 0.75; });
-  if (qo && (qo.pl === pick.pl || (!humanAim && !callPick(team, opts) && Math.random() < QUICK_PICK))) {
+  // the AI setter reads the other middle: committed to the quick → go elsewhere; stayed home → feed the quick more
+  const qRead = team.idx === 1 && !demo ? diff().skill : 0.6, qcom = teams[1 - team.idx].qCommit;
+  const qFeed = !qo ? 0 : qcom && qcom.on === qo.pl ? lerp(QUICK_PICK, QREAD.feedCommit, qRead) : lerp(QUICK_PICK, QREAD.feedHome, qRead);
+  const called = humanAim || callPick(team, opts); // your own set or a called ball: yours, not the read's
+  const qGo = qo && (called ? qo.pl === pick.pl : Math.random() < qFeed);
+  if (qo) window.__rp?.log.push('feed' + (qcom && qcom.on === qo.pl ? 'C' : 'H') + (qGo ? 1 : 0));
+  if (qGo) {
     const q = quickOf(qo.pl); q.real = true;
     team.intendedHitter = qo.pl; team.lastSet = q.k31 ? '31' : q.kA ? 'A' : 'Quick';
     return { to: new V3(q.hit.x, QUICK_HIT, q.hit.z), T: q.t1 + QUICK_T - (NET.contactAt ?? now), name: team.lastSet };
   }
+  if (qo && !called && pick.pl === qo.pl) { const rest = opts.filter((o) => o.pl !== qo.pl); if (rest.length) pick = aiPickHitter(rest, a.type === 'bumpset'); } // not the quick: away from that middle
   team.intendedHitter = pick.pl;
   const from = ball.pos, scrambled = a.type === 'bumpset' || Math.abs(from.z) > 2.3 || Math.abs(from.x - SET_SPOT[0] * sd) > 2.4;
   const st = pickSetType(team, pick.pl, pick.lane, from, scrambled);
@@ -7600,7 +7648,7 @@ function showMenu() {
   if (replay) { replay = null; $('#replayBadge').hidden = true; bokeh.enabled = false; gradePass.uniforms.uBars.value = 0; }
   demo = true; paused = false; humanPlayer = null;
   $('#hud').hidden = true; $('#menu').hidden = false; $('#endMenu').hidden = true; $('#pauseMenu').hidden = true;
-  home.score = away.score = 0; home.sets = away.sets = 0; setNo = 1;
+  home.score = away.score = 0; home.sets = away.sets = 0; setNo = 1; matchNo++;
   servingTeam = Math.random() < 0.5 ? 0 : 1;
   placeTeams(true); startServe();
   $('#playBtn').focus({ preventScroll: true });
@@ -11264,7 +11312,7 @@ function snapState(wait) {
     stt: state === 'over' ? { t: stats, p: [...plStats].map(([k, o]) => [...k.split(':').map(Number), o.aces, o.kills, o.blocks, o.perfects]) } : null,
     pl: teams.flatMap((t) => t.roster.map((pl) => [t.idx, pl.idx, +pl.pos.x.toFixed(3), +pl.pos.z.toFixed(3), +pl.vel.x.toFixed(2), +pl.vel.z.toFixed(2), +pl.yaw.toFixed(3),
       +pl.jumpY.toFixed(3), pl.jumpT0, pl.landT ?? null, pl.anim.type, pl.anim.t0, pl.dive ? [pl.dive.t0, ...P(pl.dive.dir), pl.dive.speed, pl.dive.pancake ? 1 : 0] : null,
-      pl.appr ? [pl.appr.t0, pl.appr.t1] : null, pl.cel || null, pl.celPh || 0, pl.hitP ? P(pl.hitP) : null,
+      pl.appr ? [pl.appr.t0, pl.appr.t1, (pl.appr.back ? 1 : 0) | (pl.appr.slide ? 2 : 0), pl.appr.drift ?? null] : null, pl.cel || null, pl.celPh || 0, pl.hitP ? P(pl.hitP) : null,
       pl.greet ? [pl.greet.kind, pl.greet.to.idx, pl.greet.t0, pl.greet.hit ?? -1, pl.greet.first ? 1 : 0] : null])) };
 }
 
@@ -11304,7 +11352,7 @@ function applySnap(s) {
     pl.vel.set(sx * r[4], 0, sx * r[5]); pl.yaw = r[6] + (F ? Math.PI : 0); pl.jumpY = r[7]; pl.jumpT0 = r[8]; pl.landT = r[9];
     if (pl.anim.type !== r[10] || Math.abs(pl.anim.t0 - r[11]) > 1e-3) pl.anim = { type: r[10], t0: r[11] };
     pl.dive = r[12] ? { t0: r[12][0], dir: mv(r[12], 1), speed: r[12][4], pancake: !!r[12][5] } : null;
-    pl.appr = r[13] ? { t0: r[13][0], t1: r[13][1] } : null; pl.cel = r[14]; pl.celPh = r[15]; pl.hitP = r[16] ? mv(r[16]) : null;
+    pl.appr = r[13] ? { t0: r[13][0], t1: r[13][1], back: !!(r[13][2] & 1), slide: !!(r[13][2] & 2), drift: r[13][3] ?? undefined } : null; pl.cel = r[14]; pl.celPh = r[15]; pl.hitP = r[16] ? mv(r[16]) : null;
     const g = r[17], gto = Array.isArray(g) && ['five', 'bump', 'tap'].includes(g[0]) ? T(r[0]).roster[g[1] | 0] : null; // a congratulation (the host decides when hands meet)
     pl.greet = gto ? { kind: g[0], to: gto, t0: +g[2] || 0, hit: g[3] >= 0 ? +g[3] : null, first: !!g[4], snd: pl.greet?.snd && pl.greet.hit === (g[3] >= 0 ? +g[3] : null) } : null;
   }
