@@ -3211,6 +3211,7 @@ const setHand = (T, pose, flagFist) => {
 const ACT = { roll: [0.5, 1, 1, 1], tip: [0.45, 1, 1, 1], huddle: [2.4, 1, 0.9, 0.6], pass: [0.55, 1, 1, 0.9], set: [0.5, 1, 1, 0.8], approachRun: [9, 1, 0.6, -1], spikeAir: [9, 1, 1, 1], swing: [0.5, 1, 1, 1],
   block: [0.9, 1, 1, 1], serveReady: [99, 1, 0.5, 0.45], serveToss: [0.9, 1, 1, 0.7], jumpToss: [0.5, 1, 0.8, 0.3], serve: [0.5, 1, 1, 0.7],
   floatHit: [0.6, 1, 1, 0.6], dive: [2.0, 1, 1, 1], celebrate: [1.6, 1, 0.35, 0], dejected: [1.8, 0.5, 0.4, 0],
+  sigInL: [1.3, 1, 0.1, 0], sigInR: [1.3, 1, 0.1, 0], sigOut: [1.3, 1, 0.1, 0], sigTouch: [1.3, 1, 0.1, 0], sigNet: [1.3, 1, 0.1, 0], flagTouch: [1.7, 1, 0.1, 0],
   whistle: [0.8, 1, 0.1, 0], signalL: [1.9, 1, 0.1, 0], signalR: [1.9, 1, 0.1, 0], beckonL: [1.4, 1, 0.1, 0], beckonR: [1.4, 1, 0.1, 0], flagUp: [1.7, 1, 0.1, 0], flagDown: [1.7, 1, 0.15, 0],
   sit: [1e9, 1, 1, 1], tout: [1e9, 1, 1, 1], dj: [1e9, 1, 0.7, 0.5], skyToss: [0.6, 1, 1, 1], skyServe: [0.8, 1, 0.8, 0.6], introPose: [1e9, 0, 0.15, 0] }; // the folded-arms clip does the pose
 const smooth01 = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
@@ -4513,6 +4514,13 @@ function buildOfficials() {
   officials.length = 0;
   OFFICIAL_SPECS.forEach((spec, k) => officials.push(makeOfficial(spec, k)));
 }
+const SIG = {
+  inL: { shL: -0.35, shLz: -0.75, elL: -0.05 }, inR: { shR: -0.35, shRz: 0.75, elR: -0.05 },
+  out: { shL: -0.3, shLz: -1.2, elL: -1.6, hrL: -1.5, shR: -0.3, shRz: 1.2, elR: -1.6, hrR: 1.5 },
+  touch: { shR: -1.7, shRz: 0.25, elR: -1.5, shL: -2.7, shLz: 0.9, elL: -0.1 },
+  net: { shR: -1.0, shRz: 0.5, elR: -0.3 },
+  flagTouch: { shR: -3.0, shRz: 0.05, elR: -0.05, shL: -3.1, shLz: 0.6, elL: -0.1 },
+};
 const officialQueue = [];
 function officialCue(o, anim, delay) { if (o) officialQueue.push({ o, anim, at: now + delay }); }
 // which arm points at the home side (z > 0) for an official facing `yaw`
@@ -4522,11 +4530,16 @@ function officialsOnPoint(winner, reason, landPos) {
   const r1 = officials.find((o) => o.role === 'r1'), r2 = officials.find((o) => o.role === 'r2');
   officialCue(r1, 'whistle', 0);
   const sideArm = (o) => { const h = homeArm(o); return winner === 0 ? h : (h === 'R' ? 'L' : 'R'); };
-  officialCue(r1, 'signal' + sideArm(r1), 0.55);
-  officialCue(r2, 'signal' + sideArm(r2), 0.7);
-  if (landPos && ['out', 'tooled', 'ace', 'kill', 'stuff', 'down', 'point'].includes(reason)) {
+  // first the call (SIG: in, out, touched, net), then the arm toward the side that serves next
+  const touched = reason === 'tooled' || (reason === 'out' && lastAction.type === 'blocktouch');
+  const call = touched ? 'sigTouch' : reason === 'out' || reason === 'antenna' ? 'sigOut' : reason === 'net' ? 'sigNet'
+    : landPos ? 'sigIn' + (landPos.z * home.side > 0 ? homeArm(r1) : homeArm(r1) === 'R' ? 'L' : 'R') : null;
+  if (call) officialCue(r1, call, 0.5);
+  officialCue(r1, 'signal' + sideArm(r1), call ? 1.75 : 0.55);
+  officialCue(r2, 'signal' + sideArm(r2), call ? 1.85 : 0.7);
+  if (landPos && ['out', 'tooled', 'ace', 'kill', 'stuff', 'down', 'point', 'tip'].includes(reason)) {
     const lj = officials.filter((o) => o.role === 'lj').sort((a, b) => hdist(a.pos, landPos) - hdist(b.pos, landPos))[0];
-    officialCue(lj, reason === 'out' || reason === 'tooled' ? 'flagUp' : 'flagDown', 0.15);
+    officialCue(lj, touched ? 'flagTouch' : reason === 'out' ? 'flagUp' : 'flagDown', 0.15);
   }
 }
 function officialsOnServe() {
@@ -5050,6 +5063,8 @@ function rolePos(team, pl, phase) {
     else p = r === 'OH' ? [-3.0, 6.8] : r === 'MB' ? [0, 7.8] : [3.0, 6.8];
   } else {
     p = r === 'S' ? SET_SPOT : LANES[laneOf(pl)].approach;
+    // out of system: the pins wait deeper, outside the court, for the high ball off the net (OOS.wait)
+    if (team.oos && !BEACH && (laneOf(pl) === 'FL' || laneOf(pl) === 'FR')) p = [p[0] + Math.sign(p[0]) * OOS.wait[0], p[1] + OOS.wait[1]];
   }
   return new V3(p[0] * team.side, 0, p[1] * team.side);
 }
@@ -5234,6 +5249,7 @@ function setBall(p, v, acc = null) {
 // between the two pairs of hands for ~0.26 s (`JOUST.dur`) while it rocks a little; then one of them — the one still
 // going up, here a weighted coin — pushes it down on the other side (`joustEnd`). The side it lands on plays it as a
 // first touch. Not online or in lessons.
+const OVERPASS = { p: 0.15, y: [0.3, 0.48], rise: [0.25, 0.9] };
 const JOUST = { lo: 0.3, hi: 0.5, lead: 0.1, dur: 0.26, reach: 0.5, near: 0.42, types: ['pass', 'bumpset', 'set', 'free', 'dig'] };
 let joust = null;
 function tryJoust(fromIdx, tNet) {
@@ -5583,16 +5599,25 @@ function quality(team, a) {
     if (lastAction.type === 'serve' && lastAction.perfect) r += 0.15;
     if (lastAction.type === 'serve' && lastAction.serve === 'float') r += 0.08;
     if (lastAction.type === 'serve' && lastAction.serve === 'jump') r += 0.05;
+    // a serve the passer has to move for, or one that splits two passers (who takes it?), is passed worse (SR_MOVE)
+    if (lastAction.type === 'serve' && a.player.rcvFrom) {
+      r += SR_MOVE[0] * Math.max(0, hdist(a.player.rcvFrom, a.P) - SR_MOVE[1]);
+      if (a.player.team.players.some((q) => q !== a.player && q.rcvFrom && roleOf(q) !== 'S' && hdist(q.rcvFrom, a.P) < SR_MOVE[2])) r += SR_MOVE[3];
+    }
     // a ball blocked straight back is a scramble: off the hands, down, ~0.45 s to react. A cover player already crouched
     // near it just gets it up; one who had to run for it does worse (COVER_DIG: base, per metre past the first)
     if (lastAction.type === 'block' && a.player.stuffFrom) r += COVER_DIG[0] + COVER_DIG[1] * Math.max(0, hdist(a.player.stuffFrom, a.P) - 1.0);
+    // a tip: the player already standing behind the block (rotation defence's tip digger, RDEF) plays it cleanly;
+    // one who had to sprint in from deep gets there low and late (TIP_DIG per metre past the first 1.2)
+    if (lastAction.type === 'tip' && a.player.tipFrom) r += TIP_DIG * Math.max(0, hdist(a.player.tipFrom, a.P) - 1.2);
   }
   return r < sk * 0.55 ? 'perfect' : r < sk + 0.2 ? 'good' : 'poor';
 }
-const COVER_DIG = [0.22, 0.14];
+const SR_MOVE = [0.09, 0.8, 1.4, 0.07], COVER_DIG = [0.22, 0.14], TIP_DIG = 0.13, TIP_HABIT = { read: 0.35, line: 0.6 };
 const downgrade = (q) => ({ perfect: 'good', good: 'poor', poor: 'shank', shank: 'shank' }[q]);
 const ERR = { perfect: 0.22, good: 0.7, poor: 1.6, shank: 4 };
 
+const OOS = { far: 1.8, left: 0.7, hitL: [-3.4, 1.7], hitR: [3.6, 1.7], apex: 5.6, wait: [0.3, 0.8] };
 function hitSpot(team, a, humanAim) {
   const sd = team.side;
   let opts = hitterOptions(team, a.player);
@@ -5621,6 +5646,20 @@ function hitSpot(team, a, humanAim) {
   }
   if (qo && !called && pick.pl === qo.pl) { const rest = opts.filter((o) => o.pl !== qo.pl); if (rest.length) pick = aiPickHitter(rest, a.type === 'bumpset'); } // not the quick: away from that middle
   const tw = team.twoCall && twoOf(team, team.twoCall.pl); team.twoCall = null;
+  // Out of system (OOS), from coaching on out-of-system offence: the pass pulled the setter off (or someone else is
+  // setting, or it's a bump set from deep), so there's no quick and no combination — a high, slow ball off the net to a
+  // pin, mostly the outside (OOS.left), which gives the hitter time to come in from deep outside the court (rolePos).
+  const oos = !humanAim && !called && !BEACH && (a.player !== setterOf(team) && (a.type === 'bumpset' || Math.abs(ball.pos.z) > 2.3)
+    || team.oos && (a.type === 'bumpset' || hdist(ball.pos, new V3(SET_SPOT[0] * sd, 0, SET_SPOT[1] * sd)) > OOS.far));
+  const pins = oos ? opts.filter((o) => o.lane === 'FL' || o.lane === 'FR') : [];
+  if (pins.length) {
+    const fl = pins.find((o) => o.lane === 'FL'), fr = pins.find((o) => o.lane === 'FR');
+    pick = fl && (!fr || Math.random() < OOS.left) ? fl : fr;
+    team.intendedHitter = pick.pl; team.lastSet = 'Out of system';
+    const L = pick.lane === 'FL' ? OOS.hitL : OOS.hitR;
+    window.__rp?.log.push('oos:' + pick.lane);
+    return { to: new V3(L[0] * sd, H_SPIKE, L[1] * sd), apex: OOS.apex, name: team.lastSet };
+  }
   if (tw && !called && opts.some((o) => o.pl === tw.pl) && Math.random() < TWO.feed) pick = opts.find((o) => o.pl === tw.pl);
   team.intendedHitter = pick.pl;
   const from = ball.pos, scrambled = a.type === 'bumpset' || Math.abs(from.z) > 2.3 || Math.abs(from.x - SET_SPOT[0] * sd) > 2.4;
@@ -5702,6 +5741,15 @@ function resolveContact(team, a, q) {
       v = launchApex(from, scatter(new V3(SET_SPOT[0] * s, H_SET, (SET_SPOT[1] + 1.2) * s), err * 1.2, true), rand(12.5, 16.5));
       skyBall = now;
       if (human) feedback('Up to the rafters!', 'c-gold');
+    } else if (a.type === 'pass' && q === 'poor' && !BEACH && !TUT.on && Math.abs(from.z) > 2.5 && Math.random() < OVERPASS.p) {
+      // a pass pulled tight: it drifts over the tape a few tens of centimetres up (OVERPASS), where a front-row player on
+      // each side can get a hand to it — the ball a joust (JOUST) is fought over. Apex a little above the crossing, so it
+      // arrives at the net still dropping
+      const C = new V3(SET_SPOT[0] * s + gauss() * 0.9, NET_H + rand(OVERPASS.y[0], OVERPASS.y[1]), 0);
+      const H = C.y + rand(OVERPASS.rise[0], OVERPASS.rise[1]), vy = Math.sqrt(2 * G * Math.max(0.05, H - from.y));
+      const Tc = vy / G + Math.sqrt(2 * (H - C.y) / G);
+      v = new V3((C.x - from.x) / Tc, vy, (C.z - from.z) / Tc);
+      window.__rp?.log.push('overpass');
     } else if (a.type === 'pass') {
       const to = scatter(new V3(SET_SPOT[0] * s, H_SET, SET_SPOT[1] * s), err, true);
       v = launchApex(from, to, q === 'poor' ? rand(3.0, 4.0) : q === 'good' ? 4.4 : 4.7);
@@ -5749,10 +5797,10 @@ function resolveContact(team, a, q) {
     ball.shot = shot;
   }
   // deep or short spot furthest from any defender who can get there
-  const openSpot = (depths) => {
+  const openSpot = (depths, xs = [-3.6, -1.8, 0, 1.8, 3.6]) => {
     const foes = teams[1 - team.idx].players.filter((p) => p.jumpT0 < 0);
     let to = null, bs = -1;
-    for (const x of [-3.6, -1.8, 0, 1.8, 3.6]) for (const d of depths) {
+    for (const x of xs) for (const d of depths) {
       const c = new V3(x, BALL_R, -s * d), gap = Math.min(...foes.map((p) => hdist(p.pos, c))) + rand(0, 0.8);
       if (gap > bs) { bs = gap; to = c; }
     }
@@ -5764,8 +5812,15 @@ function resolveContact(team, a, q) {
     v = launchApex(from, to, Math.max(from.y + 0.7, NET_H + 1.7));
     setAnim(pl, 'roll'); pl.hitP = from.clone(); strength = 0.45;
   } else if (a.type === 'spike' && ball.shot === 'tip') {
-    // into the open: the short spot furthest from anyone who can get there (blockers in the air don't count)
-    const to = openSpot([1.3, 2.3, 3.4, 4.4]);
+    // into the open: the short spot furthest from anyone who can get there (blockers in the air don't count). A tip
+    // off a pin goes over the block, behind it, or short to the middle (it can't float all the way across the court),
+    // which is the ground rotation defence's tip digger covers
+    const sgT = Math.abs(from.x) > 1.2 ? Math.sign(from.x) : 0;
+    // A computer hitter mostly tips where hitters always tip — just over the block toward the line, or short to the middle
+    // (TIP_HABIT) — and only sometimes reads the open spot, so the defence's system decides whether it's covered
+    const habit = !human && sgT && Math.random() > TIP_HABIT.read;
+    const to = habit ? (Math.random() < TIP_HABIT.line ? new V3(sgT * rand(2.8, 3.8), BALL_R, -s * rand(1.1, 2.0)) : new V3(sgT * rand(0.2, 1.4), BALL_R, -s * rand(1.6, 2.6)))
+      : openSpot(sgT ? [1.3, 2.3, 3.4] : [1.3, 2.3, 3.4, 4.4], sgT ? [3.6, 2.4, 1.2, 0, -1.2].map((x) => x * sgT) : undefined);
     to.x += gauss() * err * 0.3; to.z += gauss() * err * 0.2;
     v = launchApex(from, to, Math.max(from.y + 0.1, NET_H + 0.95));
     setAnim(pl, 'tip'); pl.hitP = from.clone(); strength = 0.3;
@@ -5779,7 +5834,7 @@ function resolveContact(team, a, q) {
   } else if (a.type === 'spike') {
     // cut shot: a sharp angle across the body inside the block, landing short near the far sideline
     const cutSide = -Math.sign(from.x || (Math.random() < 0.5 ? 1 : -1));
-    const tgt = ball.shot === 'tool' ? new V3(Math.sign(from.x || 1) * rand(HALF_W + 0.6, HALF_W + 2.2), BALL_R, -s * rand(1.5, 5))
+    const tgt = ball.shot === 'tool' ? toolTarget(team, from, s)
       : ball.shot === 'cut' ? new V3(cutSide * rand(3.2, 4.2), BALL_R, -s * rand(1.6, 3.2)) : !human && a.tgtEarly ? a.tgtEarly.clone() : spikeTarget(team, pl, human, !human && a.hitDir);
     tgt.x += gauss() * err * 0.55; tgt.z += gauss() * err * 0.55;
     const pw = human ? a.power ?? 0.6 : 0.6;
@@ -5792,6 +5847,7 @@ function resolveContact(team, a, q) {
     shake = (q === 'perfect' ? 0.35 : 0.2) * (human ? 0.6 + 0.6 * pw : 1);
   }
   setBall(from, v);
+  if (a.type === 'spike' && ball.shot === 'tip') for (const p of teams[1 - team.idx].players) p.tipFrom = p.pos.clone(); // quality: TIP_DIG
   ball.unplayable = a.type === 'spike' && ball.shot === 'bounce'; // a bounce is too fast and steep for anyone to dig (plan() leaves it)
   recContact(pl, a.pancake ? 'pancake' : { swing: 'hit', tip: 'hit', roll: 'hit', set: 'set', pass: 'platform' }[pl.anim.type] || 'any', from);
   { // a good dig of their attack, or a well-timed spike of ours: the bench claps
@@ -5799,6 +5855,7 @@ function resolveContact(team, a, q) {
     if (dig || (a.type === 'spike' && q === 'perfect')) benchClap[team.idx] = now;
   }
   lastAction = { team: team.idx, type: a.type === 'spike' && ball.shot === 'tip' ? 'tip' : a.type, q, tool: a.type === 'spike' && ball.shot === 'tool', shot: a.type === 'spike' ? ball.shot : null };
+  if (a.type !== 'set' && a.type !== 'bumpset') team.oos = a.type === 'pass' && (q === 'poor' || q === 'shank'); // out of system: OOS
   if (a.type === 'spike' && ball.shot === 'roll') ball.spin = 17; // heavy topspin dips it in
   if (a.type !== 'spike') ball.shot = null;
   { // what touched the ball decides the sound
@@ -5995,6 +6052,22 @@ function startDive(pl, a) {
 }
 
 // ------------------------------------------------------------------ blocks and the net
+// Hitting off the block (the tool, or wipe), from coaching footage of hitters using the block: against a big block the
+// hitter aims at the OUTSIDE hand of the outside blocker so the ball glances off it and out of bounds. toolTarget aims
+// the computer's wipe through a point just outside that blocker's outer hand (TOOL.off from their centre, at hand
+// height) and on out of the court; tryBlock judges every spike by where it meets the hands: a ball crossing within
+// TOOL.band outside the outermost blocker's centre and travelling outward is likely to be wiped off (a human aiming
+// for the sideline past the block can do it too).
+const TOOL = { off: 0.32, band: [0.12, 0.62], aimed: 0.85, geo: 0.5, out: 0.6 };
+function toolTarget(team, from, s) {
+  const foe = teams[1 - team.idx], bp = foe.blockPlan, sg = Math.sign(from.x || 1);
+  const bl = bp && bp.blockers.filter((b) => b.attempt && !b.fooled);
+  if (!bl || !bl.length) return new V3(sg * rand(HALF_W + 0.6, HALF_W + 2.2), BALL_R, -s * rand(1.5, 5));
+  const edge = bl.reduce((m, b) => (b.x * sg > m.x * sg ? b : m));
+  const hx = edge.x + sg * (TOOL.off + gauss() * 0.06), dz = Math.max(0.3, Math.abs(from.z)), far = rand(2.5, 5);
+  const x = clamp(from.x + (hx - from.x) * (dz + far) / dz, -(HALF_W + 4.5), HALF_W + 4.5);
+  return new V3(x, BALL_R, -s * far);
+}
 function tryBlock(x, y, fromIdx) {
   const def = teams[1 - fromIdx];
   const hands = def.players.filter((pl) => pl.jumpT0 >= 0 && Math.abs(pl.pos.z) < 1.4 && Math.abs(pl.pos.x - x) < 0.7 && handHeight(pl) >= y - 0.1);
@@ -6002,8 +6075,15 @@ function tryBlock(x, y, fromIdx) {
   const n = hands.length;
   const best = hands.reduce((b, pl) => (Math.abs(pl.pos.x - x) < Math.abs(b.pos.x - x) ? pl : b));
   const solid = Math.abs(best.pos.x - x) < 0.4 + 0.12 * (n - 1) && hands.some((pl) => handHeight(pl) >= y + 0.05);
-  let r = Math.random();
-  if (lastAction.tool) { lastAction.tool = false; if (Math.random() < 0.85) r = solid ? 0.85 : 0.6; } // aimed off the outside hand
+  let r = Math.random(), best_ = null;
+  { // off the outside hand: aimed (the computer's tool) or found by the geometry (anyone hitting just outside the block, outward)
+    const sg = Math.sign(x || 0.001), edge = hands.reduce((m, p) => (p.pos.x * sg > m.pos.x * sg ? p : m));
+    const off = (x - edge.pos.x) * sg, vx = velAt(now).x * sg;
+    const geo = off > TOOL.band[0] && off < TOOL.band[1] && vx > TOOL.out && Math.abs(edge.pos.x) > 1.2;
+    const aimed = lastAction.tool; lastAction.tool = false;
+    if ((aimed && Math.random() < TOOL.aimed) || (!aimed && geo && Math.random() < TOOL.geo)) { r = solid ? 0.85 : 0.6; best_ = edge; }
+    window.__rp?.log.push('tb:' + JSON.stringify({ off: +off.toFixed(2), vx: +vx.toFixed(1), geo, aimed }));
+  }
   const tutGive = TUT.on && lesson() === 'block' && hands.some(isHuman) && (tutLearn() || TUT.level === 'easy'); // the block lesson: well-timed hands always get there
   if (!tutGive && r > (solid ? 0.9 + 0.04 * (n - 1) : 0.62 + 0.12 * (n - 1))) return false; // the ball beats the hands
   ball.floatKicks = null;
@@ -6027,9 +6107,11 @@ function tryBlock(x, y, fromIdx) {
     if (humanIn) feedback('Touch', 'c-home');
   } else {
     at.z = def.side * 0.2;
+    if (best_) { lastActor = best_; at.y = Math.min(y, handHeight(best_)); }
     setBall(at, new V3(Math.sign(x || 1) * rand(5, 7), rand(2, 4), def.side * rand(4, 7)));
     lastAction = { team: def.idx, type: 'tooled' };
     sfxContact('block', 0.7, at); crowdReact('ooh', 0.6);
+    if (atk === home && !demo) feedback('Off the block!', 'c-gold');
   }
   recContact(best, 'block', at);
   if (TUT.on && humanIn && lesson() === 'block') tutHit(lastAction.type === 'block' ? 'Stuff block!' : 'Got a hand on it!');
@@ -6248,6 +6330,7 @@ function performServe(p, aimX, type = 'standing', from = null) {
     v = launchApex(from, to, perfect ? 3.45 : 3.75 + rand(0, 0.3));
   }
   setBall(from, v, spinAcc);
+  for (const p of teams[1 - servingTeam].players) p.rcvFrom = p.pos.clone(); // quality: SR_MOVE
   if (type === 'jump') {
     // spin you can see: topspin over the top, tilted by the sidespin
     const h = new V3(v.x, 0, v.z).normalize(); ball.spinAxis.set(h.z, 0, -h.x).addScaledVector(new V3(0, 1, 0), -curve * 0.7).normalize();
@@ -6287,7 +6370,31 @@ function aiServe() {
   const err = (demo ? 0.07 : servingTeam === 1 ? diff().serveErr : 0.07) * (type === 'jump' ? 1.35 : type === 'float' ? 1.1 : type === 'sky' ? 0.8 : 0.9);
   let p = (type === 'jump' ? 0.75 : 0.73) + gauss() * err;
   if (Math.random() < 0.04) p += (Math.random() < 0.5 ? -1 : 1) * 0.25;
-  beginServe(type, clamp(p, 0.2, 1), rand(-3.2, 3.2));
+  const aim = serveAim(type);
+  if (aim) { p = (aim.d / CZ() + 3.2) / 14 + (p - 0.73) * 0.8; window.__rp?.log.push('aim:' + aim.k); }
+  beginServe(type, clamp(p, 0.2, 1), aim ? clamp(aim.x / CX() + gauss() * 0.35, -4.2, 4.2) : rand(-3.2, 3.2));
+}
+// Serving at weak spots (SAIM), from coaching on serving strategy: the computer serves at a target — the seam between
+// two passers (the widest gap in the receive line), deep into the zone 1 / 5 corners, at the front-row outside who has
+// to pass and then attack, or short in front of the passers (not off a jump serve) — instead of anywhere. Indoors; on
+// the sand the seam between the two and the deep corners. aiServe turns the spot into the power (depth) and aim.
+const SAIM = { seam: 0.38, corner: 0.27, hitter: 0.17, short: 0.05 };
+function serveAim(type) {
+  if (TUT.on || type === 'sky') return null;
+  const rcv = teams[1 - servingTeam], rs = rcv.side, fr = (v) => ({ x: v.x * rs, z: Math.abs(v.z) }); // receiving team frame
+  const passers = rcv.players.filter((p) => !(BEACH ? false : roleOf(p) === 'S' || (isFront(p) && roleOf(p) !== 'OH'))).map((p) => ({ p, ...fr(p.pos) })).sort((a, b) => a.x - b.x);
+  let r = Math.random() * (SAIM.seam + SAIM.corner + SAIM.hitter + SAIM.short + 0.1), k, x, d;
+  if ((r -= SAIM.seam) < 0 && passers.length >= 2) {
+    let gap = -1;
+    for (let i = 0; i + 1 < passers.length; i++) { const A = passers[i], B = passers[i + 1], g = Math.hypot(A.x - B.x, A.z - B.z); if (g > gap) { gap = g; x = (A.x + B.x) / 2; d = (A.z + B.z) / 2; } }
+    k = 'seam';
+  } else if ((r -= SAIM.corner) < 0) { k = 'corner'; x = (Math.random() < 0.5 ? -1 : 1) * rand(2.6, 3.4) * CX(); d = rand(6.9, 7.8) * CZ(); }
+  else if ((r -= SAIM.hitter) < 0 && !BEACH) {
+    const h = rcv.players.find((p) => isFront(p) && roleOf(p) === 'OH'); if (!h) return null;
+    k = 'hitter'; ({ x, z: d } = fr(h.pos));
+  } else if ((r -= SAIM.short) < 0 && type !== 'jump' && !BEACH) { k = 'short'; x = rand(-2.4, 2.4); d = rand(3.2, 4.2); }
+  else return null;
+  return { k, x: x * rs, d: clamp(d, 2.4, 8.4 * CZ()) };
 }
 
 // ---- what the ball bounces off once it leaves the court: boards, banners, benches, tables, the ref stand, posts, camera rigs,
@@ -6730,6 +6837,12 @@ function phaseOf(team) {
 }
 // Perimeter defence against a set attack: blockers at the net, the off-blocker drops to the 3 m line for tips,
 // the back row takes line, deep middle and cross-court.
+// Rotation defence, from coaching walkthroughs of perimeter vs rotational defence: against a big block on a pin, the
+// line digger (the back-row player on the attack's side) rotates UP behind the block to take the tip (RDEF.tip), the
+// middle back rotates over to the line, deep (RDEF.line), and the other back-row player stays on the cross court. Each
+// side plays one system a match (defSys: perimeter or rotation, alternating with matchNo), indoors only.
+const RDEF = { tip: [2.7, 2.5], line: [3.0, 8.3], cross: [-2.9, 6.4] }, DEF_SEED = Math.random() < 0.5 ? 0 : 1;
+function defSys(team) { return BEACH ? 'perimeter' : (matchNo + team.idx + DEF_SEED) % 2 ? 'rotation' : 'perimeter'; }
 function perimeterPos(team, pl, atk, bp) {
   const xr = atk.P.x * team.side;                       // attack position in this team's own left/right
   const sgn = Math.abs(xr) < 1.2 ? 0 : Math.sign(xr);
@@ -6747,7 +6860,9 @@ function perimeterPos(team, pl, atk, bp) {
   } else {
     const back = team.players.filter((q) => !isFront(q)).sort((a, b) => rolePos(team, a, 'defense').x * team.side - rolePos(team, b, 'defense').x * team.side);
     const k = back.indexOf(pl); // 0 = left, 1 = middle, 2 = right (team view)
-    const spots = sgn === 0 ? [[-3.0, 6.4], [0, 8.3], [3.0, 6.4]]
+    const rot = sgn !== 0 && defSys(team) === 'rotation' && bp && bp.blockers.filter((b) => b.attempt && !b.fooled).length >= 2;
+    const spots = rot ? (sgn > 0 ? [[RDEF.cross[0], RDEF.cross[1]], RDEF.line, RDEF.tip] : [RDEF.tip, RDEF.line, RDEF.cross].map(([x, z]) => [-x, z]))
+      : sgn === 0 ? [[-3.0, 6.4], [0, 8.3], [3.0, 6.4]]
       : sgn > 0 ? [[-2.9, 6.5], [-0.7, 8.3], [3.4, 6.0]]     // attack on our right: right-back takes the line
       : [[-3.4, 6.0], [0.7, 8.3], [2.9, 6.5]];
     p = spots[k];
@@ -7436,6 +7551,15 @@ function pose(pl, dt, team) {
     case 'beckonL': if (k < 1.4) { Object.assign(T, { shL: -0.3, shLz: -1.3, elL: -0.4 - 0.5 * Math.max(0, Math.sin(k * 9)) }); rate = 12; } break;
     case 'beckonR': if (k < 1.4) { Object.assign(T, { shR: -0.3, shRz: 1.3, elR: -0.4 - 0.5 * Math.max(0, Math.sin(k * 9)) }); rate = 12; } break;
     case 'flagUp': if (k < 1.7) { Object.assign(T, { shR: -3.0, shRz: 0.05, elR: -0.05 }); rate = 14; } break;
+    // the referees' calls (SIG, FIVB hand signals): ball in (arm and fingers pointing at the floor on that side), out
+    // (both forearms up, hands open, palms toward the body), touched (one hand up, the other palm brushing its
+    // fingertips), net (a hand to the net); the line judge's touch: flag up, the other palm over its top
+    case 'sigInL': if (k < 1.3) { Object.assign(T, SIG.inL); rate = 12; } break;
+    case 'sigInR': if (k < 1.3) { Object.assign(T, SIG.inR); rate = 12; } break;
+    case 'sigOut': if (k < 1.3) { Object.assign(T, SIG.out); rate = 12; } break;
+    case 'sigTouch': if (k < 1.3) { Object.assign(T, SIG.touch, { elL: SIG.touch.elL + 0.25 * Math.sin(k * 14) }); rate = 14; } break;
+    case 'sigNet': if (k < 1.3) { Object.assign(T, SIG.net); rate = 12; } break;
+    case 'flagTouch': if (k < 1.7) { Object.assign(T, SIG.flagTouch, { elL: SIG.flagTouch.elL + 0.15 * Math.sin(k * 12) }); rate = 14; } break;
     case 'flagDown': if (k < 1.7) { Object.assign(T, { shR: -0.6, shRz: 0.55, elR: -0.05, lean: 0.12 }); rate = 14; } break;
     case 'huddle': if (inHuddle(team)) {
       // close in, hands in together with a couple of bounces, then everyone's hands go up at once
@@ -7570,7 +7694,7 @@ function pose(pl, dt, team) {
     hand = { pass: 'platform', set: k < 0.05 ? 'setAbsorb' : k < 0.16 ? 'setRelease' : 'relaxed', approachRun: 'relaxed', spikeAir: k < 0.1 && spikeIn(pl) > 0.22 ? 'relaxed' : spikeIn(pl) < 0.1 ? 'spikeHit' : 'spikeCock',
       swing: k < 0.035 ? 'spikeHit' : k < 0.12 ? 'spikeSnap' : 'follow', tip: 'setRelease', roll: k < 0.05 ? 'spikeHit' : 'setRelease', block: 'block', serveReady: 'holdBall', serveToss: 'serveToss', jumpToss: 'serveToss',
       serve: k < 0.06 ? 'spikeHit' : 'follow', floatHit: 'floatHit', dive: (k > 0.78 && k < 1.4) || (pl.dive?.pancake && k > 0.1) ? 'palmsDown' : !pl.dive?.pancake && k < 0.78 ? 'platform' : 'flat', celebrate: pl.cel === 'clap' ? 'flat' : 'fist', huddle: 'flat', dejected: 'relaxed', whistle: 'whistle',
-      signalL: 'flat', signalR: 'flat', beckonL: 'flat', beckonR: 'flat', flagUp: 'flat', flagDown: 'flat' }[an.type] || hand;
+      sigInL: 'flat', sigInR: 'flat', sigOut: 'flat', sigTouch: 'flat', sigNet: 'flat', flagTouch: 'flat', signalL: 'flat', signalR: 'flat', beckonL: 'flat', beckonR: 'flat', flagUp: 'flat', flagDown: 'flat' }[an.type] || hand;
   }
   if (pl.greetHand) hand = pl.greetHand.kind === 'bump' ? 'fist' : 'flat';
   setHand(T, hand, flagFist);
