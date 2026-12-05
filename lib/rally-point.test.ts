@@ -100,6 +100,10 @@ describe('cleanPractice variants', () => {
   it('keeps the tip, roll and curving serve drills', () => {
     expect(cleanPractice({ 'tip:easy': 3, 'roll:hard': 2, 'curve:normal': 5, 'smash:easy': 4 })).toEqual({ 'tip:easy': 3, 'roll:hard': 2, 'curve:normal': 5 })
   })
+  it('keeps the set, hit and serve-type drills', () => {
+    expect(cleanPractice({ 'setQuick:easy': 4, 'setPipe:hard': 1, 'line:normal': 6, 'cut:easy': 2, 'float:hard': 3, 'jump:easy': 7, 'setFake:easy': 9 }))
+      .toEqual({ 'setQuick:easy': 4, 'setPipe:hard': 1, 'line:normal': 6, 'cut:easy': 2, 'float:hard': 3, 'jump:easy': 7 })
+  })
 })
 
 describe('jerseyNumber', () => {
