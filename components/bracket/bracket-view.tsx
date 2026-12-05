@@ -1,6 +1,7 @@
 'use client'
 
 import { getRoundName, roundDisplayName, LB_ROUND_BASE, GF_ROUND } from '@/lib/bracket'
+import { MAX_SETS } from '@/lib/max-sets'
 import { recordBracketScore, swapBracketTeams, advanceBestLoser, overrideBracketSlot, declareMatchWinner, clearBracketMatchResult, type BestLoserCandidate } from '@/actions/brackets'
 import { useState, useTransition } from 'react'
 import { Overlay } from '@/components/ui/overlay'
@@ -213,11 +214,11 @@ function ScoreModal({
                   )}
                 </div>
               ))}
-              {sets.length < 3 && (
+              {sets.length < MAX_SETS && (
                 <button type="button"
                   onClick={() => setSets((prev) => [...prev, { s1: '', s2: '' }])}
                   className="press min-h-10 text-sm font-medium text-brand-ink hover:underline pl-10">
-                  + Add set 3
+                  + Add set {sets.length + 1}
                 </button>
               )}
             </div>
