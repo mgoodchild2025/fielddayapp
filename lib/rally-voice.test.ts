@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { finishClip, isSlur, toWav, voiceKey, voiceRequest } from './rally-voice'
+import { finishClip, isSlur, stretchPhonemes, toWav, voiceKey, voiceRequest } from './rally-voice'
 
 describe('voiceRequest', () => {
   it('says a typed name like the recorded ones', () => {
@@ -21,6 +21,22 @@ describe('voiceRequest', () => {
     expect(voiceRequest('pa', 'n', '23')).toBeNull()
     expect(voiceRequest('pa', 'n', 'N1GGER')).toBeNull()
     expect(voiceRequest('pa', 'n', 123)).toBeNull()
+  })
+  it('says a team with its home town, and the hype call is the PA\'s', () => {
+    expect(voiceRequest('pa', 't', 'Toronto Pancakes')).toMatchObject({ key: 'TORONTOPANCAKES', text: 'Toronto Pancakes!' })
+    expect(voiceRequest('pa', 't', 'Mississauga Thunder Hawks')?.path).toBe('pa/t-MISSISSAUGATHUNDERHAWKS.wav')
+    expect(voiceRequest('pa', 'h', 'Team Canada')).toMatchObject({ kind: 'h', path: 'pa/h-TEAMCANADA.wav', text: 'Team Canada!' })
+    expect(voiceRequest('dj', 'h', 'Team Canada')).toBeNull()
+    expect(voiceRequest('pa', 'n', 'Toronto Pancakes X')).toBeNull() // players stay at 16
+    expect(voiceRequest('pa', 't', 'A'.repeat(29))).toBeNull()
+  })
+})
+
+describe('stretchPhonemes', () => {
+  it('holds the stressed vowels and opens the last one', () => {
+    expect(stretchPhonemes('tˈiːm kˈænədə!')).toBe('tˈiːːːm… kˈæːːːnədɑːːː!')
+    expect(stretchPhonemes('tˈiːm bɹɐzˈɪl!')).toBe('tˈiːːːm… bɹɐzˈɪːːːl!')
+    expect(stretchPhonemes('tɚɹˈɑːntoʊ pˈæŋkeɪks!')).toBe('tɚɹˈɑːːːntoʊ… pˈæːːːŋkeɪks!')
   })
 })
 

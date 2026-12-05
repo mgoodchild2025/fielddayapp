@@ -47,6 +47,8 @@ describe('cleanTeamSet', () => {
     expect(cleanTeamSet({ teams: [{ name: 'KABOOM', kit: 'kaboom', players: [{ name: 'SAM', num: 140 }] }] }))
       .toEqual({ teams: [{ name: 'KABOOM', kit: 'kaboom', country: null, players: [{ name: 'SAM', num: 99 }] }] })
     expect(cleanTeamSet({ teams: [{ name: 'X', kit: 'royal', country: 'canada', players: [] }] })?.teams[0]).toMatchObject({ country: 'canada' })
+    expect(cleanTeamSet({ teams: [{ name: 'PANCAKES', kit: 'royal', city: 'Toronto', players: [] }] })?.teams[0]).toMatchObject({ city: 'Toronto' })
+    expect(cleanTeamSet({ teams: [{ name: 'X', kit: 'royal', city: '', players: [] }] })?.teams[0]).not.toHaveProperty('city')
     expect(cleanTeamSet({ teams: 'x' })).toBeNull()
   })
 })
