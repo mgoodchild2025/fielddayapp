@@ -6,7 +6,8 @@ import { useRouter } from 'next/navigation'
 import { overrideBracketSlot, updateMatchSchedule, updateMatchRouting, clearBracketMatchResult } from '@/actions/brackets'
 import { adminClearScore } from '@/actions/scores'
 import type { BracketMatchData } from './bracket-view'
-import { useRoutingTargets } from './bracket-routing'
+import { useBracketRoutes, useRoutingTargets } from './bracket-routing'
+import { feedersOf, freeSlot } from '@/lib/bracket-route-clash'
 import { useBracketTimezone } from './bracket-timezone'
 import { parseLocalToUtc } from '@/lib/format-time'
 import { announce } from '@/lib/announce'
@@ -97,6 +98,18 @@ function MatchEditContent({ match, bracketId, leagueId, allTeams, onClose }: Pro
   const [winnerToSlot, setWinnerToSlot] = useState<number>(match.winnerToSlot ?? 1)
   const [loserToMatchId, setLoserToMatchId] = useState<string>(match.loserToMatchId ?? '')
   const [loserToSlot, setLoserToSlot] = useState<number>(match.loserToSlot ?? 1)
+  // Slots another match already feeds — marked "taken", and a new destination
+  // starts on its free slot (two routes into one slot lose a team).
+  const routes = useBracketRoutes()
+  const takenBy = (target: string, slot: number) => !!target && feedersOf(routes, target, slot, match.id).length > 0
+  function pickWinnerTo(id: string) {
+    setWinnerToMatchId(id)
+    if (id) setWinnerToSlot(freeSlot(routes, id, match.id, winnerToSlot))
+  }
+  function pickLoserTo(id: string) {
+    setLoserToMatchId(id)
+    if (id) setLoserToSlot(freeSlot(routes, id, match.id, loserToSlot))
+  }
 
   // Group routing options by bracket for the <optgroup> pickers.
   const routingGroups = Array.from(
@@ -305,7 +318,7 @@ function MatchEditContent({ match, bracketId, leagueId, allTeams, onClose }: Pro
                   <select
                     aria-label="Winner advances to"
                     value={winnerToMatchId}
-                    onChange={(e) => setWinnerToMatchId(e.target.value)}
+                    onChange={(e) => pickWinnerTo(e.target.value)}
                     className="flex-1 border rounded-md px-3 py-2 text-sm min-w-0"
                   >
                     <option value="">— Champion (no next match) —</option>
@@ -324,8 +337,8 @@ function MatchEditContent({ match, bracketId, leagueId, allTeams, onClose }: Pro
                     disabled={!winnerToMatchId}
                     className="border rounded-md px-2 py-2 text-sm disabled:opacity-40"
                   >
-                    <option value={1}>Slot 1</option>
-                    <option value={2}>Slot 2</option>
+                    <option value={1}>Slot 1{takenBy(winnerToMatchId, 1) ? ' (taken)' : ''}</option>
+                    <option value={2}>Slot 2{takenBy(winnerToMatchId, 2) ? ' (taken)' : ''}</option>
                   </select>
                 </div>
               </div>
@@ -336,7 +349,7 @@ function MatchEditContent({ match, bracketId, leagueId, allTeams, onClose }: Pro
                   <select
                     aria-label="Loser advances to"
                     value={loserToMatchId}
-                    onChange={(e) => setLoserToMatchId(e.target.value)}
+                    onChange={(e) => pickLoserTo(e.target.value)}
                     className="flex-1 border rounded-md px-3 py-2 text-sm min-w-0"
                   >
                     <option value="">— Eliminated (no next match) —</option>
@@ -355,8 +368,8 @@ function MatchEditContent({ match, bracketId, leagueId, allTeams, onClose }: Pro
                     disabled={!loserToMatchId}
                     className="border rounded-md px-2 py-2 text-sm disabled:opacity-40"
                   >
-                    <option value={1}>Slot 1</option>
-                    <option value={2}>Slot 2</option>
+                    <option value={1}>Slot 1{takenBy(loserToMatchId, 1) ? ' (taken)' : ''}</option>
+                    <option value={2}>Slot 2{takenBy(loserToMatchId, 2) ? ' (taken)' : ''}</option>
                   </select>
                 </div>
               </div>
