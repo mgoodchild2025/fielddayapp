@@ -1,6 +1,7 @@
 'use client'
 
 import { toast } from 'sonner'
+import { MAX_SETS } from '@/lib/max-sets'
 
 import { useState } from 'react'
 import { submitScore, confirmScore } from '@/actions/scores'
@@ -40,7 +41,7 @@ function defaultSegments(mode: ScoringMode): SetScore[] {
 }
 
 function canAddMore(mode: ScoringMode, count: number): boolean {
-  if (mode === 'sets')    return count < 3
+  if (mode === 'sets')    return count < MAX_SETS
   if (mode === 'periods') return count < 5   // P1–P3 + OT + 2OT
   if (mode === 'innings') return count < 20  // extra innings
   return false
