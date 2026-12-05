@@ -8871,7 +8871,7 @@ function actionDown() {
     if (lockedPl() && now - callAt > 1) { callAt = now; feedback('Mine! Set me', 'c-home'); } // playing as one player: call for the set
     return;
   }
-  if (pl && pl.jumpT0 < 0 && Math.abs(pl.pos.z) < 2.2) { if (TUT.on && TUT.blockPress == null && home.blockPlan) TUT.blockPress = now; if (NET.role === 'guest') netSend({ t: 'block' }); else startJump(pl, 'block'); }
+  if (pl && pl.jumpT0 < 0 && Math.abs(pl.pos.z) < 2.2) { if (TUT.on && TUT.blockPress == null && home.blockPlan) TUT.blockPress = now; if (NET.role === 'guest') { startJump(pl, 'block'); pl.netJump = now; netSend({ t: 'block', at: now }); } else startJump(pl, 'block'); }
 }
 function actionUp() {
   actionHeld = false;
@@ -12369,6 +12369,7 @@ function step(dt) {
   }
   if (setCardUntil && now > setCardUntil) hideSetCard();
   updatePlayers(dt);
+  if (NET.on && NET.role === 'host') netAdopt(dt);
   updateOfficials(dt);
 }
 let last = performance.now();
@@ -13977,10 +13978,13 @@ function netOnMsg(m) {
       return;
     }
     if (r.gone) { r.gone = false; netInfo(`${r.nm} is back`); }
-    if (m.t === 'in') r.stick = { x: clamp(+m.x || 0, -1, 1), y: clamp(+m.y || 0, -1, 1) };
+    if (m.t === 'in') {
+      r.stick = { x: clamp(+m.x || 0, -1, 1), y: clamp(+m.y || 0, -1, 1) };
+      r.at = [m.px, m.pz, m.vx, m.vz].every(Number.isFinite) && Number.isInteger(m.p) ? { x: m.px, z: m.pz, vx: clamp(m.vx, -SPEED, SPEED), vz: clamp(m.vz, -SPEED, SPEED), p: m.p, t: performance.now() } : null;
+    }
     else if (m.t === 'touch') r.pendingTouch = m;
     else if (m.t === 'serve') { if (state === 'serve' && !serveSeq && remoteOf(server) === r) r.pendingServe = m; }
-    else if (m.t === 'block') { const pl = r.pl; if (state === 'rally' && pl && pl.jumpT0 < 0 && Math.abs(pl.pos.z) < 2.2) startJump(pl, 'block'); }
+    else if (m.t === 'block') { const pl = r.pl; if (state === 'rally' && pl && pl.jumpT0 < 0 && Math.abs(pl.pos.z) < 2.2) { startJump(pl, 'block'); pl.jumpT0 = clamp(+m.at || now, now - NET_BACKDATE, now); } } // (when they pressed, as their screen saw it)
     else if (m.t === 'rm') { if (state === 'over') { NET.votes.add(r.id); netVotes(); } }
     else if (m.t === 'hello' && NET.startMsg) netSend(NET.startMsg); // they missed the start
   } else {
@@ -14344,7 +14348,11 @@ function netTick() {
     else netHold(NET.hostHold && state !== 'over', holdText(NET.waitWho));
     if (NET.myPause && t - NET.myPause.at > 2000) { NET.myPause.at = t; netSend({ t: 'pz', on: true, away: !!NET.myPause.away }); } // (until the host hears it)
     const st = stick(), key = `${st.x.toFixed(1)},${st.y.toFixed(1)}`; // your stick when it moves, and a beat every half second
-    if ((key !== netLastIn && t - netInAt > 60) || t - netInAt > 500) { netInAt = t; netLastIn = key; netSend({ t: 'in', x: +st.x.toFixed(2), y: +st.y.toFixed(2) }); }
+    const me = humanPlayer, steer = me && me.predAt != null && now - me.predAt < NET_PRED_HOLD; // and, while you steer, where your player is (20 a second)
+    if ((key !== netLastIn && t - netInAt > 60) || t - netInAt > (steer ? 50 : 500)) {
+      netInAt = t; netLastIn = key; const sx = NET.flip ? -1 : 1, r3 = (v) => +v.toFixed(3);
+      netSend({ t: 'in', x: +st.x.toFixed(2), y: +st.y.toFixed(2), ...(steer ? { p: me.idx, px: r3(sx * me.pos.x), pz: r3(sx * me.pos.z), vx: r3(sx * me.vel.x), vz: r3(sx * me.vel.z) } : {}) });
+    }
     if (NET.voted && state === 'over' && t - (NET.rmAt || 0) > 2000) { NET.rmAt = t; netSend({ t: 'rm' }); }
   }
 }
@@ -14426,9 +14434,14 @@ function applySnap(s) {
   for (const r of s.pl) {
     const pl = T(r[0]).roster[r[1]]; if (!pl) continue;
     const tx = sx * r[2], tz = sx * r[3];
-    if (first || Math.hypot(pl.pos.x - tx, pl.pos.z - tz) > 0.8) pl.pos.set(tx, 0, tz); else { pl.pos.x += (tx - pl.pos.x) * 0.5; pl.pos.z += (tz - pl.pos.z) * 0.5; }
-    pl.vel.set(sx * r[4], 0, sx * r[5]); pl.yaw = r[6] + (F ? Math.PI : 0); pl.jumpY = r[7]; pl.jumpT0 = r[8]; pl.landT = r[9];
-    if (pl.anim.type !== r[10] || Math.abs(pl.anim.t0 - r[11]) > 1e-3) pl.anim = { type: r[10], t0: r[11] };
+    const mine = pl === humanPlayer && !first, steering = mine && pl.predAt != null && now - pl.predAt < NET_PRED_HOLD && Math.hypot(pl.pos.x - tx, pl.pos.z - tz) < 2.5;
+    const jumped = mine && pl.netJump != null && now - pl.netJump < 0.6 && r[8] < 0; // your block, before the host has heard about it
+    if (!jumped && pl.netJump != null && (r[8] >= 0 || now - pl.netJump >= 0.6)) pl.netJump = null;
+    if (steering) { /* your own move: yours (the host takes its position from you) */ }
+    else if (first || Math.hypot(pl.pos.x - tx, pl.pos.z - tz) > 0.8) pl.pos.set(tx, 0, tz); else { pl.pos.x += (tx - pl.pos.x) * 0.5; pl.pos.z += (tz - pl.pos.z) * 0.5; }
+    if (!steering) pl.vel.set(sx * r[4], 0, sx * r[5]);
+    pl.yaw = r[6] + (F ? Math.PI : 0); pl.landT = r[9];
+    if (!jumped) { pl.jumpY = r[7]; pl.jumpT0 = r[8]; if (pl.anim.type !== r[10] || Math.abs(pl.anim.t0 - r[11]) > 1e-3) pl.anim = { type: r[10], t0: r[11] }; }
     pl.dive = r[12] ? { t0: r[12][0], dir: mv(r[12], 1), speed: r[12][4], pancake: !!r[12][5] } : null;
     pl.appr = r[13] ? { t0: r[13][0], t1: r[13][1], back: !!(r[13][2] & 1), slide: !!(r[13][2] & 2), drift: r[13][3] ?? undefined } : null; pl.cel = r[14]; pl.celPh = r[15]; pl.hitP = r[16] ? mv(r[16]) : null;
     const g = r[17], gto = Array.isArray(g) && ['five', 'bump', 'tap'].includes(g[0]) ? T(r[0]).roster[g[1] | 0] : null; // a congratulation (the host decides when hands meet)
@@ -14482,12 +14495,52 @@ function guestStep(dt) {
     if (!a.done && a.press != null && now >= a.tc) judgeHuman(home, a);
     else if (!a.done && a.press == null && now > a.tc + 0.14 * W()) { a.done = true; feedback('Missed', 'c-bad'); netMiss(a); }
   }
+  const me = netSteerable();
   for (const team of teams) for (const pl of team.players) {
-    pl.pos.x += pl.vel.x * dt; pl.pos.z += pl.vel.z * dt;
+    if (pl === me) guestSteer(pl, dt, team);
+    else { pl.pos.x += pl.vel.x * dt; pl.pos.z += pl.vel.z * dt; }
     if (pl.jumpT0 >= 0) { const jt = now - pl.jumpT0; pl.jumpY = Math.max(0, VJ * jt - 0.5 * GJ * jt * jt); }
     pose(pl, dt, team);
   }
   updateOfficials(dt);
+}
+// a guest's own player moves from their stick on their own screen at once (it used to wait for the host: stick → host →
+// snapshot, a round trip plus up to ~140 ms), and the host takes its position from them (netAdopt). Free running only:
+// jumps, dives, the automatic run-up and the serve stay the host's.
+const NET_PRED_HOLD = 0.3, NET_BACKDATE = 0.25;
+function netSteerable() {
+  const pl = humanPlayer; if (!pl || NET.hold) return null;
+  if (!(state === 'rally' || state === 'dead' || (state === 'serve' && pl !== server))) return null;
+  if (pl.jumpT0 >= 0 || pl.dive || pl.floatHop) return null;
+  const a = home.active; if (a && a.player === pl && !a.done && a.appr && now >= a.appr.t0 - 0.05) return null;
+  return pl;
+}
+function guestSteer(pl, dt, team) {
+  const st = stick(), pin = Math.hypot(st.x, st.y) > 0.15;
+  if (!pin && (pl.predAt == null || now - pl.predAt >= NET_PRED_HOLD)) { pl.pos.x += pl.vel.x * dt; pl.pos.z += pl.vel.z * dt; return; }
+  const desired = pin ? new V3(st.x * SPEED * team.side, 0, -st.y * SPEED * team.side) : new V3();
+  const chasing = team.active && team.active.player === pl && !team.active.done;
+  const dv = desired.sub(pl.vel), maxDv = (chasing ? 34 : 30) * dt;
+  if (dv.length() > maxDv) dv.setLength(maxDv);
+  pl.vel.add(dv); pl.vel.y = 0;
+  pl.pos.addScaledVector(pl.vel, dt);
+  pl.pos.z = team.side > 0 ? clamp(pl.pos.z, 0.35, HALF_L + CHASE_Z()) : clamp(pl.pos.z, -HALF_L - CHASE_Z(), -0.35);
+  pl.pos.x = clamp(pl.pos.x, -CHASE_X(), CHASE_X());
+  if (pin) pl.predAt = now;
+}
+// the host: a friend's player goes where their screen has it (a fresh report, moving freely, within reach of believable)
+function netAdopt(dt) {
+  const t = performance.now();
+  for (const r of NET.remotes) {
+    const o = r.at, pl = r.pl;
+    if (!o || !pl || r.gone || pl.idx !== o.p || t - o.t > 300 || pl.jumpT0 >= 0 || pl.dive || pl.floatHop) continue;
+    if (!(state === 'rally' || state === 'dead' || (state === 'serve' && pl !== server))) continue;
+    const ac = pl.team.active; if (ac && ac.player === pl && !ac.done && ac.appr && now >= ac.appr.t0 - 0.05) continue; // the run-up is the host's
+    const age = Math.min(0.15, (t - o.t) / 1000), ex = o.x + o.vx * age - pl.pos.x, ez = o.z + o.vz * age - pl.pos.z;
+    if (Math.hypot(ex, ez) > 2.5) continue; // not believable: the host's own move stands
+    const k = 1 - Math.exp(-14 * dt);
+    pl.pos.x += ex * k; pl.pos.z += ez * k; pl.vel.x += (o.vx - pl.vel.x) * k; pl.vel.z += (o.vz - pl.vel.z) * k;
+  }
 }
 function netGuestTouch(team, a, q) { // the guest's judged touch, sent to the host to play out
   a.done = true; a.sent = true;
