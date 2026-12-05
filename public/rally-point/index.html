@@ -135,6 +135,8 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .chat-row b { color: #8fb6ff; margin-right: 2px; }
 .chat-row.mine b { color: var(--home); }
 .chat-row.gone { opacity: 0; }
+.chat-row.emo { display: flex; align-items: center; gap: 6px; padding: 2px 9px; }
+.chat-row.emo span { font-size: 34px; line-height: 1.15; text-shadow: none; }
 #chatPanel { pointer-events: auto; max-height: 46vh; overflow-y: auto; background: rgba(7,11,24,.42); border: 1px solid rgba(255,255,255,.14);
   border-radius: 12px; padding: 8px; display: flex; flex-direction: column; gap: 8px; }
 #chatPanel[hidden] { display: none; }
@@ -14809,10 +14811,13 @@ function chatSlur(text) {
 const SWEAR_RE = /\b(f+u+c+k+\w*|s+h+i+t+\w*|b+i+t+c+h+\w*|a+s+s+h+o+l+e+\w*|d+i+c+k+\w*|c+u+n+t+\w*|b+a+s+t+a+r+d+\w*|p+i+s+s+\w*|c+o+c+k+\w*|d+a+m+n+\w*|a+s+s+\b|w+a+n+k+\w*|t+w+a+t+\w*)/gi;
 const chatClean = (s) => (settings.chatClean ? s.replace(SWEAR_RE, (w) => w[0] + '*'.repeat(Math.max(1, w.length - 1))) : s);
 const CHAT = { muted: new Set(), sentAt: 0, rx: new Map() };
+const chatEmojiOnly = (t) => { const s = t.replace(/\s+/g, ''); if (!s || !/^(?:\p{Extended_Pictographic}|\p{Emoji_Component}|\u200d|\ufe0f)+$/u.test(s) || /^[\d#*]+$/.test(s)) return false;
+  return (s.match(/\p{Extended_Pictographic}/gu) || []).length <= 6; };
 function chatShow(who, text, mine) { // the feed in the corner: the last six messages, each fading after 20 s
   const feed = $('#chatFeed'), row = document.createElement('div');
-  row.className = 'chat-row' + (mine ? ' mine' : '');
-  row.append(Object.assign(document.createElement('b'), { textContent: who }), ' ', chatClean(text));
+  const shown = chatClean(text), emo = chatEmojiOnly(shown); // just emojis (up to six): shown big
+  row.className = 'chat-row' + (mine ? ' mine' : '') + (emo ? ' emo' : '');
+  row.append(Object.assign(document.createElement('b'), { textContent: who }), ' ', emo ? Object.assign(document.createElement('span'), { textContent: shown }) : shown);
   feed.append(row); while (feed.children.length > 6) feed.firstChild.remove();
   setTimeout(() => row.classList.add('gone'), 20000); setTimeout(() => row.remove(), 20700);
 }
