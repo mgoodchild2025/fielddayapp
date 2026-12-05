@@ -6100,6 +6100,7 @@ function clearsNet(from, v) {
 let jumpSetRoll = 1, freeRoll = 1, skyBall = -9;
 const _kn = new V3();
 function setBall(p, v, acc = null) {
+  ball.heldAt = null;
   ball.p0.copy(p); ball.v0.copy(v); ball.t0 = NET.contactAt ?? now; ball.pos.copy(p); ball.unplayable = false;
   if (acc) ball.acc.copy(acc); else ball.acc.set(0, 0, 0); // every touch takes the spin off unless it puts some on
   ball.knuckle = 0;
@@ -12858,7 +12859,13 @@ function step(dt) {
     }
     if (state === 'rally') {
       for (const t of teams) processActive(t);
-      if (ball.pos.y <= BALL_R || Math.abs(ball.pos.z) > 40 || Math.abs(ball.pos.x) > 40 || ballBoxHit(ball.pos)) land();
+      if (ball.pos.y <= BALL_R || Math.abs(ball.pos.z) > 40 || Math.abs(ball.pos.x) > 40 || ballBoxHit(ball.pos)) {
+        // the host: a friend's touch is still on its way (judged on their screen at the moment, played out from it when it
+        // arrives), so the ball waits where it came down instead of ending the point. A low dig meets the floor ~0.1 s after
+        // the contact, far less than a phone's round trip — it used to land first and the friend's "Perfect" was lost.
+        if (remoteTouchDue()) { if (!ball.heldAt) ball.heldAt = ball.pos.clone(); ball.pos.copy(ball.heldAt); }
+        else { if (ball.heldAt) ball.pos.copy(ball.heldAt); land(); }
+      }
     }
   } else if (state === 'intro') {
     if (BEACH) updateIntro(); else updateIndoorIntro();
@@ -14165,7 +14172,7 @@ const hemi = scene.children.find((o) => o.isHemisphereLight);
 // Messages go over Supabase Realtime broadcast (a public channel per room); ?net=local uses a BroadcastChannel (tabs on
 // one machine). A dropped connection redials by itself; the match waits while someone is missing (NET_WAIT_MS) and after
 // NET_GONE_MS goes on without them (1 v 1 ends; 2 v 2: the computer plays their player until they're back).
-const NET_GRACE = 0.45;               // how long the host waits past the moment for a friend's touch
+const NET_GRACE = 1.2;                // how long the host waits past the moment for a friend's touch (a phone's round trip, over the relay, can pass half a second; a friend who missed says so at once)
 const NET_SNAP_MS = 1000 / 12;        // host → guests snapshots
 const NET_WAIT_MS = 3000, NET_GONE_MS = 60000, NET_LOBBY_GONE_MS = 9000;
 const ROOM_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -14860,6 +14867,10 @@ function netTick() {
 }
 
 // ---- the host: friends' touches and serves, played out on the host's match
+function remoteTouchDue() { // a friend's touch the host is still waiting for (their result or their miss)
+  if (NET.role !== 'host') return false;
+  return teams.some((t) => { const a = t.active; return a && !a.done && remoteOf(a.player) && !tutAuto(a) && now <= a.tc + 0.14 * W() + NET_GRACE; });
+}
 function applyRemoteTouch(team, a, r) {
   const m = r.pendingTouch; r.pendingTouch = null;
   if (!m || m.miss || Math.abs((+m.tc || 0) - a.tc) > 0.35 || m.p !== a.player.idx) { a.done = !m || m.miss ? true : a.done; return; }
