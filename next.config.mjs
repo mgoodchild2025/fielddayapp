@@ -66,7 +66,15 @@ const nextConfig = {
   // baseline errors existed.)
   // Native-module packages that can't be bundled by webpack.
   // Declared as external so Next.js requires them from node_modules at runtime.
-  serverExternalPackages: ['twilio', 'sharp'],
+  serverExternalPackages: ['twilio', 'sharp', 'kokoro-js', '@huggingface/transformers', 'onnxruntime-node', 'phonemizer'],
+  // onnxruntime-node loads its shared library (libonnxruntime.so.1) beside the binding at run time, which file tracing
+  // doesn't follow, nor kokoro-js's voice files: include them for the Rally Point voice route (the build runs on Linux x64).
+  outputFileTracingIncludes: {
+    '/api/rally-point/voice': [
+      `./node_modules/.pnpm/onnxruntime-node@*/node_modules/onnxruntime-node/bin/napi-v3/${process.platform}/${process.arch}/**`,
+      './node_modules/.pnpm/kokoro-js@*/node_modules/kokoro-js/voices/{am_michael,am_puck}.bin', // (read from disk beside its dist)
+    ],
+  },
   // standalone output is needed for Railway; omit locally to avoid Windows symlink permission errors
   ...(process.env.STANDALONE === '1' ? { output: 'standalone' } : {}),
   images: {

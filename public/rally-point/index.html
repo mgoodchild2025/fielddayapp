@@ -8909,7 +8909,7 @@ function showMenu() {
   if (ACCT && performance.now() - acctAt > 20000) acctLoad();
 }
 function newMatch() {
-  audioInit();
+  audioInit(); voxPrefetch(); // (names nobody recorded: asked for now, ready for the intro or the next match)
   demo = false; paused = false;
   $('#menu').hidden = true; $('#endMenu').hidden = true; $('#pauseMenu').hidden = true; $('#hud').hidden = false;
   resetStats();
@@ -10440,15 +10440,43 @@ function loadVoices() {
     Promise.all([fetch(`sounds/voice-${v}.json`).then((r) => (r.ok ? r.json() : Promise.reject(new Error(v)))),
       fetch(`sounds/voice-${v}.mp4`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(v))))
         .then((b) => new Promise((res, rej) => actx.decodeAudioData(b, res, rej)))])
-      .then(([m, buf]) => { VOX_MAP[v] = m; VOX[v] = buf; }).catch(() => {});
+      .then(([m, buf]) => { VOX_MAP[v] = m; VOX[v] = buf; voxPrefetch(); }).catch(() => {});
   }
 }
 const vkey = (s) => String(s).toUpperCase().replace(/Ü/g, 'U').replace(/[^A-Z0-9]/g, '');
 const voxHas = (v, k) => !!VOX_MAP[v]?.[k];
 function voxAlt(v, base) { const m = VOX_MAP[v]; if (!m) return base + '.0'; const ks = Object.keys(m).filter((k) => k.startsWith(base + '.')); return ks.length ? pick(ks) : base; }
 const voxNum = (v, n) => (Number.isInteger(n) && voxHas(v, 'num:' + n) ? 'num:' + n : { tts: `number ${n},` });
-const voxName = (v, name) => (voxHas(v, 'n:' + vkey(name)) ? 'n:' + vkey(name) : { tts: spokenName(String(name)).replace(/\.$/, '') + '!' });
-const voxTeam = (v, t) => { const n = teamName(t); return voxHas(v, 't:' + vkey(n)) ? 't:' + vkey(n) : { tts: spokenName(n) + '!' }; };
+// A name nobody recorded (your Locker room name, a team you named): the server records it once in that voice and keeps
+// it (/api/rally-point/voice, Kokoro), so from the next time it's said it's the announcer, not the device's voice.
+// `VOX_DYN`: "pa|n:GOODCHILD" → AudioBuffer, or 'wait' / 'fail'. Only the PA and the DJ say names. Where the server
+// can't be reached (offline, the artifact) it fails once and the device's voice says it.
+const VOX_DYN = new Map(), VOX_DYN_OK = /^[\p{Script=Latin} '’.-]{2,16}$/u;
+function voxDyn(v, k, word) {
+  if (v !== 'pa' && v !== 'dj') return null;
+  const w = String(word).trim(), key = `${v}|${k}:${vkey(w)}`, got = VOX_DYN.get(key);
+  if (got instanceof AudioBuffer) return got;
+  if (!got && actx && VOX_DYN_OK.test(w) && vkey(w).length > 1 && !/^\d+$/.test(vkey(w)) && !chatSlur(w)) {
+    VOX_DYN.set(key, 'wait');
+    fetch(`/api/rally-point/voice?v=${v}&k=${k}&w=${encodeURIComponent(w)}`, { credentials: 'omit' })
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
+      .then((b) => new Promise((res, rej) => actx.decodeAudioData(b, res, rej)))
+      .then((buf) => VOX_DYN.set(key, buf)).catch(() => VOX_DYN.set(key, 'fail'));
+  }
+  return null;
+}
+function voxPrefetch() { // at the start of a match: everyone who'll be named, so the intro already has them
+  if (!actx) return;
+  for (const t of teams) for (const v of ['pa', 'dj']) {
+    if (!VOX_MAP[v]) continue;
+    const tn = teamName(t); if (!voxHas(v, 't:' + vkey(tn))) voxDyn(v, 't', tn);
+    for (let i = 0; i < t.roster.length; i++) { const nm = nameOf(t, i); if (!voxHas(v, 'n:' + vkey(nm))) voxDyn(v, 'n', nm); }
+  }
+}
+const voxName = (v, name) => { if (voxHas(v, 'n:' + vkey(name))) return 'n:' + vkey(name);
+  const tts = spokenName(String(name)).replace(/\.$/, '') + '!', buf = voxDyn(v, 'n', name); return buf ? { buf, tts } : { tts }; };
+const voxTeam = (v, t) => { const n = teamName(t); if (voxHas(v, 't:' + vkey(n))) return 't:' + vkey(n);
+  const buf = voxDyn(v, 't', n); return buf ? { buf, tts: spokenName(n) + '!' } : { tts: spokenName(n) + '!' }; };
 const voxWho = (v, pl) => [voxNum(v, numOf(pl.team, pl.idx)), voxName(v, nameOf(pl.team, pl.idx))];
 // play a line; returns false when it didn't (busy, muted, or that voice isn't here — the caller falls back)
 function voxSay(v, parts, force = false, gap = 0.07) {
@@ -10457,15 +10485,23 @@ function voxSay(v, parts, force = false, gap = 0.07) {
   const t0 = actx.currentTime;
   if (!force && t0 < voxBusy) return true; // someone's talking: this line is dropped (said, as far as the caller knows)
   voxStop();
-  const gen = ++voxGen; window.__rp?.log.push(`vox:${v}:` + parts.map((p) => (typeof p === 'string' ? p : '~' + p.tts)).join(' '));
+  const gen = ++voxGen; window.__rp?.log.push(`vox:${v}:` + parts.map((p) => (typeof p === 'string' ? p : (p.buf ? '+' : '~') + p.tts)).join(' '));
   const out = actx.createGain(); out.gain.value = v === 'col' ? 0.9 : 1; out.connect(BUS.voice);
   if (v === 'pa') { const s2 = actx.createGain(); s2.gain.value = 0.85; out.connect(s2).connect(BUS_SEND.voice); if (VOX_SLAP) out.connect(VOX_SLAP); }
   else if (v === 'dj') { const s2 = actx.createGain(); s2.gain.value = 0.25; out.connect(s2).connect(BUS_SEND.voice); }
-  let at = t0 + 0.03, i = 0;
+  let at = t0 + 0.03, i = 0, dyn = null;
   const run = () => {
     if (gen !== voxGen) return;
     for (; i < parts.length; i++) {
       const p = parts[i];
+      if (p && p.buf) { // a name the server recorded: the sprites' broadcast EQ, live (the sprites have it baked in)
+        if (!dyn) { const hp = actx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 85;
+          const pr = actx.createBiquadFilter(); pr.type = 'peaking'; pr.frequency.value = 3200; pr.Q.value = 1.2; pr.gain.value = 3.5;
+          const cp = actx.createDynamicsCompressor(); cp.threshold.value = -20; cp.ratio.value = 3.5; cp.attack.value = 0.004; cp.release.value = 0.09;
+          const mk = actx.createGain(); mk.gain.value = 1.2; hp.connect(pr).connect(cp).connect(mk).connect(out); dyn = hp; }
+        const src = actx.createBufferSource(); src.buffer = p.buf; src.connect(dyn); src.start(at, 0.07); voxSrcs.push(src);
+        at += Math.max(0.2, p.buf.duration - 0.14) + gap; continue;
+      }
       if (typeof p !== 'string') { // a typed name: the device's voice, then on with the clips
         const wait = Math.max(0, (at - actx.currentTime) * 1000); i++;
         setTimeout(() => { if (gen !== voxGen) return; ttsPart(p.tts, () => { at = actx.currentTime + 0.05; run(); }); }, wait);
@@ -12539,7 +12575,7 @@ function netAnnounce(s) { // "Match found · vs Sam L." for a few seconds as it 
   el.hidden = false; clearTimeout(NET.foundT); NET.foundT = setTimeout(() => { el.hidden = true; }, 3800);
 }
 function guestNewMatch(first) { // the guest's screen: a match is starting (the host's snapshots fill it in)
-  audioInit(); demo = false; paused = false; resetStats(); NET.voted = false;
+  audioInit(); voxPrefetch(); demo = false; paused = false; resetStats(); NET.voted = false;
   $('#menu').hidden = true; $('#endMenu').hidden = true; $('#pauseMenu').hidden = true; $('#hud').hidden = false;
   if (first) { humanPlayer = null; for (const t of teams) { t.score = 0; t.sets = 0; } setNo = 1; state = 'serve'; serveSeq = null; placeTeams(true); }
   clearPrints(); updateScorebug(); // (the menu's demo match left its score on the board)
