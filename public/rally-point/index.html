@@ -1472,12 +1472,20 @@ for (let i = 0; i < 10; i++) {
 const LIGHTS = { on: 0, n: 0 };
 {
   const dot = canvasTex(64, 64, (g, w, h) => { const r = g.createRadialGradient(w / 2, h / 2, 1, w / 2, h / 2, w / 2); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.12, 'rgba(255,250,235,0.95)'); r.addColorStop(0.35, 'rgba(255,236,190,0.35)'); r.addColorStop(1, 'rgba(255,230,180,0)'); g.fillStyle = r; g.fillRect(0, 0, w, h); });
-  for (const st of crowdSeats) if (st.filled && LIGHTS.n < 1900 && Math.random() < 0.55) st.light = LIGHTS.n++;
+  // the wave (IN_SHOW): the cube asks for lights and they come on nearest the cube first, round the bowl over ~2.6 s
+  for (const st of crowdSeats) if (st.filled && LIGHTS.n < 1900 && Math.random() < 0.55) {
+    st.light = LIGHTS.n++; st.lightAt = 8.0 + 2.6 * clamp((Math.hypot(st.p.x, st.p.y + 1.5 - 15.5, st.p.z) - 16) / 9, 0, 1) + Math.random() * 0.45;
+  }
   const pos = new Float32Array(LIGHTS.n * 3).fill(-99), geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const aD = new Float32Array(LIGHTS.n), aPh = new Float32Array(LIGHTS.n);
+  for (const st of crowdSeats) if (st.light != null) { aD[st.light] = st.lightAt; aPh[st.light] = Math.random(); }
+  geo.setAttribute('aD', new THREE.BufferAttribute(aD, 1)); geo.setAttribute('aPh', new THREE.BufferAttribute(aPh, 1));
+  LIGHTS.w = 99;
   // a point shader sized in metres from the canvas height (like the fireworks): PointsMaterial came out a pixel or two
   // through the composer's render target
-  LIGHTS.pts = new THREE.Points(geo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { map: { value: dot }, uScale: { value: 400 }, opacity: { value: 0 }, boost: { value: 1 } },
-    vertexShader: 'uniform float uScale; varying float vA; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); float px = uScale * 0.8 / -mv.z; vA = clamp(px / 2.0, 0.0, 1.0); gl_PointSize = clamp(px, 2.0, 16.0); gl_Position = projectionMatrix * mv; }',
+  LIGHTS.pts = new THREE.Points(geo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { map: { value: dot }, uScale: { value: 400 }, opacity: { value: 0 }, boost: { value: 1 }, uW: { value: 99 }, uT: { value: 0 } },
+    // each light: on at its own time (aD) with a flash as it comes on, then a twinkle at its own rate (aPh)
+    vertexShader: 'uniform float uScale, uW, uT; attribute float aD, aPh; varying float vA; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); float px = uScale * 0.8 / -mv.z; float u = uW - aD; float on = smoothstep(0.0, 0.2, u) * (1.0 + 1.3 * exp(-max(u, 0.0) * 5.0)); vA = clamp(px / 2.0, 0.0, 1.0) * on * (0.7 + 0.3 * sin(uT * (2.0 + aPh * 3.5) + aPh * 40.0)); gl_PointSize = clamp(px * (0.8 + 0.25 * on), 2.0, 16.0); gl_Position = projectionMatrix * mv; }',
     fragmentShader: 'uniform sampler2D map; uniform float opacity; uniform float boost; varying float vA; void main() { vec4 t = texture2D(map, gl_PointCoord); gl_FragColor = vec4(vec3(1.5, 1.4, 1.2) * boost * t.rgb, t.a * opacity * vA); }' })); // boost: the output pass tone-maps everything, house lights down included
   LIGHTS.pts.frustumCulled = false; LIGHTS.pts.visible = false; LIGHTS.pts.layers.set(1); LIGHTS.pos = pos; scene.add(LIGHTS.pts); CROWD_PROPS.push(LIGHTS.pts);
 }
@@ -1537,7 +1545,7 @@ function updateCrowd(t, cheer) {
     else if (pr === 'popcorn') { L = [-0.42, 0.22, 1.35]; R = sn > 0 ? [lerp(-0.42, -1.05, sn), lerp(0.05, 0.1, sn), lerp(1.3, 2.5, sn)] : [-0.42, -0.02, 1.35]; } // box on the lap, a handful up
     else if (pr === 'phone') R = filming ? [-1.65 - Math.sin(t * 0.9 + s.ph) * 0.05, 0.1, 0.55] : [-0.4, 0.1, 1.3];
     else if (pr === 'finger') R = cheer > 0.3 || up > 0.4 ? [-2.65 - Math.sin(t * 8 + s.ph) * 0.25, 0.25, 0.2] : [-0.3, 0.15, 0.9];
-    const lit = LIGHTS.on > 0.02 && s.light != null;
+    const lit = LIGHTS.on > 0.02 && s.light != null && LIGHTS.w >= s.lightAt - 0.25; // (the arm goes up just before the light comes on)
     if (lit) R = [-2.55 - Math.sin(t * 1.1 + s.ph) * 0.12, 0.12 + Math.sin(t * 1.3 + s.ph * 2) * 0.28, 0.2]; // a phone light up, swaying
     if (s.buy > t) R = [-1.85, 0.05, 0.35]; // waving the vendor over, money up
     if (s.cam === 'dance' && camK > 0.8) { const w = Math.sin(t * 11 + s.ph); R = [-2.6 - 0.3 * w, 0.5, 0.4]; L = [-2.6 + 0.3 * w, 0.5, 0.4]; }
@@ -7751,24 +7759,40 @@ function updateIntro() {
 // rafters and down in a spiral to rest behind the first server, exactly where the serve shot picks up. The server is
 // placed first (startServe, with the whistle and the AI's serve held back), so the drone knows where to land. Not in
 // lessons or online; a tap skips it.
-const IN_INTRO = { end: 20, spiral: 9.6, hold: 0.7, cube: new V3(0, 14.2, 0), lockerLook: [29.6, 1.3, -3.3] };
+const IN_INTRO = { end: 30, spiral: 9.6, hold: 0.7, cube: new V3(0, 14.2, 0), lockerLook: [29.6, 1.3, -3.3] };
 // [time, x, height, z from the tunnel's line] through the locker room, the door (x1), the hallway and the mouth (x0)
 const IN_KEYS = [[0, 31.8, 1.75, 2.2], [1.6, 29.6, 1.55, 1.0], [3.0, 27.3, 1.45, 0.15], [3.9, 25.2, 1.45, 0], [5.6, 18.4, 1.5, 0],
   [7.1, 12.6, 1.6, 0], [7.7, 10.2, 1.8, -0.1], [8.6, 8.1, 3.2, -1.3], [9.6, 6.0, 6.5, -3.7]];
 let inCurve = null, inCheered = false, inCalled = false, inBooed = false, inSaid = 0, inPyro = false;
+// the show after the tunnel (IN_SHOW, modelled on an NHL arena's lights-out intro): the cube asks TURN ON YOUR LIGHTS! and
+// the phones come on round the bowl (LIGHTS, lightAt) while a fan's-eye shot from the top of the near end stand holds
+// (fan0–fan1: the drone's clock stops) and the court lights up in the home colour as the music builds; the drop (bar 7)
+// cuts back to the drone with MAKE SOME NOISE! and CO₂; the visitors come out to boos on the sting bar; then each home
+// starter is called under a white follow spot with their face on the cube and their number on the floor (st0, gap); the
+// house lights come up with pyro (up) and the drone lands on the serve shot. Times in intro seconds.
+const IN_SHOW = { call: 5.6, fan0: 8.6, fan1: 11.25, drop: 11.25, noise: 13.1, away: 13.2, six: 15.0, st0: 16.9, gap: 1.8, homeProj: 4.9 };
+IN_SHOW.stEnd = IN_SHOW.st0 + 6 * IN_SHOW.gap; IN_SHOW.up = IN_SHOW.stEnd - 0.4;
+const inHold = () => IN_SHOW.fan1 - IN_SHOW.fan0;
+let inFan = null, inStarters = [], inSpotI = -1;
 // The home team runs out of the tunnel ahead of the drone (RUN_OUT): they wait in the hallway in two files facing the
 // court while the doors open, set off together as the drone comes through the doors, and each jogs from the mouth to
 // their own spot for the first serve (where startServe put them), easing in and turning to face the net.
 const IN_HOME_AT = 4.8; // the home team's call: a breath after the welcome (which ends ~3.6 s), as they run out
 const RUN_OUT = { t0: 3.6, v: 4.3, first: 15.6, gap: 1.3, lane: 0.42, mouth: 9.4 };
-const AWAY_OUT = { t0: 9.0, v: 4.6, first: 11.1, gap: 1.15, via: [[10.0, -15.2], [9.75, -12.6], [8.3, -11.3]] };
+const AWAY_OUT = { t0: 13.1, v: 4.6, first: 11.1, gap: 1.15, via: [[10.0, -15.2], [9.75, -12.6], [8.3, -11.3]] };
 function startIndoorIntro() {
   startServe(); // everyone in place, the server on the end line with the ball...
   officialQueue.length = 0; aiServeAt = Infinity; serveRoutine = null; setAnim(server, 'idle'); // ...but nobody serves yet
   state = 'intro'; introT0 = now; introPhase = -1; introList = []; inCheered = inCalled = inBooed = inPyro = false; inSaid = 0;
   ball.pos.set(0, -2, 0);
   inCurve = new THREE.CatmullRomCurve3(IN_KEYS.map(([, x, y, dz]) => new V3(x, y, TUNNEL.z + dz)), false, 'centripetal');
-  tunnelDoor(0); arenaMusicStart(); noiseFlashes = 0;
+  tunnelDoor(0); arenaMusicStart(); noiseFlashes = 0; inSpotI = -1;
+  inStarters = [...home.players];
+  { // the fan's-eye seat: the top of the near end stand, a little left of centre
+    let best = null; for (const st of crowdSeats) if (st.p.z > 18.5 && Math.abs(st.p.x + 2.5) < 3 && (!best || st.p.y > best.p.y + 0.05 || (Math.abs(st.p.y - best.p.y) < 0.05 && Math.abs(st.p.x + 2.5) < Math.abs(best.p.x + 2.5)))) best = st;
+    inFan = best ? new V3(best.p.x, best.p.y + 1.72, best.p.z - 0.25) : new V3(-2.5, 6.6, 27.5);
+  }
+  try { introShowStart(); } catch (e) { console.warn(e); }
   try { dressLockerRoom(); setupLockerPeople(); } catch (e) { console.warn(e); }
   // the line-up in the hallway: the server last out, so they have the furthest to go
   const order = [...home.players].sort((a, b) => (a === server) - (b === server) || Math.abs(a.pos.z) - Math.abs(b.pos.z));
@@ -7811,7 +7835,7 @@ function runLook() { // the middle of the home team, for the drone's look as it 
 function endIndoorIntro() {
   for (const t of teams) for (const pl of t.players) if (pl.runOut) { pl.pos.copy(pl.runOut.spot); pl.yaw = pl.runOut.yaw; pl.vel.set(0, 0, 0); pl.runOut = null; }
   if (inSaid && now - introT0 < IN_INTRO.end - 0.1 && 'speechSynthesis' in window) try { speechSynthesis.cancel(); } catch {} // skipped: the PA stops too
-  tunnelDoor(0); LIGHTS.on = 0; renderer.toneMappingExposure = expoBase; arenaMusicStop(); noiseBoard(false);
+  tunnelDoor(0); LIGHTS.on = 0; renderer.toneMappingExposure = expoBase; arenaMusicStop(); noiseBoard(false); introShowOff();
   callout('Game on', 'c-gold', `First to ${MATCH[settings.match].points}`);
   startServe();
 }
@@ -7832,8 +7856,30 @@ function standTop(x, z) { // the top of the seating under a point (so the spiral
   if (z > 18.5) t = Math.max(t, 0.6 + 0.42 * clamp((z - 19) / 0.95 + 0.5, 0, 10));
   return t;
 }
+// the fan's-eye shot (IN_SHOW fan0–fan1): from the top row of the near end stand, over the fans' heads, the cube and the
+// court in frame, drifting a little; and the starters' shots (spotShot)
+function fanEye(k) {
+  const u = k - IN_SHOW.fan0, tp = inFan.clone(); tp.x += u * 0.18; tp.y += u * 0.05;
+  return { tp, tl: new V3(0.4, 7.4 - u * 0.15, -1), fov: 62 - u * 1.4 };
+}
+function spotShot(k) {
+  const S = IN_SHOW; if (k < S.st0 || k >= S.stEnd || !inStarters.length) return null;
+  const i = Math.min(inStarters.length - 1, Math.floor((k - S.st0) / S.gap)), pl = inStarters[i], u = (k - S.st0 - i * S.gap) / S.gap;
+  const head = pl.pos.clone().setY(1.7), yaw = pl.runOut ? pl.runOut.yaw : pl.yaw;
+  if (i % 2 === 0) { // from behind them, above everyone's heads, looking down on them in the pool of light with their number at their feet
+    const a = yaw + Math.PI + (i % 4 ? -0.55 : 0.55) + (i % 4 ? 0.2 : -0.2) * u, d = lerp(3.8, 3.3, smooth01(u));
+    return { tp: pl.pos.clone().add(new V3(Math.sin(a) * d, lerp(3.5, 3.2, u), Math.cos(a) * d)), tl: pl.pos.clone().setY(1.0), fov: 44 };
+  }
+  // from the top of the near end stand: the player in the spot, their face on the cube above
+  const tp = inFan.clone(), cube = venue.cube ? venue.cube.position : new V3(0, 15.5, 0), tl = head.clone().lerp(cube, 0.5);
+  const a = head.clone().sub(tp).normalize().angleTo(cube.clone().sub(tp).normalize()) * 180 / Math.PI;
+  return { tp, tl, fov: clamp(a + 16 - u * 2, 28, 62) };
+}
 function indoorDrone(k) {
-  const F = serveShotPose(), I = IN_INTRO;
+  if (k >= IN_SHOW.fan0 && k < IN_SHOW.fan1 && inFan) return fanEye(k);
+  const sp = spotShot(k); if (sp) return sp;
+  if (k >= IN_SHOW.fan1) k -= inHold(); // the drone's clock stood still through the fan's-eye shot
+  const F = serveShotPose(), I = IN_INTRO, END = I.end - inHold();
   if (k < I.spiral) {
     const u = inParam(k), p = inCurve.getPoint(u), ahead = inCurve.getPoint(Math.min(1, u + 0.05)).sub(p);
     let tl = ahead.lengthSq() > 1e-6 ? p.clone().addScaledVector(ahead.normalize(), 4) : p.clone().add(new V3(-4, 0, 0));
@@ -7843,7 +7889,7 @@ function indoorDrone(k) {
     return { tp: p, tl, fov: lerp(64, 60, smooth01((k - 7.4) / 2)) };
   }
   // the spiral: from where the tunnel shot left off, out and up to the rafters, round the bowl and down to the serve shot
-  const e = clamp((k - I.spiral) / (I.end - I.hold - I.spiral), 0, 1), C = inCurve.getPoint(1);
+  const e = clamp((k - I.spiral) / (END - I.hold - I.spiral), 0, 1), C = inCurve.getPoint(1);
   const a0 = Math.atan2(C.x, C.z), r0 = Math.hypot(C.x, C.z), af = Math.atan2(F.tp.x, F.tp.z), rf = Math.hypot(F.tp.x, F.tp.z);
   let aEnd = af; while (aEnd - a0 < Math.PI * 1.8) aEnd += Math.PI * 2; while (aEnd - a0 > Math.PI * 3.8) aEnd -= Math.PI * 2;
   const up = 0.3, a = lerp(a0, aEnd, smooth01(e));
@@ -7859,12 +7905,13 @@ function updateIndoorIntro() {
   tunnelDoor(clamp((k - 2.4) / 0.9, 0, 1));
   if (!inCheered && k > RUN_OUT.t0 + (RUN_OUT.first - RUN_OUT.mouth) / RUN_OUT.v) { inCheered = true; cheer = 1; crowdCheer(1.3); } // the first one out: the place erupts
   if (!inBooed && k > AWAY_OUT.t0 + 0.5) { inBooed = true; crowdChant('boo', 0.85, 0, true); cheer = Math.max(cheer, 0.4); }
-  if (!inCalled && k > 9.4) { inCalled = true; callout(`${teamName(home)} vs ${teamName(away)}`, 'c-gold', 'Welcome to the arena'); }
+  if (!inCalled && k > IN_SHOW.drop + 0.1) { inCalled = true; callout(`${teamName(home)} vs ${teamName(away)}`, 'c-gold', 'Welcome to the arena'); }
   // the PA over the intro: welcome, the home team out of the tunnel, the visitors, then the home six by name
   const line = [[0.5, () => (leagueKO() ? `Welcome to the KABOOM League ${leagueKO() === 'final' ? 'final' : 'semi-final'}!` : `Ladies and gentlemen, welcome to the KABOOM Arena!`), () => [leagueKO() ? `league.${leagueKO()}` : 'intro.welcome']], [IN_HOME_AT, () => `And now, please welcome, your ${teamCall(home)}!`, () => ['intro.home', voxTeam('pa', home)]],
-    [9.6, () => `Visiting today, ${teamCall(away)}.`, () => ['intro.away', voxTeam('pa', away)]],
-    [12.2, () => `Starting for ${teamCall(home)}: ` + home.players.map((p) => `${numOf(home, p.idx)}, ${spokenName(nameOf(home, p.idx)).replace(/\.$/, '')}`).join('. ') + '.',
-      () => ['intro.six', voxTeam('pa', home), ...home.players.flatMap((p) => voxWho('pa', p))]]];
+    [IN_SHOW.away, () => `Visiting today, ${teamCall(away)}.`, () => ['intro.away', voxTeam('pa', away)]],
+    [IN_SHOW.six, () => `Starting for ${teamCall(home)}:`, () => ['intro.six', voxTeam('pa', home)]],
+    // then each starter on their own, as the spot finds them
+    ...inStarters.map((p, i) => [IN_SHOW.st0 + i * IN_SHOW.gap + 0.15, () => `${numOf(home, p.idx)}, ${spokenName(nameOf(home, p.idx)).replace(/\.$/, '')}.`, () => voxWho('pa', p)])];
   if (inSaid < line.length && k >= line[inSaid][0]) { paSay(line[inSaid][1](), true, line[inSaid][2]()); inSaid++; }
   if (k >= IN_INTRO.end) endIndoorIntro();
 }
@@ -11258,10 +11305,11 @@ function musicStep(i, t, s16) {
 }
 // ---- the arena's walk-out track (ARENA_MUSIC): a 128 BPM four-on-the-floor build under the indoor intro (IN_INTRO).
 // It starts on the intro's first frame, muffled and quiet in the locker room (a low-passed bus, as through the walls),
-// opens up and gets louder down the tunnel, and drops on beat 16 (7.5 s) as the drone comes out of the mouth: kick,
-// pumping saw bass, claps, open hats, chord stabs, a crash and a boom. It ducks under the PA (`speaking`) and fades out
+// opens up and gets louder down the tunnel, keeps building under the lights call and the fan's-eye shot (IN_SHOW), and
+// drops on beat 24 (11.25 s, bar 7) as the shot cuts back: kick, pumping saw bass, claps, open hats, chord stabs, a crash
+// and a boom. Bar 8 is the visitors' sting; the beat comes back for the starters. It ducks under the PA (`speaking`) and fades out
 // when the intro ends or is skipped. Synthesised on the step grid like the beach loop, from intro time (`ARENA.t0`).
-const ARENA_BPM = 128, ARENA_DROP = 16 * 60 / ARENA_BPM; // the drop: bar 5, 7.5 s in
+const ARENA_BPM = 128, ARENA_DROP = 24 * 60 / ARENA_BPM; // the drop: bar 7, 11.25 s in (IN_SHOW.drop)
 const ARENA_CH = [[41, 44, 48], [37, 41, 44], [44, 48, 51], [39, 43, 46]]; // Fm Db Ab Eb
 let ARENA = null;
 function arenaMusicStart() {
@@ -11296,9 +11344,10 @@ function arenaMusicTick() {
   while (a.t0 + a.step * s16 < t + 0.15 && !a.off) { arenaStep(a.step, a.t0 + a.step * s16, s16); a.step++; }
 }
 function arenaStep(i, t, s16) {
-  const a = ARENA, b = a.bus, d = a.duck, s = i % 16, bar = (i / 16) | 0, ch = ARENA_CH[bar % 4], built = bar >= 4;
-  const roll = bar === 3; // the bar before the drop: the kick drops out for its second half, a snare roll climbs
-  const brk = bar === 5;  // the visitors come out (AWAY_OUT): the beat stops for a bar under three menacing stabs
+  const a = ARENA, b = a.bus, d = a.duck, s = i % 16, bar = (i / 16) | 0, ch = ARENA_CH[bar % 4], built = bar >= 6;
+  const roll = bar === 5; // the bar before the drop: the kick drops out for its second half, a snare roll climbs
+  const brk = bar === 7;  // the visitors come out (AWAY_OUT): the beat stops for a bar under three menacing stabs
+  if (i === 64) tone(b, t, { type: 'sawtooth', f0: mtof(53), f1: mtof(77), glide: 3.6, peak: 0.035, a: 3.4, d: 0.35 }); // the riser under the lights
   if (brk) {
     const st = { 0: [37, 40, 44], 6: [36, 39, 43], 12: [35, 38, 42] }[s];
     if (st) {
@@ -11314,7 +11363,7 @@ function arenaStep(i, t, s16) {
     burst(b, t, { f: 3800, q: 1, peak: 0.06, a: 0.0005, d: 0.008 });
     d.gain.cancelScheduledValues(t); d.gain.setValueAtTime(0.2, t); d.gain.linearRampToValueAtTime(1, t + s16 * 3);
   }
-  if (i === 64 || i === 96) { // the drop (and the beat back after the visitors): a crash and a boom
+  if (i === 96 || i === 128) { // the drop (and the beat back after the visitors): a crash and a boom
     burst(b, t, { type: 'highpass', f: 4500, q: 0.4, peak: 0.22, a: 0.002, d: 1.6 });
     tone(b, t, { f0: 90, f1: 30, glide: 0.6, peak: 0.6, a: 0.002, d: 1.1 });
   }
@@ -11798,7 +11847,7 @@ function cubeCamStart() {
     for (const [st, o] of [[a, b], [b, a]]) { const dx = o.p.x - st.p.x, dz = o.p.z - st.p.z; st.camSide = Math.sign(dx * Math.cos(st.yaw) - dz * Math.sin(st.yaw)) || 1; }
     if (!CUBECAM.rt) { CUBECAM.rt = new THREE.WebGLRenderTarget(512, 256); CUBECAM.rt.texture.colorSpace = THREE.SRGBColorSpace; CUBECAM.cam = new THREE.PerspectiveCamera(24, 2, 0.1, 80); CUBECAM.cam.layers.enable(1); }
     const mid = a.p.clone().add(b.p).multiplyScalar(0.5), fwd = new V3(Math.sin(a.yaw), 0, Math.cos(a.yaw));
-    CUBECAM.cam.position.copy(mid).addScaledVector(fwd, 3.4).add(new V3(0, 1.75, 0)); CUBECAM.cam.lookAt(mid.clone().add(new V3(0, 1.2, 0)));
+    CUBECAM.cam.fov = 24; CUBECAM.cam.updateProjectionMatrix(); CUBECAM.cam.position.copy(mid).addScaledVector(fwd, 3.4).add(new V3(0, 1.75, 0)); CUBECAM.cam.lookAt(mid.clone().add(new V3(0, 1.2, 0)));
     drawCamOverlay(kind); venue.screenMat.map = CUBECAM.rt.texture; venue.screenMat.needsUpdate = true; for (const o of venue.camOver) o.visible = true;
     window.__rp?.log.push('cubecam:' + kind);
     return;
@@ -12003,12 +12052,12 @@ function mascotStep(dt) {
   const M = MASCOT, g = M.obj.mesh.g, vis = !BEACH && !TUT.on; g.visible = vis; if (!vis) return;
   const intro = state === 'intro', k = now - introT0;
   const cannon = TEE.on && state === 'break' && breakKind === 'timeout';
-  const dance = (intro && k > ARENA_DROP && k < 16.5) || (CUBECAM.on && CUBECAM.kind === 'dance') || (state === 'break' && breakKind === 'set' && !CUBECAM.on) || (state === 'over' && CELEB.on);
+  const dance = (intro && k > ARENA_DROP && k < IN_SHOW.noise + 0.3) || (CUBECAM.on && CUBECAM.kind === 'dance') || (state === 'break' && breakKind === 'set' && !CUBECAM.on) || (state === 'over' && CELEB.on);
   // where to: the cannon in a timeout; back off it afterwards; otherwise roam between the nodes, or stand still for the rally
   if (cannon && M.node !== 7) { mascotGo(7, true); M.wait = 0; }
   if (!cannon && M.atCannon) { M.atCannon = false; mascotGo(3, false); }
   if (intro && M.node !== 2 && !M.path.length) { M.pos.set(M.nodes[2][0], 0, M.nodes[2][1]); g.position.copy(M.pos); M.node = 2; }
-  const still = state === 'rally' || (intro && k < 16.5) || dance;
+  const still = state === 'rally' || (intro && k < IN_SHOW.up) || dance;
   let moving = false, speed = 0;
   if (M.path.length && !(still && !cannon)) {
     const tg = M.path[0], d = Math.hypot(tg.x - M.pos.x, tg.z - M.pos.z); speed = M.fast ? 3.4 : 1.5;
@@ -12169,36 +12218,55 @@ function tunnelLit(c) {
   if (TUNNEL_LIGHT) TUNNEL_LIGHT.intensity = 22 * (c - 1);
 }
 const FLOOR_SHOW = { mesh: null };
+// the floor (FLOOR_SHOW): in the home colour (uCol). Before the drop the court lines light up and lights race round them
+// (uBuild) under slow beams; after it each beat sets off a KABOOM blast somewhere on the court (a shockwave ring and
+// jagged cracks running out from it, in orange and white), with spinning spokes; it dims under the starters (uDim)
 function floorShow(on, k) {
   if (!FLOOR_SHOW.mesh) {
     if (on <= 0) return;
     const mat = new THREE.ShaderMaterial({
-      uniforms: { uT: { value: 0 }, uB: { value: 0 }, uOn: { value: 0 }, uDrop: { value: 0 }, uBoost: { value: 1 } },
+      uniforms: { uT: { value: 0 }, uB: { value: 0 }, uOn: { value: 0 }, uDrop: { value: 0 }, uBoost: { value: 1 }, uBuild: { value: 0 }, uDim: { value: 1 }, uCol: { value: new THREE.Color(0.3, 0.5, 1) } },
       vertexShader: 'varying vec2 vP; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }',
-      fragmentShader: `uniform float uT, uB, uOn, uDrop, uBoost; varying vec2 vP;
-        vec3 hue(float h){ return clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0); }
+      fragmentShader: `uniform float uT, uB, uOn, uDrop, uBoost, uBuild, uDim; uniform vec3 uCol; varying vec2 vP;
+        float h1(float n){ return fract(sin(n * 127.1) * 43758.5453); }
+        float line(float d){ return smoothstep(0.11, 0.0, d); }
         void main(){
-          float r = length(vP), a = atan(vP.y, vP.x), bp = fract(uB), bar = floor(uB / 4.0);
-          vec3 c1 = hue(fract(bar * 0.17 + 0.05)), c2 = hue(fract(bar * 0.17 + 0.55));
+          float r = length(vP), a = atan(vP.y, vP.x), bp = fract(uB), beat = floor(uB);
+          vec3 hot = mix(uCol, vec3(1.0), 0.35), orange = vec3(1.0, 0.62, 0.05);
+          // the court's lines, and two lights racing round them
+          float inX = step(abs(vP.x), 4.56), inZ = step(abs(vP.y), 9.06);
+          float lines = max(max(inZ * line(abs(abs(vP.x) - 4.5)), inX * line(abs(abs(vP.y) - 9.0))), inX * max(line(abs(abs(vP.y) - 3.0)), line(abs(vP.y))));
+          float s = atan(vP.y / 9.0, vP.x / 4.5) / 6.2832, race = pow(fract(s * 2.0 - uT * 0.42), 7.0) + pow(fract(-s * 3.0 - uT * 0.31), 9.0);
+          vec3 col = hot * lines * uBuild * (0.35 + 1.6 * race + 0.6 * (1.0 - bp) * uDrop);
+          // a wash of the home colour over the court
+          col += uCol * 0.16 * uBuild * smoothstep(11.0, 2.0, length(vP * vec2(1.6, 0.85)));
+          // slow beams before the drop
           float beams = pow(max(0.0, cos(a * 3.0 - uT * 0.8)), 26.0) * smoothstep(17.0, 1.0, r);
-          float ring = exp(-pow(r - bp * 17.0, 2.0) * 0.6) * (1.0 - bp * 0.7);
+          col += uCol * beams * (1.0 - uDrop);
+          // the blasts: one per beat, somewhere on the court
+          vec2 c = vec2((h1(beat) - 0.5) * 7.0, (h1(beat + 7.3) - 0.5) * 15.0), q = vP - c;
+          float rr = length(q), aa = atan(q.y, q.x), sh = h1(beat + 3.1) * 6.2832;
+          float wave = exp(-pow(rr - bp * 7.5, 2.0) * 1.6) * (1.0 - bp);
+          float wob = 0.35 * sin(rr * 2.7 + sh * 3.0) + 0.18 * sin(rr * 6.1 + sh);
+          float cracks = pow(max(0.0, cos((aa + wob) * 6.0 + sh)), 70.0) * smoothstep(bp * 10.0 + 0.6, 0.0, rr) * pow(1.0 - bp, 1.4);
+          float core = exp(-rr * rr * 1.5) * pow(1.0 - bp, 3.0);
+          col += (orange * (wave * 1.3 + cracks * 2.4) + vec3(1.0) * (core * 1.5 + cracks * 0.9)) * uDrop;
           float spokes = pow(max(0.0, cos(a * 6.0 + uT * 2.4)), 36.0) * smoothstep(16.0, 1.5, r);
-          vec3 col = mix(vec3(0.55, 0.65, 1.0) * beams, c1 * ring + c2 * spokes * 0.8, uDrop);
-          for (int i = 0; i < 4; i++) { float fi = float(i);
-            vec2 c = vec2(sin(uT * 0.7 + fi * 1.571) * 5.5, cos(uT * 0.53 + fi * 1.571) * 9.0);
-            col += hue(fract(fi * 0.25 + uT * 0.04)) * smoothstep(1.7, 1.15, length(vP - c)) * (0.25 + 0.4 * uDrop); }
+          col += uCol * spokes * 0.7 * uDrop;
           float edge = smoothstep(17.5, 12.0, abs(vP.y)) * smoothstep(13.5, 9.0, abs(vP.x));
-          gl_FragColor = vec4(col * (0.7 + 0.5 * (1.0 - bp) * uDrop) * uOn * uBoost * edge * 0.6, 1.0);
+          gl_FragColor = vec4(col * uOn * uBoost * uDim * edge * 0.6, 1.0);
         }`,
       transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     });
     const m = new THREE.Mesh(new THREE.PlaneGeometry(27, 35), mat); m.rotation.x = -Math.PI / 2; m.position.y = 0.012; m.renderOrder = 2; m.frustumCulled = false;
     scene.add(m); FLOOR_SHOW.mesh = m;
   }
-  const m = FLOOR_SHOW.mesh, u = m.material.uniforms;
+  const m = FLOOR_SHOW.mesh, u = m.material.uniforms, S = IN_SHOW;
   m.visible = on > 0.01 && !BEACH;
   if (!m.visible) return;
   u.uT.value = k; u.uB.value = Math.max(0, k * ARENA_BPM / 60); u.uOn.value = on; u.uDrop.value = smooth01((k - ARENA_DROP + 0.05) / 0.15);
+  u.uBuild.value = smooth01((k - S.fan0 - 0.2) / 1.6); u.uDim.value = 1 - 0.7 * smooth01((k - S.six) / 1.2);
+  u.uCol.value.copy(SHOW.col);
   u.uBoost.value = expoBase / renderer.toneMappingExposure;
 }
 function noiseBoard(on, k = 0) {
@@ -12208,13 +12276,181 @@ function noiseBoard(on, k = 0) {
   const f = Math.floor(k * ARENA_BPM / 60) % 2; // flips on every beat
   if (f === noiseFrame) return;
   noiseFrame = f; noiseFlashes++;
-  const g = venue.overCanvas.getContext('2d'), w = 512, h = 256, hot = f === 0;
-  g.fillStyle = hot ? KABOOM_ORANGE : '#07080c'; g.fillRect(0, 0, w, h);
-  g.strokeStyle = hot ? '#fff' : KABOOM_ORANGE; g.lineWidth = 8; g.strokeRect(10, 10, w - 20, h - 20);
-  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = hot ? '#fff' : KABOOM_ORANGE;
+  const g = venue.overCanvas.getContext('2d'), w = 512, h = 256, hot = f === 0, C = SHOW.on ? SHOW.css : KABOOM_ORANGE, ink = SHOW.on && SHOW.light ? '#07080c' : '#fff';
+  g.globalCompositeOperation = 'source-over'; g.shadowBlur = 0;
+  g.fillStyle = hot ? C : '#07080c'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = hot ? ink : C; g.lineWidth = 8; g.strokeRect(10, 10, w - 20, h - 20);
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = hot ? ink : C;
   g.font = '900 64px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillText('MAKE SOME', w / 2, h * 0.36);
   g.font = '900 96px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillText('NOISE!', w / 2, h * 0.7);
   venue.overTex.needsUpdate = true; for (const o of venue.camOver) o.visible = true;
+}
+// ---- the lights-out show (IN_SHOW, SHOW): the home colour on everything (showColour), the LED ribbon boards chasing in
+// it on the beat (ledShow), the cube's TURN ON YOUR LIGHTS! call (callBoard), the team's name and flag projected on its
+// half as it's announced (projShow), and for each starter a white follow spot from the nearest corner can, their number
+// on the floor and their face live on the cube (spotShow). introShowOff puts it all back (end of the intro, a skip).
+const SPOT_CANS = [[-11.5, 19.45, -9], [11.5, 19.45, -9], [-11.5, 19.45, 9], [11.5, 19.45, 9]];
+const SHOW = { on: false, col: new THREE.Color(0xffa800), css: '#ffa800', light: false, led: null, ledBeat: -1, callFrame: -1, proj: null, projFor: null, num: null, numI: -1, cam: false, camI: -1, upPyro: false, waveCheer: false };
+// the follow spot is in the scene from the start at intensity 0, so turning it on never recompiles a shader
+SHOW.spot = new THREE.SpotLight(0xffffff, 0, 0, 0.06, 0.45, 0); SHOW.spot.position.set(...SPOT_CANS[3]); scene.add(SHOW.spot, SHOW.spot.target);
+SHOW.spotAt = new V3(); SHOW.spotK = 0;
+function showColour(t) { // the team's colour to light things in: the jersey, else the trim or shorts if it's too dark, as a bright light
+  const c = new THREE.Color(), hsl = {};
+  for (const hex of [t.kitJersey, t.kitTrim, t.kitShorts, 0xffa800]) { if (hex == null) continue; c.setHex(hex); c.getHSL(hsl); if (hsl.l > 0.2 && !(hsl.s < 0.15 && hsl.l < 0.55)) break; }
+  c.getHSL(hsl);
+  return hsl.s < 0.15 ? c.setHSL(0, 0, 0.8) : c.setHSL(hsl.h, Math.max(hsl.s, 0.8), clamp(hsl.l, 0.48, 0.6));
+}
+const showBoost = () => expoBase / renderer.toneMappingExposure;
+function introShowStart() {
+  SHOW.on = true; SHOW.col = showColour(home); SHOW.css = '#' + SHOW.col.getHexString(); SHOW.light = SHOW.col.getHSL({}).l > 0.62;
+  SHOW.upPyro = SHOW.waveCheer = false; SHOW.ledBeat = SHOW.callFrame = SHOW.numI = SHOW.camI = -1; SHOW.projFor = null; SHOW.spotK = 0;
+  const g = ledCanvas.getContext('2d'); SHOW.led = g.getImageData(0, 0, 2048, 64);
+}
+function introShowOff() {
+  if (!SHOW.on) return;
+  SHOW.on = false;
+  if (SHOW.led) { ledCanvas.getContext('2d').putImageData(SHOW.led, 0, 0); ledTex.needsUpdate = true; SHOW.led = null; }
+  ledMat.emissiveIntensity = 1.1;
+  callBoard(false); cubeIntro(false);
+  if (SHOW.proj) SHOW.proj.visible = false;
+  if (SHOW.num) SHOW.num.visible = false;
+  SHOW.spot.intensity = 0; if (SHOW.beam) SHOW.beam.visible = SHOW.pool.visible = false;
+}
+function ledShow(k) { // the ribbon boards: blocks in the home colour chasing one place a beat, KABOOM and the team's name between
+  const beat = Math.floor(k * ARENA_BPM / 60), bp = k * ARENA_BPM / 60 - beat;
+  ledMat.emissiveIntensity = (1.0 + (k > ARENA_DROP ? 1.3 : 0.5) * Math.exp(-bp * 5)) * Math.min(3, showBoost());
+  if (beat === SHOW.ledBeat) return;
+  SHOW.ledBeat = beat;
+  const g = ledCanvas.getContext('2d'), c = SHOW.col, dim = `rgb(${c.r * 60 | 0},${c.g * 60 | 0},${c.b * 60 | 0})`, name = teamName(home).toUpperCase();
+  g.fillStyle = '#020306'; g.fillRect(0, 0, 2048, 64);
+  for (let j = 0; j < 16; j++) {
+    const x = j * 128, lit = (j + beat) % 4 === 0, half = (j + beat) % 4 === 1;
+    g.fillStyle = lit ? SHOW.css : half ? `rgb(${c.r * 130 | 0},${c.g * 130 | 0},${c.b * 130 | 0})` : dim; g.fillRect(x + 3, 4, 122, 56);
+    if (j % 4 === 1) { g.font = 'italic 900 40px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = lit || half ? '#020306' : SHOW.css; g.fillText(j % 8 === 1 ? 'KABOOM' : name.slice(0, 9), x + 64, 34); }
+    else { g.fillStyle = lit ? 'rgba(255,255,255,0.55)' : 'rgba(0,0,0,0.35)'; for (let v = 0; v < 3; v++) { g.beginPath(); g.moveTo(x + 22 + v * 30, 12); g.lineTo(x + 40 + v * 30, 32); g.lineTo(x + 22 + v * 30, 52); g.lineTo(x + 32 + v * 30, 52); g.lineTo(x + 50 + v * 30, 32); g.lineTo(x + 32 + v * 30, 12); g.fill(); } }
+  }
+  g.fillStyle = 'rgba(0,0,0,0.25)'; for (let y = 0; y < 64; y += 3) g.fillRect(0, y, 2048, 1);
+  ledTex.needsUpdate = true;
+}
+// the cube's call: TURN ON → TURN ON YOUR → TURN ON YOUR LIGHTS! a beat at a time, in glowing outline letters that glitch
+function callBoard(on, k = 0) {
+  if (!venue.camOver || CUBECAM.on) return;
+  if (!on) { if (SHOW.callFrame >= 0) { SHOW.callFrame = -1; for (const o of venue.camOver) o.visible = false; } return; }
+  const f = Math.floor(k * 24); if (f === SHOW.callFrame) return;
+  SHOW.callFrame = f;
+  const g = venue.overCanvas.getContext('2d'), w = 512, h = 256, bt = (k - IN_SHOW.call) * ARENA_BPM / 60, ph = Math.floor(bt) % 8, bp = bt - Math.floor(bt);
+  g.globalCompositeOperation = 'source-over'; g.shadowBlur = 0; g.fillStyle = '#010207'; g.fillRect(0, 0, w, h);
+  const lines = ph === 0 ? ['TURN ON'] : ph === 1 ? ['TURN ON YOUR'] : ph < 7 ? ['TURN ON YOUR', 'LIGHTS!'] : [];
+  if (!lines.length) { g.fillStyle = SHOW.css; g.globalAlpha = 0.3 * (1 - bp); g.fillRect(0, 0, w, h); g.globalAlpha = 1; }
+  const fresh = ph < 3 && bp < 0.14 && Math.random() < 0.5; // the new word flickers in
+  const draw = (dx, stroke, blur) => {
+    g.strokeStyle = stroke; g.lineWidth = 3.2; g.shadowColor = SHOW.css; g.shadowBlur = blur; g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (lines.length === 1) { g.font = '900 78px "Barlow Condensed", "Arial Narrow", sans-serif'; g.strokeText(lines[0], w / 2 + dx, h / 2); }
+    else { g.font = '900 66px "Barlow Condensed", "Arial Narrow", sans-serif'; g.strokeText(lines[0], w / 2 + dx, h * 0.31); g.font = '900 112px "Barlow Condensed", "Arial Narrow", sans-serif'; g.strokeText(lines[1], w / 2 + dx, h * 0.69); }
+  };
+  if (lines.length && !fresh) {
+    const tint = '#' + SHOW.col.clone().lerp(new THREE.Color(1, 1, 1), 0.55).getHexString();
+    draw(0, SHOW.css, 26); draw(0, tint, 8);
+    if (Math.random() < 0.2) { g.globalCompositeOperation = 'lighter'; g.shadowBlur = 0; draw(-4, 'rgba(255,40,70,0.55)', 0); draw(4, 'rgba(40,210,255,0.55)', 0); g.globalCompositeOperation = 'source-over'; }
+    if (Math.random() < 0.3) for (let n = 0; n < 3; n++) { const y = Math.random() * h, hh = 4 + Math.random() * 16; g.drawImage(venue.overCanvas, 0, y, w, hh, (Math.random() - 0.5) * 34, y, w, hh); }
+  }
+  g.shadowBlur = 0; g.fillStyle = 'rgba(0,0,0,0.22)'; for (let y = 0; y < h; y += 3) g.fillRect(0, y, w, 1); // LED rows
+  venue.overTex.needsUpdate = true; for (const o of venue.camOver) o.visible = true;
+}
+// a team's name and flag (or its colour) projected on its own half, read from the near end
+function projShow(k) {
+  const S = IN_SHOW, t = k >= S.homeProj && k < S.drop ? home : k >= S.away && k < S.six + 0.5 ? away : null;
+  if (!t) { if (SHOW.proj) SHOW.proj.visible = false; return; }
+  if (!SHOW.proj) {
+    const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    SHOW.proj = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 4.3), new THREE.MeshBasicMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+    SHOW.proj.rotation.x = -Math.PI / 2; SHOW.proj.position.y = 0.016; SHOW.proj.renderOrder = 3; SHOW.proj.userData.cv = cv; scene.add(SHOW.proj);
+  }
+  const m = SHOW.proj, t0 = t === home ? S.homeProj : S.away, t1 = t === home ? S.drop : S.six + 0.5;
+  if (SHOW.projFor !== t) {
+    SHOW.projFor = t;
+    const cv = m.userData.cv, g = cv.getContext('2d'), col = showColour(t), css = '#' + col.getHexString(), fl = t.kitFlag && FLAGS[t.kitFlag] ? t.kitFlag : null;
+    g.clearRect(0, 0, 1024, 512); g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 512);
+    g.strokeStyle = css; g.lineWidth = 6; g.shadowColor = css; g.shadowBlur = 24; g.strokeRect(24, 24, 976, 464);
+    if (fl) { g.shadowBlur = 30; FLAGS[fl](g, 362, 70, 300, 200); g.shadowBlur = 0; }
+    else { g.fillStyle = css; g.beginPath(); g.arc(512, 170, 96, 0, Math.PI * 2); g.fill(); }
+    const name = teamName(t).toUpperCase(); let fs = 150; g.font = `900 ${fs}px "Barlow Condensed", "Arial Narrow", sans-serif`;
+    while (g.measureText(name).width > 900 && fs > 60) { fs -= 8; g.font = `900 ${fs}px "Barlow Condensed", "Arial Narrow", sans-serif`; }
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 5; g.shadowBlur = 26; g.strokeText(name, 512, 380); g.shadowBlur = 0; g.fillStyle = 'rgba(255,255,255,0.55)'; g.fillText(name, 512, 380);
+    m.material.map.needsUpdate = true;
+  }
+  const u = k - t0, a = smooth01(u / 0.5) * (1 - smooth01((k - t1 + 0.6) / 0.6)) * (u < 0.9 && Math.random() < 0.12 ? 0.25 : 1);
+  m.position.z = t.side * 4.6; m.visible = a > 0.01; m.material.color.setScalar(a * 1.15 * Math.min(3, showBoost()));
+}
+// the starters (IN_SHOW.st0, gap): a follow spot from the nearest corner can, the number on the floor, the face on the cube
+function spotShow(k, dt) {
+  const S = IN_SHOW, on = k >= S.st0 - 0.05 && k < S.stEnd && inStarters.length;
+  const i = on ? Math.min(inStarters.length - 1, Math.floor(Math.max(0, k - S.st0) / S.gap)) : -1, pl = on ? inStarters[i] : null;
+  SHOW.spotK = clamp(SHOW.spotK + (on ? dt / 0.15 : -dt / 0.4), 0, 1);
+  if (!SHOW.beam) {
+    const geo = new THREE.CylinderGeometry(0.1, 1.15, 1, 28, 1, true); geo.translate(0, -0.5, 0); geo.rotateX(-Math.PI / 2);
+    SHOW.beam = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false }));
+    const pt = canvasTex(128, 128, (g, w, h) => { const r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,255,255,0.9)'); r.addColorStop(0.62, 'rgba(255,255,255,0.75)'); r.addColorStop(0.85, 'rgba(255,255,255,0.2)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, w, h); });
+    SHOW.pool = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), new THREE.MeshBasicMaterial({ map: pt, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    SHOW.pool.rotation.x = -Math.PI / 2; SHOW.pool.position.y = 0.02; SHOW.pool.renderOrder = 4;
+    scene.add(SHOW.beam, SHOW.pool); SHOW.beam.visible = SHOW.pool.visible = false;
+  }
+  if (pl) {
+    const to = pl.pos; if (SHOW.numI < 0 && SHOW.camI < 0 && i === 0 && k < S.st0 + 0.05) SHOW.spotAt.copy(to);
+    SHOW.spotAt.lerp(to, 1 - Math.exp(-14 * dt));
+    let can = SPOT_CANS[0], bd = 1e9; for (const c of SPOT_CANS) { const d = Math.hypot(c[0] - to.x, c[2] - to.z); if (d < bd) { bd = d; can = c; } }
+    SHOW.spot.position.set(...can); SHOW.spot.target.position.copy(SHOW.spotAt).setY(0.9);
+  }
+  const vis = SHOW.spotK > 0.01;
+  SHOW.spot.intensity = 14 * SHOW.spotK; SHOW.beam.visible = SHOW.pool.visible = vis;
+  if (vis) {
+    const from = SHOW.spot.position, at = SHOW.spotAt.clone().setY(0);
+    SHOW.beam.position.copy(from); SHOW.beam.lookAt(at); SHOW.beam.scale.set(1, 1, from.distanceTo(at));
+    SHOW.beam.material.color.setScalar(SHOW.spotK * Math.min(3, showBoost())); SHOW.pool.position.set(at.x, 0.02, at.z); SHOW.pool.material.color.setScalar(0.55 * SHOW.spotK * Math.min(3, showBoost()));
+  }
+  // the number on the floor behind them
+  if (!SHOW.num) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 256; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), new THREE.MeshBasicMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }));
+    m.rotation.x = -Math.PI / 2; m.renderOrder = 5; SHOW.num = new THREE.Group(); SHOW.num.add(m); SHOW.num.userData = { cv, m }; SHOW.num.visible = false; scene.add(SHOW.num);
+  }
+  if (pl && i !== SHOW.numI) {
+    SHOW.numI = i; const { cv, m } = SHOW.num.userData, g = cv.getContext('2d'), n = String(numOf(home, pl.idx));
+    g.clearRect(0, 0, 256, 256); g.fillStyle = '#000'; g.fillRect(0, 0, 256, 256);
+    g.strokeStyle = SHOW.css; g.shadowColor = SHOW.css; g.shadowBlur = 16; g.lineWidth = 7; g.beginPath(); g.arc(128, 128, 112, 0, Math.PI * 2); g.stroke();
+    g.font = '900 150px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ffffff'; g.shadowBlur = 22; g.fillText(n, 128, 136); g.shadowBlur = 0;
+    m.material.map.needsUpdate = true;
+  }
+  SHOW.num.visible = !!pl;
+  if (pl) {
+    const yaw = pl.runOut ? pl.runOut.yaw : pl.yaw, u = (k - S.st0 - i * S.gap);
+    SHOW.num.position.set(pl.pos.x - Math.sin(yaw) * 1.0, 0.022, pl.pos.z - Math.cos(yaw) * 1.0); SHOW.num.rotation.y = yaw + Math.PI; // behind them, read from the near end
+    SHOW.num.userData.m.material.color.setScalar(smooth01(u / 0.3) * 0.9 * Math.min(3, showBoost()));
+  }
+  cubeIntro(!!pl, pl, i);
+}
+const _hd = new V3();
+function cubeIntro(on, pl, i) { // the cube shows the starter's face live (the kiss cam's camera), number and name across the bottom
+  if (!venue.camOver) return;
+  if (!on) { if (SHOW.cam) { SHOW.cam = false; SHOW.camI = -1; venue.screenMat.map = venue.cubeTex; venue.screenMat.needsUpdate = true; for (const o of venue.camOver) o.visible = false; } return; }
+  if (!CUBECAM.rt) { CUBECAM.rt = new THREE.WebGLRenderTarget(512, 256); CUBECAM.rt.texture.colorSpace = THREE.SRGBColorSpace; CUBECAM.cam = new THREE.PerspectiveCamera(24, 2, 0.1, 80); CUBECAM.cam.layers.enable(1); }
+  if (!SHOW.cam) { SHOW.cam = true; venue.screenMat.map = CUBECAM.rt.texture; venue.screenMat.needsUpdate = true; }
+  if (i !== SHOW.camI) {
+    SHOW.camI = i;
+    const g = venue.overCanvas.getContext('2d'), w = 512, h = 256; g.globalCompositeOperation = 'source-over'; g.shadowBlur = 0; g.clearRect(0, 0, w, h);
+    g.fillStyle = SHOW.css; g.fillRect(14, 14, 132, 30); g.fillStyle = SHOW.light ? '#07080c' : '#ffffff'; g.font = '800 24px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('STARTING', 80, 30);
+    g.fillStyle = 'rgba(2,3,8,0.78)'; g.fillRect(0, 174, w, 72); g.fillStyle = SHOW.css; g.fillRect(0, 174, 12, 72);
+    g.textAlign = 'left'; g.fillStyle = SHOW.css; g.font = '900 66px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillText(String(numOf(home, pl.idx)), 26, 212);
+    const nm = spokenName(nameOf(home, pl.idx)).toUpperCase(); let fs = 46; g.font = `800 ${fs}px "Barlow Condensed", "Arial Narrow", sans-serif`; while (g.measureText(nm).width > 330 && fs > 24) { fs -= 4; g.font = `800 ${fs}px "Barlow Condensed", "Arial Narrow", sans-serif`; }
+    g.fillStyle = '#ffffff'; g.fillText(nm, 116, 204); g.fillStyle = '#aab3c5'; g.font = '700 20px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillText(teamName(home).toUpperCase(), 118, 233);
+    venue.overTex.needsUpdate = true; for (const o of venue.camOver) o.visible = true;
+  }
+  const yaw = pl.runOut ? pl.runOut.yaw : pl.yaw, hb = pl.mesh?.rig?.bones?.Head;
+  if (hb) hb.getWorldPosition(_hd); else _hd.copy(pl.pos).setY(1.65);
+  // in front of the face; a front-row player faces the net, so closer (with a wider lens) to stay on this side of it
+  const fz = Math.cos(yaw), d = fz * _hd.z < 0 ? clamp(Math.abs(_hd.z) - 0.2, 0.7, 1.9) : 1.9;
+  CUBECAM.cam.fov = Math.min(46, 24 * 1.9 / d); CUBECAM.cam.updateProjectionMatrix();
+  CUBECAM.cam.position.set(_hd.x + Math.sin(yaw) * d, _hd.y + 0.04, _hd.z + fz * d); CUBECAM.cam.lookAt(_hd.x, _hd.y - 0.14, _hd.z);
 }
 function arenaLife(dt) {
   if (BEACH) { if (TEE.on) TEE.on = false; if (CUBECAM.on) cubeCamStop(); if (MASCOT.obj) MASCOT.obj.mesh.g.visible = false; if (PYRO.fire) pyroStep(dt); return; }
@@ -12223,16 +12459,23 @@ function arenaLife(dt) {
   if (VEND.list.length && !TUT.on && (vendTick++ % 2 === 0 || HIGH)) for (const v of VEND.list) vendorStep(v, HIGH ? dt : dt * 2);
   // the house lights: down as the home team runs out of the tunnel, phone lights up all round, back up for the spiral's end
   const intro = state === 'intro' && !TUT.on, k = now - introT0;
-  if (intro && !inPyro && k > ARENA_DROP) { inPyro = true; pyroFire(0, 'both'); }
+  if (intro && !inPyro && k > ARENA_DROP) { inPyro = true; pyroFire(0, 'co2'); }
+  if (intro && !SHOW.upPyro && k > IN_SHOW.up) { SHOW.upPyro = true; pyroFire(0, 'both'); crowdCheer(1.2); cheer = Math.max(cheer, 0.9); }
+  if (intro && !SHOW.waveCheer && k > 8.1) { SHOW.waveCheer = true; crowdCheer(0.8); cheer = Math.max(cheer, 0.5); } // the phones come on
   if (intro) {
-    const d = 1 - smooth01((k - 16.2) / 2.6);
+    const d = 1 - smooth01((k - IN_SHOW.up) / 2.4);
     LIGHTS.on = d; renderer.toneMappingExposure = expoBase * (1 - 0.68 * d);
   } else if (LIGHTS.on) { LIGHTS.on = 0; renderer.toneMappingExposure = expoBase; }
+  if (!intro && SHOW.on) introShowOff();
+  LIGHTS.w = intro ? k : 99;
   tunnelLit(expoBase / renderer.toneMappingExposure);
   floorShow(intro ? LIGHTS.on : 0, k);
-  const noise = intro && k > ARENA_DROP - 0.05 && k < 15.4;
+  const noise = intro && k > ARENA_DROP - 0.05 && k < IN_SHOW.noise;
+  callBoard(intro && SHOW.on && k >= IN_SHOW.call && !noise && k < ARENA_DROP, k);
   noiseBoard(noise, k);
-  if (noise) { cheer = Math.max(cheer, 0.85); if (k > noiseCheer) { crowdCheer(noiseCheer < 8 ? 1.3 : 0.9); noiseCheer += 3; } }
+  if (noise) { cheer = Math.max(cheer, 0.85); if (k > noiseCheer) { crowdCheer(noiseCheer < ARENA_DROP + 1 ? 1.3 : 0.9); noiseCheer += 3; } }
+  if (intro && SHOW.on) { ledShow(k); projShow(k); spotShow(k, dt); }
+  LIGHTS.pts.material.uniforms.uW.value = LIGHTS.w; LIGHTS.pts.material.uniforms.uT.value = k;
   LIGHTS.pts.visible = LIGHTS.on > 0.02; LIGHTS.pts.material.uniforms.opacity.value = Math.min(1, LIGHTS.on * 1.2); LIGHTS.pts.material.uniforms.uScale.value = renderer.domElement.height * camera.projectionMatrix.elements[5] / 2; LIGHTS.pts.material.uniforms.boost.value = 1.6 * expoBase / renderer.toneMappingExposure;
 }
 function practiceGym() {
@@ -12426,7 +12669,7 @@ function frame(t) {
   if (BEACH && CLOUDS.length) for (const c of CLOUDS) { c.userData.a += rdt * 0.0025; c.position.x = Math.cos(c.userData.a) * c.userData.r; c.position.z = Math.sin(c.userData.a) * c.userData.r; } // clouds drift
   if (NET.want) netTick();
   if (NET_TAGS.length || NET.on) updateNetTags();
-  if (CUBECAM.on) cubeCamRender();
+  if (CUBECAM.on || SHOW.cam) cubeCamRender();
   composer.render();
   if (REELS.mv) mvDraw(); // the match video copies the frame the moment it's drawn (no preserveDrawingBuffer needed)
 }
