@@ -1184,16 +1184,27 @@ const crowdSeats = [];
 const standMat = new THREE.MeshStandardMaterial({ color: 0x10131c, roughness: 0.9 });
 const STAND_SPECS = [];
 // the players' tunnel: from the near TEAM ENTRANCE on the bench side (x0) out under the stand to the locker room door (x1)
-let tunnelDoor = () => {}, dressLockerRoom = () => {};
+let tunnelDoor = () => {}, dressLockerRoom = () => {}, TUNNEL_MATS = [], TUNNEL_LIGHT = null;
 const TUNNEL = { x0: 10.47, x1: 25.2, px: 16.25, z: 15.2, hw: 1.0, h: 2.5, top: 2.75, room: { d: 8, w: 7, h: 3.2 } };
+const CORNER_HALL = 14.6, END_GAP = 9.35;
+function cornerGaps(axis, sign, out) { // the stretches of one row (along the stand) cut away for the corner entrances
+  const g = [], gz0 = TUNNEL.z - TUNNEL.hw - 0.1, gz1 = TUNNEL.z + TUNNEL.hw + 0.1;
+  if (axis === 'x') for (const sz of [-1, 1]) { if (out - 0.475 < (sign > 0 && sz > 0 ? TUNNEL.x1 : CORNER_HALL)) g.push(sz > 0 ? [gz0, gz1] : [-gz1, -gz0]); }
+  else if (sign < 0 && out - 0.475 < gz1) g.push([-99, -END_GAP], [END_GAP, 99]);
+  return g;
+}
 function stand(axis, sign, start, len, rows, c0 = 0, aisles = [], voms = []) {
   STAND_SPECS.push({ axis, sign, start, len, rows, c0, aisles, voms });
   for (let r = 0; r < rows; r++) {
     const out = start + r * 0.95, hgt = 0.6 + r * 0.42;
-    // the players' tunnel (TUNNEL) runs out under the bench-side stand: its rows are cut round it, and the rows over
-    // the hallway's roof are carried across on top of it (the first rows are under the portal)
-    const cut = axis === 'x' && sign > 0 && out - 0.475 < TUNNEL.x1, gz0 = TUNNEL.z - TUNNEL.hw - 0.1, gz1 = TUNNEL.z + TUNNEL.hw + 0.1;
-    const pieces = !cut ? [[c0 - len / 2, c0 + len / 2, 0, hgt]] : [[c0 - len / 2, gz0, 0, hgt], [gz1, c0 + len / 2, 0, hgt], ...(hgt > TUNNEL.top ? [[gz0, gz1, TUNNEL.top, hgt]] : [])];
+    // every TEAM ENTRANCE (the four corners at x ±TUNNEL.x0, z ±TUNNEL.z) runs out under the side stand behind it: the
+    // rows are cut round its hallway and the rows over the roof are carried across on top of it. The players' tunnel
+    // (TUNNEL, near corner on the bench side) runs all the way out to the locker room; the other three are short halls
+    // (CORNER_HALL). The far end stand reaches the far corners, so its first rows stop short of them (END_GAP).
+    const gaps = cornerGaps(axis, sign, out);
+    let pieces = [[c0 - len / 2, c0 + len / 2, 0, hgt]];
+    for (const [g0, g1] of gaps) pieces = pieces.flatMap(([a, b, y0, y1]) => (g1 <= a || g0 >= b ? [[a, b, y0, y1]]
+      : [...(g0 > a ? [[a, g0, y0, y1]] : []), ...(g1 < b ? [[g1, b, y0, y1]] : []), ...(y1 > TUNNEL.top ? [[Math.max(a, g0), Math.min(b, g1), TUNNEL.top, y1]] : [])]));
     for (const [s0, s1, y0, y1] of pieces) {
       const geo = axis === 'x' ? new THREE.BoxGeometry(0.95, y1 - y0, s1 - s0) : new THREE.BoxGeometry(s1 - s0, y1 - y0, 0.95);
       const m = new THREE.Mesh(geo, standMat);
@@ -1202,7 +1213,7 @@ function stand(axis, sign, start, len, rows, c0 = 0, aisles = [], voms = []) {
     }
     for (let s = c0 - len / 2 + 0.35; s < c0 + len / 2 - 0.3; s += 0.55) {
       if (axis === 'x' && Math.abs(Math.abs(s) - 15.2) < 0.7 && r < 4) continue; // aisle down to the corner tunnels
-      if (cut && Math.abs(s - TUNNEL.z) < TUNNEL.hw + 0.15 && hgt <= TUNNEL.top) continue; // the players' tunnel's portal
+      if (hgt <= TUNNEL.top && gaps.some(([g0, g1]) => s > g0 - 0.05 && s < g1 + 0.05)) continue; // a corner entrance's portal
       if (aisles.some((a) => Math.abs(s - a) < 0.55)) continue;                          // stairs up through the section
       if (r >= 5 && r <= 8 && voms.some((a) => Math.abs(s - a) < 1.45)) continue;        // an entry tunnel into the stand
       const filled = Math.random() > 0.08;
@@ -1269,7 +1280,7 @@ stand('z', -1, 14.5, 22, 14, 0, END_AISLES); stand('z', 1, 19.0, 22, 11, 0, END_
       plane(sp, 0.62, 0.23, o5 - 0.52, top - 0.22, a, exitMat);
     }
     // the front rail: glass panels on posts with a steel cap, broken where the corner tunnels come out
-    const o0 = outOf(sp, 0) - 0.47, lo = sp.c0 - sp.len / 2, hi = sp.c0 + sp.len / 2;
+    const o0 = outOf(sp, 0) - 0.47, endCut = sp.axis === 'z' && sp.sign < 0, lo = endCut ? -END_GAP : sp.c0 - sp.len / 2, hi = endCut ? END_GAP : sp.c0 + sp.len / 2;
     const cuts = sp.axis === 'x' ? [-15.2, 15.2] : [];
     let segs = [[lo, hi]];
     for (const c of cuts) segs = segs.flatMap(([a, b]) => (c - 1.0 > a && c + 1.0 < b ? [[a, c - 1.0], [c + 1.0, b]] : [[a, b]]));
@@ -1447,7 +1458,7 @@ const LIGHTS = { on: 0, n: 0 };
   // a point shader sized in metres from the canvas height (like the fireworks): PointsMaterial came out a pixel or two
   // through the composer's render target
   LIGHTS.pts = new THREE.Points(geo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { map: { value: dot }, uScale: { value: 400 }, opacity: { value: 0 }, boost: { value: 1 } },
-    vertexShader: 'uniform float uScale; varying float vA; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); float px = uScale * 0.8 / -mv.z; vA = clamp(px / 2.0, 0.0, 1.0); gl_PointSize = max(px, 2.0); gl_Position = projectionMatrix * mv; }',
+    vertexShader: 'uniform float uScale; varying float vA; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); float px = uScale * 0.8 / -mv.z; vA = clamp(px / 2.0, 0.0, 1.0); gl_PointSize = clamp(px, 2.0, 16.0); gl_Position = projectionMatrix * mv; }',
     fragmentShader: 'uniform sampler2D map; uniform float opacity; uniform float boost; varying float vA; void main() { vec4 t = texture2D(map, gl_PointCoord); gl_FragColor = vec4(vec3(1.5, 1.4, 1.2) * boost * t.rgb, t.a * opacity * vA); }' })); // boost: the output pass tone-maps everything, house lights down included
   LIGHTS.pts.frustumCulled = false; LIGHTS.pts.visible = false; LIGHTS.pts.layers.set(1); LIGHTS.pos = pos; scene.add(LIGHTS.pts); CROWD_PROPS.push(LIGHTS.pts);
 }
@@ -4385,9 +4396,34 @@ const champPoleMat = new THREE.MeshStandardMaterial({ color: 0xd9dde2, roughness
   wall(62, -24.6, 1.5, Math.PI / 2, 3); wall(62, 24.6, 1.5, -Math.PI / 2, 3); wall(50, 0, -28.2, 0, 2.5); wall(50, 0, 30.9, Math.PI, 2.5);
   // tunnels at court level where the aisles come down to the corners: a dark mouth, a lit frame and an exit sign
   const tunnelSign = canvasTex(256, 64, (g, w, h) => { g.fillStyle = '#0a0d14'; g.fillRect(0, 0, w, h); g.font = '800 34px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#1fd1a5'; g.fillText('TEAM ENTRANCE', w / 2, h / 2 + 2); });
+  // the other three entrances: a short lit hallway back under the stand (cut round it in stand(), CORNER_HALL) to a
+  // pair of doors, under a concrete portal like the players' tunnel's. Inward-facing planes with the light painted on.
+  const hallLen = CORNER_HALL + 0.65 - 10.47, hallT = canvasTex(256, 64, (g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, '#454b58'); gr.addColorStop(1, '#14161c'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(0, h * 0.64, w, h * 0.36); g.fillStyle = KABOOM_ORANGE; g.fillRect(0, h * 0.62, w, 3);
+    for (const x of [0.25, 0.7]) { const pool = g.createRadialGradient(w * x, 0, 2, w * x, 0, h); pool.addColorStop(0, 'rgba(255,240,215,0.35)'); pool.addColorStop(1, 'rgba(255,240,215,0)'); g.fillStyle = pool; g.fillRect(0, 0, w, h); }
+  });
+  const hallFloorT = canvasTex(64, 256, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#2a2d34'); gr.addColorStop(1, '#0e1014'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+  const hallDoorT = canvasTex(128, 128, (g, w, h) => {
+    g.fillStyle = '#16181e'; g.fillRect(0, 0, w, h); g.fillStyle = '#5a6070'; g.fillRect(w * 0.2, h * 0.12, w * 0.6, h * 0.88); g.fillStyle = '#3a3f4a'; g.fillRect(w * 0.22, h * 0.15, w * 0.27, h * 0.85); g.fillRect(w * 0.51, h * 0.15, w * 0.27, h * 0.85);
+    g.fillStyle = '#c9ccd2'; g.fillRect(w * 0.45, h * 0.55, 3, 10); g.fillRect(w * 0.53, h * 0.55, 3, 10); g.fillStyle = '#5dff9a'; g.fillRect(w * 0.4, h * 0.02, w * 0.2, h * 0.07);
+  });
+  const hallConc = new THREE.MeshStandardMaterial({ color: 0x1a1d24, roughness: 0.95 });
+  function cornerHall(t, sx, sz) {
+    const L = hallLen, W = 1.9, H = 2.4, side = THREE.DoubleSide;
+    const pl = (w, h, map, x, y, z, ry, rx = 0) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, side })); m.position.set(x, y, z); m.rotation.set(rx, ry, 0, 'YXZ'); t.add(m); return m; };
+    pl(L, H, hallT, -W / 2, H / 2, -L / 2, Math.PI / 2); pl(L, H, hallT, W / 2, H / 2, -L / 2, -Math.PI / 2);
+    pl(W, L, hallFloorT, 0, 0.004, -L / 2, 0, -Math.PI / 2); pl(W, L, hallFloorT, 0, H, -L / 2, 0, Math.PI / 2).material.color.setScalar(0.5);
+    pl(W, H, hallDoorT, 0, H / 2, -L + 0.01, 0);
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.16, L * 0.8), new THREE.MeshBasicMaterial({ color: 0xfff0d8 })); strip.position.set(0, H - 0.01, -L / 2); strip.rotation.x = Math.PI / 2; t.add(strip);
+    // the portal: two cheeks along the hallway and a slab over it, in world coordinates
+    const x0 = sx * 10.47, x1 = sx * (10.47 + L), cx = (x0 + x1) / 2, z0 = sz * TUNNEL.z;
+    for (const s of [-1, 1]) { const c = new THREE.Mesh(new THREE.BoxGeometry(L, TUNNEL.top, 0.2), hallConc); c.position.set(cx, TUNNEL.top / 2, z0 + s * (W / 2 + 0.12)); scene.add(c); }
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(L, TUNNEL.top - H, W + 0.44), hallConc); slab.position.set(cx, (TUNNEL.top + H) / 2, z0); scene.add(slab);
+  }
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     const t = new THREE.Group(); t.position.set(sx * 10.47, 0, sz * 15.2); t.rotation.y = sx > 0 ? -Math.PI / 2 : Math.PI / 2;
-    if (!(sx > 0 && sz > 0)) { const mouth = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.1), new THREE.MeshBasicMaterial({ color: 0x020203 })); mouth.position.y = 1.05; t.add(mouth); } // (the near one on the bench side is the real players' tunnel)
+    if (!(sx > 0 && sz > 0)) cornerHall(t, sx, sz); // (the near one on the bench side is the real players' tunnel)
     const frameM = new THREE.MeshStandardMaterial({ color: 0x22262f, emissive: 0x1fd1a5, emissiveIntensity: 0.25, roughness: 0.5 });
     for (const [w, h, x, y] of [[0.1, 2.2, -0.8, 1.1], [0.1, 2.2, 0.8, 1.1], [1.7, 0.12, 0, 2.16]]) { const f = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.08), frameM); f.position.set(x, y, 0.02); t.add(f); }
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.35), new THREE.MeshBasicMaterial({ map: tunnelSign, toneMapped: false })); sign.position.set(0, 2.45, 0.05); t.add(sign);
@@ -4397,6 +4433,7 @@ const champPoleMat = new THREE.MeshStandardMaterial({ color: 0xd9dde2, roughness
   // stand()), a concrete portal covers its first rows, and inside runs a lit hallway out under the stand to the home
   // locker room beyond the wall. Only the indoor intro's drone goes in there (startIndoorIntro); every surface faces
   // inward, so from the court it's the same dark mouth it always was.
+  const tn0 = scene.children.length;
   {
     const T = TUNNEL, z0 = T.z, L = T.x1 - T.x0;
     const basic = (map, o = {}) => new THREE.MeshBasicMaterial({ map, ...o });
@@ -4690,6 +4727,12 @@ const champPoleMat = new THREE.MeshStandardMaterial({ color: 0xd9dde2, roughness
       scene.add(hinge); leaves.push([hinge, s]);
     }
     tunnelDoor = (open) => { for (const [h, s] of leaves) h.rotation.y = s * (Math.PI / 2) * smooth01(open) * 0.96; };
+  }
+  { // lights down for the intro (arenaLife lowers the exposure): the tunnel and locker room keep their brightness —
+    // their painted (unlit) surfaces are scaled back up by TUNNEL_MATS and the people in there get TUNNEL_LIGHT
+    const seen = new Set();
+    for (const o of scene.children.slice(tn0)) o.traverse((m) => { for (const mt of m.material ? [].concat(m.material) : []) if (!seen.has(mt) && mt.color && (mt.isMeshBasicMaterial || mt.isSpriteMaterial)) { seen.add(mt); TUNNEL_MATS.push([mt, mt.color.clone()]); } });
+    TUNNEL_LIGHT = new THREE.PointLight(0xfff0dc, 0, 15, 1.4); TUNNEL_LIGHT.position.set(24.5, 2.4, TUNNEL.z); scene.add(TUNNEL_LIGHT);
   }
   // championship banners hanging from the rafters along the far wall
   const bannerTex = (title, year, col) => canvasTex(256, 512, (g, w, h) => {
@@ -7691,7 +7734,7 @@ function startIndoorIntro() {
   state = 'intro'; introT0 = now; introPhase = -1; introList = []; inCheered = inCalled = false; inSaid = 0;
   ball.pos.set(0, -2, 0);
   inCurve = new THREE.CatmullRomCurve3(IN_KEYS.map(([, x, y, dz]) => new V3(x, y, TUNNEL.z + dz)), false, 'centripetal');
-  tunnelDoor(0);
+  tunnelDoor(0); arenaMusicStart(); noiseFlashes = 0;
   try { dressLockerRoom(); setupLockerPeople(); } catch (e) { console.warn(e); }
   // the line-up in the hallway: the server last out, so they have the furthest to go
   const order = [...home.players].sort((a, b) => (a === server) - (b === server) || Math.abs(a.pos.z) - Math.abs(b.pos.z));
@@ -7721,7 +7764,7 @@ function runLook() { // the middle of the home team, for the drone's look as it 
 function endIndoorIntro() {
   for (const pl of home.players) if (pl.runOut) { pl.pos.copy(pl.runOut.spot); pl.yaw = pl.runOut.yaw; pl.vel.set(0, 0, 0); pl.runOut = null; }
   if (inSaid && now - introT0 < IN_INTRO.end - 0.1 && 'speechSynthesis' in window) try { speechSynthesis.cancel(); } catch {} // skipped: the PA stops too
-  tunnelDoor(0); LIGHTS.on = 0; renderer.toneMappingExposure = expoBase;
+  tunnelDoor(0); LIGHTS.on = 0; renderer.toneMappingExposure = expoBase; arenaMusicStop(); noiseBoard(false);
   callout('Game on', 'c-gold', `First to ${MATCH[settings.match].points}`);
   startServe();
 }
@@ -11149,6 +11192,74 @@ function musicStep(i, t, s16) {
     for (const [at, n, len] of line) if (at === ph) { const f = mtof(sec === 3 ? n - 12 : n); marimba(b, t, f, 1, len); marimba(m.echo, t, f, 0.6, len); }
   }
 }
+// ---- the arena's walk-out track (ARENA_MUSIC): a 128 BPM four-on-the-floor build under the indoor intro (IN_INTRO).
+// It starts on the intro's first frame, muffled and quiet in the locker room (a low-passed bus, as through the walls),
+// opens up and gets louder down the tunnel, and drops on beat 16 (7.5 s) as the drone comes out of the mouth: kick,
+// pumping saw bass, claps, open hats, chord stabs, a crash and a boom. It ducks under the PA (`speaking`) and fades out
+// when the intro ends or is skipped. Synthesised on the step grid like the beach loop, from intro time (`ARENA.t0`).
+const ARENA_BPM = 128, ARENA_DROP = 16 * 60 / ARENA_BPM; // the drop: bar 5, 7.5 s in
+const ARENA_CH = [[41, 44, 48], [37, 41, 44], [44, 48, 51], [39, 43, 46]]; // Fm Db Ab Eb
+let ARENA = null;
+function arenaMusicStart() {
+  if (!actx || !audible()) return;
+  arenaMusicStop(true);
+  const bus = actx.createGain(), lp = actx.createBiquadFilter(), duck = actx.createGain();
+  bus.gain.value = 0.0001; lp.type = 'lowpass'; lp.frequency.value = 380; lp.Q.value = 0.9;
+  duck.connect(bus); bus.connect(lp).connect(BUS ? BUS.music : master);
+  ARENA = { bus, lp, duck, t0: actx.currentTime + 0.05, step: 0, off: 0 };
+}
+function arenaMusicStop(now_) {
+  if (!ARENA) return;
+  const a = ARENA, t = actx.currentTime;
+  if (now_) { try { a.bus.disconnect(); } catch {} ARENA = null; return; }
+  if (a.off) return;
+  a.off = t; a.bus.gain.cancelScheduledValues(t); a.bus.gain.setTargetAtTime(0.0001, t, 0.7);
+  setTimeout(() => { if (ARENA === a) { try { a.bus.disconnect(); } catch {} ARENA = null; } }, 4000);
+}
+function arenaMusicTick() {
+  if (!ARENA) return;
+  const a = ARENA, t = actx.currentTime, k = t - a.t0;
+  if (!audible() || (state !== 'intro' && !a.off)) { arenaMusicStop(); return; }
+  if (paused) { a.bus.gain.setTargetAtTime(0.0001, t, 0.1); return; }
+  if (!a.off) {
+    const open = smooth01((k - 3.6) / (ARENA_DROP - 3.6)), drop = k >= ARENA_DROP - 0.02;
+    const g = drop ? (speaking ? 0.17 : 0.3) : lerp(0.07, 0.2, open);
+    a.bus.gain.setTargetAtTime(g, t, drop ? 0.08 : 0.4);
+    a.lp.frequency.setTargetAtTime(drop ? 16000 : lerp(380, 2400, open * open), t, drop ? 0.02 : 0.3);
+  }
+  const s16 = 60 / ARENA_BPM / 4;
+  if (a.t0 + a.step * s16 < t) a.step = Math.ceil((t - a.t0) / s16); // after a stall: pick up from now
+  while (a.t0 + a.step * s16 < t + 0.15 && !a.off) { arenaStep(a.step, a.t0 + a.step * s16, s16); a.step++; }
+}
+function arenaStep(i, t, s16) {
+  const a = ARENA, b = a.bus, d = a.duck, s = i % 16, bar = (i / 16) | 0, ch = ARENA_CH[bar % 4], built = bar >= 4;
+  const roll = bar === 3; // the bar before the drop: the kick drops out for its second half, a snare roll climbs
+  if (s % 4 === 0 && !(roll && s >= 8)) { // kick, and the pump
+    tone(b, t, { f0: 160, f1: 42, glide: 0.09, peak: built ? 0.75 : 0.6, a: 0.001, d: 0.3 });
+    burst(b, t, { f: 3800, q: 1, peak: 0.06, a: 0.0005, d: 0.008 });
+    d.gain.cancelScheduledValues(t); d.gain.setValueAtTime(0.2, t); d.gain.linearRampToValueAtTime(1, t + s16 * 3);
+  }
+  if (i === 64) { // the drop: a crash and a boom
+    burst(b, t, { type: 'highpass', f: 4500, q: 0.4, peak: 0.22, a: 0.002, d: 1.6 });
+    tone(b, t, { f0: 90, f1: 30, glide: 0.6, peak: 0.6, a: 0.002, d: 1.1 });
+  }
+  if (s % 4 === 2) { // the off-beat saw bass that pumps
+    const n = ch[0] - 12;
+    tone(d, t, { type: 'sawtooth', f0: mtof(n), peak: built ? 0.16 : 0.1, a: 0.005, d: s16 * 1.7 });
+    tone(d, t, { type: 'sine', f0: mtof(n - 12), peak: built ? 0.3 : 0.18, a: 0.005, d: s16 * 1.8 });
+  }
+  if (bar >= 1 && s % 2 === 0) burst(b, t, { type: 'highpass', f: 8000, q: 0.6, peak: s % 4 === 2 ? 0.06 : 0.035, d: built && s % 4 === 2 ? 0.14 : 0.03 }); // hats, open after the drop
+  if ((bar >= 2 || built) && (s === 4 || s === 12) && !roll) { burst(b, t, { type: 'bandpass', f: 1500, q: 0.7, peak: 0.16, d: 0.12 }); burst(b, t + 0.012, { f: 2500, q: 1.2, peak: 0.06, d: 0.06 }); }
+  if (roll) { // the roll: eighths, then sixteenths, then thirty-seconds, louder and higher
+    const hits = s < 8 ? (s % 2 ? [] : [0]) : s < 12 ? [0] : [0, 0.5];
+    for (const h of hits) burst(b, t + h * s16, { type: 'bandpass', f: 1200 + s * 90, q: 0.8, peak: 0.05 + s * 0.008, d: 0.07 });
+  }
+  if (built && [0, 3, 6, 10].includes(s)) for (const n of ch) { // chord stabs, an octave up, on the pump
+    tone(d, t, { type: 'square', f0: mtof(n + 12), peak: 0.022, a: 0.002, d: s16 * 1.3 });
+    tone(d, t, { type: 'sawtooth', f0: mtof(n + 24), peak: 0.014, a: 0.002, d: s16 * 1.1 });
+  }
+  if (!built && s === 0 && bar % 2 === 0) musicPad(d, t, ch.map((n) => n + 12), s16 * 32); // the build sits on a pad
+}
 // ---- the voices (VOX): recorded announcers instead of the device's speech. Kokoro (an open-source neural voice,
 // Apache-2.0) recorded every fixed line once — the arena PA (`pa`, am_michael), the beach DJ (`dj`, am_puck) and the
 // TV commentary booth's play-by-play (`pbp`, am_fenrir) and analyst (`col`, bm_george) — into one sprite per voice:
@@ -11331,6 +11442,7 @@ function audioTick(dt) {
   const rally = state === 'rally' ? clamp(0.18 + 0.075 * highlight.crossings + (ball.v0.length() > 15 ? 0.12 : 0), 0, highlight.crossings >= 8 ? 1 : 0.85) : 0;
   rallyClaps(on && !TUT.on);
   chantTick(on);
+  arenaMusicTick();
   const home_ = !BEACH && !demo && !TUT.on ? Math.max(0, momo) : 0; // the home crowd rides a home run (MOMO)
   const target = !on ? 0 : state === 'serve' ? 0.05 + (servingTeam === 1 ? MOMO.crowd * home_ : 0) : state === 'rally' ? rally : state === 'dead' ? 0.35 + 0.25 * home_ : 0.15;
   crowdEx += (target - crowdEx) * (1 - Math.exp(-dt * (target > crowdEx ? 1.4 : 0.5)));
@@ -11677,16 +11789,81 @@ function vendorStep(v, dt) {
   v.tray.position.copy(g.position).addScaledVector(fw, 0.36).add(new V3(0, 1.0, 0)); v.tray.rotation.set(0, v.yaw, 0);
 }
 let vendTick = 0;
+// ---- the intro's show (arenaLife): house lights down from the first frame, phone lights all round (LIGHTS), a light
+// show on the floor (FLOOR_SHOW) on the walk-out track's beat (ARENA_BPM) — slow sweeping beams in the build, then
+// beat rings, spinning spokes and chasing spots after the drop — and the video cube flashing MAKE SOME NOISE! (on the
+// cube-cam overlay planes) while the crowd cheers. The tunnel keeps its own brightness (tunnelLit).
+let tunnelComp = 1, noiseFlashes = 0, noiseCheer = 0, noiseFrame = -1;
+function tunnelLit(c) {
+  if (Math.abs(c - tunnelComp) < 0.004) return;
+  tunnelComp = c;
+  for (const [m, base] of TUNNEL_MATS) m.color.copy(base).multiplyScalar(c);
+  if (TUNNEL_LIGHT) TUNNEL_LIGHT.intensity = 22 * (c - 1);
+}
+const FLOOR_SHOW = { mesh: null };
+function floorShow(on, k) {
+  if (!FLOOR_SHOW.mesh) {
+    if (on <= 0) return;
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { uT: { value: 0 }, uB: { value: 0 }, uOn: { value: 0 }, uDrop: { value: 0 }, uBoost: { value: 1 } },
+      vertexShader: 'varying vec2 vP; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }',
+      fragmentShader: `uniform float uT, uB, uOn, uDrop, uBoost; varying vec2 vP;
+        vec3 hue(float h){ return clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0); }
+        void main(){
+          float r = length(vP), a = atan(vP.y, vP.x), bp = fract(uB), bar = floor(uB / 4.0);
+          vec3 c1 = hue(fract(bar * 0.17 + 0.05)), c2 = hue(fract(bar * 0.17 + 0.55));
+          float beams = pow(max(0.0, cos(a * 3.0 - uT * 0.8)), 26.0) * smoothstep(17.0, 1.0, r);
+          float ring = exp(-pow(r - bp * 17.0, 2.0) * 0.6) * (1.0 - bp * 0.7);
+          float spokes = pow(max(0.0, cos(a * 6.0 + uT * 2.4)), 36.0) * smoothstep(16.0, 1.5, r);
+          vec3 col = mix(vec3(0.55, 0.65, 1.0) * beams, c1 * ring + c2 * spokes * 0.8, uDrop);
+          for (int i = 0; i < 4; i++) { float fi = float(i);
+            vec2 c = vec2(sin(uT * 0.7 + fi * 1.571) * 5.5, cos(uT * 0.53 + fi * 1.571) * 9.0);
+            col += hue(fract(fi * 0.25 + uT * 0.04)) * smoothstep(1.7, 1.15, length(vP - c)) * (0.25 + 0.4 * uDrop); }
+          float edge = smoothstep(17.5, 12.0, abs(vP.y)) * smoothstep(13.5, 9.0, abs(vP.x));
+          gl_FragColor = vec4(col * (0.7 + 0.5 * (1.0 - bp) * uDrop) * uOn * uBoost * edge * 0.6, 1.0);
+        }`,
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(27, 35), mat); m.rotation.x = -Math.PI / 2; m.position.y = 0.012; m.renderOrder = 2; m.frustumCulled = false;
+    scene.add(m); FLOOR_SHOW.mesh = m;
+  }
+  const m = FLOOR_SHOW.mesh, u = m.material.uniforms;
+  m.visible = on > 0.01 && !BEACH;
+  if (!m.visible) return;
+  u.uT.value = k; u.uB.value = Math.max(0, k * ARENA_BPM / 60); u.uOn.value = on; u.uDrop.value = smooth01((k - ARENA_DROP + 0.05) / 0.15);
+  u.uBoost.value = expoBase / renderer.toneMappingExposure;
+}
+function noiseBoard(on, k = 0) {
+  if (!venue.camOver || CUBECAM.on) return;
+  if (!on) { if (noiseFrame >= 0) { noiseFrame = -1; for (const o of venue.camOver) o.visible = false; } return; }
+  if (noiseFrame < 0) noiseCheer = ARENA_DROP;
+  const f = Math.floor(k * ARENA_BPM / 60) % 2; // flips on every beat
+  if (f === noiseFrame) return;
+  noiseFrame = f; noiseFlashes++;
+  const g = venue.overCanvas.getContext('2d'), w = 512, h = 256, hot = f === 0;
+  g.fillStyle = hot ? KABOOM_ORANGE : '#07080c'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = hot ? '#fff' : KABOOM_ORANGE; g.lineWidth = 8; g.strokeRect(10, 10, w - 20, h - 20);
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = hot ? '#fff' : KABOOM_ORANGE;
+  g.font = '900 64px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillText('MAKE SOME', w / 2, h * 0.36);
+  g.font = '900 96px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillText('NOISE!', w / 2, h * 0.7);
+  venue.overTex.needsUpdate = true; for (const o of venue.camOver) o.visible = true;
+}
 function arenaLife(dt) {
   if (BEACH) { if (TEE.on) TEE.on = false; if (CUBECAM.on) cubeCamStop(); return; }
   teeStep(dt); cubeCamStep();
   if (!VEND.built && benchPeople.length && !TUT.on) vendorsBuild();
   if (VEND.list.length && !TUT.on && (vendTick++ % 2 === 0 || HIGH)) for (const v of VEND.list) vendorStep(v, HIGH ? dt : dt * 2);
   // the house lights: down as the home team runs out of the tunnel, phone lights up all round, back up for the spiral's end
-  if (state === 'intro' && !TUT.on) {
-    const k = now - introT0, d = smooth01((k - 7.3) / 0.9) * (1 - smooth01((k - 14.5) / 2.2));
-    LIGHTS.on = d; renderer.toneMappingExposure = expoBase * (1 - 0.6 * d);
+  const intro = state === 'intro' && !TUT.on, k = now - introT0;
+  if (intro) {
+    const d = 1 - smooth01((k - 16.2) / 2.6);
+    LIGHTS.on = d; renderer.toneMappingExposure = expoBase * (1 - 0.68 * d);
   } else if (LIGHTS.on) { LIGHTS.on = 0; renderer.toneMappingExposure = expoBase; }
+  tunnelLit(expoBase / renderer.toneMappingExposure);
+  floorShow(intro ? LIGHTS.on : 0, k);
+  const noise = intro && k > ARENA_DROP - 0.05 && k < 15.4;
+  noiseBoard(noise, k);
+  if (noise) { cheer = Math.max(cheer, 0.85); if (k > noiseCheer) { crowdCheer(noiseCheer < 8 ? 1.3 : 0.9); noiseCheer += 3; } }
   LIGHTS.pts.visible = LIGHTS.on > 0.02; LIGHTS.pts.material.uniforms.opacity.value = Math.min(1, LIGHTS.on * 1.2); LIGHTS.pts.material.uniforms.uScale.value = renderer.domElement.height * camera.projectionMatrix.elements[5] / 2; LIGHTS.pts.material.uniforms.boost.value = 1.6 * expoBase / renderer.toneMappingExposure;
 }
 function practiceGym() {
