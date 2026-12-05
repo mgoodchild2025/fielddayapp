@@ -1199,6 +1199,7 @@ const REF_STAND = new V3(-6.15, 0, 0);
 
 for (const o of scene.children.slice(_bothFrom)) o.userData.both = true; // used on the sand court too
 // ------------------------------------------------------------------ arena bowl: seats, seated crowd, LED boards, light rig
+let STEP_NOSE = null; // the aisle steps' lit edges (their material), pulsed by the arena lights (arenaLights)
 const crowdSeats = [];
 const standMat = new THREE.MeshStandardMaterial({ color: 0x10131c, roughness: 0.9 });
 const STAND_SPECS = [];
@@ -1249,7 +1250,7 @@ stand('z', -1, 14.5, 22, 14, 0, END_AISLES); stand('z', 1, 19.0, 22, 11, 0, END_
 // a glass rail along the front row with section numbers below it. All static: freezeStatics merges it into a few draw calls.
 {
   const stepMat = new THREE.MeshStandardMaterial({ color: 0x1c212b, roughness: 0.85 });
-  const noseMat = new THREE.MeshStandardMaterial({ color: 0x3a3320, emissive: 0xd9a92e, emissiveIntensity: 0.55, roughness: 0.6 });
+  const noseMat = new THREE.MeshStandardMaterial({ color: 0x3a3320, emissive: 0xd9a92e, emissiveIntensity: 0.55, roughness: 0.6 }); STEP_NOSE = noseMat;
   const steel = new THREE.MeshStandardMaterial({ color: 0x9aa3b0, roughness: 0.35, metalness: 0.8 });
   const concrete = new THREE.MeshStandardMaterial({ color: 0x1a1d24, roughness: 0.95 });
   const glass = new THREE.MeshStandardMaterial({ color: 0xa9c4dc, transparent: true, opacity: 0.14, roughness: 0.05, metalness: 0.3, depthWrite: false, side: THREE.DoubleSide });
@@ -4839,7 +4840,8 @@ const venue = {};
   const screenMat = new THREE.MeshBasicMaterial({ map: cubeTex, toneMapped: false });
   for (let k = 0; k < 4; k++) { const sc = new THREE.Mesh(new THREE.PlaneGeometry(4.3, 2.15), screenMat); const a = k * Math.PI / 2; sc.position.set(Math.sin(a) * 2.31, 0, Math.cos(a) * 2.31); sc.rotation.y = a; cube.add(sc); }
   const trim = new THREE.MeshStandardMaterial({ color: 0x0a0d14, emissive: 0x1fd1a5, emissiveIntensity: 0.6 });
-  for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2, e = new THREE.Mesh(new THREE.BoxGeometry(4.7, 0.14, 0.08), trim); e.position.set(Math.sin(a) * 2.36, -1.36, Math.cos(a) * 2.36); e.rotation.y = a; cube.add(e); } // LED trim round the bottom edge
+  venue.cubeTrim = [];
+  for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2, e = new THREE.Mesh(new THREE.BoxGeometry(4.7, 0.14, 0.08), trim); e.position.set(Math.sin(a) * 2.36, -1.36, Math.cos(a) * 2.36); e.rotation.y = a; cube.add(e); venue.cubeTrim.push(e); } // LED trim round the bottom edge (the arena lights' rings replace it: arenaLights)
   for (const [dx, dz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 7, 4), steel); c.position.set(dx, 4.8, dz); cube.add(c); }
   scene.add(cube); venue.drawCube(0, 0, 'Set 1');
   // the kiss cam / dance cam (CUBECAM): the screens show a live camera on two fans, with a frame drawn over them
@@ -7759,7 +7761,7 @@ function updateIntro() {
 // rafters and down in a spiral to rest behind the first server, exactly where the serve shot picks up. The server is
 // placed first (startServe, with the whistle and the AI's serve held back), so the drone knows where to land. Not in
 // lessons or online; a tap skips it.
-const IN_INTRO = { end: 30, spiral: 9.6, hold: 0.7, cube: new V3(0, 14.2, 0), lockerLook: [29.6, 1.3, -3.3] };
+const IN_INTRO = { end: 32.6, spiral: 9.6, hold: 0.7, cube: new V3(0, 14.2, 0), lockerLook: [29.6, 1.3, -3.3] };
 // [time, x, height, z from the tunnel's line] through the locker room, the door (x1), the hallway and the mouth (x0)
 const IN_KEYS = [[0, 31.8, 1.75, 2.2], [1.6, 29.6, 1.55, 1.0], [3.0, 27.3, 1.45, 0.15], [3.9, 25.2, 1.45, 0], [5.6, 18.4, 1.5, 0],
   [7.1, 12.6, 1.6, 0], [7.7, 10.2, 1.8, -0.1], [8.6, 8.1, 3.2, -1.3], [9.6, 6.0, 6.5, -3.7]];
@@ -7770,7 +7772,7 @@ let inCurve = null, inCheered = false, inCalled = false, inBooed = false, inSaid
 // cuts to the drone circling the court (droneOrbit) with MAKE SOME NOISE! and CO₂; the visitors come out to boos on the sting bar; then each home
 // starter is called under a white follow spot with their face on the cube and their number on the floor (st0, gap); the
 // house lights come up with pyro (up) and the drone lands on the serve shot. Times in intro seconds.
-const IN_SHOW = { call: 5.6, fan0: 8.6, fan1: 11.25, drop: 11.25, noise: 13.1, away: 13.2, six: 15.0, st0: 16.9, gap: 1.8, homeProj: 4.9 };
+const IN_SHOW = { call: 5.6, fan0: 8.6, fan1: 11.25, drop: 11.25, noise: 13.1, away: 13.2, six: 17.4, st0: 19.9, gap: 1.8, homeProj: 4.9 }; // (six: a breath after the visitors' call)
 IN_SHOW.stEnd = IN_SHOW.st0 + 6 * IN_SHOW.gap; IN_SHOW.up = IN_SHOW.stEnd - 0.4;
 let inFan = null, inStarters = [], inSpotI = -1;
 // The home team runs out of the tunnel ahead of the drone (RUN_OUT): they wait in the hallway in two files facing the
@@ -7898,7 +7900,7 @@ function updateIndoorIntro() {
   // the PA over the intro: welcome, the home team out of the tunnel, the visitors, then the home six by name
   const line = [[0.5, () => (leagueKO() ? `Welcome to the KABOOM League ${leagueKO() === 'final' ? 'final' : 'semi-final'}!` : `Ladies and gentlemen, welcome to the KABOOM Arena!`), () => [leagueKO() ? `league.${leagueKO()}` : 'intro.welcome']], [IN_HOME_AT, () => `And now, please welcome, your ${teamCall(home)}!`, () => ['intro.home', voxTeam('pa', home)]],
     [IN_SHOW.away, () => `Visiting today, ${teamCall(away)}.`, () => ['intro.away', voxTeam('pa', away)]],
-    [IN_SHOW.six, () => `Starting for ${teamCall(home)}:`, () => ['intro.six', voxTeam('pa', home)]],
+    [IN_SHOW.six, () => `Your starting lineup for ${teamCall(home)}:`, () => ['intro.lineup', voxTeam('pa', home)]],
     // then each starter on their own, as the spot finds them
     ...inStarters.map((p, i) => [IN_SHOW.st0 + i * IN_SHOW.gap + 0.15, () => `${numOf(home, p.idx)}, ${spokenName(nameOf(home, p.idx)).replace(/\.$/, '')}.`, () => voxWho('pa', p)])];
   if (inSaid < line.length && k >= line[inSaid][0]) { paSay(line[inSaid][1](), true, line[inSaid][2]()); inSaid++; }
@@ -11132,6 +11134,7 @@ function crowdCheer(level = 1) {
 function sfxCheer(level) { crowdCheer(level); }
 // after a point: the home crowd's reaction (most of the building is for the home side)
 function crowdPoint(winner, reason) {
+  try { alPoint(winner, reason); } catch {}
   const big = ['ace', 'stuff', 'kill'].includes(reason) || highlight.crossings >= 5;
   if (!BEACH && !TUT.on) crowdFlashes(big ? 9 : winner === 0 ? 3 : 1); // the cameras go off
   if (!audible()) return;
@@ -11385,7 +11388,7 @@ function arenaStep(i, t, s16) {
 const VOX = {}, VOX_MAP = {};
 // bump with every re-rendered sprite (and in rally-point-sw.js): a sprite's map and its audio must never come from two
 // different renders, and the sounds are cached for a day
-const VOX_VER = '2';
+const VOX_VER = '3';
 let VOX_SLAP = null, voxBusy = 0, voxGen = 0, voxSrcs = [];
 function loadVoices() {
   for (const v of ['pa', 'dj', 'pbp', 'col', 'crowd']) {
@@ -12348,14 +12351,14 @@ function callBoard(on, k = 0) {
 }
 // a team's name and flag (or its colour) projected on its own half, read from the near end
 function projShow(k) {
-  const S = IN_SHOW, t = k >= S.homeProj && k < S.drop ? home : k >= S.away && k < S.six + 0.5 ? away : null;
+  const S = IN_SHOW, t = k >= S.homeProj && k < S.drop ? home : k >= S.away && k < S.away + 3.4 ? away : null;
   if (!t) { if (SHOW.proj) SHOW.proj.visible = false; return; }
   if (!SHOW.proj) {
     const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
     SHOW.proj = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 4.3), new THREE.MeshBasicMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
     SHOW.proj.rotation.x = -Math.PI / 2; SHOW.proj.position.y = 0.016; SHOW.proj.renderOrder = 3; SHOW.proj.userData.cv = cv; scene.add(SHOW.proj);
   }
-  const m = SHOW.proj, t0 = t === home ? S.homeProj : S.away, t1 = t === home ? S.drop : S.six + 0.5;
+  const m = SHOW.proj, t0 = t === home ? S.homeProj : S.away, t1 = t === home ? S.drop : S.away + 3.4;
   if (SHOW.projFor !== t) {
     SHOW.projFor = t;
     const cv = m.userData.cv, g = cv.getContext('2d'), col = showColour(t), css = '#' + col.getHexString(), fl = t.kitFlag && FLAGS[t.kitFlag] ? t.kitFlag : null;
@@ -12441,8 +12444,223 @@ function cubeIntro(on, pl, i) { // the cube shows the starter's face live (the k
   CUBECAM.cam.fov = Math.min(46, 24 * 1.9 / d); CUBECAM.cam.updateProjectionMatrix();
   CUBECAM.cam.position.set(_hd.x + Math.sin(yaw) * d, _hd.y + 0.04, _hd.z + fz * d); CUBECAM.cam.lookAt(_hd.x, _hd.y - 0.14, _hd.z);
 }
+// ---- the arena lights (AL, arenaLights; indoors): LED ribbon rings round the whole bowl, as in an NHL arena — a thin
+// strip along the front rail's cap, the ribbon band at the top of the stands (over the painted one on the wall), thin
+// lines under and over the suites, rings round the cube's top and bottom, and a glowing post at each corner of the
+// court. One shader draws them all from each point's angle round the arena (aA, 0..1), so effects travel round the
+// building: a base colour, the two teams' colours split by momentum, chases, a wipe out from a point, sparkle, a pulse,
+// a strobe, a fill level on the posts, and the sponsors scrolling on the ribbon band. arenaLights picks what they do
+// from the moment (intro beats, a point, an ace or stuff, set or match point, timeouts and breaks, the end); it also
+// pulses the aisle steps' lit edges, sweeps moving-head beams from the trusses (AL.beams), keeps the concourse glowing
+// in the dark (AL.glow), spins a logo on the centre circle before the drop (AL.gobo) and runs a card stunt on the far
+// end stand (AL.cards). Everything is built on first use (after freezeStatics, so nothing gets merged).
+const AL = { mesh: null, u: null, wipeT0: -9, wipeA: 0, wipeCol: new THREE.Color(), sparkT0: -9, sparkCol: new THREE.Color(1, 0.85, 0.4), strobeT0: -9, starterI: -1, cardsUntil: 0, beamK: 0, goboK: 0, cardK: 0 };
+const angOf = (x, z) => Math.atan2(x, z) / (Math.PI * 2) + 0.5; // 0..1 round the arena; +z (the near end) = 0.5
+function alBuild() {
+  const pos = [], aA = [], aV = [], aR = [], aS = [];
+  let sRun = 0;
+  const quad = (x0, z0, x1, z1, y0, y1, ring) => { // a band from (x0,z0) to (x1,z1) between heights y0..y1, split so the angle varies smoothly
+    const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(L / 0.5));
+    for (let i = 0; i < n; i++) {
+      const a = i / n, b = (i + 1) / n, xa = lerp(x0, x1, a), za = lerp(z0, z1, a), xb = lerp(x0, x1, b), zb = lerp(z0, z1, b), sa = sRun + a * L, sb = sRun + b * L;
+      for (const [x, y, z, v, sv] of [[xa, y0, za, 0, sa], [xb, y0, zb, 0, sb], [xb, y1, zb, 1, sb], [xa, y0, za, 0, sa], [xb, y1, zb, 1, sb], [xa, y1, za, 1, sa]]) {
+        pos.push(x, y, z); aA.push(angOf(x, z)); aV.push(v); aR.push(ring); aS.push(sv);
+      }
+    }
+    sRun += L;
+  };
+  // 0: the front rail's cap, along every stand's front row (broken where the corner entrances come out)
+  for (const sp of STAND_SPECS) {
+    const o0 = sp.start - 0.47 - 0.035, endCut = sp.axis === 'z' && sp.sign < 0, lo = endCut ? -END_GAP : sp.c0 - sp.len / 2, hi = endCut ? END_GAP : sp.c0 + sp.len / 2;
+    let segs = [[lo, hi]];
+    for (const c of sp.axis === 'x' ? [-15.2, 15.2] : []) segs = segs.flatMap(([a, b]) => (c - 1.0 > a && c + 1.0 < b ? [[a, c - 1.0], [c + 1.0, b]] : [[a, b]]));
+    for (const [a, b] of segs) {
+      if (sp.axis === 'x') quad(sp.sign * o0, a, sp.sign * o0, b, 1.38, 1.5, 0); else quad(a, sp.sign * o0, b, sp.sign * o0, 1.38, 1.5, 0);
+    }
+  }
+  // the walls round the top of the bowl (x ±24.6, z −28.2 / +30.9): 1 the ribbon band, 2 and 3 the lines under and over the suites
+  const W = [[-24.58, -28.18], [24.58, -28.18], [24.58, 30.88], [-24.58, 30.88]];
+  for (const [ring, y0, y1] of [[1, 6.62, 7.58], [2, 11.22, 11.32], [3, 14.28, 14.38]]) {
+    sRun = 0;
+    for (let i = 0; i < 4; i++) { const [xa, za] = W[i], [xb, zb] = W[(i + 1) % 4]; quad(xa, za, xb, zb, y0, y1, ring); }
+  }
+  // 4: rings round the cube's bottom and top edges (the cube hangs at y 15.5, 4.6 m across)
+  if (venue.cube) {
+    const cy = venue.cube.position.y, r = 2.335;
+    for (const dy of [-1.43, 1.29]) { sRun = 0; const C = [[-r, -r], [r, -r], [r, r], [-r, r]]; for (let i = 0; i < 4; i++) { const [xa, za] = C[i], [xb, zb] = C[(i + 1) % 4]; quad(xa, za, xb, zb, cy + dy, cy + dy + 0.14, 4); } }
+    for (const t of venue.cubeTrim || []) t.visible = false;
+  }
+  // 5: a post at each corner of the court's boards (each face of a thin column)
+  for (const [x, z] of [[-9.55, -12.95], [9.55, -12.95], [-9.55, 9.15], [9.55, 9.15]]) {
+    const h = 0.06; sRun = 0;
+    quad(x - h, z + h, x + h, z + h, 0, 2.4, 5); quad(x + h, z - h, x - h, z - h, 0, 2.4, 5); quad(x - h, z - h, x - h, z + h, 0, 2.4, 5); quad(x + h, z + h, x + h, z - h, 0, 2.4, 5);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('aA', new THREE.Float32BufferAttribute(aA, 1));
+  geo.setAttribute('aV', new THREE.Float32BufferAttribute(aV, 1)); geo.setAttribute('aR', new THREE.Float32BufferAttribute(aR, 1)); geo.setAttribute('aS', new THREE.Float32BufferAttribute(aS, 1));
+  // the sponsors for the ribbon band: one strip of lockups that scrolls (uTex)
+  const sc = document.createElement('canvas'); sc.width = 2048; sc.height = 64; const g = sc.getContext('2d');
+  g.fillStyle = '#05060a'; g.fillRect(0, 0, 2048, 64);
+  for (let x = 0, k = 0; x < 2048; x += 256, k++) {
+    if (k % 2) { const b = SPONSORS[(k >> 1) % SPONSORS.length], lw = drawLockup(g, b, 0, 0, 30, { draw: false }); g.fillStyle = b.bg; g.fillRect(x + 2, 4, 252, 56); drawLockup(g, b, x + (256 - lw) / 2, 32, 30); continue; }
+    g.fillStyle = '#0b0d14'; g.fillRect(x + 2, 4, 252, 56); g.font = 'italic 800 38px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = KABOOM_ORANGE; g.fillText('KABOOM', x + 128, 34);
+  }
+  const tex = new THREE.CanvasTexture(sc); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping;
+  const C = () => ({ value: new THREE.Color() }), F = (v = 0) => ({ value: v });
+  AL.u = { uT: F(), uBoost: F(1), uBase: C(), uBaseI: F(0.4), uSplit: F(0), uSplitA: C(), uSplitB: C(), uSplitA0: F(0.5), uSplitF: F(0.5),
+    uChase: F(0), uChaseCol: C(), uChaseN: F(6), uChaseV: F(0.1), uWipe: F(0), uWipeCol: C(), uWipeA: F(0), uWipeP: F(0),
+    uSpark: F(0), uSparkCol: C(), uPulse: F(0), uPulseHz: F(1), uPulseCol: C(), uStrobe: F(0), uLevel: F(1), uTex: { value: tex }, uTexAmt: F(0), uTexOff: F(0) };
+  const mat = new THREE.ShaderMaterial({ uniforms: AL.u, side: THREE.DoubleSide,
+    vertexShader: 'attribute float aA, aV, aR, aS; varying float vA, vV, vR, vS; void main(){ vA = aA; vV = aV; vR = aR; vS = aS; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform float uT, uBoost, uBaseI, uSplit, uSplitA0, uSplitF, uChase, uChaseN, uChaseV, uWipe, uWipeA, uWipeP, uSpark, uPulse, uPulseHz, uStrobe, uLevel, uTexAmt, uTexOff;
+      uniform vec3 uBase, uSplitA, uSplitB, uChaseCol, uWipeCol, uSparkCol, uPulseCol; uniform sampler2D uTex; varying float vA, vV, vR, vS;
+      float ad(float a, float b){ float d = abs(a - b); return min(d, 1.0 - d); }
+      float h1(float n){ return fract(sin(n * 91.345) * 47453.5453); }
+      void main(){
+        vec3 base = uBase * uBaseI;
+        float inA = smoothstep(uSplitF * 0.5 + 0.012, uSplitF * 0.5 - 0.012, ad(vA, uSplitA0));
+        base = mix(base, mix(uSplitB, uSplitA, inA) * uBaseI, uSplit);
+        float dir = mod(vR, 2.0) < 1.0 ? 1.0 : -1.0;
+        float ch = pow(fract(vA * uChaseN * dir - uT * uChaseV + vR * 0.137), 9.0);
+        vec3 col = base + uChaseCol * ch * uChase * 1.8;
+        float d = ad(vA, uWipeA), fr = uWipeP * 0.5;
+        col += uWipeCol * (smoothstep(fr + 0.004, fr - 0.01, d) * 0.9 + exp(-pow((d - fr) * 70.0, 2.0)) * 2.2) * uWipe;
+        float cell = floor(vA * 420.0) + vR * 977.0, sp = step(0.9, h1(cell + floor(uT * 13.0)));
+        col += uSparkCol * sp * uSpark * 2.0;
+        col += uPulseCol * (0.5 + 0.5 * sin(uT * uPulseHz * 6.2832)) * uPulse;
+        col += vec3(uStrobe);
+        if (vR > 0.5 && vR < 1.5) col = mix(col, texture2D(uTex, vec2(vS / 18.0 + uTexOff, vV)).rgb * 1.25, uTexAmt);
+        if (vR > 4.5) col *= step(vV, uLevel) + exp(-pow((vV - uLevel) * 30.0, 2.0)) * 1.5; // the posts fill up
+        float led = vR < 4.5 && vR != 1.0 ? 0.8 + 0.2 * step(0.35, fract(vS * 14.0)) : 1.0; // a strip of LEDs
+        gl_FragColor = vec4(col * led * uBoost, 1.0);
+      }` });
+  AL.mesh = new THREE.Mesh(geo, mat); AL.mesh.frustumCulled = false; scene.add(AL.mesh);
+  // the moving heads: four under each long truss, their beams sweeping the stands
+  AL.beams = [];
+  const bgeo = new THREE.CylinderGeometry(0.08, 1.0, 1, 20, 1, true); bgeo.translate(0, -0.5, 0); bgeo.rotateX(-Math.PI / 2);
+  for (const sx of [-1, 1]) for (const z of [-7.5, -2.5, 2.5, 7.5]) {
+    const m = new THREE.Mesh(bgeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false }));
+    m.position.set(sx * 12, 19.6, z); m.visible = false; scene.add(m); AL.beams.push({ m, sx, z, ph: Math.random() * 6.28 });
+  }
+  // the concourse keeps its warm glow when the house lights go down (four strips over the painted concourse)
+  const gt = canvasTex(8, 64, (g2, w, h) => { const gr = g2.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,200,140,0)'); gr.addColorStop(0.55, 'rgba(255,190,120,0.9)'); gr.addColorStop(1, 'rgba(255,170,100,0.2)'); g2.fillStyle = gr; g2.fillRect(0, 0, w, h); });
+  const gmat = new THREE.MeshBasicMaterial({ map: gt, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false });
+  AL.glow = gmat;
+  for (const [w, x, z, ry] of [[62, -24.55, 1.5, Math.PI / 2], [62, 24.55, 1.5, -Math.PI / 2], [50, 0, -28.15, 0], [50, 0, 30.85, Math.PI]]) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, 2.4), gmat); m.position.set(x, 9.2, z); m.rotation.y = ry; scene.add(m); (AL.glowM ||= []).push(m);
+  }
+  // the gobo on the centre circle: KABOOM round a ring with the home team's mark in the middle (drawn per match)
+  const gc = document.createElement('canvas'); gc.width = gc.height = 512; const gtx = new THREE.CanvasTexture(gc); gtx.colorSpace = THREE.SRGBColorSpace;
+  AL.gobo = new THREE.Mesh(new THREE.CircleGeometry(2.3, 48), new THREE.MeshBasicMaterial({ map: gtx, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+  AL.gobo.rotation.x = -Math.PI / 2; AL.gobo.position.y = 0.017; AL.gobo.renderOrder = 3; AL.gobo.visible = false; AL.gobo.userData.cv = gc; scene.add(AL.gobo);
+  // the card stunt: every filled seat of the far end stand holds up a card, together spelling KABOOM
+  const far = crowdSeats.filter((st) => st.filled && st.p.z < -14);
+  AL.cards = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.5, 0.56), new THREE.MeshStandardMaterial({ roughness: 0.7, emissive: 0xffffff, emissiveIntensity: 0 }), far.length);
+  AL.cards.userData.seats = far; AL.cards.layers.set(1); AL.cards.visible = false; AL.cards.frustumCulled = false; scene.add(AL.cards);
+  const _c = new THREE.Color(1, 1, 1); far.forEach((st, i) => AL.cards.setColorAt(i, _c));
+}
+// 5 × 7 letters for the card stunt
+const CARD_FONT = { K: ['10001', '10010', '10100', '11000', '10100', '10010', '10001'], A: ['01110', '10001', '10001', '11111', '10001', '10001', '10001'], B: ['11110', '10001', '10001', '11110', '10001', '10001', '11110'], O: ['01110', '10001', '10001', '10001', '10001', '10001', '01110'], M: ['10001', '11011', '10101', '10101', '10001', '10001', '10001'] };
+function alCardsDress() { // the word in the home colour: each seat's card from its column (x) and row (height)
+  const word = 'KABOOM', cols = 40, x0 = Math.floor((cols - (word.length * 6 - 1)) / 2), c = SHOW.col.clone(), ink = SHOW.light ? new THREE.Color(0.05, 0.05, 0.07) : new THREE.Color(1, 1, 1);
+  AL.cards.userData.seats.forEach((st, i) => {
+    const col = Math.round((st.p.x + 10.65) / 0.55), row = 13 - Math.round((st.p.y - 0.6) / 0.42), gy = Math.floor(row / 2), li = Math.floor((col - x0) / 6), lx = (col - x0) % 6;
+    const g = li >= 0 && li < word.length && lx < 5 && gy >= 0 && gy < 7 ? CARD_FONT[word[li]][gy][lx] === '1' : false;
+    AL.cards.setColorAt(i, g ? ink : c); st.card = i;
+  });
+  AL.cards.instanceColor.needsUpdate = true;
+}
+function alGoboDress() {
+  const g = AL.gobo.userData.cv.getContext('2d'), c = SHOW.css, fl = home.kitFlag && FLAGS[home.kitFlag] ? home.kitFlag : null;
+  g.clearRect(0, 0, 512, 512); g.fillStyle = '#000'; g.fillRect(0, 0, 512, 512);
+  g.strokeStyle = c; g.shadowColor = c; g.shadowBlur = 14; g.lineWidth = 8; g.beginPath(); g.arc(256, 256, 240, 0, Math.PI * 2); g.stroke(); g.lineWidth = 3; g.beginPath(); g.arc(256, 256, 168, 0, Math.PI * 2); g.stroke();
+  g.font = '900 46px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const txt = 'KABOOM ★ KABOOM ★ KABOOM ★ '; for (let i = 0; i < txt.length; i++) { const a = (i / txt.length) * Math.PI * 2; g.save(); g.translate(256 + Math.sin(a) * 204, 256 - Math.cos(a) * 204); g.rotate(a); g.fillText(txt[i], 0, 0); g.restore(); }
+  g.shadowBlur = 20;
+  if (fl) { g.save(); g.beginPath(); g.arc(256, 256, 120, 0, Math.PI * 2); g.clip(); FLAGS[fl](g, 76, 136, 360, 240); g.restore(); }
+  else { g.fillStyle = c; g.beginPath(); g.arc(256, 256, 120, 0, Math.PI * 2); g.fill(); g.fillStyle = SHOW.light ? '#07080c' : '#fff'; g.font = '900 120px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillText('K', 256, 262); }
+  AL.gobo.material.map.needsUpdate = true;
+}
+// a point (crowdPoint): a wipe round the bowl from the winners' end in their colour; an ace or a stuff block sparkles too
+function alPoint(winner, reason) {
+  if (BEACH || TUT.on || !AL.mesh) return;
+  const t = teams[winner]; AL.wipeT0 = now; AL.wipeA = angOf(0, t.side); AL.wipeCol.copy(showColour(t));
+  if (reason === 'ace' || reason === 'stuff') { AL.sparkT0 = now; AL.sparkCol.set(1, 0.85, 0.4); }
+}
+const _alc = new THREE.Color();
+function arenaLights(dt, intro, k) {
+  if (!AL.mesh) { if (!venue.cube || !crowdSeats.length) return; alBuild(); }
+  const vis = !BEACH; AL.mesh.visible = vis; for (const m of AL.glowM) m.visible = vis;
+  if (!vis) { for (const b of AL.beams) b.m.visible = false; AL.gobo.visible = AL.cards.visible = false; return; }
+  const u = AL.u, S = IN_SHOW, boost = Math.min(3, showBoost()), beat = k * ARENA_BPM / 60, bp = beat - Math.floor(beat);
+  const H = intro ? SHOW.col : showColour(home), A = showColour(away);
+  u.uT.value = now; u.uBoost.value = boost;
+  // defaults for a match: the two teams' colours split round the bowl by momentum, a faint white chase on the lines
+  let baseI = 0.42, split = 1, chase = 0.25, chaseV = 0.05, chaseN = 3, texAmt = 0, pulse = 0, pulseHz = 1, strobe = 0, level = 1, beams = 0, cards = false;
+  u.uSplitA.value.copy(H); u.uSplitB.value.copy(A); u.uSplitA0.value = angOf(0, home.side); u.uSplitF.value = clamp(0.5 + 0.32 * (momo || 0), 0.15, 0.85);
+  u.uBase.value.copy(H); u.uChaseCol.value.set(1, 1, 1); u.uPulseCol.value.copy(H);
+  const breakNow = state === 'break' && !TUT.on;
+  if (TUT.on) { baseI = 0.18; split = 0; chase = 0; u.uBase.value.set(0.6, 0.7, 0.9); } // the practice gym: plain, dim
+  else if (intro) {
+    split = 0; u.uChaseCol.value.copy(H).lerp(_alc.set(1, 1, 1), 0.4);
+    if (k < S.call) { baseI = 0.12; chase = 0.15; chaseV = 0.04; }
+    else if (k < S.drop) { const b = smooth01((k - S.call) / (S.drop - S.call)); baseI = 0.18 + 0.25 * b; chase = 0.6 + 0.6 * b; chaseV = 0.08 + 0.35 * b; chaseN = 6; level = 0.3 + 0.7 * Math.exp(-bp * 4) * b; }
+    else if (k < S.noise) { baseI = 0.35 + 0.9 * Math.exp(-bp * 5); chase = 1; chaseV = 0.6; chaseN = 8; strobe = 1.6 * Math.exp(-(k - S.drop) * 5); level = Math.exp(-bp * 3); beams = 1; }
+    else if (k < S.six) { u.uBase.value.copy(A); u.uChaseCol.value.copy(A); baseI = 0.16 + 0.12 * Math.sin(k * 2.2); chase = 0.3; chaseV = -0.05; level = 0.25; } // the visitors: their colour, low and slow
+    else { baseI = 0.3; chase = 0.5; chaseV = 0.12; chaseN = 4; level = 0.6 + 0.4 * Math.exp(-bp * 3); beams = k < S.up ? 0.55 : 0;
+      const i = k >= S.st0 ? Math.floor((k - S.st0) / S.gap) : -1; // each starter: a wipe out from where they stand
+      if (i >= 0 && i < 6 && i !== AL.starterI && inStarters[i]) { AL.starterI = i; AL.wipeT0 = now; AL.wipeA = angOf(inStarters[i].pos.x, inStarters[i].pos.z); AL.wipeCol.set(1, 1, 1); } }
+    if (k > S.up) { baseI = Math.max(baseI, 0.42); if (!AL.upSpark) { AL.upSpark = true; AL.sparkT0 = now; AL.sparkCol.copy(H); AL.cardsUntil = now + 14; } }
+    if (k < 0.2) { AL.starterI = -1; AL.upSpark = false; }
+  } else if (breakNow && (breakKind === 'timeout' || breakKind === 'tto')) { texAmt = 1; chase = 0.8; chaseV = 0.2; chaseN = 5; beams = 0.7; }
+  else if (breakNow && breakKind === 'set') { texAmt = 1; chase = 0.6; beams = 0.6; cards = true; }
+  else if (state === 'over' && !demo) { split = 0; const w = teams[home.sets > away.sets ? 0 : 1]; u.uBase.value.copy(showColour(w)); u.uChaseCol.value.copy(u.uBase.value); baseI = 0.5; chase = 1; chaseV = 0.4; chaseN = 6; AL.sparkT0 = Math.max(AL.sparkT0, now - 1); beams = 0.8; }
+  else if (state === 'serve' || state === 'rally') { // set point / match point: a pulse in that side's colour, quicker for a match point
+    const tg = curTarget(), need = Math.ceil(MATCH[settings.match].sets / 2), atStake = teams.find((t) => t.score >= tg - 1 && t.score > teams[1 - t.idx].score);
+    if (atStake && !demo) { pulse = 0.45; pulseHz = atStake.sets === need - 1 ? 2.2 : 1.2; u.uPulseCol.value.copy(showColour(atStake)); }
+  }
+  if (now < AL.cardsUntil && (state === 'intro' || state === 'serve')) cards = true;
+  // the wipe and the sparkle play over whatever else is on
+  const wu = (now - AL.wipeT0) / 1.4, su = now - AL.sparkT0;
+  u.uWipe.value = wu < 1.5 ? 1 - smooth01((wu - 1) / 0.5) : 0; u.uWipeP.value = clamp(wu, 0, 1); u.uWipeA.value = AL.wipeA; u.uWipeCol.value.copy(AL.wipeCol);
+  u.uSpark.value = su < 2.4 ? 1 - smooth01((su - 1.6) / 0.8) : 0; u.uSparkCol.value.copy(AL.sparkCol);
+  const ease = 1 - Math.exp(-6 * dt);
+  u.uBaseI.value += (baseI - u.uBaseI.value) * (intro ? 1 : ease); u.uSplit.value += (split - u.uSplit.value) * ease; u.uChase.value += (chase - u.uChase.value) * ease;
+  u.uChaseV.value = chaseV; u.uChaseN.value = chaseN; u.uTexAmt.value += (texAmt - u.uTexAmt.value) * ease; u.uTexOff.value = (u.uTexOff.value + dt * (texAmt > 0 ? 0.04 : 0.01)) % 1;
+  u.uPulse.value += (pulse - u.uPulse.value) * ease; u.uPulseHz.value = pulseHz; u.uStrobe.value = strobe; u.uLevel.value = level;
+  // the aisle steps' edges: in the home colour, on the beat, through the intro's show
+  if (STEP_NOSE) {
+    if (intro && k > S.call) { STEP_NOSE.emissive.copy(H); STEP_NOSE.emissiveIntensity = (0.4 + (k > S.drop ? 1.1 : 0.4) * Math.exp(-bp * 4)) * boost; AL.noseOn = true; }
+    else if (AL.noseOn) { AL.noseOn = false; STEP_NOSE.emissive.setHex(0xd9a92e); STEP_NOSE.emissiveIntensity = 0.55; }
+  }
+  // the moving heads: beams sweeping the stands (home colour and white), from the drop, in breaks and at the end
+  AL.beamK += ((beams > 0 ? beams : 0) - AL.beamK) * (1 - Math.exp(-3 * dt));
+  for (const [j, b] of AL.beams.entries()) {
+    b.m.visible = AL.beamK > 0.02; if (!b.m.visible) continue;
+    const t = now * 0.55 + b.ph, tx = b.sx * (15.5 + 3.5 * Math.sin(t * 0.7)), ty = 3.2 + 2.6 * Math.sin(t * 1.1 + j), tz = b.z * 1.6 + 7 * Math.sin(t * 0.9 + b.ph);
+    const to = _v3a.set(tx, ty, tz); b.m.lookAt(to); b.m.scale.set(1, 1, b.m.position.distanceTo(to));
+    b.m.material.color.copy(j % 2 ? H : _alc.set(1, 1, 1)).multiplyScalar(0.05 * AL.beamK * boost);
+  }
+  AL.glow.color.setScalar(0.1 + 0.16 * (boost - 1)); // (glows stronger as the house lights go down)
+  // the gobo: from the lights call to the drop, spinning
+  AL.goboK += ((intro && k > S.call && k < S.drop ? 1 : 0) - AL.goboK) * (1 - Math.exp(-4 * dt));
+  AL.gobo.visible = AL.goboK > 0.02;
+  if (AL.gobo.visible) { if (AL.goboFor !== introT0) { AL.goboFor = introT0; alGoboDress(); } AL.gobo.rotation.z = -now * 0.6; AL.gobo.material.color.setScalar(AL.goboK * boost); }
+  // the card stunt: up column by column, held, down
+  AL.cardK = clamp(AL.cardK + (cards ? dt / 1.2 : -dt / 0.6), 0, 1);
+  AL.cards.visible = AL.cardK > 0.01 && !(gfx.crowdThin);
+  if (AL.cards.visible) {
+    if (AL.cardsFor !== SHOW.css + home.idx + (home.kitJersey || 0)) { AL.cardsFor = SHOW.css + home.idx + (home.kitJersey || 0); SHOW.col = showColour(home); SHOW.css = '#' + SHOW.col.getHexString(); SHOW.light = SHOW.col.getHSL({}).l > 0.62; alCardsDress(); }
+    AL.cards.userData.seats.forEach((st, i) => {
+      const up = clamp(AL.cardK * 1.6 - ((st.p.x + 11) / 22) * 0.6, 0, 1);
+      _alM.compose(_v3a.set(st.p.x, st.p.y + 0.9 + 0.6 * up, st.p.z + 0.2), _alQ, _alS.set(1, Math.max(0.001, up), 1)); AL.cards.setMatrixAt(i, _alM);
+    });
+    AL.cards.instanceMatrix.needsUpdate = true;
+  }
+}
+const _v3a = new V3(), _alQ = new THREE.Quaternion(), _alS = new V3(), _alM = new THREE.Matrix4();
 function arenaLife(dt) {
-  if (BEACH) { if (TEE.on) TEE.on = false; if (CUBECAM.on) cubeCamStop(); if (MASCOT.obj) MASCOT.obj.mesh.g.visible = false; if (PYRO.fire) pyroStep(dt); return; }
+  if (BEACH) { if (TEE.on) TEE.on = false; if (CUBECAM.on) cubeCamStop(); if (MASCOT.obj) MASCOT.obj.mesh.g.visible = false; if (PYRO.fire) pyroStep(dt); if (AL.mesh) arenaLights(dt, false, 0); return; }
   mascotStep(dt); teeStep(dt); cubeCamStep(); pyroStep(dt);
   if (!VEND.built && benchPeople.length && !TUT.on) vendorsBuild();
   if (VEND.list.length && !TUT.on && (vendTick++ % 2 === 0 || HIGH)) for (const v of VEND.list) vendorStep(v, HIGH ? dt : dt * 2);
@@ -12464,6 +12682,7 @@ function arenaLife(dt) {
   noiseBoard(noise, k);
   if (noise) { cheer = Math.max(cheer, 0.85); if (k > noiseCheer) { crowdCheer(noiseCheer < ARENA_DROP + 1 ? 1.3 : 0.9); noiseCheer += 3; } }
   if (intro && SHOW.on) { ledShow(k); projShow(k); spotShow(k, dt); }
+  arenaLights(dt, intro, k);
   LIGHTS.pts.material.uniforms.uW.value = LIGHTS.w; LIGHTS.pts.material.uniforms.uT.value = k;
   LIGHTS.pts.visible = LIGHTS.on > 0.02; LIGHTS.pts.material.uniforms.opacity.value = Math.min(1, LIGHTS.on * 1.2); LIGHTS.pts.material.uniforms.uScale.value = renderer.domElement.height * camera.projectionMatrix.elements[5] / 2; LIGHTS.pts.material.uniforms.boost.value = 1.6 * expoBase / renderer.toneMappingExposure;
 }
