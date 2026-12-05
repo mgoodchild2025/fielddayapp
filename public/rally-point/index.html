@@ -1361,6 +1361,7 @@ const signs = new THREE.InstancedMesh(signGeo, new THREE.MeshBasicMaterial({ map
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float uvOff;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = vec2(uvOff + uv.x * 0.25, uv.y);');
   };
 }
+const CROWD_PROPS = []; // the fans' cups, popcorn, phones, foam fingers and camera flashes (hidden with the crowd)
 const dummy = new THREE.Object3D(), tmpColor = new THREE.Color(), _m4 = new THREE.Matrix4(), _arm = new THREE.Object3D();
 const _unNeck = new THREE.Matrix4().makeTranslation(0, -1.25, 0), _zero = new THREE.Matrix4().makeScale(0, 0, 0);
 // the forearm bends about the elbow, 0.22 below the shoulder
@@ -1397,18 +1398,60 @@ signs.count = signCount;
   const n = [0, 0, 0];
   for (const s of crowdSeats) if (s.filled) { s.hairIdx = n[s.hair]++; crowdHair[s.hair].setColorAt(s.hairIdx, s.hairColor); }
 }
+// ---- the fans' things (FAN_PROPS): beer in a plastic cup (a sip every 15–30 s, head back), a box of popcorn on the
+// lap (a handful every 5–10 s), a phone (up and filming on a big point or a set/match point, screen lit), a foam finger
+// (waved when the place gets loud). Each is an instanced mesh placed at the fan's hand, worked out from the forearm in
+// `updateCrowd`; cups, boxes and phones stay upright in the world, the finger follows the forearm. Plus camera flashes:
+// a pool of additive sprites (`FLASH`), a few a minute, a burst on every big point (`crowdFlashes`).
+const FAN_PROPS = { beer: 0.1, popcorn: 0.045, phone: 0.05, finger: 0.03 };
+const cupGeoC = new THREE.CylinderGeometry(0.036, 0.028, 0.13, 7, 1, true); cupGeoC.translate(0, 0.065, 0);
+const foamGeoC = new THREE.CircleGeometry(0.034, 7); foamGeoC.rotateX(-Math.PI / 2); foamGeoC.translate(0, 0.118, 0);
+const boxGeoC = new THREE.CylinderGeometry(0.07, 0.05, 0.16, 6, 1, true); boxGeoC.translate(0, 0.08, 0);
+const cornGeoC = new THREE.SphereGeometry(0.068, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2); cornGeoC.scale(1, 0.6, 1); cornGeoC.translate(0, 0.155, 0);
+const phoneGeoC = new THREE.BoxGeometry(0.075, 0.15, 0.012); phoneGeoC.translate(0, 0.06, 0);
+const screenGeoC = new THREE.PlaneGeometry(0.066, 0.135); screenGeoC.rotateY(Math.PI); screenGeoC.translate(0, 0.06, -0.0065); // facing the fan
+const fingerGeoC = (() => { const hand = new THREE.BoxGeometry(0.14, 0.17, 0.05); hand.translate(0, -0.07, 0); const dig = new THREE.BoxGeometry(0.045, 0.2, 0.04); dig.translate(-0.02, -0.25, 0); return mergeGeos([hand, dig]); })();
+const stripeTex = canvasTex(64, 32, (g, w, h) => { for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#f4f1ea' : '#d22b2b'; g.fillRect(i * 8, 0, 8, h); } });
+const propMesh = (geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, Math.max(1, n)); m.count = 0; m.frustumCulled = false; m.layers.set(1); scene.add(m); return m; };
+const propCount = { beer: 0, popcorn: 0, phone: 0, finger: 0 };
+for (const st of crowdSeats) {
+  if (!st.filled || st.sign != null) continue;
+  let r = Math.random();
+  for (const [k, w] of Object.entries(FAN_PROPS)) { if (r < w) { st.prop = k; st.propIdx = propCount[k]++; st.snackPh = Math.random() * 40; break; } r -= w; }
+}
+const PROP_M = {
+  cup: propMesh(cupGeoC, new THREE.MeshStandardMaterial({ color: 0xe7a72a, roughness: 0.25, transparent: true, opacity: 0.85, emissive: 0x3a2400 }), propCount.beer),
+  foam: propMesh(foamGeoC, new THREE.MeshStandardMaterial({ color: 0xf4efe2, roughness: 0.9 }), propCount.beer),
+  box: propMesh(boxGeoC, new THREE.MeshStandardMaterial({ map: stripeTex, roughness: 0.7, side: THREE.DoubleSide }), propCount.popcorn),
+  corn: propMesh(cornGeoC, new THREE.MeshStandardMaterial({ color: 0xf6d77a, roughness: 0.95, emissive: 0x2a2000 }), propCount.popcorn),
+  phone: propMesh(phoneGeoC, new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.4, metalness: 0.4 }), propCount.phone),
+  screen: propMesh(screenGeoC, new THREE.MeshBasicMaterial({ color: 0xbfd8ff, toneMapped: false, fog: false }), propCount.phone),
+  finger: propMesh(fingerGeoC, new THREE.MeshStandardMaterial({ color: 0xff8a00, roughness: 0.7 }), propCount.finger),
+};
+CROWD_PROPS.push(...Object.values(PROP_M));
+// camera flashes: a soft white burst at a fan's face for ~70 ms
+const flashTex = canvasTex(64, 64, (g, w, h) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(235,242,255,0.85)'); gr.addColorStop(1, 'rgba(235,242,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+const FLASH = { pool: [], due: 0, burst: 0 };
+for (let i = 0; i < 10; i++) {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: 0xffffff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false, fog: false }));
+  sp.visible = false; sp.layers.set(1); scene.add(sp); FLASH.pool.push({ sp, until: 0 }); CROWD_PROPS.push(sp);
+}
+function crowdFlashes(n) { FLASH.burst += n; } // a big point: a ripple of flashes round the stands over the next second
 // the crowd lives on layer 1: the main camera sees it, the floor reflection's camera doesn't (10k+ spectator triangles twice over)
 for (const o of [seats, crowdBody, crowdLegs, crowdShoes, crowdNeck, crowdHeads, ...crowdHair, crowdArmL, crowdArmR, crowdForeL, crowdForeR, signs]) o.layers.set(1);
 scene.add(seats, crowdBody, crowdLegs, crowdShoes, crowdNeck, crowdHeads, ...crowdHair, crowdArmL, crowdArmR, crowdForeL, crowdForeR, signs);
 let waveT0 = -99;
 const CROWD_MESHES = [crowdBody, crowdLegs, crowdShoes, crowdNeck, crowdHeads, ...crowdHair, crowdArmL, crowdArmR, crowdForeL, crowdForeR], PHOTOGS = [];
 let crowdTick = 0;
+const _hand = new V3(), _pq = new THREE.Quaternion(), _pe = new THREE.Euler(), _ps = new V3(1, 1, 1), _pm = new THREE.Matrix4();
 function updateCrowd(t, cheer) {
   let k = 0, sg = 0;
   const waving = t - waveT0 < 7;
+  // phones come out for a big moment, and while a set or match point is about to be served
+  const tg = curTarget(), filming = cheer > 0.55 || (state === 'serve' && Math.max(home.score, away.score) >= tg - 1);
   crowdSeats.forEach((s) => {
     if (!s.filled) return;
-    if (gfx.crowdThin && s.thin) { crowdHair[s.hair].setMatrixAt(s.hairIdx, _zero); return; }
+    if (gfx.crowdThin && s.thin) { crowdHair[s.hair].setMatrixAt(s.hairIdx, _zero); if (s.prop) hideProp(s); return; }
     // standing ovation on big moments; a Mexican wave travels round the far stand now and then
     let up = (s.stand || cheer > 0.7) ? Math.min(1, cheer * 1.3) : 0;
     if (waving) { const ph = (t - waveT0) * 9 - (s.p.x + 20) * 0.45; if (ph > 0 && ph < 3) up = Math.max(up, Math.sin(ph / 3 * Math.PI)); }
@@ -1420,7 +1463,9 @@ function updateCrowd(t, cheer) {
     const bx2 = ballMesh.position.x - s.p.x, bz2 = ballMesh.position.z - s.p.z;
     const want = Math.atan2(bx2, bz2) - (s.yaw + Math.sin(t * 0.4 + s.ph) * 0.12);
     const hy = clamp(Math.atan2(Math.sin(want), Math.cos(want)) * s.look, -1.1, 1.1) + Math.sin(t * 0.7 + s.ph * 3) * 0.06;
-    const hp = clamp(-Math.atan2(ballMesh.position.y - (s.p.y + 1.4), Math.hypot(bx2, bz2)) * 0.6, -0.5, 0.35);
+    // a sip or a handful: how far into it (0..1..0), on the fan's own clock
+    const sn = s.prop === 'beer' ? snackAmt(t, s.snackPh, 22, 1.7) : s.prop === 'popcorn' ? snackAmt(t, s.snackPh, 7, 1.1) : 0;
+    const hp = clamp(-Math.atan2(ballMesh.position.y - (s.p.y + 1.4), Math.hypot(bx2, bz2)) * 0.6, -0.5, 0.35) * (1 - sn) - (s.prop === 'beer' ? 0.45 * sn : 0.1 * sn);
     _arm.position.set(0, 1.25, 0); _arm.rotation.set(hp, hy, 0, 'YXZ'); _arm.scale.setScalar(1); _arm.updateMatrix();
     _m4.multiplyMatrices(dummy.matrix, _arm.matrix).multiply(_unNeck);
     crowdHeads.setMatrixAt(k, _m4);
@@ -1433,10 +1478,18 @@ function updateCrowd(t, cheer) {
     else if (s.rest === 0) { ax = -0.22 + Math.sin(s.ph) * 0.06; az = 0.16; el = 0.72 + Math.sin(s.ph * 2) * 0.12; } // hands resting on the thighs
     else if (s.rest === 1) { ax = -0.06; az = -0.06; el = 0.3; }                                                 // arms hanging loose by the seat
     else { ax = -0.5; az = 0.5; el = 1.75; }                                                                      // arms folded
-    for (const [im, fm, sx] of [[crowdArmL, crowdForeL, -1], [crowdArmR, crowdForeR, 1]]) {
-      _arm.position.set(sx * (0.2 + bx), 1.12, 0); _arm.rotation.set(ax, 0, -sx * az); _arm.scale.setScalar(1); _arm.updateMatrix();
+    // the hand that holds something: its own pose (the other arm does what everyone does)
+    let R = [ax, az, el], L = [ax, az, el];
+    const pr = s.prop, busy = up > 0.4 && pr !== 'finger';
+    if (pr === 'beer') R = busy ? [-0.9, 0.05, 1.5] : [lerp(-0.45, -1.15, sn), lerp(0.12, 0.02, sn), lerp(1.25, 2.55, sn)]; // cup in front, then to the lips
+    else if (pr === 'popcorn') { L = [-0.42, 0.22, 1.35]; R = sn > 0 ? [lerp(-0.42, -1.05, sn), lerp(0.05, 0.1, sn), lerp(1.3, 2.5, sn)] : [-0.42, -0.02, 1.35]; } // box on the lap, a handful up
+    else if (pr === 'phone') R = filming ? [-1.65 - Math.sin(t * 0.9 + s.ph) * 0.05, 0.1, 0.55] : [-0.4, 0.1, 1.3];
+    else if (pr === 'finger') R = cheer > 0.3 || up > 0.4 ? [-2.65 - Math.sin(t * 8 + s.ph) * 0.25, 0.25, 0.2] : [-0.3, 0.15, 0.9];
+    for (const [im, fm, sx, A] of [[crowdArmL, crowdForeL, -1, L], [crowdArmR, crowdForeR, 1, R]]) {
+      _arm.position.set(sx * (0.2 + bx), 1.12, 0); _arm.rotation.set(A[0], 0, -sx * A[1]); _arm.scale.setScalar(1); _arm.updateMatrix();
       _m4.multiplyMatrices(dummy.matrix, _arm.matrix); im.setMatrixAt(k, _m4);
-      _elb.makeRotationX(-el).premultiply(_elbUp).multiply(_elbDown); _m4.multiply(_elb); fm.setMatrixAt(k, _m4);
+      _elb.makeRotationX(-A[2]).premultiply(_elbUp).multiply(_elbDown); _m4.multiply(_elb); fm.setMatrixAt(k, _m4);
+      if (pr && (sx > 0) === (pr !== 'popcorn')) placeProp(s, _m4, dummy, sn, filming); // the holding hand (popcorn: the box hand, the left)
     }
     if (s.sign != null && sg < signCount) {
       _arm.position.set(0, up > 0.4 ? 1.95 : 1.62, 0.12); _arm.rotation.set(0, 0, Math.sin(t * 3 + s.ph) * 0.1 * up); _arm.updateMatrix();
@@ -1445,8 +1498,50 @@ function updateCrowd(t, cheer) {
     k++;
   });
   for (const im of [crowdBody, crowdLegs, crowdShoes, crowdNeck, crowdHeads, crowdArmL, crowdArmR, crowdForeL, crowdForeR]) { im.count = k; im.instanceMatrix.needsUpdate = true; }
+  for (const [m, n] of [['cup', propCount.beer], ['foam', propCount.beer], ['box', propCount.popcorn], ['corn', propCount.popcorn], ['phone', propCount.phone], ['screen', propCount.phone], ['finger', propCount.finger]]) { PROP_M[m].count = n; PROP_M[m].instanceMatrix.needsUpdate = true; }
+  flashTick(t, cheer, filming);
   for (const im of crowdHair) { im.count = im.userData.n ??= crowdSeats.filter((q) => q.filled && crowdHair[q.hair] === im).length; im.instanceMatrix.needsUpdate = true; }
   signs.instanceMatrix.needsUpdate = true;
+}
+
+// 0..1..0 over `len` s, once every `every` s (a little sooner or later for each fan)
+const snackAmt = (t, ph, every, len) => { const u = (t + ph) % (every + (ph % 5)); return u < len ? Math.sin((u / len) * Math.PI) : 0; };
+function hideProp(s) {
+  const ms = s.prop === 'beer' ? ['cup', 'foam'] : s.prop === 'popcorn' ? ['box', 'corn'] : s.prop === 'phone' ? ['phone', 'screen'] : ['finger'];
+  for (const m of ms) PROP_M[m].setMatrixAt(s.propIdx, _zero);
+}
+// the thing in a fan's hand: `fore` is the forearm's matrix (the hand ~0.56 below the shoulder, along the forearm)
+function placeProp(s, fore, body, sn, filming) {
+  const i = s.propIdx;
+  if (s.prop === 'finger') { _pm.copy(fore).multiply(_m4b.makeTranslation(0, -0.56, 0)); PROP_M.finger.setMatrixAt(i, _pm); return; }
+  _hand.set(0, -0.57, 0.02).applyMatrix4(fore);
+  if (s.prop === 'beer') { // upright, tipped toward the lips while drinking
+    _pe.set(-1.25 * sn, s.yaw, 0, 'YXZ'); _pq.setFromEuler(_pe); _pm.compose(_hand.add(_v3b.set(0, -0.06, 0)), _pq, _ps.setScalar(s.scale));
+    PROP_M.cup.setMatrixAt(i, _pm); PROP_M.foam.setMatrixAt(i, _pm);
+  } else if (s.prop === 'popcorn') {
+    _pe.set(0, s.yaw, 0); _pq.setFromEuler(_pe); _pm.compose(_hand.add(_v3b.set(0, -0.08, 0)), _pq, _ps.setScalar(s.scale));
+    PROP_M.box.setMatrixAt(i, _pm); PROP_M.corn.setMatrixAt(i, _pm);
+  } else if (s.prop === 'phone') { // held up and turned to the court to film, or face up in the lap
+    _pe.set(filming ? 0 : -1.4, s.yaw, 0, 'YXZ'); _pq.setFromEuler(_pe); _pm.compose(_hand, _pq, _ps.setScalar(s.scale));
+    PROP_M.phone.setMatrixAt(i, _pm); PROP_M.screen.setMatrixAt(i, filming ? _pm : _zero);
+  }
+}
+const _m4b = new THREE.Matrix4(), _v3b = new V3();
+// camera flashes: a few a minute, many more while phones are up, and a burst after a big point (crowdFlashes)
+function flashTick(t, cheer, filming) {
+  for (const f of FLASH.pool) if (f.sp.visible && t > f.until) f.sp.visible = false;
+  const rate = 0.06 + (filming ? 0.6 : 0) + cheer * 0.8; // per second
+  let n = 0;
+  if (t > FLASH.due) { n = 1; FLASH.due = t - Math.log(1 - Math.random()) / rate; }
+  if (FLASH.burst > 0 && Math.random() < 0.45) { n++; FLASH.burst--; }
+  for (; n > 0; n--) {
+    const f = FLASH.pool.find((q) => !q.sp.visible); if (!f) return;
+    let st; for (let tries = 0; tries < 8 && !(st && st.filled); tries++) st = crowdSeats[(Math.random() * crowdSeats.length) | 0];
+    if (!st || !st.filled || (gfx.crowdThin && st.thin)) continue;
+    const fx = Math.sin(st.yaw), fz = Math.cos(st.yaw);
+    f.sp.position.set(st.p.x + fx * 0.25, st.p.y + 1.45, st.p.z + fz * 0.25); f.sp.scale.setScalar(0.55 + Math.random() * 0.35);
+    f.sp.material.opacity = 0.85 + Math.random() * 0.15; f.sp.visible = true; f.until = t + 0.05 + Math.random() * 0.04;
+  }
 }
 function mergeGeos(list) {
   // minimal merge (positions, normals, uvs) so we don't need another library
@@ -6624,7 +6719,7 @@ function pickSignal() { let r = Math.random(); for (const [k, w] of BSIG.w) { r 
 const ROUTINES = ['bounce', 'spin', 'bounce', 'breath', 'bounce', 'spin'];
 function routineFor(pl) {
   if (TUT.on || NET.on || !pl) return null;
-  const h = (pl.team.idx * 5 + pl.idx * 7 + 3) % 11, kind = ROUTINES[h % ROUTINES.length], n = 2 + (h % 3);
+  const h = (pl.team.idx * 5 + pl.idx * 7 + 3) % 11, pool = BEACH ? ROUTINES.filter((r) => r !== 'bounce') : ROUTINES, kind = pool[h % pool.length], n = 2 + (h % 3); // a ball doesn't bounce off sand: no bouncing it on the beach
   const t0 = now + 0.45, dur = kind === 'bounce' ? n * 0.62 + 0.25 : kind === 'spin' ? 1.25 : 1.6;
   return { pl, kind, n, t0, dur: dur + 0.45, end: t0 + dur, bounced: -1 };
 }
@@ -6960,7 +7055,7 @@ function endRally(winner, reason) {
   if (BEACH && landPos) ballMark(landPos, v);
   ball.dv.copy(v);
   if (ball.pos.y <= BALL_R) {
-    ball.pos.y = BALL_R; ball.dv.y = Math.abs(v.y) * 0.55; ball.dv.x *= 0.7; ball.dv.z *= 0.7; sfxBounce(); rollSpin(0.8);
+    ball.pos.y = BALL_R; ball.dv.y = Math.abs(v.y) * (BEACH ? 0.12 : 0.55); ball.dv.x *= BEACH ? 0.3 : 0.7; ball.dv.z *= BEACH ? 0.3 : 0.7; sfxBounce(); rollSpin(BEACH ? 0.4 : 0.8); // sand: a thud and a little hop (floorBounce)
     if (lastAction?.shot === 'bounce' && reason === 'kill') { // the bounce, as in match footage: almost straight up to the
       // rafters (9–11.5 m, about three seconds in the air), drifting on a little the way it was hit, and back down near the net
       const dz = Math.sign(v.z || -teams[lastAction.team].side);
@@ -7095,10 +7190,20 @@ const BOUNCE_UP = [13.5, 15], BOUNCE_WATCH = 3.4;
 let bounceUp = -9;
 const bounceWatch = () => (bounceUp === deadT0 ? BOUNCE_WATCH : 0);
 const clipDelay = (c) => Math.max(teams.some((t) => t.huddle) ? 2.4 : 0.95, c.t1 - c.deadT + 0.08, bounceWatch());
+// the dead ball meets the floor: off a hardwood floor it bounces on (half its speed back up); sand swallows it —
+// barely a hop, and it digs in and stops within a few tens of centimetres instead of rolling away
+function floorBounce(dt) {
+  ball.pos.y = BALL_R;
+  if (BEACH) {
+    ball.dv.y = Math.abs(ball.dv.y) > 2.5 ? -ball.dv.y * 0.14 : 0; ball.dv.x *= 0.35; ball.dv.z *= 0.35;
+    if (ball.dv.y === 0) { const k = Math.exp(-9 * dt); ball.dv.x *= k; ball.dv.z *= k; } // ploughing through the sand
+    rollSpin(0.5);
+  } else { ball.dv.y = -ball.dv.y * 0.5; ball.dv.x *= 0.8; ball.dv.z *= 0.8; rollSpin(0.8); }
+}
 function updateDead(dt) {
   ball.dv.y -= G * dt;
   ball.pos.addScaledVector(ball.dv, dt);
-  if (ball.pos.y < BALL_R) { ball.pos.y = BALL_R; ball.dv.y = -ball.dv.y * 0.5; ball.dv.x *= 0.8; ball.dv.z *= 0.8; if (Math.abs(ball.dv.y) > 1.2) sfxBounce(0.5); rollSpin(0.8); }
+  if (ball.pos.y < BALL_R) { const hard = Math.abs(ball.dv.y) > 1.2; floorBounce(dt); if (hard) sfxBounce(0.5); }
   bounceOffBoxes();
   if (TUT.on && state === 'dead') { if (now - deadT0 > 1.5) tutNext(); return; }
   if (state === 'dead' && challengeTick()) return; // a challenge on offer or being reviewed
@@ -8132,7 +8237,7 @@ function pose(pl, dt, team) {
       const ph = (pl.idx || 0) * 2.9, u = (k + ph) % 7.5, sip = u > 2 && u < 3.8 ? smooth01(Math.min(u - 2, 3.8 - u) / 0.45) : 0;
       const style = (pl.idx || 0) % 3, knees = style === 1;               // one hand on a hip · hands on the knees, leaning in · arms loose
       const br = Math.sin(k * 2.2 + ph) * 0.02;                            // still blowing a bit
-      Object.assign(T, STAND, { lean: (knees ? 0.55 : 0.1) + br, spine: 0.05 + br, kneeL: knees ? 0.4 : 0.1, kneeR: knees ? 0.35 : 0.08, hipL: knees ? -0.55 : -0.08, hipR: knees ? -0.5 : -0.06 },
+      Object.assign(T, STAND, { lean: (knees ? 0.75 : 0.1) + br, spine: (knees ? 0.15 : 0.05) + br, kneeL: knees ? 0.6 : 0.1, kneeR: knees ? 0.55 : 0.08, hipL: knees ? -0.3 : -0.05, hipR: knees ? -0.28 : -0.04 }, // hips over the feet (the knee bend twice the hip's), the lean from the waist — the thighs pushed forward had them sitting back on nothing
         style === 0 ? ARMS.oneHip : knees ? { shL: -0.62, shLz: 0.1, elL: -0.25, shR: -0.62, shRz: -0.1, elR: -0.25, supL: 0.1, supR: 0.1 } : ARMS.relaxed);
       if (sip > 0) Object.assign(T, { lean: lerp(T.lean, 0.02, sip), shR: lerp(T.shR, -0.5, sip), shRz: lerp(T.shRz, -1.4, sip), elR: lerp(T.elR, -2.2, sip) });
       pl.sipAmt = sip; pl.huddleSip = sip;
@@ -10624,8 +10729,9 @@ function crowdCheer(level = 1) {
 function sfxCheer(level) { crowdCheer(level); }
 // after a point: the home crowd's reaction (most of the building is for the home side)
 function crowdPoint(winner, reason) {
-  if (!audible()) return;
   const big = ['ace', 'stuff', 'kill'].includes(reason) || highlight.crossings >= 5;
+  if (!BEACH && !TUT.on) crowdFlashes(big ? 9 : winner === 0 ? 3 : 1); // the cameras go off
+  if (!audible()) return;
   const epic = clamp((highlight.crossings - 5) * 0.07, 0, 0.3); // a long rally: the whole building, both ends, louder the longer it went
   if (winner === 0) crowdCheer((big ? 1.15 : 0.85) + epic);
   else { crowdVoice(['net', 'antenna', 'out'].includes(reason) ? 'aww' : 'aww', big ? 0.8 : 0.6); crowdCheer(epic ? 0.7 + epic : 0.3); }
@@ -11158,6 +11264,7 @@ function updateTags() {
 function practiceGym() {
   const gym = TUT.on && !BEACH, crowd = !BEACH && !gym;
   for (const m of CROWD_MESHES) m.visible = crowd;
+  for (const m of CROWD_PROPS) if (!m.isSprite) m.visible = crowd; if (!crowd) for (const f of FLASH.pool) f.sp.visible = false;
   for (const p of PHOTOGS) p.visible = crowd;
   for (const bp of benchPeople) if (bp.mesh?.g) bp.mesh.g.visible = crowd;
   for (const o of officials) if (o.mesh?.g) o.mesh.g.visible = o.role === 'dj' ? BEACH : !gym;
@@ -13397,7 +13504,7 @@ function guestStep(dt) {
   if (state === 'rally') posAt(now, ball.pos);
   else if (state === 'dead') { // the ball bounces on, as on the host
     ball.dv.y -= G * dt; ball.pos.addScaledVector(ball.dv, dt);
-    if (ball.pos.y < BALL_R) { ball.pos.y = BALL_R; ball.dv.y = -ball.dv.y * 0.5; ball.dv.x *= 0.8; ball.dv.z *= 0.8; rollSpin(0.8); }
+    if (ball.pos.y < BALL_R) floorBounce(dt);
     bounceOffBoxes();
   }
   // your touch: judged here, on your screen, exactly as in a match against the computer
