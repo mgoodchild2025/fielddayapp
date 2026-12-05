@@ -27,6 +27,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { recordAuditLog, AUDIT_ACTIONS } from '@/lib/audit'
 import { purgeDoorData } from '@/lib/door/retention'
+import { purgeOldVoices } from '@/lib/rally-voice-retention'
 
 const EXPORT_WINDOW_DAYS = 30
 const DEIDENTIFY_AFTER_DAYS = 90  // 30 (export) + 60 (de-id window)
@@ -51,6 +52,7 @@ export async function GET(req: NextRequest) {
   try {
     // Door Alert retention runs every night, whatever happens below.
     results.push(await purgeDoorData(db))
+    results.push(await purgeOldVoices(db).catch((e) => `rally-point voices: failed (${e instanceof Error ? e.message : 'error'})`))
 
     // Find canceled subscriptions that are past the 90-day de-identification deadline
     const deidentifyBefore = new Date(now.getTime() - DEIDENTIFY_AFTER_DAYS * 24 * 60 * 60 * 1000)

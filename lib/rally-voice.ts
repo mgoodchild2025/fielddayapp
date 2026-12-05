@@ -4,8 +4,8 @@
  * Locker room name, a team name) is rendered once on the server and kept, so the next match says it in the same voice.
  */
 
-export const VOICE_IDS = { pa: 'am_michael', dj: 'am_puck' } as const
-export const VOICE_SPEED = { pa: 1.04, dj: 1.12 } as const
+export const VOICE_IDS = { pa: 'am_michael', dj: 'am_puck', pbp: 'am_fenrir' } as const // the arena PA, the beach DJ, the TV play-by-play
+export const VOICE_SPEED = { pa: 1.04, dj: 1.12, pbp: 1.14 } as const
 export type VoiceId = keyof typeof VOICE_IDS
 export type VoiceKind = 'n' | 't' // a player's name, a team's name
 
@@ -30,8 +30,8 @@ export type VoiceRequest = { voice: VoiceId; kind: VoiceKind; key: string; text:
  * the DJ's team names with a comma (he carries on into the next words). Else null.
  */
 export function voiceRequest(v: unknown, kind: unknown, word: unknown): VoiceRequest | null {
-  if (v !== 'pa' && v !== 'dj') return null
-  if (kind !== 'n' && kind !== 't') return null
+  if (v !== 'pa' && v !== 'dj' && v !== 'pbp') return null
+  if (kind !== 'n' && (kind !== 't' || v === 'pbp')) return null // (the booth only says players' names)
   if (typeof word !== 'string') return null
   const w = word.normalize('NFC').replace(/\s+/g, ' ').trim()
   if (w.length < 2 || w.length > 16 || !/^[\p{Script=Latin} '’.\-]+$/u.test(w)) return null

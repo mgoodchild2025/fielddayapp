@@ -162,6 +162,7 @@ describe('cleanTour', () => {
     const t = cleanTour({ ...tour(), stage: 'semi', round: 3, ko: { semis: [[0, 5], [4, 1]], mySemi: 5 } })!
     expect(t.ko).toEqual({ semis: [[0, 5], [4, 1]], mySemi: 5 })
   })
+  it('keeps an ended mark', () => expect(cleanTour({ v: 1, ended: true, at: 99, teams: 'x' })).toEqual({ v: 1, ended: true, at: 99 }))
   it('refuses the wrong shape', () => {
     expect(cleanTour({ ...tour(), teams: [team(0)] })).toBeNull()
     expect(cleanTour({ ...tour(), games: [{ a: 0, b: 9, sa: 2, sb: 0, stage: 'pool' }] })).toBeNull()

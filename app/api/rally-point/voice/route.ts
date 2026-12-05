@@ -1,6 +1,6 @@
 /**
  * Rally Point: an announcer saying a name the game has no recording of.
- *   GET ?v=pa|dj&k=n|t&w=<the name as typed> → audio/wav (one word or two, ~30 KB)
+ *   GET ?v=pa|dj|pbp&k=n|t&w=<the name as typed> → audio/wav (one word or two, ~30 KB; the booth, pbp, says players' names only)
  * A name said before is a stored file (private bucket `rally-point-voices`, served from here — some networks can't reach
  * *.supabase.co, and the game's CSP needn't change). A new one is rendered once with Kokoro (lib/rally-voice-render.ts)
  * and kept. No sign-in (most players never sign in), so new renders are rate-limited per address and per day, and the
@@ -11,12 +11,13 @@ import { createServiceRoleClient } from '@/lib/supabase/service'
 import { createRateLimiter, getClientIp } from '@/lib/rate-limit'
 import { voiceRequest } from '@/lib/rally-voice'
 import { renderVoice } from '@/lib/rally-voice-render'
+import { VOICE_BUCKET } from '@/lib/rally-voice-retention'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 export const maxDuration = 60
 
-const BUCKET = 'rally-point-voices'
+const BUCKET = VOICE_BUCKET // (kept 180 days from recording: lib/rally-voice-retention.ts)
 const KEEP = { 'Content-Type': 'audio/wav', 'Cache-Control': 'public, max-age=31536000, immutable' }
 const perIp = createRateLimiter({ windowMs: 60 * 60_000, max: 80 }) // new names an address may have rendered an hour (a custom team is ~14: six names + the team, two voices)
 const DAY_MAX = 2000 // new renders a day, all players

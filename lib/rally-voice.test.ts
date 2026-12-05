@@ -11,7 +11,9 @@ describe('voiceRequest', () => {
     expect(voiceRequest('pa', 'n', 'Zoë')?.key).toBe('ZOE')
   })
   it('refuses what it should not say', () => {
-    expect(voiceRequest('pbp', 'n', 'SAM')).toBeNull()
+    expect(voiceRequest('pbp', 'n', 'SAM')?.path).toBe('pbp/n-SAM.wav')
+    expect(voiceRequest('pbp', 't', 'NET RESULTS')).toBeNull()
+    expect(voiceRequest('col', 'n', 'SAM')).toBeNull()
     expect(voiceRequest('pa', 'x', 'SAM')).toBeNull()
     expect(voiceRequest('pa', 'n', 'A')).toBeNull()
     expect(voiceRequest('pa', 'n', 'ABCDEFGHIJKLMNOPQ')).toBeNull()
