@@ -1183,7 +1183,7 @@ const crowdSeats = [];
 const standMat = new THREE.MeshStandardMaterial({ color: 0x10131c, roughness: 0.9 });
 const STAND_SPECS = [];
 // the players' tunnel: from the near TEAM ENTRANCE on the bench side (x0) out under the stand to the locker room door (x1)
-let tunnelDoor = () => {};
+let tunnelDoor = () => {}, dressLockerRoom = () => {};
 const TUNNEL = { x0: 10.47, x1: 25.2, px: 16.25, z: 15.2, hw: 1.0, h: 2.5, top: 2.75, room: { d: 8, w: 7, h: 3.2 } };
 function stand(axis, sign, start, len, rows, c0 = 0, aisles = [], voms = []) {
   STAND_SPECS.push({ axis, sign, start, len, rows, c0, aisles, voms });
@@ -4373,28 +4373,31 @@ const champPoleMat = new THREE.MeshStandardMaterial({ color: 0xd9dde2, roughness
     inward(4.6, 0.58, basic(toCourt), new V3(T.x0 + L * 0.6, 1.75, z0 + T.hw - 0.01), Math.PI);
     // the locker room: x1 → x1 + LR.d, open lockers with a jersey hanging in each round three walls, two benches, the logo on the floor
     const R = T.room, rx0 = T.x1, rx1 = T.x1 + R.d, rz0 = z0 - R.w / 2, rz1 = z0 + R.w / 2;
-    const lockerT = canvasTex(512, 256, (g, w, h) => {
-      g.fillStyle = '#2a1e16'; g.fillRect(0, 0, w, h);
-      for (let k = 0; k < 4; k++) {
-        const x = k * 128, num = [7, 12, 3, 9, 14, 1, 5, 10, 2, 11, 8, 4][k];
-        g.fillStyle = '#4a3324'; g.fillRect(x, 0, 128, h); g.fillStyle = '#17110d'; g.fillRect(x + 8, 22, 112, 196);
-        const glow = g.createLinearGradient(0, 22, 0, 218); glow.addColorStop(0, 'rgba(255,190,110,0.35)'); glow.addColorStop(1, 'rgba(255,190,110,0)'); g.fillStyle = glow; g.fillRect(x + 8, 22, 112, 196);
-        // a jersey on its hanger
-        g.strokeStyle = '#9aa3b2'; g.lineWidth = 3; g.beginPath(); g.moveTo(x + 46, 52); g.quadraticCurveTo(x + 64, 38, x + 82, 52); g.stroke();
-        g.fillStyle = KABOOM_ORANGE; g.beginPath(); g.moveTo(x + 40, 54); g.lineTo(x + 88, 54); g.lineTo(x + 104, 74); g.lineTo(x + 94, 84); g.lineTo(x + 88, 78); g.lineTo(x + 88, 150); g.lineTo(x + 40, 150); g.lineTo(x + 40, 78); g.lineTo(x + 34, 84); g.lineTo(x + 24, 74); g.closePath(); g.fill();
-        g.fillStyle = '#111318'; g.font = '700 40px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(num), x + 64, 108);
-        g.fillStyle = '#e8e2d6'; g.beginPath(); g.arc(x + 46, 196, 13, 0, 7); g.fill(); g.fillStyle = '#26303f'; g.fillRect(x + 70, 190, 34, 16); // a ball and a pair of shoes
-        g.fillStyle = '#3a2a1e'; g.fillRect(x + 8, 172, 112, 6); // the shelf
-        g.fillStyle = '#d7d2c6'; g.fillRect(x + 34, 4, 60, 14); g.fillStyle = '#111318'; g.font = '600 12px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillText('#' + num, x + 64, 11);
-      }
-    }, [1, 1]);
-    const lockM = (rep) => { const t = lockerT.clone(); t.wrapS = THREE.RepeatWrapping; t.repeat.set(rep, 1); t.needsUpdate = true; return basic(t); };
-    const LH = 2.3; // lockers to 2.3 m, painted wall above
-    const upper = basic(canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#20242e'; g.fillRect(0, 0, w, h); }));
-    inward(R.d, LH, lockM(R.d / 2.4), new V3((rx0 + rx1) / 2, LH / 2, rz0), 0);
-    inward(R.d, LH, lockM(R.d / 2.4), new V3((rx0 + rx1) / 2, LH / 2, rz1), Math.PI);
-    inward(R.w, LH, lockM(R.w / 2.4), new V3(rx1, LH / 2, z0), -Math.PI / 2);
-    for (const [w, x, z, ry] of [[R.d, (rx0 + rx1) / 2, rz0, 0], [R.d, (rx0 + rx1) / 2, rz1, Math.PI], [R.w, rx1, z0, -Math.PI / 2]]) inward(w, R.h - LH, upper, new V3(x, LH + (R.h - LH) / 2, z), ry);
+    // The lockers are drawn for each match (dressLockerRoom, from startIndoorIntro): the starting six and the bench in
+    // their own lockers with their names on the plates and their jerseys hanging, in the team's kit; the -z wall (the
+    // first thing the drone looks at) has the starters, a whiteboard with tonight's play and a TV showing the visitors.
+    const LH = 2.3, LKN = { a: 8, b: 13, c: 11 }, LKA = 0.63, LPX = 128, LPY = 384; // lockers to 2.3 m, painted wall above
+    const mkCan = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return { c, g: c.getContext('2d'), t }; };
+    const wallA = mkCan(LPX * LKN.a, LPY), wallB = mkCan(LPX * LKN.b, LPY), wallC = mkCan(LPX * LKN.c, LPY);
+    const aw = LKN.a * LKA, ax1 = rx0 + aw; // the -z wall: lockers from the door to ax1, then plain wall (whiteboard, TV)
+    inward(aw, LH, basic(wallA.t), new V3(rx0 + aw / 2, LH / 2, rz0), 0);
+    inward(R.d, LH, basic(wallB.t), new V3((rx0 + rx1) / 2, LH / 2, rz1), Math.PI);
+    inward(R.w, LH, basic(wallC.t), new V3(rx1, LH / 2, z0), -Math.PI / 2);
+    const plainT = canvasTex(256, 256, (g, w, h) => {
+      const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#4b5263'); gr.addColorStop(1, '#383e4c'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      g.strokeStyle = 'rgba(0,0,0,0.16)'; for (let y = 0; y < h; y += 16) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); for (let x = (y / 16) % 2 ? 0 : 32; x < w; x += 64) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 16); g.stroke(); } }
+      g.fillStyle = '#1c2029'; g.fillRect(0, h * 0.82, w, h * 0.18); g.fillStyle = KABOOM_ORANGE; g.fillRect(0, h * 0.8, w, 4);
+    });
+    inward(rx1 - ax1, R.h, basic(plainT), new V3((ax1 + rx1) / 2, R.h / 2, rz0 + 0.002), 0);
+    // the band above the lockers: the team's name on the starters' wall, the club on the other, plain over the end
+    const bandA = mkCan(1024, Math.round(1024 * (R.h - LH) / aw)), bandB = mkCan(1536, Math.round(1536 * (R.h - LH) / R.d));
+    inward(aw, R.h - LH, basic(bandA.t), new V3(rx0 + aw / 2, LH + (R.h - LH) / 2, rz0), 0);
+    inward(R.d, R.h - LH, basic(bandB.t), new V3((rx0 + rx1) / 2, LH + (R.h - LH) / 2, rz1), Math.PI);
+    const upper = basic(canvasTex(64, 64, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#1a1d25'); gr.addColorStop(1, '#2e2a26'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }));
+    inward(R.w, R.h - LH, upper, new V3(rx1, LH + (R.h - LH) / 2, z0), -Math.PI / 2);
+    // warm strip lights along the tops of the lockers
+    const strip = new THREE.MeshBasicMaterial({ color: 0xffd9a6, toneMapped: false });
+    for (const [len, x, z, ry] of [[aw, rx0 + aw / 2, rz0 + 0.06, 0], [R.d, (rx0 + rx1) / 2, rz1 - 0.06, 0], [R.w, rx1 - 0.06, z0, Math.PI / 2]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(len - 0.1, 0.03, 0.05), strip); m.position.set(x, LH + 0.02, z); m.rotation.y = ry; scene.add(m); }
     // the door wall (x1), facing into the room, with the doorway to the hallway
     const doorWall = basic(canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#4a5162'; g.fillRect(0, 0, w, h); g.fillStyle = '#1c2029'; g.fillRect(0, h * 0.7, w, h * 0.3); g.fillStyle = KABOOM_ORANGE; g.fillRect(0, h * 0.68, w, 2); }));
     const side = (R.w / 2 - T.hw);
@@ -4403,29 +4406,209 @@ const champPoleMat = new THREE.MeshStandardMaterial({ color: 0xd9dde2, roughness
     inward(2 * T.hw, R.h - T.h, doorWall, new V3(rx0, T.h + (R.h - T.h) / 2, z0), Math.PI / 2);
     const overDoor = canvasTex(512, 96, (g, w, h) => { g.fillStyle = '#111318'; g.fillRect(0, 0, w, h); g.font = '800 64px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = KABOOM_ORANGE; g.fillText('TO THE COURT', w / 2, h / 2 + 3); });
     inward(1.9, 0.36, basic(overDoor), new V3(rx0 + 0.01, T.h + 0.33, z0), Math.PI / 2);
-    const lrFloor = canvasTex(512, 512, (g, w, h) => {
-      g.fillStyle = '#3b3f48'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(0,0,0,0.25)'; for (let x = 0; x < w; x += 64) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); g.beginPath(); g.moveTo(0, x); g.lineTo(w, x); g.stroke(); }
-      const pool = g.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w * 0.6); pool.addColorStop(0, 'rgba(255,235,205,0.25)'); pool.addColorStop(1, 'rgba(0,0,0,0.25)'); g.fillStyle = pool; g.fillRect(0, 0, w, h);
-      g.fillStyle = '#111318'; g.beginPath(); g.arc(w / 2, h / 2, 120, 0, 7); g.fill(); g.strokeStyle = KABOOM_ORANGE; g.lineWidth = 8; g.stroke();
-      drawMark(g, 'kaboom', w / 2, h / 2, 140, '#ffffff');
-    });
-    inward(R.d, R.w, basic(lrFloor), new V3((rx0 + rx1) / 2, 0.005, z0), 0, -Math.PI / 2);
+    const floorC = mkCan(1024, 896); // the carpet, drawn per match: warm pools under the lights and the team's mark in the middle
+    inward(R.d, R.w, basic(floorC.t), new V3((rx0 + rx1) / 2, 0.005, z0), 0, -Math.PI / 2);
     inward(R.d, R.w, basic(ceilT), new V3((rx0 + rx1) / 2, R.h, z0), 0, Math.PI / 2);
-    for (const dz of [-1.4, 1.4]) for (const dx of [-1.8, 0, 1.8]) { const m = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.04, 0.5), lamp); m.position.set((rx0 + rx1) / 2 + dx, R.h - 0.02, z0 + dz); scene.add(m); }
+    // round warm downlights, each with a soft halo (the room's light is painted: pools on the carpet, glow in the lockers)
+    const LAMPS = []; for (const dz of [-1.4, 1.4]) for (const dx of [-2.4, -0.8, 0.8, 2.4]) LAMPS.push([(rx0 + rx1) / 2 + dx, z0 + dz]);
+    const downM = new THREE.MeshBasicMaterial({ color: 0xffe2b5, toneMapped: false }), rimM = new THREE.MeshBasicMaterial({ color: 0x0c0d10 });
+    const haloT = canvasTex(128, 128, (g, w, h) => { const r = g.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, w / 2); r.addColorStop(0, 'rgba(255,214,160,0.9)'); r.addColorStop(0.25, 'rgba(255,190,120,0.35)'); r.addColorStop(1, 'rgba(255,170,90,0)'); g.fillStyle = r; g.fillRect(0, 0, w, h); });
+    for (const [x, z] of LAMPS) {
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.03, 20), rimM); rim.position.set(x, R.h - 0.015, z); scene.add(rim);
+      const d = new THREE.Mesh(new THREE.CircleGeometry(0.12, 20), downM); d.rotation.x = Math.PI / 2; d.position.set(x, R.h - 0.032, z); scene.add(d);
+      const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloT, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55, toneMapped: false, fog: false })); h.scale.set(0.9, 0.9, 1); h.position.set(x, R.h - 0.12, z); scene.add(h);
+    }
     // benches in front of the side lockers, and a whiteboard with a play drawn on it at the end
     const benchM = new THREE.MeshStandardMaterial({ color: 0x6b4a32, roughness: 0.7, emissive: 0x3a2818, emissiveIntensity: 0.6 });
     for (const sz of [-1, 1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(R.d - 1.6, 0.06, 0.42), benchM); b.position.set((rx0 + rx1) / 2 + 0.3, 0.46, z0 + sz * (R.w / 2 - 0.75)); scene.add(b);
       for (const dx of [-2.4, 0, 2.4]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.46, 0.34), benchM); l.position.set((rx0 + rx1) / 2 + 0.3 + dx, 0.23, b.position.z); scene.add(l); } }
-    const board = canvasTex(512, 256, (g, w, h) => {
-      g.fillStyle = '#eef0f2'; g.fillRect(0, 0, w, h); g.strokeStyle = '#59606b'; g.lineWidth = 6; g.strokeRect(3, 3, w - 6, h - 6);
-      g.strokeStyle = '#2b2f36'; g.lineWidth = 3; g.strokeRect(60, 40, 392, 176); g.beginPath(); g.moveTo(256, 40); g.lineTo(256, 216); g.stroke();
-      g.font = '700 26px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      for (const [x, y] of [[300, 70], [300, 128], [300, 186], [400, 80], [400, 176], [380, 128]]) { g.fillStyle = '#1c55c9'; g.fillText('O', x, y); }
-      for (const [x, y] of [[210, 70], [210, 128], [210, 186], [120, 80], [120, 176], [140, 128]]) { g.fillStyle = '#c92a1c'; g.fillText('X', x, y); }
-      g.strokeStyle = '#c92a1c'; g.lineWidth = 3; g.beginPath(); g.moveTo(140, 128); g.quadraticCurveTo(200, 30, 245, 60); g.stroke(); g.beginPath(); g.moveTo(245, 60); g.lineTo(232, 54); g.moveTo(245, 60); g.lineTo(238, 72); g.stroke();
-      g.fillStyle = '#c92a1c'; g.font = '700 30px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillText('SERVE TOUGH', 256, 20);
+    // the props the light doesn't reach: plain colours shaded by face (top lightest), per-instance colours
+    const shadeGeo = (geo) => { const n = geo.attributes.normal, c = new Float32Array(n.count * 3); for (let k = 0; k < n.count; k++) { const y = n.getY(k), v = y > 0.5 ? 1 : y < -0.5 ? 0.35 : 0.62 + 0.14 * n.getX(k); c[k * 3] = c[k * 3 + 1] = c[k * 3 + 2] = v; } geo.setAttribute('color', new THREE.BufferAttribute(c, 3)); return geo; };
+    const flat = (col) => new THREE.MeshBasicMaterial({ color: col, vertexColors: true });
+    const put = (geo, col, x, y, z, ry = 0, rx = 0, rz = 0) => { const m = new THREE.Mesh(geo, flat(col)); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); scene.add(m); return m; };
+    let sd = 11; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+    // a bag and a pair of shoes under every locker (colours set per match, the team's among them)
+    const lockSpots = [];
+    for (let k = 0; k < LKN.a; k++) lockSpots.push([rx0 + (k + 0.5) * LKA, rz0 + 0.22, 0]);
+    for (let k = 0; k < LKN.b; k++) lockSpots.push([rx1 - (k + 0.5) * (R.d / LKN.b), rz1 - 0.22, Math.PI]);
+    for (let k = 0; k < LKN.c; k++) lockSpots.push([rx1 - 0.22, rz0 + (k + 0.5) * (R.w / LKN.c), -Math.PI / 2]);
+    const bagG = shadeGeo(new THREE.BoxGeometry(0.46, 0.26, 0.26)), shoeG = shadeGeo(new THREE.BoxGeometry(0.095, 0.07, 0.23).translate(0, 0.06, -0.025)), soleG = shadeGeo(new THREE.BoxGeometry(0.105, 0.026, 0.285).translate(0, 0.013, 0)); // a shoe: an upper set back on a longer sole
+    const bags = new THREE.InstancedMesh(bagG, new THREE.MeshBasicMaterial({ vertexColors: true }), lockSpots.length), shoes = new THREE.InstancedMesh(shoeG, new THREE.MeshBasicMaterial({ vertexColors: true }), lockSpots.length * 2), soles = new THREE.InstancedMesh(soleG, new THREE.MeshBasicMaterial({ vertexColors: true }), lockSpots.length * 2);
+    const _o = new THREE.Object3D(), BAG_COLS = [0x1b1d22, 0x2b3a55, 0x5a1c22, 0x2f4a33, 0x3a3a3a, 0x6b4b2a];
+    let bi = 0, si = 0;
+    lockSpots.forEach(([x, z, ry], k) => {
+      const out = new V3(Math.sin(ry), 0, Math.cos(ry)), along = new V3(out.z, 0, -out.x);
+      if (rnd() < 0.62) { _o.position.set(x, 0.13, z).addScaledVector(along, (rnd() - 0.5) * 0.1); _o.rotation.set(0, ry + (rnd() - 0.5) * 0.4, 0); _o.updateMatrix(); bags.setMatrixAt(bi, _o.matrix); bags.setColorAt(bi++, new THREE.Color(BAG_COLS[(rnd() * BAG_COLS.length) | 0])); }
+      const sx = (rnd() - 0.5) * 0.2, sz = rnd() < 0.5 ? 0.05 : 0.34, a = ry + (rnd() - 0.5) * 0.5, sc = new THREE.Color([0xf2f2f0, 0x1b1d22, 0x9aa0a8, 0xf2f2f0, 0x1b1d22, 0x23314f, 0xd8572a][(rnd() * 7) | 0]), so = new THREE.Color(rnd() < 0.75 ? 0xf4f4f2 : 0x8a5a32);
+      for (const f of [-1, 1]) { _o.position.set(x, 0, z).addScaledVector(along, sx + f * 0.075).addScaledVector(out, sz); _o.rotation.set(0, a + Math.PI + f * 0.06, 0); _o.updateMatrix(); shoes.setMatrixAt(si, _o.matrix); soles.setMatrixAt(si, _o.matrix); soles.setColorAt(si, so); shoes.setColorAt(si++, sc); }
     });
-    inward(2.4, 1.2, basic(board), new V3(rx1 - 0.02, 1.55, z0), -Math.PI / 2);
+    bags.count = bi; shoes.count = soles.count = si; scene.add(bags, shoes, soles);
+    // on the benches: folded and draped towels, water bottles, a first-aid kit, a kneepad or two
+    const benchZ = [z0 - (R.w / 2 - 0.75), z0 + (R.w / 2 - 0.75)], bx0 = (rx0 + rx1) / 2 + 0.3 - (R.d - 1.6) / 2, bx1 = bx0 + (R.d - 1.6);
+    const towelG = shadeGeo(new THREE.BoxGeometry(0.34, 0.05, 0.26));
+    const bottleG = shadeGeo(new THREE.CylinderGeometry(0.036, 0.036, 0.23, 10)), capG = shadeGeo(new THREE.CylinderGeometry(0.022, 0.026, 0.04, 8));
+    const padG = shadeGeo(new THREE.CylinderGeometry(0.07, 0.07, 0.14, 10, 1, true));
+    const bottleMats = []; // the team's colour on half of them (dressLockerRoom)
+    for (const sz of [-1, 1]) {
+      const bz = benchZ[sz < 0 ? 0 : 1], wallSide = sz; // + toward the wall behind the bench
+      for (let x = bx0 + 0.35; x < bx1 - 0.2; x += 0.55 + rnd() * 0.5) {
+        const r = rnd();
+        if (r < 0.42) { const tw = put(towelG, rnd() < 0.7 ? 0xf3f1ea : 0xffa800, x, 0.515, bz, rnd() - 0.5); if (rnd() < 0.4) { tw.scale.y = 1.9; tw.position.y = 0.535; } } // folded towels, some in a stack
+        else if (r < 0.8) { const m = flat(0xffffff); bottleMats.push(m); const b = new THREE.Mesh(bottleG, m); b.position.set(x, 0.605, bz + (rnd() - 0.5) * 0.2); scene.add(b); put(capG, 0x15171c, x, 0.735, b.position.z); }
+        else { for (const f of [-1, 1]) { const pd = put(padG, 0x15171c, x + f * 0.09, 0.56, bz, 0, 0, Math.PI / 2); pd.material.side = THREE.DoubleSide; } }
+      }
+    }
+    for (const [x, z] of [[bx1 - 0.6, z0 - 2.2], [bx0 + 1.4, z0 + 2.3], [rx0 + 1.6, z0 - 0.9]]) { // bottles on the floor too
+      const m = flat(0xffffff); bottleMats.push(m); const b = new THREE.Mesh(bottleG, m); b.position.set(x, 0.115, z); scene.add(b); put(capG, 0x15171c, x, 0.245, z);
+    }
+    const kitT = canvasTex(128, 64, (g, w, h) => { g.fillStyle = '#c8202a'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffffff'; g.fillRect(w / 2 - 8, 12, 16, 40); g.fillRect(w / 2 - 20, 24, 40, 16); });
+    const kit = new THREE.Mesh(shadeGeo(new THREE.BoxGeometry(0.36, 0.16, 0.24)), [flat(0xb01c24), flat(0xb01c24), flat(0xd8262f), flat(0x7a1218), new THREE.MeshBasicMaterial({ map: kitT }), new THREE.MeshBasicMaterial({ map: kitT })]);
+    kit.position.set(bx1 - 1.3, 0.57, benchZ[0] + 0.02); kit.rotation.y = Math.PI; scene.add(kit);
+    put(shadeGeo(new THREE.BoxGeometry(0.46, 0.035, 0.06)), 0x15171c, bx1 - 1.3, 0.665, benchZ[0] + 0.02); // its handle
+    // a ball cart by the door: a wire basket on wheels, full of balls
+    {
+      const cx = rx0 + 0.62, cz = z0 - 2.25, wire = 0x9aa3ad, W = 0.85, D = 0.55, Hb = 0.95;
+      const bar = (w, h, d, x, y, z) => put(shadeGeo(new THREE.BoxGeometry(w, h, d)), wire, cx + x, y, cz + z);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) bar(0.025, Hb, 0.025, sx * W / 2, Hb / 2 + 0.08, sz * D / 2);
+      for (const y of [0.32, 0.64, 1.03]) { bar(W, 0.02, 0.02, 0, y, -D / 2); bar(W, 0.02, 0.02, 0, y, D / 2); bar(0.02, 0.02, D, -W / 2, y, 0); bar(0.02, 0.02, D, W / 2, y, 0); }
+      bar(W, 0.02, D, 0, 0.32, 0);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) put(shadeGeo(new THREE.CylinderGeometry(0.04, 0.04, 0.03, 10)), 0x15171c, cx + sx * (W / 2 - 0.02), 0.04, cz + sz * (D / 2 - 0.02), 0, 0, Math.PI / 2);
+      const ballG = new THREE.SphereGeometry(BALL_R, 16, 12), ballM = new THREE.MeshBasicMaterial({ map: ballMesh.material.map, color: 0xd9d4ca });
+      let n = 0; for (let lay = 0; lay < 4 && n < 22; lay++) for (let ix = 0; ix < 4; ix++) for (let iz = 0; iz < 2; iz++) {
+        if (lay === 3 && rnd() < 0.5) continue;
+        const b = new THREE.Mesh(ballG, ballM); b.position.set(cx - W / 2 + 0.12 + ix * 0.205 + (rnd() - 0.5) * 0.03, 0.33 + BALL_R + lay * 0.19, cz - D / 2 + 0.14 + iz * 0.27 + (rnd() - 0.5) * 0.03); b.rotation.set(rnd() * 6, rnd() * 6, 0); scene.add(b); n++;
+      }
+    }
+    // the whiteboard (tonight's play) and the TV (the visitors) on the plain wall beside the starters' lockers
+    const boardC = mkCan(1024, 512), tvC = mkCan(768, 432), wbx = (ax1 + rx1) / 2;
+    put(shadeGeo(new THREE.BoxGeometry(2.3, 1.16, 0.03)), 0xb9bec6, wbx, 1.32, rz0 + 0.015);
+    inward(2.22, 1.08, basic(boardC.t), new V3(wbx, 1.32, rz0 + 0.032), 0);
+    put(shadeGeo(new THREE.BoxGeometry(2.1, 0.03, 0.08)), 0x9aa3ad, wbx, 0.74, rz0 + 0.05); // the marker tray
+    for (const [dx, c] of [[-0.3, 0x1c55c9], [-0.18, 0xc92a1c], [-0.06, 0x111318]]) put(shadeGeo(new THREE.CylinderGeometry(0.012, 0.012, 0.13, 8)), c, wbx + dx, 0.77, rz0 + 0.05, 0, 0, Math.PI / 2);
+    put(shadeGeo(new THREE.BoxGeometry(1.24, 0.72, 0.06)), 0x0b0c0f, wbx, 2.5, rz0 + 0.035);
+    inward(1.16, 0.65, new THREE.MeshBasicMaterial({ map: tvC.t, toneMapped: false }), new V3(wbx, 2.5, rz0 + 0.068), 0);
+    const tvGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloT, color: 0x9fc4ff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.22, toneMapped: false, fog: false })); tvGlow.scale.set(2.2, 1.5, 1); tvGlow.position.set(wbx, 2.5, rz0 + 0.12); scene.add(tvGlow);
+    // dressing it for tonight: the home team's roster, kit and name; the visitors on the TV
+    const ink = (n) => (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255 > 0.6 ? '#111318' : '#ffffff';
+    const hexc = (n) => '#' + (n >>> 0).toString(16).padStart(6, '0').slice(-6);
+    const fit = (g, text, maxW, size, weight = 700) => { let f = size; do { g.font = `${weight} ${f}px "Barlow Condensed", "Arial Narrow", sans-serif`; f -= 2; } while (g.measureText(text).width > maxW && f > 8); };
+    const jerseyPath = (g, x, y, s) => { g.beginPath(); g.moveTo(x - 24 * s, y); g.lineTo(x + 24 * s, y); g.lineTo(x + 46 * s, y + 24 * s); g.lineTo(x + 34 * s, y + 38 * s); g.lineTo(x + 26 * s, y + 31 * s); g.lineTo(x + 27 * s, y + 118 * s); g.lineTo(x - 27 * s, y + 118 * s); g.lineTo(x - 26 * s, y + 31 * s); g.lineTo(x - 34 * s, y + 38 * s); g.lineTo(x - 46 * s, y + 24 * s); g.closePath(); };
+    function drawLocker(g, x, H, who, kit, r) {
+      g.fillStyle = '#4a3324'; g.fillRect(x, 0, LPX, H); g.fillStyle = '#5a3f2c'; g.fillRect(x, 0, 4, H); g.fillStyle = '#2e2018'; g.fillRect(x + LPX - 4, 0, 4, H);
+      const top = 40, in0 = x + 9, iw = LPX - 18;
+      g.fillStyle = '#15100c'; g.fillRect(in0, top, iw, H - top - 10);
+      const glow = g.createLinearGradient(0, top, 0, H * 0.8); glow.addColorStop(0, 'rgba(255,198,125,0.62)'); glow.addColorStop(0.4, 'rgba(255,170,90,0.2)'); glow.addColorStop(1, 'rgba(255,170,90,0)'); g.fillStyle = glow; g.fillRect(in0, top, iw, H - top - 10);
+      const sh = g.createLinearGradient(in0, 0, in0 + iw, 0); sh.addColorStop(0, 'rgba(0,0,0,0.45)'); sh.addColorStop(0.18, 'rgba(0,0,0,0)'); sh.addColorStop(0.82, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,0.45)'); g.fillStyle = sh; g.fillRect(in0, top, iw, H - top - 10);
+      g.fillStyle = 'rgba(255,226,180,0.95)'; g.fillRect(in0 + 4, top + 2, iw - 8, 3); // the light strip inside
+      // the name plate
+      g.fillStyle = who ? '#e4ddcd' : '#b8b1a3'; g.fillRect(x + 12, 8, LPX - 24, 26); g.fillStyle = '#111318'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      if (who) { fit(g, who.name, LPX - 32, 20); g.fillText(who.name, x + LPX / 2, 22); }
+      const shelf = H * 0.66; g.fillStyle = '#3a2a1e'; g.fillRect(in0, shelf, iw, 7); g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(in0, shelf + 7, iw, 6);
+      g.strokeStyle = '#a9b0bb'; g.lineWidth = 3; g.beginPath(); g.moveTo(x + 64, top + 18); g.lineTo(x + 64, top + 28); g.moveTo(x + 40, top + 40); g.quadraticCurveTo(x + 64, top + 24, x + 88, top + 40); g.stroke(); // the hanger
+      if (who) { // the jersey, back out: name and number in the team's kit
+        jerseyPath(g, x + 64, top + 38, 0.95); g.fillStyle = hexc(kit.j); g.fill();
+        g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(x + 64 - 26, top + 38 + 100, 52, 12); // the hem in shadow
+        if (kit.t != null) { g.strokeStyle = hexc(kit.t); g.lineWidth = 3; jerseyPath(g, x + 64, top + 38, 0.95); g.stroke(); }
+        const c = ink(kit.j); g.fillStyle = c; fit(g, who.name, 46, 13, 600); g.fillText(who.name, x + 64, top + 58);
+        g.font = '700 50px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillText(String(who.num), x + 64, top + 98);
+        g.fillStyle = hexc(kit.s); g.fillRect(in0 + 10, shelf - 24, 46, 24); g.fillStyle = 'rgba(0,0,0,0.2)'; g.fillRect(in0 + 10, shelf - 6, 46, 6); // folded shorts on the shelf
+      } else { // a spare: a towel over the hanger and a warm-up top
+        g.fillStyle = '#e9e5dc'; g.fillRect(x + 42, top + 38, 44, 92); g.fillStyle = KABOOM_ORANGE; g.fillRect(x + 42, top + 112, 44, 6);
+        g.fillStyle = '#2a2f3a'; g.fillRect(in0 + 64, shelf - 20, 30, 20);
+      }
+      // below the shelf: a ball, a pair of shoes, a roll of tape
+      if (r < 0.5) { g.fillStyle = '#e8e2d6'; g.beginPath(); g.arc(in0 + 30, shelf + 46, 17, 0, 7); g.fill(); g.strokeStyle = '#2f5fbf'; g.lineWidth = 3; g.beginPath(); g.arc(in0 + 30, shelf + 46, 17, -0.6, 1.4); g.stroke(); }
+      g.fillStyle = r < 0.3 ? '#f0f0ee' : '#262b36'; g.fillRect(in0 + 54, shelf + 50, 38, 14); g.fillRect(in0 + 60, shelf + 40, 32, 12);
+      if (r > 0.6) { g.fillStyle = '#f2efe8'; g.beginPath(); g.arc(in0 + 28, shelf + 56, 9, 0, 7); g.fill(); g.fillStyle = '#15100c'; g.beginPath(); g.arc(in0 + 28, shelf + 56, 4, 0, 7); g.fill(); }
+      g.fillStyle = '#7a8090'; g.fillRect(x + LPX - 22, top + 70, 5, 26); // the latch
+    }
+    function bandDraw(B, title, sub, kit, mark) {
+      const { g, c } = B, w = c.width, h = c.height;
+      const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#16181e'); gr.addColorStop(1, '#2a241f'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      g.fillStyle = hexc(kit.t ?? kit.j); g.fillRect(0, h - 10, w, 5);
+      const glow = g.createLinearGradient(0, h, 0, h * 0.4); glow.addColorStop(0, 'rgba(255,205,140,0.4)'); glow.addColorStop(1, 'rgba(255,205,140,0)'); g.fillStyle = glow; g.fillRect(0, 0, w, h);
+      mark(g, h * 0.62, h * 0.45, h * 0.62);
+      g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = '#ffffff'; fit(g, title, w * 0.6, h * 0.6, 800); g.fillText(title, h * 1.15, h * 0.47);
+      const tw = g.measureText(title).width; g.fillStyle = KABOOM_ORANGE; fit(g, sub, w - tw - h * 1.6, h * 0.32, 700); g.fillText(sub, h * 1.15 + tw + h * 0.35, h * 0.52);
+      B.t.needsUpdate = true;
+    }
+    const markOf = (t) => (g, x, y, s) => {
+      const fl = t.kitFlag;
+      if (fl && FLAGS[fl]) { FLAGS[fl](g, x - s * 0.75, y - s * 0.5, s * 1.5, s); g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 2; g.strokeRect(x - s * 0.75, y - s * 0.5, s * 1.5, s); }
+      else { g.fillStyle = '#111318'; g.beginPath(); g.arc(x, y, s * 0.62, 0, 7); g.fill(); g.strokeStyle = KABOOM_ORANGE; g.lineWidth = Math.max(3, s * 0.06); g.stroke(); drawMark(g, 'kaboom', x, y, s * 0.72, '#ffffff'); }
+    };
+    function drawBoard(home, away) {
+      const { g, c } = boardC, w = c.width, h = c.height;
+      g.fillStyle = '#f1f3f5'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(120,130,145,0.08)'; for (let k = 0; k < 6; k++) g.fillRect(k * 190 + 40, 20 + (k % 2) * 200, 120, 40); // old wipe marks
+      const hand = (sz, col, wt = 600) => { g.font = `${wt} ${sz}px "Segoe Print", "Comic Sans MS", "Marker Felt", "Barlow Condensed", cursive`; g.fillStyle = g.strokeStyle = col; };
+      // our half of the court: a 5-1 in serve receive, rotation 1 (setter in zone 1), the setter's release and the attack
+      const cx0 = 60, cy0 = 70, cw = 520, chh = 390; g.strokeStyle = '#2b2f36'; g.lineWidth = 4; g.strokeRect(cx0, cy0, cw, chh); g.setLineDash([10, 8]); g.beginPath(); g.moveTo(cx0, cy0 + chh * 0.33); g.lineTo(cx0 + cw, cy0 + chh * 0.33); g.stroke(); g.setLineDash([]);
+      g.lineWidth = 7; g.beginPath(); g.moveTo(cx0 - 10, cy0); g.lineTo(cx0 + cw + 10, cy0); g.stroke(); // the net
+      const at = (fx, fy) => [cx0 + fx * cw, cy0 + fy * chh];
+      const ring = (fx, fy, label, col) => { const [x, y] = at(fx, fy); g.lineWidth = 4; g.strokeStyle = col; g.beginPath(); g.arc(x, y, 26, 0, 7); g.stroke(); hand(26, col, 700); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(label, x, y + 2); };
+      const arrow = (a, b, col, dash = false, bend = 0) => {
+        const [x1, y1] = at(...a), [x2, y2] = at(...b), mx = (x1 + x2) / 2 + bend * (y2 - y1), my = (y1 + y2) / 2 - bend * (x2 - x1);
+        g.strokeStyle = col; g.lineWidth = 4; g.setLineDash(dash ? [12, 9] : []); g.beginPath(); g.moveTo(x1, y1); g.quadraticCurveTo(mx, my, x2, y2); g.stroke(); g.setLineDash([]);
+        const an = Math.atan2(y2 - my, x2 - mx); g.beginPath(); g.moveTo(x2, y2); g.lineTo(x2 - 20 * Math.cos(an - 0.4), y2 - 20 * Math.sin(an - 0.4)); g.moveTo(x2, y2); g.lineTo(x2 - 20 * Math.cos(an + 0.4), y2 - 20 * Math.sin(an + 0.4)); g.stroke();
+      };
+      const B = '#1c55c9', R = '#c92a1c', K = '#111318';
+      ring(0.2, 0.22, 'OH', B); ring(0.5, 0.2, 'MB', B); ring(0.86, 0.5, 'OPP', B); ring(0.18, 0.66, 'OH', B); ring(0.5, 0.74, 'L', B); ring(0.84, 0.86, 'S', K);
+      arrow([0.84, 0.82], [0.66, 0.1], K, true, 0.15);   // the setter's release to the target
+      arrow([0.5, 0.25], [0.6, 0.06], R, false, -0.2);   // the middle's quick
+      arrow([0.2, 0.27], [0.05, 0.06], R, false, 0.25);  // the outside's approach
+      hand(32, K, 700); g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillText('RECEIVE · ROT 1', cx0 + cw / 2, 50);
+      // the notes: who to serve, who to block, the line from the coach
+      const ax = 640; hand(40, R, 700); g.textAlign = 'left'; const ttl = 'TONIGHT vs ' + teamName(away); for (let f = 40; f > 16 && g.measureText(ttl).width > w - ax - 24; f -= 2) hand(f, R, 700); g.fillText(ttl, ax, 72);
+      const big = away.players?.[0] ? `#${numOf(away, away.players[0].idx)} ${nameOf(away, away.players[0].idx)}` : '#8';
+      const lib = away.players?.[3] ? `#${numOf(away, away.players[3].idx)}` : '#3';
+      hand(30, K); [`• SERVE ZONE 1 DEEP`, `• SERVE AWAY FROM ${lib}`, `• BLOCK LINE ON ${big}`, `• FREE BALL = RUN THE 31`, `• TALK ON EVERY BALL`].forEach((t, k) => { fit(g, t, w - ax - 30, 30, 600); g.fillText(t, ax, 140 + k * 52); });
+      hand(46, B, 700); g.fillText('PLAY TOGETHER!', ax, 452); g.strokeStyle = B; g.lineWidth = 3; g.beginPath(); g.moveTo(ax, 466); g.lineTo(ax + 300, 462); g.stroke();
+      boardC.t.needsUpdate = true;
+    }
+    function drawTV(home, away) {
+      const { g, c } = tvC, w = c.width, h = c.height, kit = kitOf(away);
+      const bg = g.createLinearGradient(0, 0, w, h); bg.addColorStop(0, '#0a1430'); bg.addColorStop(1, '#03060f'); g.fillStyle = bg; g.fillRect(0, 0, w, h);
+      g.fillStyle = hexc(kit.j); g.globalAlpha = 0.85; g.beginPath(); g.moveTo(w * 0.52, 0); g.lineTo(w, 0); g.lineTo(w, h); g.lineTo(w * 0.38, h); g.fill(); g.globalAlpha = 1;
+      if (kit.t != null) { g.fillStyle = hexc(kit.t); g.beginPath(); g.moveTo(w * 0.5, 0); g.lineTo(w * 0.53, 0); g.lineTo(w * 0.39, h); g.lineTo(w * 0.36, h); g.fill(); }
+      g.fillStyle = KABOOM_ORANGE; g.font = '800 34px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillText('TONIGHT · SCOUTING', 34, 58);
+      g.fillStyle = '#ffffff'; fit(g, teamName(away), w * 0.42, 96, 800); g.fillText(teamName(away), 34, 160);
+      g.fillStyle = 'rgba(255,255,255,0.7)'; g.font = '600 30px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillText('vs ' + teamName(home), 36, 202);
+      const ps = (away.players || []).slice(0, 3);
+      ps.forEach((p, k) => { const y = 262 + k * 50; g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(34, y - 34, w * 0.42, 42); g.fillStyle = KABOOM_ORANGE; g.font = '800 30px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillText('#' + numOf(away, p.idx), 46, y); g.fillStyle = '#ffffff'; fit(g, nameOf(away, p.idx), w * 0.42 - 110, 30, 700); g.fillText(nameOf(away, p.idx), 110, y); });
+      // their flag or their jersey on the right
+      const fl = away.kitFlag;
+      if (fl && FLAGS[fl]) { FLAGS[fl](g, w * 0.62, h * 0.3, w * 0.3, w * 0.2); g.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = 3; g.strokeRect(w * 0.62, h * 0.3, w * 0.3, w * 0.2); }
+      else { jerseyPath(g, w * 0.77, h * 0.2, 2.2); g.fillStyle = hexc(kit.j); g.fill(); g.strokeStyle = kit.t != null ? hexc(kit.t) : 'rgba(255,255,255,0.7)'; g.lineWidth = 6; g.stroke(); const p0 = ps[0]; g.fillStyle = ink(kit.j); g.font = '800 110px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.fillText(p0 ? String(numOf(away, p0.idx)) : '8', w * 0.77, h * 0.66); }
+      g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillRect(0, h - 34, w, 34); g.fillStyle = '#ffffff'; g.font = '600 22px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'left'; g.fillText('KABOOM TV   ▸  WARM-UPS IN 5', 20, h - 11);
+      const sc = g.createLinearGradient(0, 0, 0, h); sc.addColorStop(0, 'rgba(255,255,255,0.08)'); sc.addColorStop(0.5, 'rgba(255,255,255,0)'); g.fillStyle = sc; g.fillRect(0, 0, w, h); // screen sheen
+      tvC.t.needsUpdate = true;
+    }
+    function drawFloor(home) {
+      const { g, c } = floorC, w = c.width, h = c.height, kit = kitOf(home);
+      g.fillStyle = '#2f333c'; g.fillRect(0, 0, w, h);
+      g.strokeStyle = 'rgba(0,0,0,0.22)'; g.lineWidth = 2; for (let x = 0; x < w; x += w / 16) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); } for (let y = 0; y < h; y += h / 14) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); } // carpet tiles
+      const px = (x) => (x - rx0) / R.d * w, pz = (z) => (z - rz0) / R.w * h;
+      for (const [x, z] of LAMPS) { const r = g.createRadialGradient(px(x), pz(z), 4, px(x), pz(z), 150); r.addColorStop(0, 'rgba(255,214,160,0.34)'); r.addColorStop(1, 'rgba(255,214,160,0)'); g.fillStyle = r; g.fillRect(0, 0, w, h); }
+      const v = g.createRadialGradient(w / 2, h / 2, h * 0.3, w / 2, h / 2, w * 0.62); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.5)'); g.fillStyle = v; g.fillRect(0, 0, w, h); // dark corners
+      g.save(); g.translate(w / 2, h / 2); // 128 px a metre both ways, so round stays round
+      const s = h * 0.27; g.fillStyle = '#111318'; g.beginPath(); g.arc(0, 0, s, 0, 7); g.fill(); g.strokeStyle = hexc(kit.t ?? kit.j); g.lineWidth = 14; g.stroke(); g.strokeStyle = KABOOM_ORANGE; g.lineWidth = 5; g.beginPath(); g.arc(0, 0, s + 16, 0, 7); g.stroke();
+      const fl = home.kitFlag; if (fl && FLAGS[fl]) { FLAGS[fl](g, -s * 0.6, -s * 0.62, s * 1.2, s * 0.8); } else drawMark(g, 'kaboom', 0, -s * 0.18, s * 0.9, '#ffffff');
+      g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle'; fit(g, teamName(home), s * 1.5, s * 0.34, 800); g.fillText(teamName(home), 0, s * 0.56);
+      g.restore(); floorC.t.needsUpdate = true;
+    }
+    dressLockerRoom = () => {
+      const home = teams[0], away = teams[1], kit = kitOf(home);
+      const starters = (home.players || []).map((p) => p.idx), rest = NAMES[0].map((_, i) => i).filter((i) => !starters.includes(i));
+      const who = (i) => i == null ? null : { name: String(nameOf(home, i) || '').toUpperCase(), num: numOf(home, i) };
+      sd = 11; const rr = () => rnd();
+      // the starters' wall: the six, then two of the bench; the long wall: the rest of the bench among spares; the end: spares
+      const A = [...starters.slice(0, 6), ...rest.slice(0, 2)], Bw = Array(LKN.b).fill(null); rest.slice(2).forEach((i, k) => { Bw[1 + k * 2] = i; });
+      [[wallA, A, LKN.a], [wallB, Bw, LKN.b], [wallC, [], LKN.c]].forEach(([W, list, n]) => { for (let k = 0; k < n; k++) drawLocker(W.g, k * LPX, LPY, who(list[k]), kit, rr()); W.t.needsUpdate = true; });
+      bandDraw(bandA, teamName(home).toUpperCase(), 'HOME LOCKER ROOM', kit, markOf(home));
+      bandDraw(bandB, 'KABOOM', 'PLAY TOGETHER  ·  LEAVE IT ALL ON THE COURT', kit, (g, x, y, s) => drawMark(g, 'kaboom', x, y, s * 0.8, KABOOM_ORANGE));
+      bottleMats.forEach((m, k) => m.color.setHex(k % 2 ? kit.j : 0xdfe8f0));
+      drawBoard(home, away); drawTV(home, away); drawFloor(home);
+    };
     // the double doors into the hallway: two leaves hinged at the hallway's walls, swinging out into it (tunnelDoor)
     const leafM = new THREE.MeshStandardMaterial({ color: 0x3a4150, roughness: 0.5, metalness: 0.4, emissive: 0x1a1e26, emissiveIntensity: 0.6 });
     const plate = new THREE.MeshBasicMaterial({ color: 0xffa800 }), pane = new THREE.MeshBasicMaterial({ color: 0x9fb6cf });
@@ -7433,6 +7616,7 @@ function startIndoorIntro() {
   ball.pos.set(0, -2, 0);
   inCurve = new THREE.CatmullRomCurve3(IN_KEYS.map(([, x, y, dz]) => new V3(x, y, TUNNEL.z + dz)), false, 'centripetal');
   tunnelDoor(0);
+  try { dressLockerRoom(); } catch (e) { console.warn(e); }
   // the line-up in the hallway: the server last out, so they have the furthest to go
   const order = [...home.players].sort((a, b) => (a === server) - (b === server) || Math.abs(a.pos.z) - Math.abs(b.pos.z));
   order.forEach((pl, i) => {
