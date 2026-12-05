@@ -7766,13 +7766,12 @@ const IN_KEYS = [[0, 31.8, 1.75, 2.2], [1.6, 29.6, 1.55, 1.0], [3.0, 27.3, 1.45,
 let inCurve = null, inCheered = false, inCalled = false, inBooed = false, inSaid = 0, inPyro = false;
 // the show after the tunnel (IN_SHOW, modelled on an NHL arena's lights-out intro): the cube asks TURN ON YOUR LIGHTS! and
 // the phones come on round the bowl (LIGHTS, lightAt) while a fan's-eye shot from the top of the near end stand holds
-// (fan0–fan1: the drone's clock stops) and the court lights up in the home colour as the music builds; the drop (bar 7)
-// cuts back to the drone with MAKE SOME NOISE! and CO₂; the visitors come out to boos on the sting bar; then each home
+// (fan0–fan1) and the court lights up in the home colour as the music builds; the drop (bar 7)
+// cuts to the drone circling the court (droneOrbit) with MAKE SOME NOISE! and CO₂; the visitors come out to boos on the sting bar; then each home
 // starter is called under a white follow spot with their face on the cube and their number on the floor (st0, gap); the
 // house lights come up with pyro (up) and the drone lands on the serve shot. Times in intro seconds.
 const IN_SHOW = { call: 5.6, fan0: 8.6, fan1: 11.25, drop: 11.25, noise: 13.1, away: 13.2, six: 15.0, st0: 16.9, gap: 1.8, homeProj: 4.9 };
 IN_SHOW.stEnd = IN_SHOW.st0 + 6 * IN_SHOW.gap; IN_SHOW.up = IN_SHOW.stEnd - 0.4;
-const inHold = () => IN_SHOW.fan1 - IN_SHOW.fan0;
 let inFan = null, inStarters = [], inSpotI = -1;
 // The home team runs out of the tunnel ahead of the drone (RUN_OUT): they wait in the hallway in two files facing the
 // court while the doors open, set off together as the drone comes through the doors, and each jogs from the mouth to
@@ -7857,48 +7856,38 @@ function standTop(x, z) { // the top of the seating under a point (so the spiral
   return t;
 }
 // the fan's-eye shot (IN_SHOW fan0–fan1): from the top row of the near end stand, over the fans' heads, the cube and the
-// court in frame, drifting a little; and the starters' shots (spotShot)
+// court in frame, drifting a little
 function fanEye(k) {
   const u = k - IN_SHOW.fan0, tp = inFan.clone(); tp.x += u * 0.18; tp.y += u * 0.05;
   return { tp, tl: new V3(0.4, 7.4 - u * 0.15, -1), fov: 62 - u * 1.4 };
 }
-function spotShot(k) {
-  const S = IN_SHOW; if (k < S.st0 || k >= S.stEnd || !inStarters.length) return null;
-  const i = Math.min(inStarters.length - 1, Math.floor((k - S.st0) / S.gap)), pl = inStarters[i], u = (k - S.st0 - i * S.gap) / S.gap;
-  const head = pl.pos.clone().setY(1.7), yaw = pl.runOut ? pl.runOut.yaw : pl.yaw;
-  if (i % 2 === 0) { // from behind them, above everyone's heads, looking down on them in the pool of light with their number at their feet
-    const a = yaw + Math.PI + (i % 4 ? -0.55 : 0.55) + (i % 4 ? 0.2 : -0.2) * u, d = lerp(3.8, 3.3, smooth01(u));
-    return { tp: pl.pos.clone().add(new V3(Math.sin(a) * d, lerp(3.5, 3.2, u), Math.cos(a) * d)), tl: pl.pos.clone().setY(1.0), fov: 44 };
-  }
-  // from the top of the near end stand: the player in the spot, their face on the cube above
-  const tp = inFan.clone(), cube = venue.cube ? venue.cube.position : new V3(0, 15.5, 0), tl = head.clone().lerp(cube, 0.5);
-  const a = head.clone().sub(tp).normalize().angleTo(cube.clone().sub(tp).normalize()) * 180 / Math.PI;
-  return { tp, tl, fov: clamp(a + 16 - u * 2, 28, 62) };
+// after the drop: the drone circles the court slowly (IN_ORBIT: 18 m out, 8 m up), framed wide enough for the cube and
+// the players together, so nothing cuts while the visitors come out and the starters are called; its look leans a
+// little toward the spot (SHOW.spotAt). From the lights coming up it comes down, still turning, to the serve shot.
+const IN_ORBIT = { r: 18, h: 8, a0: 0.55, look: new V3(0, 7.2, 0.6), fov: 68 };
+function droneOrbit(k) {
+  const I = IN_INTRO, O = IN_ORBIT, S = IN_SHOW, F = serveShotPose(), t1 = I.end - I.hold;
+  const u = clamp((k - S.drop) / (t1 - S.drop), 0, 1), af = Math.atan2(F.tp.x, F.tp.z), rf = Math.hypot(F.tp.x, F.tp.z);
+  // the shorter way round that's still at least half a turn
+  let sp = af - O.a0; while (sp < Math.PI) sp += Math.PI * 2; while (sp >= Math.PI * 3) sp -= Math.PI * 2;
+  let sn = af - O.a0; while (sn > -Math.PI) sn -= Math.PI * 2; while (sn <= -Math.PI * 3) sn += Math.PI * 2;
+  const sweep = Math.abs(sp) <= Math.abs(sn) ? sp : sn, a = O.a0 + sweep * (1 - Math.pow(1 - u, 1.5));
+  const d = smooth01((k - S.up) / (t1 - S.up)); // the descent
+  const r = lerp(O.r, rf, d), h = lerp(O.h, F.tp.y, Math.pow(d, 0.8));
+  const tp = new V3(Math.sin(a) * r, h, Math.cos(a) * r);
+  tp.y = Math.max(tp.y, (standTop(tp.x, tp.z) + 1.6) * (1 - smooth01((d - 0.75) / 0.25))); // over the stands, never into them
+  const lean = SHOW.spotK * 0.3, tl = O.look.clone().add(new V3(SHOW.spotAt.x * lean, 0, SHOW.spotAt.z * lean)).lerp(F.tl, d);
+  return { tp, tl, fov: lerp(O.fov, F.fov, d) };
 }
 function indoorDrone(k) {
   if (k >= IN_SHOW.fan0 && k < IN_SHOW.fan1 && inFan) return fanEye(k);
-  const sp = spotShot(k); if (sp) return sp;
-  if (k >= IN_SHOW.fan1) k -= inHold(); // the drone's clock stood still through the fan's-eye shot
-  const F = serveShotPose(), I = IN_INTRO, END = I.end - inHold();
-  if (k < I.spiral) {
-    const u = inParam(k), p = inCurve.getPoint(u), ahead = inCurve.getPoint(Math.min(1, u + 0.05)).sub(p);
-    let tl = ahead.lengthSq() > 1e-6 ? p.clone().addScaledVector(ahead.normalize(), 4) : p.clone().add(new V3(-4, 0, 0));
-    tl.y = lerp(tl.y, p.y - 0.1, 0.7);
-    tl.lerp(new V3(I.lockerLook[0], I.lockerLook[1], TUNNEL.z + I.lockerLook[2]), 1 - smooth01((k - 0.6) / 2.0)); // first a look along the lockers
-    tl.lerp(runLook(), smooth01((k - 7.6) / (I.spiral - 7.6)));                                                   // out of the tunnel: after the team
-    return { tp: p, tl, fov: lerp(64, 60, smooth01((k - 7.4) / 2)) };
-  }
-  // the spiral: from where the tunnel shot left off, out and up to the rafters, round the bowl and down to the serve shot
-  const e = clamp((k - I.spiral) / (END - I.hold - I.spiral), 0, 1), C = inCurve.getPoint(1);
-  const a0 = Math.atan2(C.x, C.z), r0 = Math.hypot(C.x, C.z), af = Math.atan2(F.tp.x, F.tp.z), rf = Math.hypot(F.tp.x, F.tp.z);
-  let aEnd = af; while (aEnd - a0 < Math.PI * 1.8) aEnd += Math.PI * 2; while (aEnd - a0 > Math.PI * 3.8) aEnd -= Math.PI * 2;
-  const up = 0.3, a = lerp(a0, aEnd, smooth01(e));
-  const r = e < up ? lerp(r0, 19.5, smooth01(e / up)) : lerp(19.5, rf, smooth01((e - up) / (1 - up)));
-  let h = e < up ? lerp(C.y, 17, smooth01(e / up)) : lerp(17, F.tp.y, Math.pow(smooth01((e - up) / (1 - up)), 0.85));
-  const tp = new V3(Math.sin(a) * r, h, Math.cos(a) * r);
-  if (e < 0.97) tp.y = Math.max(tp.y, standTop(tp.x, tp.z) + 1.6);
-  const tl = runLook().lerp(I.cube, smooth01(e / 0.22)).lerp(F.tl, smooth01((e - 0.4) / 0.5)); // the team, up to the cube, down to the serve
-  return { tp, tl, fov: lerp(60, F.fov, smooth01(e)) };
+  if (k >= IN_SHOW.drop) return droneOrbit(k);
+  const I = IN_INTRO, u = inParam(k), p = inCurve.getPoint(u), ahead = inCurve.getPoint(Math.min(1, u + 0.05)).sub(p);
+  let tl = ahead.lengthSq() > 1e-6 ? p.clone().addScaledVector(ahead.normalize(), 4) : p.clone().add(new V3(-4, 0, 0));
+  tl.y = lerp(tl.y, p.y - 0.1, 0.7);
+  tl.lerp(new V3(I.lockerLook[0], I.lockerLook[1], TUNNEL.z + I.lockerLook[2]), 1 - smooth01((k - 0.6) / 2.0)); // first a look along the lockers
+  tl.lerp(runLook(), smooth01((k - 7.6) / (I.spiral - 7.6)));                                                   // out of the tunnel: after the team
+  return { tp: p, tl, fov: lerp(64, 60, smooth01((k - 7.4) / 2)) };
 }
 function updateIndoorIntro() {
   const k = now - introT0;
@@ -12411,7 +12400,7 @@ function spotShow(k, dt) {
   // the number on the floor behind them
   if (!SHOW.num) {
     const cv = document.createElement('canvas'); cv.width = cv.height = 256; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), new THREE.MeshBasicMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }));
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 2.0), new THREE.MeshBasicMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }));
     m.rotation.x = -Math.PI / 2; m.renderOrder = 5; SHOW.num = new THREE.Group(); SHOW.num.add(m); SHOW.num.userData = { cv, m }; SHOW.num.visible = false; scene.add(SHOW.num);
   }
   if (pl && i !== SHOW.numI) {
