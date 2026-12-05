@@ -951,6 +951,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.92;
+let expoBase = 0.92; // applyLight's exposure; the indoor intro dims the house lights from it
 $('#game').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -1436,6 +1437,20 @@ for (let i = 0; i < 10; i++) {
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: 0xffffff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false, fog: false }));
   sp.visible = false; sp.layers.set(1); scene.add(sp); FLASH.pool.push({ sp, until: 0 }); CROWD_PROPS.push(sp);
 }
+// phone lights for the indoor intro (LIGHTS): with the house lights down as the teams run out, about 55% of the fans hold
+// a phone light up and sway it — one additive point each, at the hand (updateCrowd), on layer 1 with the crowd
+const LIGHTS = { on: 0, n: 0 };
+{
+  const dot = canvasTex(64, 64, (g, w, h) => { const r = g.createRadialGradient(w / 2, h / 2, 1, w / 2, h / 2, w / 2); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.12, 'rgba(255,250,235,0.95)'); r.addColorStop(0.35, 'rgba(255,236,190,0.35)'); r.addColorStop(1, 'rgba(255,230,180,0)'); g.fillStyle = r; g.fillRect(0, 0, w, h); });
+  for (const st of crowdSeats) if (st.filled && LIGHTS.n < 1900 && Math.random() < 0.55) st.light = LIGHTS.n++;
+  const pos = new Float32Array(LIGHTS.n * 3).fill(-99), geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  // a point shader sized in metres from the canvas height (like the fireworks): PointsMaterial came out a pixel or two
+  // through the composer's render target
+  LIGHTS.pts = new THREE.Points(geo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { map: { value: dot }, uScale: { value: 400 }, opacity: { value: 0 }, boost: { value: 1 } },
+    vertexShader: 'uniform float uScale; varying float vA; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); float px = uScale * 0.8 / -mv.z; vA = clamp(px / 2.0, 0.0, 1.0); gl_PointSize = max(px, 2.0); gl_Position = projectionMatrix * mv; }',
+    fragmentShader: 'uniform sampler2D map; uniform float opacity; uniform float boost; varying float vA; void main() { vec4 t = texture2D(map, gl_PointCoord); gl_FragColor = vec4(vec3(1.5, 1.4, 1.2) * boost * t.rgb, t.a * opacity * vA); }' })); // boost: the output pass tone-maps everything, house lights down included
+  LIGHTS.pts.frustumCulled = false; LIGHTS.pts.visible = false; LIGHTS.pts.layers.set(1); LIGHTS.pos = pos; scene.add(LIGHTS.pts); CROWD_PROPS.push(LIGHTS.pts);
+}
 function crowdFlashes(n) { FLASH.burst += n; } // a big point: a ripple of flashes round the stands over the next second
 // the crowd lives on layer 1: the main camera sees it, the floor reflection's camera doesn't (10k+ spectator triangles twice over)
 for (const o of [seats, crowdBody, crowdLegs, crowdShoes, crowdNeck, crowdHeads, ...crowdHair, crowdArmL, crowdArmR, crowdForeL, crowdForeR, signs]) o.layers.set(1);
@@ -1451,12 +1466,19 @@ function updateCrowd(t, cheer) {
   const tg = curTarget(), filming = cheer > 0.55 || (state === 'serve' && Math.max(home.score, away.score) >= tg - 1);
   crowdSeats.forEach((s) => {
     if (!s.filled) return;
-    if (gfx.crowdThin && s.thin) { crowdHair[s.hair].setMatrixAt(s.hairIdx, _zero); if (s.prop) hideProp(s); return; }
+    if (gfx.crowdThin && s.thin) { crowdHair[s.hair].setMatrixAt(s.hairIdx, _zero); if (s.prop) hideProp(s); if (s.light != null) LIGHTS.pos[s.light * 3 + 1] = -99; return; }
     // standing ovation on big moments; a Mexican wave travels round the far stand now and then
     let up = (s.stand || cheer > 0.7) ? Math.min(1, cheer * 1.3) : 0;
+    if (s.reach > t) up = Math.max(up, clamp((s.reach - t) / 0.5, 0, 1)); // a T-shirt coming their way: up on their feet, arms up
+    const camK = s.cam ? CUBECAM.k : -1; // on the video cube (kiss cam / dance cam)
+    if (s.cam === 'dance' && camK > 0.8) up = 1;
+    if (s.cam === 'kiss' && camK > 5.2) up = 0.9;
     if (waving) { const ph = (t - waveT0) * 9 - (s.p.x + 20) * 0.45; if (ph > 0 && ph < 3) up = Math.max(up, Math.sin(ph / 3 * Math.PI)); }
     const bounce = Math.max(0, Math.sin(t * (6 + s.fan * 3) + s.ph)) * cheer * (0.06 + s.fan * 0.1);
-    dummy.position.set(s.p.x, s.p.y + up * 0.32 + bounce, s.p.z); dummy.rotation.set(0, s.yaw + Math.sin(t * 0.4 + s.ph) * 0.12, 0);
+    let roll = 0, twist = 0;
+    if (s.cam === 'kiss') roll = -s.camSide * 0.32 * smooth01((camK - 2.6) / 0.9) * (1 - smooth01((camK - 5.0) / 0.5)); // leaning in
+    if (s.cam === 'dance' && camK > 0.8) twist = Math.sin(t * 11 + s.ph) * 0.35;
+    dummy.position.set(s.p.x, s.p.y + up * 0.32 + bounce + (s.cam === 'dance' && camK > 0.8 ? Math.abs(Math.sin(t * 11)) * 0.07 : 0), s.p.z); dummy.rotation.set(0, s.yaw + Math.sin(t * 0.4 + s.ph) * 0.12 + twist, roll);
     dummy.scale.setScalar(s.scale); dummy.updateMatrix();
     crowdBody.setMatrixAt(k, dummy.matrix); crowdLegs.setMatrixAt(k, dummy.matrix); crowdShoes.setMatrixAt(k, dummy.matrix); crowdNeck.setMatrixAt(k, dummy.matrix);
     // heads follow the ball (each fan a touch late), turning about the neck
@@ -1485,11 +1507,16 @@ function updateCrowd(t, cheer) {
     else if (pr === 'popcorn') { L = [-0.42, 0.22, 1.35]; R = sn > 0 ? [lerp(-0.42, -1.05, sn), lerp(0.05, 0.1, sn), lerp(1.3, 2.5, sn)] : [-0.42, -0.02, 1.35]; } // box on the lap, a handful up
     else if (pr === 'phone') R = filming ? [-1.65 - Math.sin(t * 0.9 + s.ph) * 0.05, 0.1, 0.55] : [-0.4, 0.1, 1.3];
     else if (pr === 'finger') R = cheer > 0.3 || up > 0.4 ? [-2.65 - Math.sin(t * 8 + s.ph) * 0.25, 0.25, 0.2] : [-0.3, 0.15, 0.9];
+    const lit = LIGHTS.on > 0.02 && s.light != null;
+    if (lit) R = [-2.55 - Math.sin(t * 1.1 + s.ph) * 0.12, 0.12 + Math.sin(t * 1.3 + s.ph * 2) * 0.28, 0.2]; // a phone light up, swaying
+    if (s.buy > t) R = [-1.85, 0.05, 0.35]; // waving the vendor over, money up
+    if (s.cam === 'dance' && camK > 0.8) { const w = Math.sin(t * 11 + s.ph); R = [-2.6 - 0.3 * w, 0.5, 0.4]; L = [-2.6 + 0.3 * w, 0.5, 0.4]; }
     for (const [im, fm, sx, A] of [[crowdArmL, crowdForeL, -1, L], [crowdArmR, crowdForeR, 1, R]]) {
       _arm.position.set(sx * (0.2 + bx), 1.12, 0); _arm.rotation.set(A[0], 0, -sx * A[1]); _arm.scale.setScalar(1); _arm.updateMatrix();
       _m4.multiplyMatrices(dummy.matrix, _arm.matrix); im.setMatrixAt(k, _m4);
       _elb.makeRotationX(-A[2]).premultiply(_elbUp).multiply(_elbDown); _m4.multiply(_elb); fm.setMatrixAt(k, _m4);
       if (pr && (sx > 0) === (pr !== 'popcorn')) placeProp(s, _m4, dummy, sn, filming); // the holding hand (popcorn: the box hand, the left)
+      if (s.light != null && sx > 0) { if (lit) { _hand.set(0, -0.6, 0.02).applyMatrix4(_m4); LIGHTS.pos[s.light * 3] = _hand.x; LIGHTS.pos[s.light * 3 + 1] = _hand.y; LIGHTS.pos[s.light * 3 + 2] = _hand.z; } else LIGHTS.pos[s.light * 3 + 1] = -99; }
     }
     if (s.sign != null && sg < signCount) {
       _arm.position.set(0, up > 0.4 ? 1.95 : 1.62, 0.12); _arm.rotation.set(0, 0, Math.sin(t * 3 + s.ph) * 0.1 * up); _arm.updateMatrix();
@@ -1500,6 +1527,7 @@ function updateCrowd(t, cheer) {
   for (const im of [crowdBody, crowdLegs, crowdShoes, crowdNeck, crowdHeads, crowdArmL, crowdArmR, crowdForeL, crowdForeR]) { im.count = k; im.instanceMatrix.needsUpdate = true; }
   for (const [m, n] of [['cup', propCount.beer], ['foam', propCount.beer], ['box', propCount.popcorn], ['corn', propCount.popcorn], ['phone', propCount.phone], ['screen', propCount.phone], ['finger', propCount.finger]]) { PROP_M[m].count = n; PROP_M[m].instanceMatrix.needsUpdate = true; }
   flashTick(t, cheer, filming);
+  if (LIGHTS.on > 0.02) LIGHTS.pts.geometry.attributes.position.needsUpdate = true;
   for (const im of crowdHair) { im.count = im.userData.n ??= crowdSeats.filter((q) => q.filled && crowdHair[q.hair] === im).length; im.instanceMatrix.needsUpdate = true; }
   signs.instanceMatrix.needsUpdate = true;
 }
@@ -3967,7 +3995,7 @@ async function loadModels() {
 // ---------------------------------------------------------------- team benches: substitutes and coaches on the far sideline
 // Benches sit opposite the first referee; each team's on its own half. Bench people aren't in the rally, so they get a
 // direct seated (or standing) pose instead of the full movement system, re-aimed every few frames to follow the ball.
-const BENCH_X = 7.75, benchPeople = [], benchCheer = [-9, -9], benchClap = [-9, -9];
+const BENCH_X = 7.75, benchPeople = [], benchCheer = [-9, -9], benchClap = [-9, -9], benchGroan = [-9, -9], coachProtest = [-9, -9];
 const LIBERO_COL = [0xf2f3f5, 0xffc93a]; // white (orange trim) for the home libero, gold for the away libero
 // The libero swaps in for whichever middle blocker is in the back row, except a middle who is about to serve,
 // and comes off when that middle rotates to the front. Swapping trades the two models; the one off court waits by the bench.
@@ -4073,8 +4101,44 @@ const sipOf = (bp, t) => { // 0..1: the bottle at the lips; held = it's in the h
 };
 // who claps for this good play, from the play's time and the person: 'stand', 'sit' or nothing
 const clapperOf = (bp, at) => { const r = (Math.sin(at * 12.9898 + bp.ph * 78.233) * 43758.5453) % 1, x = Math.abs(r); return x < 0.22 ? 'stand' : x < 0.5 ? 'sit' : ''; };
+// the indoor intro's locker room (LKP): two of the home bench sit lacing their shoes and get up as the drone comes past,
+// and the head coach is at the whiteboard pointing at the play. They're back at the court bench before the drone is out.
+const LKP = { seat: [[27.9, -2.7], [29.1, -2.7]], up: [1.05, 1.6], coach: [30.4, -2.45, 2.15], back: 6.6, seatH: 0.545 };
+function setupLockerPeople() {
+  for (const bp of benchPeople) bp.lr = null;
+  if (BEACH) return;
+  benchPeople.filter((b) => b.team === home && b.kind === 'sub').slice(0, 2).forEach((bp, i) => { bp.lr = { x: LKP.seat[i][0], z: TUNNEL.z + LKP.seat[i][1], yaw: 0, up: LKP.up[i], kind: 'lace' }; });
+  const coach = benchPeople.find((b) => b.team === home && b.kind === 'head');
+  if (coach) coach.lr = { x: LKP.coach[0], z: TUNNEL.z + LKP.coach[1], yaw: LKP.coach[2], kind: 'board' };
+}
+function lockerPose(bp, k) {
+  const m = bp.mesh, c = bp.c, L = bp.lr, T = {};
+  m.g.position.set(L.x, 0, L.z + (L.kind === 'lace' ? 0.38 * (L.u || 0) : 0)); m.g.rotation.set(0, L.yaw, 0); // up off the bench and a step forward
+  if (L.kind === 'lace') {
+    const u = smooth01((k - L.up) / 0.7), a = Math.sin(k * 8 + bp.ph), b = Math.cos(k * 8 + bp.ph);
+    const lace = { ...SEATED, lean: 1.2, spine: 0.38, headX: 0.35, headY: 0, hipL: -1.05, kneeL: 1.95, hipR: -1.5, kneeR: 1.4,
+      shL: -1.05 + 0.06 * a, shLz: 0.12, elL: -0.25 + 0.12 * b, shR: -1.0 - 0.06 * a, shRz: -0.12, elR: -0.3 - 0.12 * b, supL: 0.4, supR: 0.4 };
+    const stood = { ...STAND, ...ARMS.relaxed, headX: -0.05, headY: 0.45 };
+    for (const key of new Set([...Object.keys(lace), ...Object.keys(stood)])) T[key] = lerp(lace[key] ?? 0, stood[key] ?? 0, u);
+    L.u = u;
+  } else { // pointing at the play, then talking with his hands, half turned to the room
+    const w = (k + bp.ph) % 3.4, s2 = Math.sin(k * 5 + bp.ph);
+    Object.assign(T, STAND, w < 1.9 ? ARMS.point : { shL: -0.75 - 0.15 * s2, shLz: 0.25, elL: -1.4 + 0.2 * s2, shR: -0.7 + 0.15 * s2, shRz: -0.25, elR: -1.5 - 0.2 * s2, supL: 0.9, supR: 0.9 }, { headX: 0.05, headY: w < 1.9 ? 0 : -0.75 });
+  }
+  for (const key in T) c[key] = c[key] == null ? T[key] : c[key] + (T[key] - c[key]) * 0.35;
+  c.py = L_THIGH + L_SHIN + HIP_DROP + FOOT;
+  applyRig(m, c, false, true); applyHands(m, c, 1);
+  m.rig.inner.position.y = L.kind === 'lace' ? (LKP.seatH - m.rig.tpl.lm.thighY) * (1 - L.u) : 0;
+  if (m.rig.bottle) m.rig.bottle.visible = false;
+  bp.busy = true;
+}
 function benchPose(bp, t) {
+  if (bp.lr) {
+    if (state === 'intro' && !BEACH && now - introT0 < LKP.back) return lockerPose(bp, now - introT0);
+    bp.lr = null; bp.c.py = null; bp.mesh.g.position.set(bp.kind === 'head' ? bp.x : bp.x - 0.05, 0, bp.z); bp.mesh.g.rotation.set(0, bp.yaw, 0);
+  }
   const m = bp.mesh, c = bp.c, active = bp.kind === 'sub' || bp.kind === 'assistant';
+  const groan = t - benchGroan[bp.team.idx] < 1.9 && t >= benchGroan[bp.team.idx], protest = bp.kind === 'head' && t - coachProtest[bp.team.idx] < 2.2 && t >= coachProtest[bp.team.idx];
   const cheering = t - benchCheer[bp.team.idx] < 1.7 && active;
   const ck = t - benchClap[bp.team.idx], clapWho = !cheering && active && ck >= 0 && ck < 2.1 ? clapperOf(bp, benchClap[bp.team.idx]) : '';
   const standClap = clapWho === 'stand', up = cheering || standClap;
@@ -4141,6 +4205,9 @@ function benchPose(bp, t) {
       sip = 0; held = false;
     }
   }
+  // a video challenge: the coach throws his arms out at the call; a bench that loses one has its hands on its head
+  if (protest) { const w = Math.sin((t - coachProtest[bp.team.idx]) * 6); Object.assign(T, { lean: 0.12, shL: -0.55 - 0.15 * w, shLz: -1.05, elL: -0.35, shR: -0.55 + 0.15 * w, shRz: 1.05, elR: -0.35, supL: 1.4, supR: 1.4, headX: -0.1 }); bp.busy = true; }
+  else if (groan && (active || bp.kind === 'head')) { Object.assign(T, { lean: (T.lean || 0) - 0.12, headX: -0.25, shL: -2.55, shLz: -0.55, elL: -2.25, shR: -2.55, shRz: 0.55, elR: -2.25, supL: 0.3, supR: 0.3 }); sip = 0; held = false; bp.busy = true; }
   if (held) Object.assign(T, { wfR: 0.1, cuR: 1.15, spR: 0, thR: 0.9, supR: 0.2 }); // the hand round the bottle
   else if (clapWho) Object.assign(T, { wfL: -0.2, cuL: 0.08, spL: 0.08, thL: 0.1, wfR: -0.2, cuR: 0.08, spR: 0.08, thR: 0.1 }); // flat hands
   else if (active) Object.assign(T, { wfL: 0.15, cuL: 0.5, spL: 0.05, thL: 0.35, wfR: 0.15, cuR: 0.5, spR: 0.05, thR: 0.35 });
@@ -4695,6 +4762,12 @@ const venue = {};
   for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2, e = new THREE.Mesh(new THREE.BoxGeometry(4.7, 0.14, 0.08), trim); e.position.set(Math.sin(a) * 2.36, -1.36, Math.cos(a) * 2.36); e.rotation.y = a; cube.add(e); } // LED trim round the bottom edge
   for (const [dx, dz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 7, 4), steel); c.position.set(dx, 4.8, dz); cube.add(c); }
   scene.add(cube); venue.drawCube(0, 0, 'Set 1');
+  // the kiss cam / dance cam (CUBECAM): the screens show a live camera on two fans, with a frame drawn over them
+  venue.cube = cube; venue.screenMat = screenMat; venue.cubeTex = cubeTex; venue.camOver = [];
+  venue.overCanvas = document.createElement('canvas'); venue.overCanvas.width = 512; venue.overCanvas.height = 256;
+  venue.overTex = new THREE.CanvasTexture(venue.overCanvas); venue.overTex.colorSpace = THREE.SRGBColorSpace;
+  const overMat = new THREE.MeshBasicMaterial({ map: venue.overTex, transparent: true, toneMapped: false, depthWrite: false });
+  for (let k = 0; k < 4; k++) { const o = new THREE.Mesh(new THREE.PlaneGeometry(4.3, 2.15), overMat); const a = k * Math.PI / 2; o.position.set(Math.sin(a) * 2.32, 0, Math.cos(a) * 2.32); o.rotation.y = a; o.visible = false; cube.add(o); venue.camOver.push(o); }
   // line-array speaker clusters hung off the cube's four corners (never in front of a screen), curving down toward the
   // stands they cover
   const spk = new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.75 }), grille = new THREE.MeshStandardMaterial({ color: 0x0b0c0f, roughness: 0.95 });
@@ -7176,6 +7249,7 @@ const canChallenge = () => state === 'dead' && !CHAL.run && CHAL.last && CHAL.la
 function challenge(by) {
   const c = CHAL.last; if (!c || CHAL.run) return;
   CHAL.run = { by, t0: now, shown: false }; pendingClip = null; $('#chalBtn').hidden = true;
+  coachProtest[by] = now; // the coach who asked for it, arms out at the call
   callout('Video challenge', by === 0 ? 'c-home' : 'c-away', `${teamName(teams[by])} challenge the call`); booth('video', 0.4, 1);
   sfxWhistle();
 }
@@ -7203,6 +7277,7 @@ function challengeTick() {
   if (k > 2.2 && !r.shown) { // the verdict
     r.shown = true; const cm = Math.round(Math.abs(c.d) * 100);
     CHAL.ring.material.color.setHex(isIn ? 0x3ddc84 : 0xff5470);
+    if (c.wrong) { benchCheer[r.by] = now; benchGroan[1 - r.by] = now; } else benchGroan[r.by] = now; // the benches take the verdict
     callout(isIn ? 'In' : 'Out', isIn ? 'c-home' : 'c-away', isIn ? (c.d > -BALL_R ? 'it touched the line' : 'inside the line') : `out by ${Math.max(1, cm)} cm`);
     sfxBounce(0.3);
   }
@@ -7480,6 +7555,7 @@ function startBreak(kind = 'set') {
   if (kind !== 'set') freshLegs(FATIGUE.rest); // a breather
   momo *= MOMO.timeout; updateScorebug(); // a timeout (or a set break) takes the heat out of a run
   if (kind === 'set') setEnds(true); // the set is over: they come back out at the other end
+  if (!BEACH && !TUT.on) { if (kind === 'set') cubeCamStart(); else if (kind === 'timeout') teeStart(); }
   for (const t of teams) { t.active = null; t.blockPlan = null; t.huddle = null; t.formation = serveFormation(t); const huddle = kind === 'timeout' && !BEACH ? huddleSpots(t) : null; t.players.forEach((pl, j) => { pl.rest = huddle ? huddle[j] : BEACH_SEATS[t.idx][j]; pl.decoy = null; if (pl.jumpT0 < 0 && pl.anim.type !== 'dive') setAnim(pl, 'idle'); }); }
   if (kind === 'tto') { callout('Technical timeout', 'c-gold', `${home.score}–${away.score} · tap to skip`); djSay('Technical timeout! Grab some water.', true, ['tto']); }
   else if (kind === 'timeout') { callout(`Timeout · ${teamName(teams[timeoutTeam])}`, timeoutTeam === 0 ? 'c-home' : 'c-away', `${home.score}–${away.score} · tap to skip`); paSay(`Timeout, ${spokenName(teamName(teams[timeoutTeam]))}.`, true, ['timeout', voxTeam('pa', teams[timeoutTeam])]); booth('timeout', 1.6); }
@@ -7616,7 +7692,7 @@ function startIndoorIntro() {
   ball.pos.set(0, -2, 0);
   inCurve = new THREE.CatmullRomCurve3(IN_KEYS.map(([, x, y, dz]) => new V3(x, y, TUNNEL.z + dz)), false, 'centripetal');
   tunnelDoor(0);
-  try { dressLockerRoom(); } catch (e) { console.warn(e); }
+  try { dressLockerRoom(); setupLockerPeople(); } catch (e) { console.warn(e); }
   // the line-up in the hallway: the server last out, so they have the furthest to go
   const order = [...home.players].sort((a, b) => (a === server) - (b === server) || Math.abs(a.pos.z) - Math.abs(b.pos.z));
   order.forEach((pl, i) => {
@@ -7645,7 +7721,7 @@ function runLook() { // the middle of the home team, for the drone's look as it 
 function endIndoorIntro() {
   for (const pl of home.players) if (pl.runOut) { pl.pos.copy(pl.runOut.spot); pl.yaw = pl.runOut.yaw; pl.vel.set(0, 0, 0); pl.runOut = null; }
   if (inSaid && now - introT0 < IN_INTRO.end - 0.1 && 'speechSynthesis' in window) try { speechSynthesis.cancel(); } catch {} // skipped: the PA stops too
-  tunnelDoor(0);
+  tunnelDoor(0); LIGHTS.on = 0; renderer.toneMappingExposure = expoBase;
   callout('Game on', 'c-gold', `First to ${MATCH[settings.match].points}`);
   startServe();
 }
@@ -11308,6 +11384,7 @@ function updateCamera(dt) {
   else if (state === 'rally' && now - skyBall < 6 && ball.pos.y > (director.shot === 'sky' ? 3.6 : 5)) shot = 'sky';
   else if (state === 'over' && mvpShot && now - mvpShot.t0 < MVP.show + 0.5 && !NET.on) shot = 'mvp'; // the MVP close-up
   else if ((state === 'break' || state === 'over') && FIREWORKS && FIREWORKS.watch() && !NET.on) shot = 'fireworks';
+  else if (state === 'break' && CUBECAM.on && CUBECAM.k > 0.6 && CUBECAM.k < CUBECAM.len - 0.4) shot = 'cubecam';
   else if (state === 'break' && now < breakEnd - BREAK_BACK + 0.6) shot = 'break';
   else if (state === 'intro') shot = 'intro' + introPhase;
   if (state === 'dead' && CHAL.run && CHAL.last) shot = 'challenge';
@@ -11363,10 +11440,12 @@ function updateCamera(dt) {
   } else if (shot === 'mvp') { const c = introCam(mvpShot.pl, clamp((now - mvpShot.t0) / MVP.show, 0, 1)); tp = c.tp; tl = c.tl; fov = c.fov; rate = 8;
   } else if (shot === 'fireworks') { // a set or the match won at night: low on the court, looking past the stands at the show over the pier
     tp = new V3(-5, 2.2, 9); tl = FIREWORKS.at; fov = lerp(64, 48, k); rate = 1.2;
+  } else if (shot === 'cubecam') { // up at the video cube's screen: the kiss cam or the dance cam
+    tp = new V3(0, 8.6, 13.5); tl = new V3(0, 15.4, 2.3); fov = 28; rate = 2;
   } else if (shot === 'break') { // across the court to the two umbrellas (indoors: the two huddles in front of the benches)
     tp = new V3(-7.6, 4.6, 1.6); tl = BEACH ? new V3(7.3, 0.7, 0) : new V3(HUDDLE_X + 0.4, 1.0, 0); fov = lerp(62, BEACH ? 30 : 34, k); rate = 1.5; // from the far sideline, so the net is edge-on
   } else { tp = mainPos; tl = mainLook; fov = baseFov - (F.z < -3 ? 4 : 0); rate = director.shot === 'serveNear' || director.shot === 'serveFar' ? 2.2 : 3; }
-  const cut = shot !== director.shot && (shot === 'serveNear' || shot === 'reaction' || shot === 'break' || shot === 'fireworks' || shot === 'challenge' || shot === 'mvp' || shot.startsWith('intro') || director.shot === 'reaction');
+  const cut = shot !== director.shot && (shot === 'serveNear' || shot === 'reaction' || shot === 'break' || shot === 'fireworks' || shot === 'challenge' || shot === 'mvp' || shot === 'cubecam' || shot.startsWith('intro') || director.shot === 'reaction');
   director.shot = shot;
   if (cut) { camPos.copy(tp); camLook.copy(tl); director.fov = fov; }
   else { const s = 1 - Math.exp(-rate * dt); camPos.lerp(tp, s); camLook.lerp(tl, s); director.fov += (fov - director.fov) * s; }
@@ -11445,6 +11524,171 @@ function updateTags() {
 }
 // Learn & practise happen in an empty practice gym: no spectators, officials, bench, photographers or drone
 // (re-applied every frame: applyCourt and the rebuilds of officials/bench set their own visibility)
+// ---------------------------------------------------------------- arena life (indoors): the T-shirt cannon in timeouts
+// (TEE), the kiss cam / dance cam on the video cube in set breaks (CUBECAM) and vendors working the aisles (VEND).
+// Crowd reactions go through flags on the seats that updateCrowd reads, in real time (performance.now): s.reach (a shirt
+// coming their way), s.buy (waving a vendor over), s.cam (on the cube).
+const TEE = { on: false, man: null, tube: null, shirts: [], next: 0, end: 0, at: new V3(7.25, 0, 0.15) }; // in front of the scorer's table, between the huddles
+const CUBECAM = { on: false, k: 0, len: 8.5, kind: 'kiss', seats: [], rt: null, cam: null, t0: 0 };
+const VEND = { list: [], built: false };
+const realT = () => performance.now() / 1000;
+const seatInView = (st) => st.filled && !(gfx.crowdThin && st.thin);
+function teeStart() {
+  TEE.on = true; TEE.next = now + 1.6; TEE.end = breakEnd - 1.4;
+}
+function teeShoot() {
+  const pool = crowdSeats.filter((st) => seatInView(st) && st.p.x > 10.5 && Math.abs(st.p.z) < 9.5 && !(Math.abs(st.p.z - TUNNEL.z) < 2));
+  const tg = pool[(Math.random() * pool.length) | 0]; if (!tg) return;
+  const from = TEE.tube.localToWorld(new V3(0, 0.48, 0)), to = tg.p.clone().add(new V3(0, 1.45, 0)), d = from.distanceTo(to), T = 1.0 + d * 0.035;
+  const v = to.clone().sub(from).addScaledVector(new V3(0, -9.81, 0), -0.5 * T * T).multiplyScalar(1 / T);
+  let m = TEE.shirts.find((q) => !q.m.visible)?.m;
+  if (!m) { m = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.3, 10), new THREE.MeshStandardMaterial({ color: 0xffa800, roughness: 0.9, emissive: 0x402a00 })); scene.add(m); TEE.shirts.push({ m }); }
+  const sh = TEE.shirts.find((q) => q.m === m); Object.assign(sh, { p: from, v, t0: now, T, tg }); m.visible = true;
+  m.material.color.setHex(Math.random() < 0.6 ? 0xffa800 : 0xf2f2f0);
+  const rt = realT(); for (const st of crowdSeats) if (st.filled && st.p.distanceTo(tg.p) < 2.4) st.reach = rt + T + 0.9 - Math.random() * 0.4; // they see it coming
+  TEE.aim = v.clone().normalize(); TEE.kick = now;
+  if (audible()) { const t = actx.currentTime + 0.02, dst = outAt(null, 0.35, 'fx'); burst(dst, t, { type: 'lowpass', f: 200, q: 0.8, peak: 0.32, a: 0.003, d: 0.2 }); burst(dst, t, { type: 'bandpass', f: 900, q: 0.6, peak: 0.08, a: 0.01, d: 0.35, rate: 1.4 }); }
+}
+function teeStep(dt) {
+  const active = TEE.on && state === 'break' && breakKind === 'timeout' && !BEACH && !TUT.on;
+  if (!active && TEE.on) TEE.on = false;
+  if (!TEE.man) {
+    if (!benchPeople.length) return;
+    TEE.man = makeOfficial({ role: 'coach', sex: 'M', top: 0xffa800, bottom: 0x16181f, hair: ['hair_buzzed'], x: TEE.at.x, z: TEE.at.z }, 31);
+    TEE.c = { ...STAND }; setHand(TEE.c, 'fist');
+    TEE.tube = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 0.95, 12), new THREE.MeshStandardMaterial({ color: 0x2b2f38, roughness: 0.45, metalness: 0.6, emissive: 0x15171c }));
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.093, 0.093, 0.1, 12), new THREE.MeshStandardMaterial({ color: 0xffa800, emissive: 0x553600 })); band.position.y = 0.3; TEE.tube.add(band);
+    scene.add(TEE.tube); TEE.aim = new V3(0.6, 0.8, 0).normalize();
+  }
+  const g = TEE.man.mesh.g; g.visible = TEE.tube.visible = TEE.on;
+  for (const sh of TEE.shirts) { // the shirts in flight, tumbling; caught on arrival
+    if (!sh.m.visible) continue;
+    const u = now - sh.t0;
+    if (u >= sh.T || !TEE.on && u > 3) { sh.m.visible = false; if (u >= sh.T) { crowdCheer(0.35); sh.tg.reach = realT() + 1.6; } continue; }
+    sh.m.position.copy(sh.p).addScaledVector(sh.v, u).add(new V3(0, -4.905 * u * u, 0)); sh.m.rotation.set(u * 9, u * 4, u * 6);
+  }
+  if (!TEE.on) return;
+  if (now > TEE.next && now < TEE.end) { teeShoot(); TEE.next = now + 1.5 + Math.random() * 1.1; }
+  // the man with the cannon: by the scorer's table, turned to his target, the tube up at his hip
+  const yaw = Math.atan2(TEE.aim.x, TEE.aim.z), kick = Math.max(0, 1 - (now - (TEE.kick || -9)) / 0.25);
+  g.position.copy(TEE.at); g.rotation.set(0, yaw, 0);
+  const c = TEE.c, T = { ...STAND, lean: 0.05 - 0.12 * kick, shL: -0.85, shLz: 0.25, elL: -1.0, shR: -0.55, shRz: -0.35, elR: -1.35, supL: 0.6, supR: 0.6, headX: -0.25 };
+  for (const k in T) c[k] = c[k] == null ? T[k] : c[k] + (T[k] - c[k]) * 0.3;
+  c.py = L_THIGH + L_SHIN + HIP_DROP + FOOT; applyRig(TEE.man.mesh, c, false, true); applyHands(TEE.man.mesh, c, 1);
+  const up = Math.min(0.85, Math.max(0.35, TEE.aim.y)), fwd = new V3(Math.sin(yaw), 0, Math.cos(yaw));
+  TEE.tube.position.copy(TEE.at).addScaledVector(fwd, 0.3 - 0.08 * kick).add(new V3(0, 1.0, 0));
+  TEE.tube.quaternion.setFromUnitVectors(new V3(0, 1, 0), fwd.clone().multiplyScalar(Math.sqrt(1 - up * up)).add(new V3(0, up, 0)).normalize());
+}
+// the kiss cam / dance cam: two fans side by side on the cube; the kiss cam pair look shy, then lean in to a cheer; the
+// dance cam fan (and whoever's beside them) dance. A second camera renders them into the screens (cubeCamRender).
+function cubeCamStart() {
+  const kind = Math.random() < 0.5 ? 'kiss' : 'dance';
+  const pool = crowdSeats.filter((st) => seatInView(st) && Math.abs(st.p.x) > 10.5 && st.p.y < 3.4 && Math.abs(st.p.z) < 12 && !st.prop && !(Math.abs(st.p.z - TUNNEL.z) < 2));
+  for (let tries = 0; tries < 40; tries++) {
+    const a = pool[(Math.random() * pool.length) | 0]; if (!a) return;
+    const b = pool.find((q) => q !== a && Math.abs(q.p.y - a.p.y) < 0.05 && Math.abs(q.p.x - a.p.x) < 0.05 && Math.abs(Math.abs(q.p.z - a.p.z) - 0.55) < 0.05);
+    if (!b) continue;
+    for (const st of crowdSeats) st.cam = null;
+    CUBECAM.seats = [a, b]; a.cam = b.cam = kind; CUBECAM.kind = kind; CUBECAM.on = true; CUBECAM.t0 = now; CUBECAM.k = 0; CUBECAM.cheered = false;
+    for (const [st, o] of [[a, b], [b, a]]) { const dx = o.p.x - st.p.x, dz = o.p.z - st.p.z; st.camSide = Math.sign(dx * Math.cos(st.yaw) - dz * Math.sin(st.yaw)) || 1; }
+    if (!CUBECAM.rt) { CUBECAM.rt = new THREE.WebGLRenderTarget(512, 256); CUBECAM.rt.texture.colorSpace = THREE.SRGBColorSpace; CUBECAM.cam = new THREE.PerspectiveCamera(24, 2, 0.1, 80); CUBECAM.cam.layers.enable(1); }
+    const mid = a.p.clone().add(b.p).multiplyScalar(0.5), fwd = new V3(Math.sin(a.yaw), 0, Math.cos(a.yaw));
+    CUBECAM.cam.position.copy(mid).addScaledVector(fwd, 3.4).add(new V3(0, 1.75, 0)); CUBECAM.cam.lookAt(mid.clone().add(new V3(0, 1.2, 0)));
+    drawCamOverlay(kind); venue.screenMat.map = CUBECAM.rt.texture; venue.screenMat.needsUpdate = true; for (const o of venue.camOver) o.visible = true;
+    window.__rp?.log.push('cubecam:' + kind);
+    return;
+  }
+}
+function cubeCamStop() {
+  CUBECAM.on = false; for (const st of CUBECAM.seats) st.cam = null; CUBECAM.seats = [];
+  venue.screenMat.map = venue.cubeTex; venue.screenMat.needsUpdate = true; for (const o of venue.camOver) o.visible = false;
+}
+function cubeCamRender() {
+  const v = venue.cube.visible; venue.cube.visible = false;
+  renderer.setRenderTarget(CUBECAM.rt); renderer.render(scene, CUBECAM.cam); renderer.setRenderTarget(null);
+  venue.cube.visible = v;
+}
+function drawCamOverlay(kind) {
+  const g = venue.overCanvas.getContext('2d'), w = 512, h = 256; g.clearRect(0, 0, w, h);
+  const heart = (x, y, r, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(x, y + r * 0.9); g.bezierCurveTo(x - r * 1.4, y - r * 0.1, x - r * 0.7, y - r * 1.1, x, y - r * 0.35); g.bezierCurveTo(x + r * 0.7, y - r * 1.1, x + r * 1.4, y - r * 0.1, x, y + r * 0.9); g.fill(); };
+  if (kind === 'kiss') {
+    g.strokeStyle = '#ff4d8d'; g.lineWidth = 10; g.strokeRect(6, 6, w - 12, h - 12);
+    for (let k = 0; k < 14; k++) { heart(20 + k * 37, 18, 11, k % 2 ? '#ff4d8d' : '#ffffff'); heart(20 + k * 37, h - 16, 11, k % 2 ? '#ffffff' : '#ff4d8d'); }
+    g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(150, 34, 212, 46); g.fillStyle = '#ffffff'; g.font = '800 40px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('KISS CAM', w / 2 - 14, 58); heart(w / 2 + 70, 56, 12, '#ff4d8d');
+  } else {
+    const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, '#00e5ff'); gr.addColorStop(0.5, '#ff4dff'); gr.addColorStop(1, '#ffe600'); g.strokeStyle = gr; g.lineWidth = 10; g.strokeRect(6, 6, w - 12, h - 12);
+    g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(140, 30, 232, 50); g.fillRect(126, h - 64, 260, 36);
+    g.font = '800 44px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = gr; g.fillText('DANCE CAM', w / 2, 56);
+    g.font = '700 24px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillStyle = '#ffffff'; g.fillText('SHOW US YOUR MOVES!', w / 2, h - 45);
+  }
+  venue.overTex.needsUpdate = true;
+}
+function cubeCamStep() {
+  if (!CUBECAM.on) return;
+  CUBECAM.k = now - CUBECAM.t0;
+  if (state !== 'break' || BEACH || TUT.on || CUBECAM.k > CUBECAM.len) { cubeCamStop(); return; }
+  if (!CUBECAM.cheered && CUBECAM.k > (CUBECAM.kind === 'kiss' ? 4.0 : 2.4)) { CUBECAM.cheered = true; crowdCheer(CUBECAM.kind === 'kiss' ? 0.9 : 0.6); cheer = Math.max(cheer, 0.5); }
+}
+// vendors: one up and down an aisle on each side stand (and the far end on high graphics), a tray of drinks in front,
+// stopping at a row while someone near the aisle waves them over
+function vendorsBuild() {
+  VEND.built = true;
+  const picks = [[0, -8.1], [1, 1.5], [0, 11.1], ...(HIGH ? [[2, -5.5]] : [])];
+  picks.forEach(([si, a], k) => {
+    const sp = STAND_SPECS[si]; if (!sp) return;
+    const o = makeOfficial({ role: 'coach', sex: k % 2 ? 'F' : 'M', top: [0xe64a19, 0xf9a825, 0x1e88e5, 0x43a047][k], bottom: 0x16181f, hair: [k % 2 ? 'hair_buns' : 'hair_simpleparted'], x: 0, z: 0 }, 40 + k);
+    const tray = new THREE.Group();
+    tray.add(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.05, 0.32), new THREE.MeshStandardMaterial({ color: 0xd9d4c8, roughness: 0.6 })));
+    const cupM = new THREE.MeshStandardMaterial({ color: 0xe7a72a, roughness: 0.3, emissive: 0x3a2400 }), boxM = new THREE.MeshStandardMaterial({ color: 0xd32f2f, roughness: 0.7 });
+    for (let i = 0; i < 6; i++) { const cp = new THREE.Mesh(i < 4 ? new THREE.CylinderGeometry(0.04, 0.032, 0.12, 8) : new THREE.BoxGeometry(0.09, 0.14, 0.07), i < 4 ? cupM : boxM); cp.position.set(-0.17 + (i % 3) * 0.17, 0.09, i < 3 ? -0.07 : 0.07); tray.add(cp); }
+    scene.add(tray);
+    const near = crowdSeats.filter((st) => st.filled && (sp.axis === 'x' ? Math.sign(st.p.x) === sp.sign && Math.abs(st.p.z - a) < 1.5 : Math.sign(st.p.z) === sp.sign && Math.abs(st.p.x - a) < 1.5));
+    VEND.list.push({ sp, a, mesh: o.mesh, tray, c: { ...STAND }, row: 2 + k * 2, goal: 5, pause: 0, buyer: null, ph: k * 1.7, near, dir: 1 });
+    setHand(VEND.list.at(-1).c, 'relaxed');
+  });
+}
+function vendorStep(v, dt) {
+  const sp = v.sp, out = (r) => sp.start + r * 0.95, hgt = (r) => 0.6 + r * 0.42, face = sp.axis === 'x' ? (sp.sign > 0 ? -Math.PI / 2 : Math.PI / 2) : (sp.sign > 0 ? Math.PI : 0);
+  let walking = false, yaw;
+  if (v.pause > 0) { // selling: turned to the buyer's side of the aisle, a hand out
+    v.pause -= dt; if (v.pause <= 0) { v.buyer = null; const top = Math.max(2, sp.rows - 4); v.goal = clamp(Math.round(v.row + (Math.random() < 0.5 ? -1 : 1) * (2 + Math.random() * 4)), 1, top); }
+    const bs = v.buyer ? (sp.axis === 'x' ? v.buyer.p.z : v.buyer.p.x) - v.a : 1;
+    yaw = face + Math.PI + (bs > 0 ? 1 : -1) * (sp.axis === 'x' ? -sp.sign : sp.sign) * Math.PI / 2;
+  } else {
+    const d = v.goal - v.row, st = Math.sign(d) * Math.min(Math.abs(d), dt * 0.55);
+    v.row += st; walking = Math.abs(d) > 0.01; yaw = d > 0 ? face + Math.PI : face;
+    if (!walking) { // at their row: who's buying?
+      const r = Math.round(v.row), cands = v.near.filter((q) => Math.abs((sp.axis === 'x' ? Math.abs(q.p.x) : Math.abs(q.p.z)) - out(r)) < 0.3);
+      v.buyer = cands[(Math.random() * cands.length) | 0] || null; v.pause = 3.5 + Math.random() * 2.5;
+      if (v.buyer) v.buyer.buy = realT() + v.pause - 0.6;
+    }
+  }
+  v.yaw = v.yaw == null ? yaw : v.yaw + angleDiff(yaw, v.yaw) * Math.min(1, dt * 5);
+  const r0 = Math.floor(v.row), f = v.row - r0, y = hgt(r0) + (f > 0.5 ? 0.21 : 0) + (f > 0.95 ? 0.21 : 0), o = out(r0) + (f - 0.5) * 0.95 * 0.9 - 0.1;
+  const pos = sp.axis === 'x' ? new V3(sp.sign * o, y, v.a) : new V3(v.a, y, sp.sign * o), g = v.mesh.g;
+  g.position.lerp(pos, Math.min(1, dt * 10)); g.rotation.set(0, v.yaw, 0);
+  const ph = v.row * 9 + v.ph, sw = walking ? Math.sin(ph) : 0;
+  const T = { ...STAND, lean: walking ? 0.12 : 0.04, hipL: -0.35 * sw, hipR: 0.35 * sw, kneeL: walking ? 0.15 + 0.5 * Math.max(0, -Math.cos(ph)) : 0.08, kneeR: walking ? 0.15 + 0.5 * Math.max(0, Math.cos(ph)) : 0.05,
+    shL: -0.62, shLz: 0.22, elL: -1.45, shR: -0.62, shRz: -0.22, elR: -1.45, supL: 0.9, supR: 0.9, headY: v.pause > 0 ? 0 : 0.4 * Math.sin(realT() * 0.7 + v.ph) };
+  if (v.pause > 0 && v.buyer) Object.assign(T, { shL: -1.25, shLz: -0.15, elL: -0.25, supL: 0.2 }); // handing it over
+  const c = v.c; for (const k in T) c[k] = c[k] == null ? T[k] : c[k] + (T[k] - c[k]) * Math.min(1, dt * 12);
+  c.py = L_THIGH + L_SHIN + HIP_DROP + FOOT; applyRig(v.mesh, c, false, true); applyHands(v.mesh, c, 1);
+  const fw = new V3(Math.sin(v.yaw), 0, Math.cos(v.yaw));
+  v.tray.position.copy(g.position).addScaledVector(fw, 0.36).add(new V3(0, 1.0, 0)); v.tray.rotation.set(0, v.yaw, 0);
+}
+let vendTick = 0;
+function arenaLife(dt) {
+  if (BEACH) { if (TEE.on) TEE.on = false; if (CUBECAM.on) cubeCamStop(); return; }
+  teeStep(dt); cubeCamStep();
+  if (!VEND.built && benchPeople.length && !TUT.on) vendorsBuild();
+  if (VEND.list.length && !TUT.on && (vendTick++ % 2 === 0 || HIGH)) for (const v of VEND.list) vendorStep(v, HIGH ? dt : dt * 2);
+  // the house lights: down as the home team runs out of the tunnel, phone lights up all round, back up for the spiral's end
+  if (state === 'intro' && !TUT.on) {
+    const k = now - introT0, d = smooth01((k - 7.3) / 0.9) * (1 - smooth01((k - 14.5) / 2.2));
+    LIGHTS.on = d; renderer.toneMappingExposure = expoBase * (1 - 0.6 * d);
+  } else if (LIGHTS.on) { LIGHTS.on = 0; renderer.toneMappingExposure = expoBase; }
+  LIGHTS.pts.visible = LIGHTS.on > 0.02; LIGHTS.pts.material.uniforms.opacity.value = Math.min(1, LIGHTS.on * 1.2); LIGHTS.pts.material.uniforms.uScale.value = renderer.domElement.height * camera.projectionMatrix.elements[5] / 2; LIGHTS.pts.material.uniforms.boost.value = 1.6 * expoBase / renderer.toneMappingExposure;
+}
 function practiceGym() {
   const gym = TUT.on && !BEACH, crowd = !BEACH && !gym;
   for (const m of CROWD_MESHES) m.visible = crowd;
@@ -11453,9 +11697,12 @@ function practiceGym() {
   for (const bp of benchPeople) if (bp.mesh?.g) bp.mesh.g.visible = crowd;
   for (const o of officials) if (o.mesh?.g) o.mesh.g.visible = o.role === 'dj' ? BEACH : !gym;
   if (venue.droneG) venue.droneG.visible = !gym;
+  for (const v of VEND.list) v.mesh.g.visible = v.tray.visible = crowd;
+  if (TEE.man) TEE.man.mesh.g.visible = TEE.tube.visible = crowd && TEE.on;
 }
 function updateVisuals(dt) {
   practiceGym();
+  try { arenaLife(dt); } catch (e) { if (!arenaLife.warned) { arenaLife.warned = true; console.warn(e); } }
   const toOff = !canCallTimeout(); if ($('#toBtn').hidden !== toOff) $('#toBtn').hidden = toOff;
   const chOff = !canChallenge(); if ($('#chalBtn').hidden !== chOff) $('#chalBtn').hidden = chOff;
   venue.drone?.(performance.now() / 1000, home.side, ball.pos);
@@ -11629,6 +11876,7 @@ function frame(t) {
   if (BEACH && CLOUDS.length) for (const c of CLOUDS) { c.userData.a += rdt * 0.0025; c.position.x = Math.cos(c.userData.a) * c.userData.r; c.position.z = Math.sin(c.userData.a) * c.userData.r; } // clouds drift
   if (NET.want) netTick();
   if (NET_TAGS.length || NET.on) updateNetTags();
+  if (CUBECAM.on) cubeCamRender();
   composer.render();
   if (REELS.mv) mvDraw(); // the match video copies the frame the moment it's drawn (no preserveDrawingBuffer needed)
 }
@@ -14038,7 +14286,7 @@ function applyLight() {
   else if (S) sun.position.set(-3, 9, -26); // at sunset: low, from the sea
   else sun.position.set(BEACH ? -9 : 4, BEACH ? 28 : 26, BEACH ? 13 : 8);
   faceLight.intensity = pick(0.75, 0.95, 0.55, 0.55); faceLight.color.setHex(pick(0xe6eeff, 0xffd6c0, 0xfff1e6, 0xfff1e6)); // into the sun, players' fronts would be in shadow
-  renderer.toneMappingExposure = pick(1.0, 1.0, 0.95, 0.92);
+  renderer.toneMappingExposure = expoBase = pick(1.0, 1.0, 0.95, 0.92);
 }
 function applyCourt() {
   BEACH = settings.court === 'beach';
