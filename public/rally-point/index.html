@@ -684,6 +684,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
       <li><b>"Volleyball hit"</b> by designerschoice (<a href="https://freesound.org/s/845535/" target="_blank" rel="noopener">freesound.org</a>), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Trimmed, and played at different pitches and filtered for different touches.</li>
       <li><b>"Tropical Cocktail"</b> by The_Mountain (<a href="https://pixabay.com/music/pop-tropical-cocktail-159121/" target="_blank" rel="noopener">Pixabay</a>).</li>
       <li>Ball bounce by Rinus_Marais, sand impact by Elements-Library, referee whistle by SpliceSound, crowd by stefgaz and Bahamas surf by TRP, all on <a href="https://freesound.org" target="_blank" rel="noopener">freesound.org</a> (CC0), cut and looped for the game.</li>
+      <li>Shoe squeaks: "basketball shoes" by conradts and "sneaker squeak rubber" by shakaharu (<a href="https://freesound.org" target="_blank" rel="noopener">freesound.org</a>), CC0.</li>
       <li>Everything else you hear is synthesised in the game.</li>
     </ul>
       </div>
@@ -10985,7 +10986,8 @@ function audioSetup(ctx) {
 // ---- the recordings: decoded once into buffers (short, so memory is small); a missing one leaves the synth in its place
 const SND = {};
 const SND_FILES = { hit: 'hit.wav', floor1: 'floor1.wav', floor2: 'floor2.wav', floor3: 'floor3.wav', sand: 'sand.wav', whistle: 'whistle.wav',
-  cheer1: 'cheer1.mp4', cheer2: 'cheer2.mp4', cheer3: 'cheer3.mp4', cheer4: 'cheer4.mp4', waves: 'waves.mp4' };
+  cheer1: 'cheer1.mp4', cheer2: 'cheer2.mp4', cheer3: 'cheer3.mp4', cheer4: 'cheer4.mp4', waves: 'waves.mp4',
+  squeak1: 'squeak1.wav', squeak2: 'squeak2.wav', squeak3: 'squeak3.wav', squeak4: 'squeak4.wav', squeak5: 'squeak5.wav' };
 function loadSounds() {
   for (const [k, f] of Object.entries(SND_FILES)) {
     fetch('sounds/' + f).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(f))))
@@ -11142,9 +11144,12 @@ function sfxLand(pos, v = 1) { // two feet back on the floor after a jump
   burst(o, t + 0.018, { type: 'lowpass', f: 700, q: 0.6, peak: 0.08 * v, d: 0.04 });
 }
 // a court-shoe squeak: rubber stick-slip, a bright chirp that bends up and back with a fast buzz in it
+const SQUEAK_GAIN = 0.27;
 function sfxSqueak(pos, v = 1) {
   if (BEACH || !audible() || actx.currentTime - lastSqueakAt < 0.05) return; // bare feet in sand don't squeak
   lastSqueakAt = actx.currentTime;
+  // recorded court shoes first (five takes, pitched a little each time); the synth only if they aren't loaded
+  if (playSnd(pickTake('squeak1', 'squeak2', 'squeak3', 'squeak4', 'squeak5'), outAt(pos, 0.35), actx.currentTime, { rate: rand(0.92, 1.1), gain: SQUEAK_GAIN * v })) return;
   const t = actx.currentTime, dur = rand(0.06, 0.16), f0 = rand(950, 1500), o = outAt(pos, 0.35);
   const osc = actx.createOscillator(); osc.type = 'sawtooth';
   osc.frequency.setValueAtTime(f0, t); osc.frequency.linearRampToValueAtTime(f0 * rand(1.35, 1.9), t + dur * 0.4); osc.frequency.linearRampToValueAtTime(f0 * rand(1.05, 1.45), t + dur);
