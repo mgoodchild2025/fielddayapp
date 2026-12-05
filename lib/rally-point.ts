@@ -21,7 +21,7 @@ export function cleanLook(v: unknown): Record<string, unknown> | null {
   return JSON.stringify(keep).length <= LOOK_MAX_BYTES ? keep : null
 }
 
-type CleanTeam = { name: string; kit: string; country: string | null; logo?: string; players: ({ name: string; num: number } | null)[] }
+type CleanTeam = { name: string; kit: string; country: string | null; city?: string; logo?: string; players: ({ name: string; num: number } | null)[] }
 function cleanOneTeam(t: unknown): CleanTeam | null {
   if (!isObj(t)) return null
   const players = Array.isArray(t.players)
@@ -29,6 +29,8 @@ function cleanOneTeam(t: unknown): CleanTeam | null {
     : []
   const out: CleanTeam = { name: str(t.name, 16), kit: str(t.kit, 24), country: typeof t.country === 'string' ? str(t.country, 24) : null, players }
   if (isUuid(t.logo)) out.logo = t.logo // a Fieldday team's logo, by team id
+  const city = typeof t.city === 'string' ? str(t.city, 16) : '' // its home town, for the PA ("Toronto Pancakes")
+  if (city) out.city = city
   return out
 }
 /** The Teams screen: { teams: [two teams of six], saved?: [up to 8 teams kept to load later] }. */

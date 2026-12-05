@@ -1,6 +1,6 @@
 /**
  * Rally Point: an announcer saying a name the game has no recording of.
- *   GET ?v=pa|dj|pbp&k=n|t&w=<the name as typed> → audio/wav (one word or two, ~30 KB; the booth, pbp, says players' names only)
+ *   GET ?v=pa|dj|pbp&k=n|t|h&w=<the name as typed> → audio/wav (a few words, ~30 KB; the booth, pbp, says players' names only; h = the PA's drawn-out home-team call)
  * A name said before is a stored file (private bucket `rally-point-voices`, served from here — some networks can't reach
  * *.supabase.co, and the game's CSP needn't change). A new one is rendered once with Kokoro (lib/rally-voice-render.ts)
  * and kept. No sign-in (most players never sign in), so new renders are rate-limited per address and per day, and the
