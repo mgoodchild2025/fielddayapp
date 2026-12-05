@@ -4218,6 +4218,7 @@ function benchPose(bp, t) {
   }
   // a video challenge: the coach throws his arms out at the call; a bench that loses one has its hands on its head
   if (protest) { const w = Math.sin((t - coachProtest[bp.team.idx]) * 6); Object.assign(T, { lean: 0.12, shL: -0.55 - 0.15 * w, shLz: -1.05, elL: -0.35, shR: -0.55 + 0.15 * w, shRz: 1.05, elR: -0.35, supL: 1.4, supR: 1.4, headX: -0.1 }); bp.busy = true; }
+  else if (active && bp.five != null && t > bp.five - 0.35 && t < bp.five + 0.75) { Object.assign(T, { shR: -2.4, shRz: -0.1, elR: -0.25, supR: 0.2, headX: -0.2, lean: 0.05 }); bp.busy = true; } // Boomer's high five (MASCOT)
   else if (groan && (active || bp.kind === 'head')) { Object.assign(T, { lean: (T.lean || 0) - 0.12, headX: -0.25, shL: -2.55, shLz: -0.55, elL: -2.25, shR: -2.55, shRz: 0.55, elR: -2.25, supL: 0.3, supR: 0.3 }); sip = 0; held = false; bp.busy = true; }
   if (held) Object.assign(T, { wfR: 0.1, cuR: 1.15, spR: 0, thR: 0.9, supR: 0.2 }); // the hand round the bottle
   else if (clapWho) Object.assign(T, { wfL: -0.2, cuL: 0.08, spL: 0.08, thL: 0.1, wfR: -0.2, cuR: 0.08, spR: 0.08, thR: 0.1 }); // flat hands
@@ -7435,6 +7436,7 @@ function endRally(winner, reason) {
   if (W_.score >= target && W_.score - L_.score >= 2) {
     W_.sets++;
     afterDead = W_.sets >= Math.ceil(m.sets / 2) ? 'match' : 'set';
+    if (winner === 0 && !demo) pyroFire(0.7, 'both'); // PYRO: your set
   }
   pointRun[winner]++; pointRun[1 - winner] = 0;
   if (!BEACH && !demo && !TUT.on && !NET.on && !afterDead && pointRun[winner] >= POINT_RUN && toAvail(1 - winner) && W_.score + L_.score >= 6) {
@@ -7723,15 +7725,16 @@ const IN_INTRO = { end: 20, spiral: 9.6, hold: 0.7, cube: new V3(0, 14.2, 0), lo
 // [time, x, height, z from the tunnel's line] through the locker room, the door (x1), the hallway and the mouth (x0)
 const IN_KEYS = [[0, 31.8, 1.75, 2.2], [1.6, 29.6, 1.55, 1.0], [3.0, 27.3, 1.45, 0.15], [3.9, 25.2, 1.45, 0], [5.6, 18.4, 1.5, 0],
   [7.1, 12.6, 1.6, 0], [7.7, 10.2, 1.8, -0.1], [8.6, 8.1, 3.2, -1.3], [9.6, 6.0, 6.5, -3.7]];
-let inCurve = null, inCheered = false, inCalled = false, inSaid = 0;
+let inCurve = null, inCheered = false, inCalled = false, inBooed = false, inSaid = 0, inPyro = false;
 // The home team runs out of the tunnel ahead of the drone (RUN_OUT): they wait in the hallway in two files facing the
 // court while the doors open, set off together as the drone comes through the doors, and each jogs from the mouth to
 // their own spot for the first serve (where startServe put them), easing in and turning to face the net.
 const RUN_OUT = { t0: 3.6, v: 4.3, first: 15.6, gap: 1.3, lane: 0.42, mouth: 9.4 };
+const AWAY_OUT = { t0: 9.0, v: 4.6, first: 11.1, gap: 1.15, via: [[10.0, -15.2], [9.75, -12.6], [8.3, -11.3]] };
 function startIndoorIntro() {
   startServe(); // everyone in place, the server on the end line with the ball...
   officialQueue.length = 0; aiServeAt = Infinity; serveRoutine = null; setAnim(server, 'idle'); // ...but nobody serves yet
-  state = 'intro'; introT0 = now; introPhase = -1; introList = []; inCheered = inCalled = false; inSaid = 0;
+  state = 'intro'; introT0 = now; introPhase = -1; introList = []; inCheered = inCalled = inBooed = inPyro = false; inSaid = 0;
   ball.pos.set(0, -2, 0);
   inCurve = new THREE.CatmullRomCurve3(IN_KEYS.map(([, x, y, dz]) => new V3(x, y, TUNNEL.z + dz)), false, 'centripetal');
   tunnelDoor(0); arenaMusicStart(); noiseFlashes = 0;
@@ -7740,29 +7743,42 @@ function startIndoorIntro() {
   const order = [...home.players].sort((a, b) => (a === server) - (b === server) || Math.abs(a.pos.z) - Math.abs(b.pos.z));
   order.forEach((pl, i) => {
     const start = new V3(RUN_OUT.first + i * RUN_OUT.gap, 0, TUNNEL.z + (i % 2 ? RUN_OUT.lane : -RUN_OUT.lane));
-    pl.runOut = { start, spot: pl.pos.clone(), yaw: pl.yaw }; pl.pos.copy(start); pl.vel.set(0, 0, 0); pl.yaw = -Math.PI / 2; setAnim(pl, 'idle');
+    runOutSet(pl, [start, new V3(RUN_OUT.mouth, 0, TUNNEL.z), pl.pos.clone()], introT0 + RUN_OUT.t0, RUN_OUT.v); pl.pos.copy(start); pl.vel.set(0, 0, 0); pl.yaw = -Math.PI / 2; setAnim(pl, 'idle');
+  });
+  // the visitors (AWAY_OUT) wait in the far TEAM ENTRANCE on the bench side and run out to boos as the PA calls them,
+  // round the end of the LED boards at the corner and on to their spots
+  const aw = [...away.players].sort((a, b) => Math.abs(a.pos.z) - Math.abs(b.pos.z));
+  aw.forEach((pl, i) => {
+    const start = new V3(AWAY_OUT.first + Math.floor(i / 2) * AWAY_OUT.gap, 0, -TUNNEL.z + (i % 2 ? RUN_OUT.lane : -RUN_OUT.lane));
+    runOutSet(pl, [start, ...AWAY_OUT.via.map(([x, z]) => new V3(x, 0, z)), pl.pos.clone()], introT0 + AWAY_OUT.t0 + (i % 2) * 0.15, AWAY_OUT.v); pl.pos.copy(start); pl.vel.set(0, 0, 0); pl.yaw = -Math.PI / 2; setAnim(pl, 'idle');
   });
 }
-function runOutAt(r, d) { // where a runner is d metres along their route: down the hallway to the mouth, then to their spot
-  const M = new V3(RUN_OUT.mouth, 0, TUNNEL.z), a = r.start.distanceTo(M);
-  if (d <= a) return r.start.clone().lerp(M, d / a);
-  const b = M.distanceTo(r.spot); return M.clone().lerp(r.spot, Math.min(1, (d - a) / b));
+// a run along a path of points (pl.runOut): from t0 (game time) at speed v, easing in over the last 1.5 m, then turning to yaw
+function runOutSet(pl, path, t0, v, yaw = pl.yaw) {
+  let len = 0; for (let i = 1; i < path.length; i++) len += path[i - 1].distanceTo(path[i]);
+  pl.runOut = { path, t0, v, len, spot: path[path.length - 1].clone(), yaw };
+}
+function runOutAt(r, d) { // where a runner is d metres along their route
+  for (let i = 1; i < r.path.length; i++) { const a = r.path[i - 1], b = r.path[i], l = a.distanceTo(b); if (d <= l || i === r.path.length - 1) return a.clone().lerp(b, l > 0 ? Math.min(1, d / l) : 1); d -= l; }
+  return r.spot.clone();
 }
 function runOutStep(pl, dt) {
-  const r = pl.runOut, k = now - introT0, M = new V3(RUN_OUT.mouth, 0, TUNNEL.z), len = r.start.distanceTo(M) + M.distanceTo(r.spot);
+  const r = pl.runOut, len = r.len, v = r.v;
   // full speed, easing in over the last 1.5 m (distance travelled = the integral of an eased speed)
-  const t = Math.max(0, k - RUN_OUT.t0), full = len - 1.5, tFull = full / RUN_OUT.v;
-  const d = t <= tFull ? t * RUN_OUT.v : Math.min(len, full + 1.5 * (1 - Math.pow(1 - Math.min(1, (t - tFull) * RUN_OUT.v / 3), 2)));
+  const t = Math.max(0, now - r.t0), full = len - 1.5, tFull = full / v;
+  const d = t <= tFull ? t * v : Math.min(len, full + 1.5 * (1 - Math.pow(1 - Math.min(1, (t - tFull) * v / 3), 2)));
   const p = runOutAt(r, d), prev = pl.pos.clone();
   pl.pos.copy(p); pl.vel.copy(p.clone().sub(prev).multiplyScalar(dt > 0 ? 1 / dt : 0));
   if (d >= len - 0.02) { pl.vel.set(0, 0, 0); pl.yaw += angleDiff(r.yaw, pl.yaw) * (1 - Math.exp(-6 * dt)); if (Math.abs(angleDiff(r.yaw, pl.yaw)) < 0.05) { pl.yaw = r.yaw; pl.runOut = null; } }
   else if (pl.vel.lengthSq() > 0.04) { const want = Math.atan2(pl.vel.x, pl.vel.z); pl.yaw += angleDiff(want, pl.yaw) * (1 - Math.exp(-10 * dt)); }
 }
-function runLook() { // the middle of the home team, for the drone's look as it comes out after them
-  const c = new V3(); for (const pl of home.players) c.add(pl.pos); return c.multiplyScalar(1 / home.players.length).setY(1.2);
+function runLook() { // the middle of the home team, for the drone's look as it comes out after them (then toward the visitors as they come out)
+  const c = new V3(), a = new V3(); for (const pl of home.players) c.add(pl.pos); for (const pl of away.players) a.add(pl.pos);
+  c.multiplyScalar(1 / home.players.length).setY(1.2); a.multiplyScalar(1 / away.players.length).setY(1.2);
+  return c.lerp(a, 0.55 * smooth01((now - introT0 - AWAY_OUT.t0) / 1.4) * (1 - smooth01((now - introT0 - AWAY_OUT.t0 - 3.2) / 1.5)));
 }
 function endIndoorIntro() {
-  for (const pl of home.players) if (pl.runOut) { pl.pos.copy(pl.runOut.spot); pl.yaw = pl.runOut.yaw; pl.vel.set(0, 0, 0); pl.runOut = null; }
+  for (const t of teams) for (const pl of t.players) if (pl.runOut) { pl.pos.copy(pl.runOut.spot); pl.yaw = pl.runOut.yaw; pl.vel.set(0, 0, 0); pl.runOut = null; }
   if (inSaid && now - introT0 < IN_INTRO.end - 0.1 && 'speechSynthesis' in window) try { speechSynthesis.cancel(); } catch {} // skipped: the PA stops too
   tunnelDoor(0); LIGHTS.on = 0; renderer.toneMappingExposure = expoBase; arenaMusicStop(); noiseBoard(false);
   callout('Game on', 'c-gold', `First to ${MATCH[settings.match].points}`);
@@ -7811,6 +7827,7 @@ function updateIndoorIntro() {
   const k = now - introT0;
   tunnelDoor(clamp((k - 2.4) / 0.9, 0, 1));
   if (!inCheered && k > RUN_OUT.t0 + (RUN_OUT.first - RUN_OUT.mouth) / RUN_OUT.v) { inCheered = true; cheer = 1; crowdCheer(1.3); } // the first one out: the place erupts
+  if (!inBooed && k > AWAY_OUT.t0 + 0.5) { inBooed = true; crowdChant('boo', 0.85, 0, true); cheer = Math.max(cheer, 0.4); }
   if (!inCalled && k > 9.4) { inCalled = true; callout(`${teamName(home)} vs ${teamName(away)}`, 'c-gold', 'Welcome to the arena'); }
   // the PA over the intro: welcome, the home team out of the tunnel, the visitors, then the home six by name
   const line = [[0.5, () => (leagueKO() ? `Welcome to the KABOOM League ${leagueKO() === 'final' ? 'final' : 'semi-final'}!` : `Ladies and gentlemen, welcome to the KABOOM Arena!`), () => [leagueKO() ? `league.${leagueKO()}` : 'intro.welcome']], [RUN_OUT.t0, () => `And now, please welcome, your ${spokenName(teamName(home))}!`, () => ['intro.home', voxTeam('pa', home)]],
@@ -8678,6 +8695,10 @@ function pose(pl, dt, team) {
     T.shL = lerp(T.shL, -3.0, u); T.shR = lerp(T.shR, -3.0, u); T.shLz = lerp(T.shLz, 0.1, u); T.shRz = lerp(T.shRz, -0.1, u);
     T.elL = lerp(T.elL, -0.2, u); T.elR = lerp(T.elR, -0.2, u); T.lean = lerp(T.lean, -0.05, u); rate = Math.max(rate, 22);
   }
+  if (pl.trophy != null && state === 'over' && !pl.runOut) { // CELEB: the trophy held at the chest, then lifted overhead
+    const u = smooth01((now - pl.trophy) / 0.7), H = { shL: -1.05, shR: -1.05, shLz: 0.42, shRz: -0.42, elL: -1.55, elR: -1.55 }, U = { shL: -2.95, shR: -2.95, shLz: 0.16, shRz: -0.16, elL: -0.45, elR: -0.45 };
+    for (const k in H) T[k] = lerp(H[k], U[k], u); T.lean = lerp(T.lean, -0.1, u); T.headX = lerp(T.headX, -0.45, u); rate = Math.max(rate, 14);
+  }
   const bmv = pl.blkMove;
   if (bmv && bmv.swing && bmv.from && pl.jumpT0 < 0 && now >= bmv.t0 && now < bmv.t1 + 0.05) { // SWING: back on the crossover, up and through on the close
     const u = clamp((now - bmv.t0) / Math.max(0.15, bmv.t1 - bmv.t0), 0, 1), back = smooth01((u - 0.25) / 0.3), up = smooth01((u - 0.7) / 0.3);
@@ -8731,6 +8752,7 @@ function pose(pl, dt, team) {
     if (an.type === 'celebrate' && ['hops', 'pump', 'double'].includes(pl.cel)) { ll = 0.85; ls = 0.8; } // these use the legs
   }
   if (pl.greetW > 0) { la = Math.max(la, pl.greetW); ls = Math.max(ls, 0.6 * pl.greetW); }
+  if (pl.trophy != null && state === 'over' && !pl.runOut) { la = 1; ls = Math.max(ls, 0.6); } // CELEB: the trophy pose needs technique arms (the idle clip would hold them down)
   if (air) ll = 1;
   if (pl.splitW) { ll = Math.max(ll, pl.splitW); ls = Math.max(ls, 0.7 * pl.splitW); }
   const landing = pl.landT != null && now - pl.landT < 0.5 && !air && an.type !== 'dive';
@@ -9603,7 +9625,7 @@ $('#clipsBtn').addEventListener('click', openClips);
 $('#clipsBack').addEventListener('click', () => { for (const u of REELS.urls) URL.revokeObjectURL(u); REELS.urls = []; $('#clipsList').replaceChildren(); $('#clipsMenu').hidden = true; $('#menu').hidden = false; $('#clipsBtn').focus({ preventScroll: true }); });
 if (REELS.can) { $('#clipsBtn').hidden = false; }
 function showMenu() {
-  hideSetCard(); mvpShot = null; tourLeave(); $('#tourMenu').hidden = true; $('#seasonMenu').hidden = true; syncTourSum(); syncSeasonSum(); hangChampionBanners(bannerList());
+  celebClear(); hideSetCard(); mvpShot = null; tourLeave(); $('#tourMenu').hidden = true; $('#seasonMenu').hidden = true; syncTourSum(); syncSeasonSum(); hangChampionBanners(bannerList());
   tutExit(); $('#tutOffer').hidden = true; $('#learnMenu').hidden = true;
   if (REELS.mv) mvStop(true);
   if (replay) { replay = null; $('#replayBadge').hidden = true; $('#clipSave').hidden = true; if (REELS.rec) clipStop(REELS.rec, true); bokeh.enabled = false; gradePass.uniforms.uBars.value = 0; }
@@ -9616,6 +9638,7 @@ function showMenu() {
   if (ACCT && performance.now() - acctAt > 20000) acctLoad();
 }
 function newMatch() {
+  celebClear();
   audioInit(); voxPrefetch(); // (names nobody recorded: asked for now, ready for the intro or the next match)
   demo = false; paused = false;
   $('#menu').hidden = true; $('#endMenu').hidden = true; $('#pauseMenu').hidden = true; $('#hud').hidden = false;
@@ -9636,6 +9659,7 @@ function newMatch() {
   abtn.focus?.({ preventScroll: true });
 }
 function endMatch() {
+  const fin = !!(TOUR.live && !TOUR.live.done && TOUR.live.nx?.stage === 'final') && !NET.on && !demo;
   state = 'over';
   if (FIREWORKS && !demo) FIREWORKS.salvo(14); // the finale
   const won = home.sets > away.sets;
@@ -9685,6 +9709,12 @@ function endMatch() {
   hideSetCard();
   const mvp = !NET.on && !demo ? pickMvp(won) : null, mv = $('#endMvp');
   mv.hidden = !mvp; mvpShot = null;
+  const hold = () => (mvp ? MVP.show : 0) + (fin ? CELEB.len : 0); // (after celebStart, which sets CELEB.len)
+  if (fin && !mvp) { // a final: the champions' celebration (CELEB) before the end screen
+    celebStart(won ? home : away, 0.3); $('#endMenu').hidden = true; $('#hud').hidden = false;
+    setTimeout(() => { if (state === 'over' && CELEB.on) { $('#hud').hidden = true; $('#endMenu').hidden = false; $('#againBtn').focus({ preventScroll: true }); } }, hold() * 1000);
+    return;
+  }
   if (mvp) {
     const { pl, o } = mvp, who = `#${numOf(pl.team, pl.idx)} ${nameOf(pl.team, pl.idx)}`, line = [o.kills && `${o.kills} kills`, o.aces && `${o.aces} aces`, o.blocks && `${o.blocks} blocks`].filter(Boolean).join(' · ');
     const h = document.createElement('div'); h.className = 'lbl'; h.textContent = `MVP · ${who} · ${teamName(pl.team)}`; const b = document.createElement('div'); b.textContent = line; mv.replaceChildren(h, b);
@@ -9692,7 +9722,8 @@ function endMatch() {
     callout(`MVP · ${who}`, pl.team.idx === 0 ? 'c-home' : 'c-away', line || teamName(pl.team));
     paSay(`Your most valuable player: ${paWho(pl)}!`, true, ['mvp', ...voxWho('pa', pl)]);
     $('#endMenu').hidden = true; $('#hud').hidden = false;
-    const shot = mvpShot; setTimeout(() => { if (state === 'over' && mvpShot === shot) { $('#hud').hidden = true; $('#endMenu').hidden = false; $('#againBtn').focus({ preventScroll: true }); } }, MVP.show * 1000);
+    if (fin) celebStart(won ? home : away, MVP.show);
+    const shot = mvpShot; setTimeout(() => { if (state === 'over' && mvpShot === shot) { $('#hud').hidden = true; $('#endMenu').hidden = false; $('#againBtn').focus({ preventScroll: true }); } }, hold() * 1000);
     return;
   }
   $('#againBtn').focus({ preventScroll: true });
@@ -11234,12 +11265,23 @@ function arenaMusicTick() {
 function arenaStep(i, t, s16) {
   const a = ARENA, b = a.bus, d = a.duck, s = i % 16, bar = (i / 16) | 0, ch = ARENA_CH[bar % 4], built = bar >= 4;
   const roll = bar === 3; // the bar before the drop: the kick drops out for its second half, a snare roll climbs
+  const brk = bar === 5;  // the visitors come out (AWAY_OUT): the beat stops for a bar under three menacing stabs
+  if (brk) {
+    const st = { 0: [37, 40, 44], 6: [36, 39, 43], 12: [35, 38, 42] }[s];
+    if (st) {
+      const len = s === 12 ? 0.9 : 0.32;
+      for (const n of st) { tone(b, t, { type: 'sawtooth', f0: mtof(n), peak: 0.07, a: 0.004, d: len }); tone(b, t, { type: 'square', f0: mtof(n - 12), peak: 0.05, a: 0.004, d: len }); }
+      tone(b, t, { f0: 85, f1: 42, glide: 0.25, peak: 0.55, a: 0.002, d: len + 0.25 }); burst(b, t, { type: 'lowpass', f: 300, q: 0.7, peak: 0.25, d: 0.3 });
+    }
+    if (s % 2 === 0) burst(b, t, { type: 'highpass', f: 8000, q: 0.6, peak: 0.025, d: 0.03 });
+    return;
+  }
   if (s % 4 === 0 && !(roll && s >= 8)) { // kick, and the pump
     tone(b, t, { f0: 160, f1: 42, glide: 0.09, peak: built ? 0.75 : 0.6, a: 0.001, d: 0.3 });
     burst(b, t, { f: 3800, q: 1, peak: 0.06, a: 0.0005, d: 0.008 });
     d.gain.cancelScheduledValues(t); d.gain.setValueAtTime(0.2, t); d.gain.linearRampToValueAtTime(1, t + s16 * 3);
   }
-  if (i === 64) { // the drop: a crash and a boom
+  if (i === 64 || i === 96) { // the drop (and the beat back after the visitors): a crash and a boom
     burst(b, t, { type: 'highpass', f: 4500, q: 0.4, peak: 0.22, a: 0.002, d: 1.6 });
     tone(b, t, { f0: 90, f1: 30, glide: 0.6, peak: 0.6, a: 0.002, d: 1.1 });
   }
@@ -11494,6 +11536,7 @@ function updateCamera(dt) {
   else if (state === 'dead' && bounceWatch() && now - deadT0 < BOUNCE_WATCH && !reduceMotion) shot = 'sky'; // ride the bounce up and back down
   else if (state === 'dead' && reactActor && now - deadT0 > 0.25 && now - deadT0 < 1.9 && !reduceMotion) shot = 'reaction';
   else if (state === 'rally' && now - skyBall < 6 && ball.pos.y > (director.shot === 'sky' ? 3.6 : 5)) shot = 'sky';
+  else if (state === 'over' && CELEB.on && now >= CELEB.t0 && !NET.on) shot = 'trophy'; // the champions with the cup
   else if (state === 'over' && mvpShot && now - mvpShot.t0 < MVP.show + 0.5 && !NET.on) shot = 'mvp'; // the MVP close-up
   else if ((state === 'break' || state === 'over') && FIREWORKS && FIREWORKS.watch() && !NET.on) shot = 'fireworks';
   else if (state === 'break' && CUBECAM.on && CUBECAM.k > 0.6 && CUBECAM.k < CUBECAM.len - 0.4) shot = 'cubecam';
@@ -11549,6 +11592,7 @@ function updateCamera(dt) {
       tp = new V3(Math.sin(a) * r, h, Math.cos(a) * r); tl = new V3(0, lerp(0, 1.0, e), 0); fov = lerp(66, 48, e);
     } else { const c = introCam(introList[introPhase], clamp((now - introT0 - INTRO_FLY - introPhase * INTRO_EACH) / INTRO_EACH, 0, 1)); tp = c.tp; tl = c.tl; fov = c.fov; }
     rate = 12;
+  } else if (shot === 'trophy') { const c = celebCam(); tp = c.tp; tl = c.tl; fov = c.fov; rate = 5;
   } else if (shot === 'mvp') { const c = introCam(mvpShot.pl, clamp((now - mvpShot.t0) / MVP.show, 0, 1)); tp = c.tp; tl = c.tl; fov = c.fov; rate = 8;
   } else if (shot === 'fireworks') { // a set or the match won at night: low on the court, looking past the stands at the show over the pier
     tp = new V3(-5, 2.2, 9); tl = FIREWORKS.at; fov = lerp(64, 48, k); rate = 1.2;
@@ -11557,7 +11601,7 @@ function updateCamera(dt) {
   } else if (shot === 'break') { // across the court to the two umbrellas (indoors: the two huddles in front of the benches)
     tp = new V3(-7.6, 4.6, 1.6); tl = BEACH ? new V3(7.3, 0.7, 0) : new V3(HUDDLE_X + 0.4, 1.0, 0); fov = lerp(62, BEACH ? 30 : 34, k); rate = 1.5; // from the far sideline, so the net is edge-on
   } else { tp = mainPos; tl = mainLook; fov = baseFov - (F.z < -3 ? 4 : 0); rate = director.shot === 'serveNear' || director.shot === 'serveFar' ? 2.2 : 3; }
-  const cut = shot !== director.shot && (shot === 'serveNear' || shot === 'reaction' || shot === 'break' || shot === 'fireworks' || shot === 'challenge' || shot === 'mvp' || shot === 'cubecam' || shot.startsWith('intro') || director.shot === 'reaction');
+  const cut = shot !== director.shot && (shot === 'serveNear' || shot === 'reaction' || shot === 'break' || shot === 'fireworks' || shot === 'challenge' || shot === 'mvp' || shot === 'trophy' || shot === 'cubecam' || shot.startsWith('intro') || director.shot === 'reaction');
   director.shot = shot;
   if (cut) { camPos.copy(tp); camLook.copy(tl); director.fov = fov; }
   else { const s = 1 - Math.exp(-rate * dt); camPos.lerp(tp, s); camLook.lerp(tl, s); director.fov += (fov - director.fov) * s; }
@@ -11646,7 +11690,7 @@ const VEND = { list: [], built: false };
 const realT = () => performance.now() / 1000;
 const seatInView = (st) => st.filled && !(gfx.crowdThin && st.thin);
 function teeStart() {
-  TEE.on = true; TEE.next = now + 1.6; TEE.end = breakEnd - 1.4;
+  TEE.on = true; TEE.next = now + 1.6; TEE.end = breakEnd - 1.4; // (the first shot waits for Boomer to reach the cannon)
 }
 function teeShoot() {
   const pool = crowdSeats.filter((st) => seatInView(st) && st.p.x > 10.5 && Math.abs(st.p.z) < 9.5 && !(Math.abs(st.p.z - TUNNEL.z) < 2));
@@ -11664,22 +11708,21 @@ function teeShoot() {
 function teeStep(dt) {
   const active = TEE.on && state === 'break' && breakKind === 'timeout' && !BEACH && !TUT.on;
   if (!active && TEE.on) TEE.on = false;
-  if (!TEE.man) {
-    if (!benchPeople.length) return;
-    TEE.man = makeOfficial({ role: 'coach', sex: 'M', top: 0xffa800, bottom: 0x16181f, hair: ['hair_buzzed'], x: TEE.at.x, z: TEE.at.z }, 31);
-    TEE.c = { ...STAND }; setHand(TEE.c, 'fist');
+  if (!TEE.tube) {
+    if (!MASCOT.obj) return;
     TEE.tube = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 0.95, 12), new THREE.MeshStandardMaterial({ color: 0x2b2f38, roughness: 0.45, metalness: 0.6, emissive: 0x15171c }));
     const band = new THREE.Mesh(new THREE.CylinderGeometry(0.093, 0.093, 0.1, 12), new THREE.MeshStandardMaterial({ color: 0xffa800, emissive: 0x553600 })); band.position.y = 0.3; TEE.tube.add(band);
     scene.add(TEE.tube); TEE.aim = new V3(0.6, 0.8, 0).normalize();
   }
-  const g = TEE.man.mesh.g; g.visible = TEE.tube.visible = TEE.on;
+  TEE.man = MASCOT.obj; TEE.c = MASCOT.c; // Boomer the mascot runs the cannon (MASCOT)
+  const g = TEE.man.mesh.g, armed = TEE.on && MASCOT.atCannon; TEE.tube.visible = armed;
   for (const sh of TEE.shirts) { // the shirts in flight, tumbling; caught on arrival
     if (!sh.m.visible) continue;
     const u = now - sh.t0;
     if (u >= sh.T || !TEE.on && u > 3) { sh.m.visible = false; if (u >= sh.T) { crowdCheer(0.35); sh.tg.reach = realT() + 1.6; } continue; }
     sh.m.position.copy(sh.p).addScaledVector(sh.v, u).add(new V3(0, -4.905 * u * u, 0)); sh.m.rotation.set(u * 9, u * 4, u * 6);
   }
-  if (!TEE.on) return;
+  if (!armed) return;
   if (now > TEE.next && now < TEE.end) { teeShoot(); TEE.next = now + 1.5 + Math.random() * 1.1; }
   // the man with the cannon: by the scorer's table, turned to his target, the tube up at his hip
   const yaw = Math.atan2(TEE.aim.x, TEE.aim.z), kick = Math.max(0, 1 - (now - (TEE.kick || -9)) / 0.25);
@@ -11789,6 +11832,281 @@ function vendorStep(v, dt) {
   v.tray.position.copy(g.position).addScaledVector(fw, 0.36).add(new V3(0, 1.0, 0)); v.tray.rotation.set(0, v.yaw, 0);
 }
 let vendTick = 0;
+// ---- particles for pyro and confetti: one Points mesh per kind, a ShaderMaterial sized in metres (uScale, like the
+// phone lights) with per-particle colour, alpha and size, and `boost` against the intro's lowered exposure
+function partSystem(max, additive) {
+  const geo = new THREE.BufferGeometry(), pos = new Float32Array(max * 3), col = new Float32Array(max * 3), a = new Float32Array(max), sz = new Float32Array(max);
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setAttribute('aA', new THREE.BufferAttribute(a, 1)); geo.setAttribute('aS', new THREE.BufferAttribute(sz, 1)); geo.setDrawRange(0, 0);
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uScale: { value: 400 }, boost: { value: 1 }, square: { value: additive ? 0 : 1 } },
+    vertexShader: 'attribute vec3 color; attribute float aA, aS; uniform float uScale; varying vec3 vC; varying float vA; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); float px = uScale * aS / -mv.z; vC = color; vA = aA * clamp(px / 1.5, 0.0, 1.0); gl_PointSize = clamp(px, 1.5, 220.0); gl_Position = projectionMatrix * mv; }',
+    fragmentShader: `uniform float boost, square; varying vec3 vC; varying float vA; void main(){ vec2 d = gl_PointCoord - 0.5; float r = length(d) * 2.0;
+      float m = square > 0.5 ? step(max(abs(d.x), abs(d.y)), 0.42) : pow(max(0.0, 1.0 - r), 1.6); if (m <= 0.01) discard;
+      gl_FragColor = vec4(vC * boost, vA * m); }`,
+    transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+  });
+  const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; pts.renderOrder = 3; scene.add(pts);
+  return { pts, geo, pos, col, a, sz, max, n: 0, p: [] };
+}
+function partFlush(S) {
+  const n = S.p.length; S.n = n;
+  for (let i = 0; i < n; i++) { const q = S.p[i]; S.pos[i * 3] = q.x; S.pos[i * 3 + 1] = q.y; S.pos[i * 3 + 2] = q.z; S.col[i * 3] = q.r; S.col[i * 3 + 1] = q.g; S.col[i * 3 + 2] = q.b; S.a[i] = q.al; S.sz[i] = q.s; }
+  S.geo.setDrawRange(0, n); for (const k of ['position', 'color', 'aA', 'aS']) S.geo.attributes[k].needsUpdate = true;
+  S.pts.visible = n > 0;
+  S.pts.material.uniforms.uScale.value = renderer.domElement.height * camera.projectionMatrix.elements[5] / 2;
+  S.pts.material.uniforms.boost.value = expoBase / renderer.toneMappingExposure;
+}
+// ---- pyro (PYRO, indoors): flame columns and CO2 jets from four machines just off the court's corners — at the walk-out
+// track's drop, when you win a set or the match, and at the trophy lift. `pyroFire(at)` queues a volley.
+const PYRO = { spots: [[-7.4, -12.35], [7.4, -12.35], [-7.4, 12.3], [7.4, 12.3]], fire: null, co2: null, q: [], jets: [], boxes: [] };
+function pyroBuild() {
+  PYRO.fire = partSystem(2400, true); PYRO.co2 = partSystem(1400, false); PYRO.co2.pts.material.uniforms.square.value = 0; // soft discs, normal blending: smoke
+  const bodyM = new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.6, metalness: 0.4 }), stripe = new THREE.MeshStandardMaterial({ color: 0xffa800, emissive: 0x4a3000 });
+  for (const [x, z] of PYRO.spots) {
+    const g = new THREE.Group(); g.position.set(x, 0, z);
+    const b = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.3, 0.46), bodyM); b.position.y = 0.15; g.add(b);
+    const st = new THREE.Mesh(new THREE.BoxGeometry(0.47, 0.05, 0.47), stripe); st.position.y = 0.22; g.add(st);
+    const n = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.12, 10), bodyM); n.position.y = 0.36; g.add(n);
+    scene.add(g); PYRO.boxes.push(g);
+  }
+}
+function pyroFire(delay = 0, kind = 'both') { if (!BEACH && !TUT.on) PYRO.q.push({ at: now + delay, kind }); }
+function pyroStep(dt) {
+  if (!PYRO.fire) pyroBuild();
+  const vis = !BEACH && !TUT.on; for (const b of PYRO.boxes) b.visible = vis;
+  for (let i = PYRO.q.length - 1; i >= 0; i--) if (now >= PYRO.q[i].at) {
+    const k = PYRO.q[i].kind; PYRO.q.splice(i, 1);
+    for (const [x, z] of PYRO.spots) PYRO.jets.push({ x, z, t0: now, fire: k !== 'co2', co2: k !== 'fire', acc: 0 });
+    if (audible()) { const t = actx.currentTime + 0.02, o = outAt(null, 0.5, 'fx');
+      if (k !== 'co2') { burst(o, t, { type: 'lowpass', f: 420, q: 0.7, peak: 0.55, a: 0.02, d: 0.95 }); burst(o, t + 0.05, { type: 'bandpass', f: 1800, q: 0.5, peak: 0.1, a: 0.01, d: 0.7, rate: 0.6 }); tone(o, t, { f0: 70, f1: 40, glide: 0.4, peak: 0.35, a: 0.01, d: 0.6 }); }
+      if (k !== 'fire') burst(o, t, { type: 'highpass', f: 2600, q: 0.4, peak: 0.28, a: 0.03, d: 1.5 }); }
+    cheer = Math.max(cheer, 0.8);
+  }
+  for (let j = PYRO.jets.length - 1; j >= 0; j--) { // each machine's column: about 0.9 s of emission
+    const J = PYRO.jets[j], u = now - J.t0; if (u > 0.95) { PYRO.jets.splice(j, 1); continue; }
+    J.acc += dt * 200;
+    while (J.acc >= 1) { J.acc--;
+      if (J.fire && PYRO.fire.p.length < PYRO.fire.max) PYRO.fire.p.push({ x: J.x + rand(-0.08, 0.08), y: 0.42, z: J.z + rand(-0.08, 0.08), vx: rand(-0.5, 0.5), vy: rand(9, 12.5), vz: rand(-0.5, 0.5), t0: now, life: rand(0.42, 0.72), r: 1, g: 1, b: 1, al: 1, s: 0.4, kind: 'f' });
+      if (J.co2 && Math.random() < 0.55 && PYRO.co2.p.length < PYRO.co2.max) PYRO.co2.p.push({ x: J.x + rand(-0.06, 0.06), y: 0.42, z: J.z + rand(-0.06, 0.06), vx: rand(-0.7, 0.7), vy: rand(13, 17), vz: rand(-0.7, 0.7), t0: now, life: rand(1.3, 1.9), r: 0.95, g: 0.97, b: 1, al: 0.5, s: 0.4, kind: 'c' });
+    }
+  }
+  for (const S of [PYRO.fire, PYRO.co2]) {
+    for (let i = S.p.length - 1; i >= 0; i--) {
+      const q = S.p[i], u = (now - q.t0) / q.life; if (u >= 1) { S.p[i] = S.p[S.p.length - 1]; S.p.pop(); continue; }
+      const drag = Math.exp(-dt * (q.kind === 'f' ? 1.6 : 2.4)); q.vx *= drag; q.vz *= drag; q.vy = q.vy * drag + (q.kind === 'f' ? 1.5 : -0.6) * dt;
+      q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt;
+      if (q.kind === 'f') { // white-hot, then yellow, orange, a dark red edge
+        const c = u < 0.2 ? [1.6, 1.45, 0.9] : u < 0.5 ? [1.6, 0.8, 0.18] : [1.0, 0.28, 0.06];
+        q.r = c[0]; q.g = c[1]; q.b = c[2]; q.al = (1 - u) * (u < 0.08 ? u / 0.08 : 1) * 0.85; q.s = 0.35 + 0.9 * u;
+      } else { q.al = 0.45 * (1 - u) * Math.min(1, u * 8); q.s = 0.5 + 2.4 * u; }
+    }
+    partFlush(S);
+  }
+}
+// ---- the mascot (MASCOT): Boomer, a walking KABOOM bomb — a round black head with a big grin and a lit fuse, an orange
+// suit. Indoors he jogs a loop off the court (MASCOT.nodes: down the -x sideline, across the near end, to the home side's
+// bench) and stops to wave or pump up the stands, high-fives the subs on the near bench (`bp.five`), dances for the dance
+// cam, set breaks and the intro's drop, watches the rally standing still, and runs the T-shirt cannon in timeouts (TEE,
+// which poses him when he's at the cannon, `MASCOT.atCannon`).
+const MASCOT = { obj: null, c: null, pos: new V3(-3.5, 0, 13.6), yaw: 0, path: [], node: 2, wait: 0, act: 'wave', fiveT: -99, sub: null, ph: 0, atCannon: false, spark: null,
+  nodes: [[-7.4, -6], [-7.4, 6], [-3.5, 13.6], [3.5, 13.6], [6.3, 9.4], [6.75, 4.2], [6.5, 0.15], [7.25, 0.15]] };
+function mascotBuild() {
+  const o = makeOfficial({ role: 'coach', sex: 'M', top: 0xffa800, bottom: 0x16181f, hair: [], x: MASCOT.pos.x, z: MASCOT.pos.z }, 47);
+  MASCOT.obj = o; MASCOT.c = { ...STAND }; setHand(MASCOT.c, 'relaxed');
+  const inner = o.mesh.g.children[0], head = o.mesh.rig.bones.Head; o.mesh.g.position.set(0, 0, 0); o.mesh.g.rotation.set(0, 0, 0); o.mesh.g.updateMatrixWorld(true);
+  const hp = head.getWorldPosition(new V3()), g = new THREE.Group(); g.position.copy(hp).add(new V3(0, 0.08, 0.01));
+  const faceT = canvasTex(512, 256, (c, w, h) => {
+    c.fillStyle = '#17181d'; c.fillRect(0, 0, w, h);
+    const fx = w * 0.25;
+    for (const s of [-1, 1]) { // eyes: big whites, pupils looking a little up, a shine; thick brows
+      c.fillStyle = '#fff'; c.beginPath(); c.ellipse(fx + s * 30, 96, 22, 30, 0, 0, 7); c.fill();
+      c.fillStyle = '#111'; c.beginPath(); c.arc(fx + s * 30 + 3 * s, 92, 11, 0, 7); c.fill();
+      c.fillStyle = '#fff'; c.beginPath(); c.arc(fx + s * 30 + 6 * s, 87, 3.5, 0, 7); c.fill();
+      c.fillStyle = '#ffa800'; c.save(); c.translate(fx + s * 30, 56); c.rotate(s * 0.22); c.fillRect(-20, -5, 40, 10); c.restore();
+    }
+    c.fillStyle = '#ffa800'; c.beginPath(); c.moveTo(fx - 52, 142); c.quadraticCurveTo(fx, 214, fx + 52, 142); c.quadraticCurveTo(fx, 168, fx - 52, 142); c.fill(); // the grin
+    c.fillStyle = '#fff'; c.beginPath(); c.moveTo(fx - 40, 150); c.quadraticCurveTo(fx, 190, fx + 40, 150); c.quadraticCurveTo(fx, 164, fx - 40, 150); c.fill();
+    c.font = '900 54px "Barlow Condensed", "Arial Narrow", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ffa800'; c.fillText('KABOOM', w * 0.75, h * 0.42); // on the back
+  });
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.3, 32, 20), new THREE.MeshStandardMaterial({ map: faceT, roughness: 0.32, metalness: 0.15 })); g.add(ball);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.07, 14), new THREE.MeshStandardMaterial({ color: 0x9aa3b0, metalness: 0.8, roughness: 0.3 })); cap.position.y = 0.3; g.add(cap);
+  const fuse = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.17, 6), new THREE.MeshStandardMaterial({ color: 0x8a6a3a, roughness: 0.9 })); fuse.position.set(0.03, 0.4, 0); fuse.rotation.z = -0.35; g.add(fuse);
+  const sparkT = canvasTex(64, 64, (c, w) => { const gr = c.createRadialGradient(w / 2, w / 2, 1, w / 2, w / 2, w / 2); gr.addColorStop(0, 'rgba(255,255,230,1)'); gr.addColorStop(0.3, 'rgba(255,190,60,0.9)'); gr.addColorStop(1, 'rgba(255,120,0,0)'); c.fillStyle = gr; c.fillRect(0, 0, w, w); });
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkT, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })); sp.position.set(0.065, 0.49, 0); sp.scale.setScalar(0.14); g.add(sp); MASCOT.spark = sp;
+  inner.add(g); g.updateMatrixWorld(true); head.attach(g);
+  const glove = new THREE.MeshStandardMaterial({ color: 0xf4f4f0, roughness: 0.7 }), tpl = o.mesh.rig.tpl;
+  for (const sd of [tpl.L, tpl.R]) { // big white cartoon gloves
+    const hb = o.mesh.rig.bones['hand_' + sd], gm = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 10), glove);
+    gm.scale.set(1, 1.15, 0.85); gm.position.copy(hb.getWorldPosition(new V3())).add(new V3(Math.sign(hb.getWorldPosition(new V3()).x) * 0.06, -0.01, 0)); inner.add(gm); gm.updateMatrixWorld(true); hb.attach(gm);
+  }
+  o.mesh.g.position.copy(MASCOT.pos);
+}
+function mascotGo(to, fast) { // along the chain of nodes from the nearest one to node `to`
+  let from = 0, bd = 1e9; MASCOT.nodes.forEach(([x, z], i) => { const d = Math.hypot(x - MASCOT.pos.x, z - MASCOT.pos.z); if (d < bd) { bd = d; from = i; } });
+  const path = []; const st = Math.sign(to - from) || 1; for (let i = from; i !== to + st; i += st) path.push(new V3(MASCOT.nodes[i][0], 0, MASCOT.nodes[i][1]));
+  if (to === 5 && MASCOT.sub) path[path.length - 1].z = MASCOT.sub.z;
+  MASCOT.path = path; MASCOT.fast = fast; MASCOT.node = to;
+}
+function mascotStep(dt) {
+  if (!MASCOT.obj) { if (!benchPeople.length || TUT.on) return; mascotBuild(); }
+  const M = MASCOT, g = M.obj.mesh.g, vis = !BEACH && !TUT.on; g.visible = vis; if (!vis) return;
+  const intro = state === 'intro', k = now - introT0;
+  const cannon = TEE.on && state === 'break' && breakKind === 'timeout';
+  const dance = (intro && k > ARENA_DROP && k < 16.5) || (CUBECAM.on && CUBECAM.kind === 'dance') || (state === 'break' && breakKind === 'set' && !CUBECAM.on) || (state === 'over' && CELEB.on);
+  // where to: the cannon in a timeout; back off it afterwards; otherwise roam between the nodes, or stand still for the rally
+  if (cannon && M.node !== 7) { mascotGo(7, true); M.wait = 0; }
+  if (!cannon && M.atCannon) { M.atCannon = false; mascotGo(3, false); }
+  if (intro && M.node !== 2 && !M.path.length) { M.pos.set(M.nodes[2][0], 0, M.nodes[2][1]); g.position.copy(M.pos); M.node = 2; }
+  const still = state === 'rally' || (intro && k < 16.5) || dance;
+  let moving = false, speed = 0;
+  if (M.path.length && !(still && !cannon)) {
+    const tg = M.path[0], d = Math.hypot(tg.x - M.pos.x, tg.z - M.pos.z); speed = M.fast ? 3.4 : 1.5;
+    if (d < 0.08) { M.path.shift(); if (!M.path.length) { M.wait = now + rand(2.5, 5); M.act = M.node === 5 ? 'five' : M.node === 7 ? 'cannon' : Math.random() < 0.5 ? 'wave' : 'pump'; if (M.act === 'five') mascotFive(); if (M.node === 7) M.atCannon = cannon; } }
+    else { const st = Math.min(d, speed * dt); M.pos.x += (tg.x - M.pos.x) / d * st; M.pos.z += (tg.z - M.pos.z) / d * st; M.yaw += angleDiff(Math.atan2(tg.x - M.pos.x, tg.z - M.pos.z), M.yaw) * Math.min(1, dt * 8); moving = true; M.ph += st * (M.fast ? 3.0 : 3.6); }
+  } else if (!still && !cannon && now > M.wait) { // pick the next stop: a high five with the near bench now and then
+    const subs = benchPeople.filter((b) => b.kind === 'sub' && b.z > 0.5 && !b.lr);
+    if (subs.length && now - M.fiveT > 28 && Math.random() < 0.4 && state !== 'rally') { M.sub = pick(subs); mascotGo(5, false); }
+    else { let n; do n = (Math.random() * 5) | 0; while (n === M.node); mascotGo(n, Math.random() < 0.45); }
+  }
+  g.position.set(M.pos.x, 0, M.pos.z);
+  if (cannon && M.atCannon) return; // teeStep has him
+  // facing: where he walks; the stands when he waves; the bench for a high five; the ball in a rally
+  let face = M.yaw;
+  if (!moving) {
+    if (state === 'rally') face = Math.atan2(ball.pos.x - M.pos.x, ball.pos.z - M.pos.z);
+    else if (M.act === 'five') face = Math.PI / 2;
+    else if (dance) face = Math.atan2(-M.pos.x, -M.pos.z) + Math.PI;
+    else face = Math.abs(M.pos.x) > 6 && Math.abs(M.pos.z) < 7.5 ? Math.sign(M.pos.x) * Math.PI / 2 : 0;
+    M.yaw += angleDiff(face, M.yaw) * Math.min(1, dt * 5);
+  }
+  g.rotation.set(0, M.yaw, 0);
+  const t = now, T = { ...STAND, shL: -0.1, shR: -0.1, shLz: 0.12, shRz: -0.12, elL: -0.25, elR: -0.25, supL: 0, supR: 0 };
+  if (moving) { // a jog with arms pumping, or a walk with a swagger
+    const sw = Math.sin(M.ph), run = M.fast ? 1 : 0;
+    Object.assign(T, { lean: 0.08 + 0.12 * run, hipL: -(0.35 + 0.3 * run) * sw, hipR: (0.35 + 0.3 * run) * sw, kneeL: 0.15 + (0.5 + 0.5 * run) * Math.max(0, -Math.cos(M.ph)), kneeR: 0.15 + (0.5 + 0.5 * run) * Math.max(0, Math.cos(M.ph)),
+      shL: 0.45 * sw * (1 + run) - 0.2 * run, shR: -0.45 * sw * (1 + run) - 0.2 * run, elL: -0.3 - 1.1 * run, elR: -0.3 - 1.1 * run, shLz: 0.12, shRz: -0.12 });
+  } else if (dance) { // on the beat: a bounce, arms waving in a V, then the disco point
+    const b = intro ? k * ARENA_BPM / 60 : t * 2.1, s1 = Math.sin(b * Math.PI), bounce = Math.abs(Math.sin(b * Math.PI));
+    Object.assign(T, { kneeL: 0.2 + 0.25 * bounce, kneeR: 0.2 + 0.25 * bounce, hipL: -0.12 - 0.12 * bounce, hipR: -0.12 - 0.12 * bounce, twist: 0.3 * Math.sin(b * Math.PI / 2), headX: -0.1 * s1 });
+    if (Math.floor(b / 8) % 2 === 0) Object.assign(T, { shL: -2.6 + 0.45 * s1, shR: -2.6 - 0.45 * s1, shLz: -0.55, shRz: 0.55, elL: -0.3, elR: -0.3 });
+    else Object.assign(T, s1 > 0 ? { shR: -2.9, shRz: -0.3, elR: -0.1, shL: -0.3, shLz: 0.4, elL: -1.4 } : { shL: -0.6, shLz: -0.6, elL: -0.2, shR: -0.4, shRz: -0.3, elR: -1.5 });
+  } else if (state === 'rally') { Object.assign(T, { lean: 0.15, kneeL: 0.25, kneeR: 0.25, hipL: -0.25, hipR: -0.25, shL: -0.4, shR: -0.4, elL: -1.2, elR: -1.2, shLz: 0.3, shRz: -0.3 }); }
+  else if (M.act === 'five') { // a high five each with two subs, the hand up as theirs comes up
+    const u = t - M.fiveAt, hit = u > 0 && u < 0.9 || u > 1.5 && u < 2.4;
+    if (hit) Object.assign(T, { shR: -2.35, shRz: -0.1, elR: -0.2, supR: 0.2, lean: 0.05 });
+    for (const at of [M.fiveAt + 0.55, M.fiveAt + 2.05]) if (M.slapAt !== at && t >= at && t < at + 0.1) { M.slapAt = at; sfxGreet('five', g.position); }
+  } else if (M.act === 'pump') { const w = Math.max(0, Math.sin(t * 6)); Object.assign(T, { shL: -2.1 - 0.7 * w, shR: -2.1 - 0.7 * w, shLz: -0.25, shRz: 0.25, elL: -1.2 + 0.8 * w, elR: -1.2 + 0.8 * w, kneeL: 0.15 * w, kneeR: 0.15 * w }); }
+  else { const w = Math.sin(t * 7); Object.assign(T, { shR: -2.75, shRz: -0.45 + 0.35 * w, elR: -0.35, supR: 0.3, shL: -0.3, shLz: 0.35, elL: -1.6 }); } // the wave
+  const c = M.c, e = Math.min(1, dt * (moving || dance ? 16 : 10)); for (const kk in T) c[kk] = c[kk] == null ? T[kk] : c[kk] + (T[kk] - c[kk]) * e;
+  c.py = L_THIGH + L_SHIN + HIP_DROP + FOOT - (dance ? 0.05 : moving && M.fast ? 0.03 : 0);
+  applyRig(M.obj.mesh, c, false, true); applyHands(M.obj.mesh, c, 1);
+  if (M.spark) { M.spark.scale.setScalar(0.1 + 0.07 * Math.random()); M.spark.material.rotation = Math.random() * 6; }
+}
+function mascotFive() {
+  const M = MASCOT; M.fiveT = M.fiveAt = now + 0.2;
+  const subs = benchPeople.filter((b) => b.kind === 'sub' && b.z > 0.5 && !b.lr).sort((a, b) => Math.abs(a.z - M.pos.z) - Math.abs(b.z - M.pos.z));
+  if (subs[0]) subs[0].five = now + 0.75; if (subs[1]) subs[1].five = now + 2.25;
+  M.wait = now + 3.2;
+}
+// ---- the champions' celebration (CELEB): after a tournament or league final (and the MVP's close-up), the winners jog
+// to the middle of their half and gather round the captain (the MVP if they won it, else their first player), who
+// holds the trophy at the chest and lifts it overhead on `CELEB.lift`: confetti cannons and a drop from the roof
+// (CELEB.conf, flat squares that tumble and settle on the floor), streamers (instanced ribbons), pyro and the crowd's
+// roar. The 'trophy' camera orbits slowly in front of them. Cleared by the next match or the menu (celebClear).
+const CELEB = { on: false, t0: 0, len: 9, lift: 2.8, // (lift and len are set per celebration from how far the team has to run)
+  team: null, cap: null, trophy: null, conf: null, str: null, strD: [], lifted: false };
+function makeTrophy() {
+  const g = new THREE.Group(), gold = new THREE.MeshStandardMaterial({ color: 0xffc23d, metalness: 1, roughness: 0.2, emissive: 0x3a2600, envMapIntensity: 1.5 });
+  const cup = new THREE.Mesh(latheGeo([[0, 0.06], [0.03, 0.07], [0.022, 0.2], [0.05, 0.23], [0.12, 0.29], [0.145, 0.4], [0.14, 0.45], [0.125, 0.45], [0.128, 0.4], [0.105, 0.3], [0, 0.27]], 24), gold); g.add(cup);
+  for (const s of [-1, 1]) { const h = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.011, 8, 16, Math.PI), gold); h.position.set(s * 0.14, 0.37, 0); h.rotation.z = s > 0 ? -Math.PI / 2 : Math.PI / 2; g.add(h); }
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 0.07, 16), new THREE.MeshStandardMaterial({ color: 0x1a1410, roughness: 0.5 })); base.position.y = 0.035; g.add(base);
+  g.visible = false; scene.add(g); return g;
+}
+function celebStart(team, delay) {
+  celebClear();
+  const won = team === home, mvp = mvpShot?.pl?.team === team ? mvpShot.pl : null, cap = mvp || team.players[0];
+  CELEB.on = true; CELEB.t0 = now + delay; CELEB.team = team; CELEB.cap = cap; CELEB.lifted = false; CELEB.capIdle = false; CELEB.won = won;
+  if (!CELEB.trophy) CELEB.trophy = makeTrophy();
+  // the gather: the captain in the middle of their half, facing out to the end stand (the camera's side, clear of the
+  // net); the rest in an arc beside and behind them
+  let cz = 0; for (const pl of team.players) cz += pl.pos.z; const C = new V3(0, 0, (Math.sign(cz) || 1) * 4.2), yaw = Math.atan2(C.x, C.z);
+  CELEB.C = C; CELEB.yaw = yaw;
+  const others = team.players.filter((p) => p !== cap), ang = [0.95, -0.95, 2.0, -2.0, Math.PI];
+  for (const pl of team.players) {
+    const a = pl === cap ? 0 : yaw + ang[others.indexOf(pl)], r = pl === cap ? 0 : 1.15 + (others.indexOf(pl) > 1 ? 0.2 : 0);
+    const spot = C.clone().add(new V3(Math.sin(a) * r, 0, Math.cos(a) * r));
+    runOutSet(pl, [pl.pos.clone(), spot], CELEB.t0, Math.min(6.5, Math.max(3.2, pl.pos.distanceTo(spot) / 2.6)), pl === cap ? yaw : Math.atan2(C.x - spot.x, C.z - spot.z) + (Math.random() - 0.5) * 0.6);
+    pl.cel = null;
+  }
+  // the lift waits for everyone to be there (each runs at the pace that gets them there in ~2.6 s)
+  const arrive = Math.max(...team.players.map((p) => p.runOut.len / p.runOut.v)) + 1.1;
+  CELEB.lift = Math.max(2.4, arrive); CELEB.len = CELEB.lift + 6.5;
+  cap.trophy = CELEB.t0 + CELEB.lift;
+}
+function celebClear() {
+  CELEB.on = false; if (CELEB.trophy) CELEB.trophy.visible = false;
+  for (const t of teams) for (const pl of t.players) { pl.trophy = null; if (state !== 'intro') pl.runOut = null; }
+  if (CELEB.conf) { CELEB.conf.p.length = 0; partFlush(CELEB.conf); }
+  if (CELEB.str) { CELEB.strD.length = 0; CELEB.str.count = 0; }
+}
+function confettiBurst(team) {
+  if (!CELEB.conf) {
+    CELEB.conf = partSystem(3200, false);
+    CELEB.str = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.05, 1.1), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), 90);
+    CELEB.str.count = 0; CELEB.str.frustumCulled = false; scene.add(CELEB.str);
+  }
+  const kit = kitOf(team), cols = [kit.j, kit.t ?? 0xffffff, 0xffc94a, 0xffffff, 0xffc94a].map((h) => new THREE.Color(h)), C = CELEB.C;
+  const add = (x, y, z, vx, vy, vz) => { if (CELEB.conf.p.length >= CELEB.conf.max) return; const c = pick(cols); CELEB.conf.p.push({ x, y, z, vx, vy, vz, ph: Math.random() * 6, sp: rand(4, 11), r: c.r, g: c.g, b: c.b, al: 1, s: 0.07, rest: false, base: c.clone() }); };
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { // cannons at the court's corners, aimed up over the gathering
+    const x0 = sx * 5.8, z0 = C.z + sz * 4.6;
+    for (let i = 0; i < 380; i++) { const dx = C.x - x0, dz = C.z - z0, d = Math.hypot(dx, dz); add(x0, 0.6, z0, dx / d * rand(2, 5.5) + rand(-1.2, 1.2), rand(11, 17), dz / d * rand(2, 5.5) + rand(-1.2, 1.2)); }
+  }
+  for (let i = 0; i < 1500; i++) add(C.x + rand(-7, 7), rand(12, 17), C.z + rand(-6.5, 6.5), rand(-0.3, 0.3), rand(-1, 0), rand(-0.3, 0.3)); // from the roof
+  for (let i = 0; i < 90; i++) { const c = pick(cols); CELEB.strD.push({ p: new V3(C.x + rand(-6, 6), rand(9, 15), C.z + rand(-5, 5)), v: new V3(rand(-0.4, 0.4), rand(-0.5, 0), rand(-0.4, 0.4)), rot: new THREE.Euler(rand(0, 6), rand(0, 6), rand(0, 6)), w: new V3(rand(-3, 3), rand(-2, 2), rand(-3, 3)), rest: false });
+    CELEB.str.setColorAt(i, c); }
+  CELEB.str.count = 90; if (CELEB.str.instanceColor) CELEB.str.instanceColor.needsUpdate = true;
+}
+const _sm = new THREE.Matrix4(), _sq = new THREE.Quaternion(), _ss = new V3(1, 1, 1);
+function celebStep(dt) {
+  if (CELEB.on && state !== 'over') celebClear();
+  if (CELEB.on) {
+    const u = now - CELEB.t0, cap = CELEB.cap, tr = CELEB.trophy;
+    if (u >= 0 && !CELEB.capIdle) { CELEB.capIdle = true; if (cap.anim.type === 'celebrate') setAnim(cap, 'idle'); }
+    if (u >= 0) { // the trophy in the captain's hands: between the palms, upright, turned with them
+      const r = cap.mesh?.rig; if (r) { cap.mesh.g.updateMatrixWorld(true); const mid = palmOf(r, r.tpl.L).add(palmOf(r, r.tpl.R)).multiplyScalar(0.5); tr.position.copy(mid).add(new V3(0, -0.12, 0)); tr.rotation.set(0, cap.yaw, 0); tr.visible = true; }
+      for (const pl of CELEB.team.players) if (pl !== cap && !pl.runOut && (pl.anim.type !== 'celebrate' || now - pl.anim.t0 > 2.4) && u > 1.2) { pl.cel = pick(['double', 'fist', 'jump', null]); pl.celPh = Math.random(); setAnim(pl, 'celebrate'); }
+    }
+    if (!CELEB.lifted && u >= CELEB.lift) { // the lift: confetti, streamers, pyro and the roar
+      CELEB.lifted = true; confettiBurst(CELEB.team); pyroFire(0.05, 'both'); pyroFire(1.6, 'fire');
+      crowdCheer(1.6); cheer = 1.4; if (CELEB.won) crowdChant('kaboom', 1, 1.2, true);
+      if (audible()) { const t = actx.currentTime, o = outAt(null, 0.6, 'fx'); for (const d of [0, 0.06, 0.12, 0.2]) burst(o, t + d, { type: 'lowpass', f: 260, q: 0.8, peak: 0.4, a: 0.004, d: 0.25 }); }
+    }
+  }
+  const S = CELEB.conf; if (!S || !S.p.length) return;
+  const drag = Math.exp(-dt * 2.6);
+  for (const q of S.p) {
+    if (q.rest) continue;
+    q.vx *= drag; q.vz *= drag; q.vy = q.vy * Math.exp(-dt * 1.4) - 9.8 * dt; if (q.vy < -1.1) q.vy = -1.1; // a flutter, not a fall
+    q.ph += q.sp * dt; q.x += (q.vx + Math.sin(q.ph * 0.7) * 0.35) * dt; q.y += q.vy * dt; q.z += (q.vz + Math.cos(q.ph * 0.6) * 0.35) * dt;
+    const f = 0.35 + 0.65 * Math.abs(Math.sin(q.ph)); q.r = q.base.r * f; q.g = q.base.g * f; q.b = q.base.b * f; // tumbling: catching the light and losing it
+    if (q.y <= 0.012) { q.y = 0.012; q.rest = true; const f2 = 0.7; q.r = q.base.r * f2; q.g = q.base.g * f2; q.b = q.base.b * f2; }
+  }
+  partFlush(S);
+  for (let i = 0; i < CELEB.strD.length; i++) {
+    const d = CELEB.strD[i];
+    if (!d.rest) { d.v.multiplyScalar(Math.exp(-dt * 1.5)); d.v.y = Math.max(-0.9, d.v.y - 9.8 * dt * 0.15); d.p.addScaledVector(d.v, dt); d.rot.x += d.w.x * dt; d.rot.y += d.w.y * dt; d.rot.z += d.w.z * dt;
+      if (d.p.y <= 0.02) { d.p.y = 0.02; d.rest = true; d.rot.set(-Math.PI / 2, 0, d.rot.z); } }
+    _sm.compose(d.p, _sq.setFromEuler(d.rot), _ss); CELEB.str.setMatrixAt(i, _sm);
+  }
+  CELEB.str.instanceMatrix.needsUpdate = true;
+}
+function celebCam() { // in front of the winners, low, drifting round them; up to the trophy for the lift
+  const u = now - CELEB.t0, C = CELEB.C, a = CELEB.yaw + 0.5 * Math.sin(u * 0.22) - 0.25, r = lerp(7.5, 5.6, smooth01(u / 3));
+  const tp = new V3(C.x + Math.sin(a) * r, lerp(2.4, 1.6, smooth01(u / 3)), C.z + Math.cos(a) * r);
+  const tl = new V3(C.x, lerp(1.3, 2.0, smooth01((u - CELEB.lift + 0.4) / 1.2)), C.z);
+  return { tp, tl, fov: 44 };
+}
 // ---- the intro's show (arenaLife): house lights down from the first frame, phone lights all round (LIGHTS), a light
 // show on the floor (FLOOR_SHOW) on the walk-out track's beat (ARENA_BPM) — slow sweeping beams in the build, then
 // beat rings, spinning spokes and chasing spots after the drop — and the video cube flashing MAKE SOME NOISE! (on the
@@ -11849,12 +12167,13 @@ function noiseBoard(on, k = 0) {
   venue.overTex.needsUpdate = true; for (const o of venue.camOver) o.visible = true;
 }
 function arenaLife(dt) {
-  if (BEACH) { if (TEE.on) TEE.on = false; if (CUBECAM.on) cubeCamStop(); return; }
-  teeStep(dt); cubeCamStep();
+  if (BEACH) { if (TEE.on) TEE.on = false; if (CUBECAM.on) cubeCamStop(); if (MASCOT.obj) MASCOT.obj.mesh.g.visible = false; if (PYRO.fire) pyroStep(dt); return; }
+  mascotStep(dt); teeStep(dt); cubeCamStep(); pyroStep(dt);
   if (!VEND.built && benchPeople.length && !TUT.on) vendorsBuild();
   if (VEND.list.length && !TUT.on && (vendTick++ % 2 === 0 || HIGH)) for (const v of VEND.list) vendorStep(v, HIGH ? dt : dt * 2);
   // the house lights: down as the home team runs out of the tunnel, phone lights up all round, back up for the spiral's end
   const intro = state === 'intro' && !TUT.on, k = now - introT0;
+  if (intro && !inPyro && k > ARENA_DROP) { inPyro = true; pyroFire(0, 'both'); }
   if (intro) {
     const d = 1 - smooth01((k - 16.2) / 2.6);
     LIGHTS.on = d; renderer.toneMappingExposure = expoBase * (1 - 0.68 * d);
@@ -11875,11 +12194,14 @@ function practiceGym() {
   for (const o of officials) if (o.mesh?.g) o.mesh.g.visible = o.role === 'dj' ? BEACH : !gym;
   if (venue.droneG) venue.droneG.visible = !gym;
   for (const v of VEND.list) v.mesh.g.visible = v.tray.visible = crowd;
-  if (TEE.man) TEE.man.mesh.g.visible = TEE.tube.visible = crowd && TEE.on;
+  if (TEE.tube) TEE.tube.visible = crowd && TEE.on && MASCOT.atCannon;
+  if (MASCOT.obj) MASCOT.obj.mesh.g.visible = crowd;
+  for (const b of PYRO.boxes) b.visible = crowd;
 }
 function updateVisuals(dt) {
   practiceGym();
   try { arenaLife(dt); } catch (e) { if (!arenaLife.warned) { arenaLife.warned = true; console.warn(e); } }
+  try { celebStep(dt); } catch (e) { if (!celebStep.warned) { celebStep.warned = true; console.warn(e); } }
   const toOff = !canCallTimeout(); if ($('#toBtn').hidden !== toOff) $('#toBtn').hidden = toOff;
   const chOff = !canChallenge(); if ($('#chalBtn').hidden !== chOff) $('#chalBtn').hidden = chOff;
   venue.drone?.(performance.now() / 1000, home.side, ball.pos);
@@ -12036,7 +12358,7 @@ function frame(t) {
     updateHud();
     if (state !== 'replay') { if (modelsReady) for (const a of allActors()) animateActor(a, dt); recordFrame(); updateSand(); }
   } else if (state === 'over') {
-    for (const team of teams) for (const pl of team.players) pose(pl, rdt, team);
+    for (const team of teams) for (const pl of team.players) { if (pl.runOut) runOutStep(pl, rdt); pose(pl, rdt, team); }
     if (modelsReady) for (const a of allActors()) animateActor(a, rdt);
     now += rdt;
   }
