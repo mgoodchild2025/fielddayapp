@@ -85,6 +85,7 @@ const teamIdx = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) &&
  * teams 0–7 with small set counts, a stage, a place. `at` is when the device saved it (the newer copy wins). Else null.
  */
 export function cleanTour(v: unknown): Record<string, unknown> | null {
+  if (isObj(v) && v.v === 1 && v.ended === true) return { v: 1, ended: true, at: int(v.at, 0, 8.64e15) } // thrown away (when, so an older copy elsewhere doesn't come back)
   if (!isObj(v) || v.v !== 1 || !Array.isArray(v.teams) || v.teams.length !== 8 || !Array.isArray(v.games)) return null
   const teams: TourTeam[] = []
   for (const t of v.teams) {

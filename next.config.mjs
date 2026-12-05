@@ -72,7 +72,7 @@ const nextConfig = {
   outputFileTracingIncludes: {
     '/api/rally-point/voice': [
       `./node_modules/.pnpm/onnxruntime-node@*/node_modules/onnxruntime-node/bin/napi-v3/${process.platform}/${process.arch}/**`,
-      './node_modules/.pnpm/kokoro-js@*/node_modules/kokoro-js/voices/{am_michael,am_puck}.bin', // (read from disk beside its dist)
+      './node_modules/.pnpm/kokoro-js@*/node_modules/kokoro-js/voices/{am_michael,am_puck,am_fenrir}.bin', // (read from disk beside its dist)
     ],
   },
   // standalone output is needed for Railway; omit locally to avoid Windows symlink permission errors

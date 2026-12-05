@@ -919,7 +919,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
-const TOUR = { live: null, t: store.get('rallypoint-tour', null), confirmNew: 0 }; // the tournament (see TOUR_NATIONS)
+const TOUR = { live: null, t: store.get('rallypoint-tour', null), endAt: store.get('rallypoint-tour-end', 0) || 0, confirmNew: 0 }; // the tournament (see TOUR_NATIONS)
 const settings = Object.assign({ commentary: true, court: 'indoor', tod: 'day', gfx: 'auto', diff: 'normal', match: 'quick', squad: 'mixed', assist: true, sound: true, zoom: true, replays: true, serveType: 'float', hints: true, pracLevel: 'easy', pracHelp: true }, store.get('rallypoint-settings', {}));
 // volume of each kind of sound, 0..1 (the Sound screen); merged so older saved settings pick up new channels
 settings.vol = Object.assign({ master: 1, fx: 1, crowd: 1, whistle: 1, music: 1, voice: 1, ocean: 1 }, settings.vol || {});
@@ -6199,7 +6199,7 @@ function resolveContact(team, a, q) {
   { // a good dig of their attack, or a well-timed spike of ours: the bench claps
     const dig = a.type === 'pass' && lastAction.team !== team.idx && ['spike', 'tip'].includes(lastAction.type) && (q === 'good' || q === 'perfect');
     if (dig || (a.type === 'spike' && q === 'perfect')) benchClap[team.idx] = now;
-    if (dig && q === 'perfect' && ball.v0.length() > 11) booth('dig', 0.15, 0.35); // the booth over a great dig, mid-rally
+    if (dig && q === 'perfect' && ball.v0.length() > 11) booth('dig', 0.15, 0.35, pl); // the booth over a great dig, mid-rally
   }
   lastAction = { team: team.idx, type: a.type === 'spike' && ball.shot === 'tip' ? 'tip' : a.type, q, tool: a.type === 'spike' && ball.shot === 'tool', shot: a.type === 'spike' ? ball.shot : null };
   if (a.type !== 'set' && a.type !== 'bumpset') team.oos = a.type === 'pass' && (q === 'poor' || q === 'shank'); // out of system: OOS
@@ -7042,7 +7042,9 @@ function endRally(winner, reason) {
     const kind = afterDead === 'match' ? 'matchend' : afterDead === 'set' ? 'setend' : bounceUp === now ? 'bounce' : cr >= 6 ? 'rally'
       : saved ? 'saved' : run >= 4 ? 'run' : ['ace', 'stuff', 'kill', 'tip', 'tooled'].includes(reason) ? reason : ['out', 'net', 'antenna'].includes(reason) ? 'error' : null;
     const odds = { matchend: 1, setend: 0.9, bounce: 1, rally: 0.85, saved: 0.8, run: 0.5, ace: 0.55, stuff: 0.6, kill: 0.35, tip: 0.5, tooled: 0.5, error: 0.25 }[kind] || 0;
-    if (kind) booth(kind, afterDead ? 2.2 : 0.7, odds);
+    const by = lastActor && lastActor.team.idx === winner && ['ace', 'stuff', 'kill', 'tip', 'tooled'].includes(kind) ? lastActor : null;
+    if (kind === 'run' && server && server.team.idx === winner && voxHas('pbp', 'nserve.0') && Math.random() < 0.5) booth('serve', 0.7, odds, server); // the server on a run
+    else if (kind) booth(kind, afterDead ? 2.2 : 0.7, odds, by);
     const st = afterDead ? null : [W_, teams[1 - winner]].find((t) => t.score >= target - 1 && t.score > teams[1 - t.idx].score);
     boothStake = st ? st.idx : -1; // a set or match point: if the other side wins the next one, it was saved
     if (st && !kind) booth('big', 0.7, 0.3);
@@ -8646,7 +8648,13 @@ const LEVELS = ['easy', 'normal', 'hard'];
 let CUPS = store.get('rallypoint-cups', []);
 const bannerList = () => [...(ACCT?.signedIn && ACCT.medals ? ACCT.medals : []), ...CUPS];
 const tourTitle = (t) => (t.court === 'beach' ? 'KABOOM Beach Open' : 'KABOOM Cup');
-const tourSave = () => { if (TOUR.t) TOUR.t.at = Date.now(); store.set('rallypoint-tour', TOUR.t); acctSave({ tour: TOUR.t }); }; // (it follows the account too)
+// (it follows the account too; throwing one away is saved as an "ended" mark with its time, so another device's older
+// copy doesn't come back: the newer of the two wins in acctLoad)
+const tourSave = () => {
+  const now = Date.now();
+  if (TOUR.t) TOUR.t.at = now; else { TOUR.endAt = now; store.set('rallypoint-tour-end', now); }
+  store.set('rallypoint-tour', TOUR.t); acctSave({ tour: TOUR.t || { v: 1, ended: true, at: now } });
+};
 const kitHex = (id) => '#' + (KITS.find((k) => k.id === id) || KITS[0]).j.toString(16).padStart(6, '0');
 function tourNew(pick) {
   const own = TEAMSET?.teams?.[0] ? { ...TEAMSET.teams[0] } : { ...DEFAULT_TEAM[0] };
@@ -8829,6 +8837,7 @@ syncTourSum();
 // (`rallypoint` → `clips`, the newest `REELS.max`) on this device only, and the menu's Clips screen (#clipsMenu) plays,
 // shares (the share sheet, with the file) or downloads and deletes them. The page's overlays (the replay badge) aren't
 // in the video — the canvas is. Hidden where the browser can't record a canvas or has no IndexedDB.
+const FRAMED = (() => { try { return window.top !== window.self; } catch { return true; } })(); // shown inside another page
 const REELS = { max: 12, rec: null, can: false, urls: [] };
 REELS.mime = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
   .find((m) => { try { return window.MediaRecorder && MediaRecorder.isTypeSupported(m); } catch { return false; } }) || null;
@@ -8869,7 +8878,7 @@ async function openClips() {
   $('#menu').hidden = true; $('#clipsMenu').hidden = false;
   const list = $('#clipsList'); for (const u of REELS.urls) URL.revokeObjectURL(u); REELS.urls = []; list.replaceChildren();
   let all = []; try { all = (await clipAll()).sort((a, b) => b.at - a.at); } catch {}
-  $('#clipsNote').textContent = all.length ? 'Saved on this device. Share one, or download it.' : 'No clips yet. Tap 💾 Save clip during any replay. The last 12 are kept on this device.';
+  $('#clipsNote').textContent = all.length ? (FRAMED && !navigator.canShare ? 'Saved on this device.' : 'Saved on this device. Share one, or download it.') : 'No clips yet. Tap 💾 Save clip during any replay. The last 12 are kept on this device.';
   for (const c of all) {
     const card = document.createElement('div'); card.className = 'clip';
     const v = document.createElement('video'); v.controls = true; v.playsInline = true; v.preload = 'metadata'; const url = URL.createObjectURL(c.blob); REELS.urls.push(url); v.src = url;
@@ -8887,6 +8896,7 @@ async function openClips() {
     });
     const del = document.createElement('button'); del.className = 'ghost'; del.textContent = 'Delete';
     del.addEventListener('click', async () => { try { await clipTx('readwrite', (st) => st.delete(c.id)); } catch {} card.remove(); if (!list.children.length) $('#clipsNote').textContent = 'No clips yet. Tap 💾 Save clip during any replay.'; });
+    if (!canShare && FRAMED) share.hidden = true; // (inside another page, e.g. the Claude artifact viewer, a download link does nothing)
     act.append(share, del); card.append(v, b, sm, act); list.append(card);
   }
   $('#clipsBack').focus({ preventScroll: true });
@@ -10449,11 +10459,12 @@ function voxAlt(v, base) { const m = VOX_MAP[v]; if (!m) return base + '.0'; con
 const voxNum = (v, n) => (Number.isInteger(n) && voxHas(v, 'num:' + n) ? 'num:' + n : { tts: `number ${n},` });
 // A name nobody recorded (your Locker room name, a team you named): the server records it once in that voice and keeps
 // it (/api/rally-point/voice, Kokoro), so from the next time it's said it's the announcer, not the device's voice.
-// `VOX_DYN`: "pa|n:GOODCHILD" → AudioBuffer, or 'wait' / 'fail'. Only the PA and the DJ say names. Where the server
+// `VOX_DYN`: "pa|n:GOODCHILD" → AudioBuffer, or 'wait' / 'fail'. The PA and the DJ say names and teams, the booth names. Where the server
 // can't be reached (offline, the artifact) it fails once and the device's voice says it.
 const VOX_DYN = new Map(), VOX_DYN_OK = /^[\p{Script=Latin} '’.-]{2,16}$/u;
 function voxDyn(v, k, word) {
-  if (v !== 'pa' && v !== 'dj') return null;
+  if (v !== 'pa' && v !== 'dj' && v !== 'pbp') return null;
+  if (v === 'pbp' && k !== 'n') return null;
   const w = String(word).trim(), key = `${v}|${k}:${vkey(w)}`, got = VOX_DYN.get(key);
   if (got instanceof AudioBuffer) return got;
   if (!got && actx && VOX_DYN_OK.test(w) && vkey(w).length > 1 && !/^\d+$/.test(vkey(w)) && !chatSlur(w)) {
@@ -10467,9 +10478,9 @@ function voxDyn(v, k, word) {
 }
 function voxPrefetch() { // at the start of a match: everyone who'll be named, so the intro already has them
   if (!actx) return;
-  for (const t of teams) for (const v of ['pa', 'dj']) {
+  for (const t of teams) for (const v of ['pa', 'dj', 'pbp']) {
     if (!VOX_MAP[v]) continue;
-    const tn = teamName(t); if (!voxHas(v, 't:' + vkey(tn))) voxDyn(v, 't', tn);
+    const tn = teamName(t); if (v !== 'pbp' && !voxHas(v, 't:' + vkey(tn))) voxDyn(v, 't', tn);
     for (let i = 0; i < t.roster.length; i++) { const nm = nameOf(t, i); if (!voxHas(v, 'n:' + vkey(nm))) voxDyn(v, 'n', nm); }
   }
 }
@@ -10533,20 +10544,28 @@ function ttsPart(text, done) {
 // half the time the analyst answers. They wait (up to `wait` s) for the PA or the DJ to finish and never cut anyone
 // off; the booth keeps quiet for `rest` s after it last spoke unless it's a big moment (odds 1). No names: the lines are
 // recorded once (VOX `pbp` / `col`). Not in the demo, lessons or practice.
-const BOOTH = { reply: 0.5, rest: 7, wait: 3 };
+const BOOTH = { reply: 0.5, rest: 7, wait: 3, named: 0.7, last: null, lastAt: -99 };
 let boothAt = -99, boothStake = -1;
-function booth(kind, delay = 0.7, odds = 0.5) {
+function booth(kind, delay = 0.7, odds = 0.5, who = null) {
   if (!settings.commentary || demo || TUT.on || !VOX.pbp || Math.random() >= odds) return;
   const w0 = performance.now() / 1000; if (odds < 1 && w0 - boothAt < BOOTH.rest) return;
-  const key = voxAlt('pbp', kind); if (!voxHas('pbp', key)) return;
+  const base = kind === 'serve' ? 'run' : kind, key = voxAlt('pbp', base); if (!voxHas('pbp', key)) return;
+  // by name, most of the time, when we know who and have their name in this voice ("Goodchild! With the kill!"); the
+  // same player again within a minute: "Goodchild! Again!"
+  let parts = [key];
+  if (who && Math.random() < BOOTH.named) {
+    const nm = nameOf(who.team, who.idx), nk = voxName('pbp', nm), again = BOOTH.last === who && w0 - BOOTH.lastAt < 60 && kind !== 'dig';
+    const tail = voxAlt('pbp', again ? 'nagain' : 'n' + kind);
+    if ((typeof nk === 'string' || nk.buf) && voxHas('pbp', tail)) { parts = [nk, tail]; BOOTH.last = who; BOOTH.lastAt = w0; }
+  }
   const until = w0 + delay + BOOTH.wait;
   const go = () => {
     if (paused || !actx) return;
     const busy = voxBusy - actx.currentTime;
     if (busy > 0) { if (performance.now() / 1000 + busy < until) setTimeout(go, busy * 1000 + 120); return; }
-    if (!voxSay('pbp', [key])) return;
+    if (!voxSay('pbp', parts)) return;
     boothAt = performance.now() / 1000; window.__rp?.log.push('booth:' + kind);
-    const ck = voxAlt('col', kind);
+    const ck = voxAlt('col', base);
     if (voxHas('col', ck) && Math.random() < BOOTH.reply) setTimeout(() => { if (actx && actx.currentTime >= voxBusy - 0.3) voxSay('col', [ck]); }, (voxBusy - actx.currentTime) * 1000);
   };
   setTimeout(go, delay * 1000);
@@ -13154,9 +13173,11 @@ async function acctLoad() {
     if (mine) acctSave({ practice: PRACTICE });
     if (!$('#learnMenu').hidden) renderLearn();
     // the tournament: the newer copy wins (saved with `at`); cups from both, the account's first
-    const at = (t) => (t && Number.isFinite(t.at) ? t.at : 0);
-    if (a.tour && a.tour.v === 1 && Array.isArray(a.tour.teams) && a.tour.teams.length === 8 && at(a.tour) > at(TOUR.t) && !TOUR.live) { TOUR.t = a.tour; store.set('rallypoint-tour', TOUR.t); }
-    else if (TOUR.t && at(TOUR.t) > at(a.tour)) acctSave({ tour: TOUR.t });
+    const at = (t) => (t && Number.isFinite(t.at) ? t.at : 0), here = TOUR.t ? at(TOUR.t) : TOUR.endAt || 0, theirs = at(a.tour);
+    if (theirs > here && !TOUR.live) {
+      if (a.tour.ended) { TOUR.t = null; TOUR.endAt = theirs; store.set('rallypoint-tour-end', theirs); store.set('rallypoint-tour', null); syncTourSum(); }
+      else if (a.tour.v === 1 && Array.isArray(a.tour.teams) && a.tour.teams.length === 8) { TOUR.t = a.tour; store.set('rallypoint-tour', TOUR.t); syncTourSum(); }
+    } else if (here > theirs) acctSave({ tour: TOUR.t || { v: 1, ended: true, at: here } });
     const cupKey = (c) => `${c.event}|${c.team}|${c.year}`, acctCups = Array.isArray(a.cups) ? a.cups.filter((c) => c && c.placement === 'gold') : [];
     const keys = new Set(acctCups.map(cupKey)), extra = CUPS.filter((c) => !keys.has(cupKey(c)));
     CUPS = [...acctCups, ...extra].slice(0, 6); store.set('rallypoint-cups', CUPS);
