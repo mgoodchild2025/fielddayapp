@@ -2821,8 +2821,6 @@ function teamCall(t) {
   const n = teamName(t), c = countryNamed(n), city = cleanCity(cityOf(t)).trim();
   return c ? `Team ${c}` : city ? `${city} ${spokenName(n)}` : spokenName(n);
 }
-// the home team's call as they run out, drawn out (the server's recording holds every stressed vowel: "TEEAAMM… CANAAADAAA!")
-const hypeText = (t) => teamCall(t).split(' ').map((w) => w.toUpperCase() + '…').join(' ').replace(/…$/, '!');
 const FLAG_URL = {};
 const flagUrl = (id) => FLAG_URL[id] || (FLAG_URL[id] = (() => { const c = document.createElement('canvas'); c.width = 60; c.height = 40; const g = c.getContext('2d'); FLAGS[id](g, 0, 0, 60, 40); return c.toDataURL(); })());
 const FLAG_TEX = {};
@@ -7744,6 +7742,7 @@ let inCurve = null, inCheered = false, inCalled = false, inBooed = false, inSaid
 // The home team runs out of the tunnel ahead of the drone (RUN_OUT): they wait in the hallway in two files facing the
 // court while the doors open, set off together as the drone comes through the doors, and each jogs from the mouth to
 // their own spot for the first serve (where startServe put them), easing in and turning to face the net.
+const IN_HOME_AT = 4.8; // the home team's call: a breath after the welcome (which ends ~3.6 s), as they run out
 const RUN_OUT = { t0: 3.6, v: 4.3, first: 15.6, gap: 1.3, lane: 0.42, mouth: 9.4 };
 const AWAY_OUT = { t0: 9.0, v: 4.6, first: 11.1, gap: 1.15, via: [[10.0, -15.2], [9.75, -12.6], [8.3, -11.3]] };
 function startIndoorIntro() {
@@ -7845,7 +7844,7 @@ function updateIndoorIntro() {
   if (!inBooed && k > AWAY_OUT.t0 + 0.5) { inBooed = true; crowdChant('boo', 0.85, 0, true); cheer = Math.max(cheer, 0.4); }
   if (!inCalled && k > 9.4) { inCalled = true; callout(`${teamName(home)} vs ${teamName(away)}`, 'c-gold', 'Welcome to the arena'); }
   // the PA over the intro: welcome, the home team out of the tunnel, the visitors, then the home six by name
-  const line = [[0.5, () => (leagueKO() ? `Welcome to the KABOOM League ${leagueKO() === 'final' ? 'final' : 'semi-final'}!` : `Ladies and gentlemen, welcome to the KABOOM Arena!`), () => [leagueKO() ? `league.${leagueKO()}` : 'intro.welcome']], [RUN_OUT.t0, () => `And now, please welcome, your ${hypeText(home)}`, () => ['intro.home', voxHype(home)]],
+  const line = [[0.5, () => (leagueKO() ? `Welcome to the KABOOM League ${leagueKO() === 'final' ? 'final' : 'semi-final'}!` : `Ladies and gentlemen, welcome to the KABOOM Arena!`), () => [leagueKO() ? `league.${leagueKO()}` : 'intro.welcome']], [IN_HOME_AT, () => `And now, please welcome, your ${teamCall(home)}!`, () => ['intro.home', voxTeam('pa', home)]],
     [9.6, () => `Visiting today, ${teamCall(away)}.`, () => ['intro.away', voxTeam('pa', away)]],
     [12.2, () => `Starting for ${teamCall(home)}: ` + home.players.map((p) => `${numOf(home, p.idx)}, ${spokenName(nameOf(home, p.idx)).replace(/\.$/, '')}`).join('. ') + '.',
       () => ['intro.six', voxTeam('pa', home), ...home.players.flatMap((p) => voxWho('pa', p))]]];
@@ -11351,16 +11350,16 @@ const voxNum = (v, n) => (Number.isInteger(n) && voxHas(v, 'num:' + n) ? 'num:' 
 // `VOX_DYN`: "pa|n:GOODCHILD" → AudioBuffer, or 'wait' / 'fail'. The PA and the DJ say names and teams, the booth names. Where the server
 // can't be reached (offline, the artifact) it fails once and the device's voice says it.
 const VOX_DYN = new Map(), VOX_DYN_OK = /^[\p{Script=Latin} '’.-]+$/u;
-// k: 'n' a player, 't' a team ("Toronto Pancakes", "Team Canada"), 'h' the PA's drawn-out home-team call. A clip fetched
+// k: 'n' a player, 't' a team ("Toronto Pancakes", "Team Canada"). A clip fetched
 // before the sound is on (no AudioContext until the first tap) waits as bytes and is decoded the first time it's wanted.
 function voxDyn(v, k, word) {
   if (v !== 'pa' && v !== 'dj' && v !== 'pbp') return null;
-  if ((v === 'pbp' && k !== 'n') || (k === 'h' && v !== 'pa')) return null;
+  if (v === 'pbp' && k !== 'n') return null;
   const w = String(word).replace(/\s+/g, ' ').trim(), key = `${v}|${k}:${vkey(w)}`, got = VOX_DYN.get(key);
   if (got instanceof AudioBuffer) return got;
   const decode = (b) => { VOX_DYN.set(key, 'wait'); actx.decodeAudioData(b).then((buf) => VOX_DYN.set(key, buf)).catch(() => VOX_DYN.set(key, 'fail')); };
   if (got instanceof ArrayBuffer) { if (actx) decode(got); return null; }
-  if (!got && w.length >= 2 && w.length <= (k === 'n' ? 16 : 28) && VOX_DYN_OK.test(w) && vkey(w).length > 1 && !/^\d+$/.test(vkey(w)) && !chatSlur(w)) {
+  if (!got && w.length >= 2 && w.length <= (k === 'n' ? 16 : 28) && VOX_DYN_OK.test(w) && vkey(w).length > 1 && !/^\d+$/.test(vkey(w)) && !chatSlur(w.replace(/\bnigeria\b/gi, ' '))) {
     VOX_DYN.set(key, 'wait');
     fetch(`/api/rally-point/voice?v=${v}&k=${k}&w=${encodeURIComponent(w)}`, { credentials: 'omit' })
       .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
@@ -11380,7 +11379,7 @@ function voxPrefetch() {
   if (typeof teams === 'undefined' || !teams) return;
   for (const t of teams) for (const v of ['pa', 'dj', 'pbp']) {
     if (!VOX_MAP[v]) continue;
-    if (v === 'pa') { const c = teamCall(t); if (!voxHas(v, 't:' + vkey(c))) voxDyn(v, 't', c); if (t.idx === 0) voxDyn(v, 'h', c); }
+    if (v === 'pa') { const c = teamCall(t); if (!voxHas(v, 't:' + vkey(c))) voxDyn(v, 't', c); }
     else if (v === 'dj') { const tn = teamName(t); if (!voxHas(v, 't:' + vkey(tn))) voxDyn(v, 't', tn); }
     for (let i = 0; i < t.roster.length; i++) { const nm = nameOf(t, i); if (!voxHas(v, 'n:' + vkey(nm))) voxDyn(v, 'n', nm); }
   }
@@ -11394,8 +11393,6 @@ const voxTeam = (v, t) => {
   const buf = voxDyn(v, 't', n); if (buf) return { buf, tts: n + '!' };
   return voxHas(v, 't:' + vkey(teamName(t))) ? 't:' + vkey(teamName(t)) : { tts: spokenName(n) + '!' };
 };
-// the home team running out: the drawn-out call, else the ordinary one
-const voxHype = (t) => { const buf = voxDyn('pa', 'h', teamCall(t)); return buf ? { buf, tts: hypeText(t) } : voxTeam('pa', t); };
 const voxWho = (v, pl) => [voxNum(v, numOf(pl.team, pl.idx)), voxName(v, nameOf(pl.team, pl.idx))];
 // play a line; returns false when it didn't (busy, muted, or that voice isn't here — the caller falls back)
 function voxSay(v, parts, force = false, gap = 0.07) {
