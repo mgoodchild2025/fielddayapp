@@ -7,6 +7,7 @@
 //   three.js on jsDelivr               pinned version URLs never change: cache first
 //   Google Fonts                       cache first, refreshed in the background
 const CACHE = 'rally-point-v1';
+const VOX_VER = '2'; // the voice sprites' version: the same as VOX_VER in the page
 const PAGE = '/rally-point';
 const PRECACHE = [
   PAGE, '/rally-point/manifest.webmanifest',
@@ -16,7 +17,7 @@ const PRECACHE = [
     'm_dark.jpg', 'm_light.jpg', 'm_normal.png', 'male.json'].map((f) => `/rally-point/models/${f}`),
   // the short recordings (the two music tracks are left to stream: offline, the synthesised beach music plays instead)
   ...['hit.wav', 'floor1.wav', 'floor2.wav', 'floor3.wav', 'sand.wav', 'whistle.wav', 'cheer1.mp4', 'cheer2.mp4', 'cheer3.mp4', 'cheer4.mp4', 'waves.mp4',
-    'voice-pa.mp4', 'voice-pa.json', 'voice-dj.mp4', 'voice-dj.json', 'voice-pbp.mp4', 'voice-pbp.json', 'voice-col.mp4', 'voice-col.json'] // the announcers (VOX)
+    ...['pa', 'dj', 'pbp', 'col', 'crowd'].flatMap((v) => [`voice-${v}.mp4?v=${VOX_VER}`, `voice-${v}.json?v=${VOX_VER}`])] // the announcers and the crowd's chants (VOX)
     .map((f) => `/rally-point/sounds/${f}`),
 ];
 

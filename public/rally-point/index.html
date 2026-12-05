@@ -456,6 +456,10 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
 .tour-tbl td:first-child, .tour-tbl th:first-child { text-align: left; }
 .tour-tbl tr.you td { color: var(--home); font-weight: 700; }
 .tour-tbl tr.thru td:first-child::after { content: ' ✓'; color: #4ad991; }
+.tour-tbl.league td:nth-child(2), .tour-tbl.league th:nth-child(2) { text-align: left; }
+.tour-tbl.league tr.thru td:first-child::after { content: ''; }
+.tour-tbl.league tr.thru td:first-child { color: #4ad991; }
+.tour-tbl.league tr:nth-of-type(5) td { border-bottom: 2px dashed rgba(74,217,145,.5); } /* the playoff line (row 1 is the header) */
 .tour-team { display: inline-flex; align-items: center; gap: 6px; }
 .tour-team img { width: 21px; height: 14px; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
 .tour-team .sw { width: 14px; height: 14px; border-radius: 3px; display: inline-block; }
@@ -555,6 +559,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
       <button class="play" id="playBtn">Play match<small id="playSum"></small></button>
       <button class="ghost" id="netBtn" hidden>Play online</button>
       <button class="ghost" id="tourBtn">Tournament<small id="tourSum">8 nations · pools · finals</small></button>
+      <button class="ghost" id="seasonBtn">Season<small id="seasonSum">KABOOM League · 7 rounds · playoffs</small></button>
       <button class="ghost" id="learnBtn">Learn &amp; practise<small>lessons · skill drills</small></button>
     </div>
     <p class="install-hint" id="netNote" hidden></p>
@@ -777,7 +782,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
     <div class="opt" id="endMvp" hidden></div>
     <div class="opt" id="endMine" hidden></div>
     <p class="net-status" id="endAcct" role="status" aria-live="polite" hidden></p>
-    <div class="actions"><button class="play" id="againBtn">Rematch</button><button class="ghost" id="reelBtn" hidden>Watch highlights</button><button class="ghost" id="menuBtn">Menu</button></div>
+    <div class="actions"><button class="play" id="againBtn">Rematch</button><button class="ghost" id="reelBtn" hidden>Watch highlights</button><button class="ghost" id="mvBtn" hidden>🎬 Save match video</button><button class="ghost" id="menuBtn">Menu</button></div>
   </div>
 </div>
 
@@ -787,6 +792,15 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
     <h2 id="tourTitle">KABOOM Cup</h2>
     <div id="tourBody"></div>
     <div class="actions"><button class="play" id="tourGo">Play</button><button class="ghost" id="tourNew">New tournament</button><button class="ghost" id="tourBack">Back</button></div>
+  </div>
+</div>
+
+<div id="seasonMenu" class="overlay" hidden>
+  <div class="panel">
+    <div class="kicker" id="seasonKicker">Season</div>
+    <h2 id="seasonTitle">KABOOM League</h2>
+    <div id="seasonBody"></div>
+    <div class="actions"><button class="play" id="seasonGo">Play</button><button class="ghost" id="seasonNew">New season</button><button class="ghost" id="seasonBack">Back</button></div>
   </div>
 </div>
 
@@ -2094,8 +2108,8 @@ function dressArena() {
     crowdBody.setColorAt(i, c); crowdArmL.setColorAt(i, c); crowdArmR.setColorAt(i, c);
   });
   for (const m of [crowdBody, crowdArmL, crowdArmR]) if (m.instanceColor) m.instanceColor.needsUpdate = true;
-  const t = TOUR.live && TOUR.t;
-  drawLed(t ? { title: tourTitle(t), stage: TOUR.live.nx.label, flags: [teams[0].kitFlag, teams[1].kitFlag], names: [teamName(0), teamName(1)] } : null);
+  const t = TOUR.live && (TOUR.live.season ? SEASON.t : TOUR.t);
+  drawLed(t ? { title: TOUR.live.title || tourTitle(t), stage: TOUR.live.nx.label, flags: [teams[0].kitFlag, teams[1].kitFlag], names: [teamName(0), teamName(1)] } : null);
   drawSigns(t ? [teams[0].kitFlag, teams[1].kitFlag] : null);
   try { venue.drawCube(home.score, away.score, `Set ${setNo}`); } catch {} // (not yet at load: the teams' scores come later)
 }
@@ -3886,8 +3900,23 @@ function swapSub(team, ss, on, quiet) {
   const r2 = officials.find((o) => o.role === 'r2'); officialCue(r2, 'whistle', 0); officialCue(r2, 'sigSub', 0.45);
   window.__rp?.log.push('sub:' + (on ? 'on' : 'off'));
   if (!demo) feedback(on ? `Serving sub · ${teamName(team)}` : 'Sub back off', team.idx === 0 ? 'c-home' : 'c-away');
-  if (on) paSay(`Substitution, ${spokenName(teamName(team))}. Number ${numOf(team, pl.idx)}.`, false, ['sub', voxTeam('pa', team), voxNum('pa', numOf(team, pl.idx))]);
+  if (on) { // "Substitution, Brazil. Coming in, number 14, Rocha. Going out, number 8, Silva."
+    const sn = subWho(team, pl), outN = numOf(team, pl.idx), outName = nameOf(team, pl.idx);
+    paSay(`Substitution, ${spokenName(teamName(team))}. Coming in, number ${sn.num}, ${spokenName(sn.name)}. Going out, number ${outN}, ${spokenName(outName)}.`, true,
+      ['sub', voxTeam('pa', team), 'subin', voxNum('pa', sn.num), voxName('pa', sn.name), 'subout', voxNum('pa', outN), voxName('pa', outName)]);
+  }
 }
+// the serving sub's name and number (bench players have none of their own): a recorded surname nobody on court has,
+// a number nobody on court wears, kept for the match on the team
+const SUB_NAMES = ['RIVERA', 'NAKAMURA', 'PETROV', 'OSEI', 'MARCHETTI', 'KIM', 'BAKER', 'MENSAH', 'ORTEGA', 'JANSEN', 'LAURENT', 'SILVA'];
+function subWho(team, pl) {
+  if (team.subWho && team.subWho.m === matchNo) return team.subWho;
+  const names = new Set(team.players.map((p) => nameOf(team, p.idx))), nums = new Set(team.players.map((p) => numOf(team, p.idx)));
+  const name = SUB_NAMES.filter((n) => !names.has(n))[(team.idx * 5 + matchNo) % 8] || 'RIVERA';
+  let num = 14 + ((matchNo * 3 + team.idx) % 9); while (nums.has(num)) num++;
+  return (team.subWho = { m: matchNo, name, num });
+}
+const PA_MILESTONE = { 'kills.5': "That's five kills for", 'kills.10': "That's ten kills for", 'kills.15': 'Fifteen kills now for', 'aces.3': "That's three aces for", 'blocks.3': 'Three blocks now for' };
 const LIB_WALK = { inX: 4.8, inZ: 5.2, speed: 1.5 };
 function updateLibero(team) {
   if (!team.libEntry) return;
@@ -5094,7 +5123,7 @@ function startReplay(clip, fromReel = false) {
   if (clip.kind === 'line') lineMark.userData.show(clip.landPos, clip.isIn, clip.axis);
   state = 'replay';
   $('#replayBadge').hidden = false; $('#replayTitle').textContent = clip.title;
-  $('#clipSave').hidden = !REELS.can; $('#clipSave').textContent = '💾 Save clip'; $('#clipSave').removeAttribute('aria-busy');
+  $('#clipSave').hidden = !REELS.can || !!REELS.mv; $('#clipSave').textContent = '💾 Save clip'; $('#clipSave').removeAttribute('aria-busy');
   $('#callout').className = ''; $('#feedback').className = ''; // the point's banners would sit over the replay
   $('#tip').hidden = true;
   bokeh.enabled = HIGH;
@@ -5223,6 +5252,7 @@ function replayCamera() {
 function playReel() {
   const next = reel.shift();
   if (next) { $('#endMenu').hidden = true; startReplay(next, true); return; }
+  if (REELS.mv && REELS.mv.phase === 'reel') { REELS.mv.phase = 'outro'; REELS.mv.t0 = performance.now(); crowdCheer(1.1); return; } // the match video's last card
   $('#endMenu').hidden = false;
   $('#reelBtn').hidden = true;
 }
@@ -6576,6 +6606,7 @@ function startServe() {
   if (setCardUntil) aiServeAt = Math.max(aiServeAt, setCardUntil + 0.3); // the set card first
   officialsOnServe();
   if (!demo && youServe()) humanPlayer = server;
+  if (servingTeam === 1 && !TUT.on && !NET.on && away.score >= curTarget() - 1 && away.score > home.score && Math.random() < 0.75) crowdChant('defense', 1, 0.6, true);
 }
 // Every server has their own habit before the serve: bounce it 2–4 times, spin it in the hands, or a deep breath
 // with the ball up at the face. Same player, same routine (from team + roster place). It's what the ball does while
@@ -6890,6 +6921,7 @@ function challengeTick() {
     CHAL.ring.rotation.x = -Math.PI / 2; scene.add(CHAL.ring);
   }
   CHAL.ring.visible = true; CHAL.ring.position.set(c.mark.x, 0.02, c.mark.z);
+  if (!r.booed && k > (r.by === 1 ? 0.6 : 1.4)) { r.booed = true; crowdChant('boo', r.by === 1 ? 1 : 0.5, 0, true); } // get on with it
   if (k > 2.2 && !r.shown) { // the verdict
     r.shown = true; const cm = Math.round(Math.abs(c.d) * 100);
     CHAL.ring.material.color.setHex(isIn ? 0x3ddc84 : 0xff5470);
@@ -6902,6 +6934,7 @@ function challengeTick() {
     if (overturn) {
       restoreGame(c.snap); endRally(c.truth[0], c.truth[1]); CHAL.last = null; pendingClip = null;
       callout('Call overturned', 'c-gold', `point ${teamName(teams[c.truth[0]])}`); booth('over', 0.2, 1);
+      if (c.truth[0] === 1) crowdChant('boo', 1, 0.5, true);
     } else {
       CHAL.left[r.by]--; deadT0 = now - 0.9;
       booth('stands', 0.2, 1); callout('Call stands', 'c-gold', `${CHAL.left[r.by]} challenge${CHAL.left[r.by] === 1 ? '' : 's'} left this set`);
@@ -7027,15 +7060,19 @@ function endRally(winner, reason) {
     djSay(afterDead === 'match' ? 'Game, set and match!' : afterDead === 'set' ? call + " That's the set!" : call, !!afterDead, afterDead === 'match' ? ['matchend'] : afterDead === 'set' ? [alt, 'setend'] : [alt]); }
   if (!BEACH && !demo) { // the PA: the play by name, then what's at stake
     const by = lastActor && lastActor.team.idx === winner ? lastActor : null;
-    const play = !by ? '' : reason === 'ace' ? `Ace, ${paWho(by)}.` : reason === 'stuff' ? `Stuff block, ${paWho(by)}!` : ['kill', 'tooled', 'tip'].includes(reason) && (reason !== 'kill' || Math.random() < 0.6) ? `Kill, ${paWho(by)}.` : '';
-    const vPlay = !play ? [] : [voxAlt('pa', reason === 'ace' ? 'ace' : reason === 'stuff' ? 'stuff' : 'kill'), ...voxWho('pa', by)];
+    let play = !by ? '' : reason === 'ace' ? `Ace, ${paWho(by)}.` : reason === 'stuff' ? `Stuff block, ${paWho(by)}!` : ['kill', 'tooled', 'tip'].includes(reason) && (reason !== 'kill' || Math.random() < 0.6) ? `Kill, ${paWho(by)}.` : '';
+    let vPlay = !play ? [] : [voxAlt('pa', reason === 'ace' ? 'ace' : reason === 'stuff' ? 'stuff' : 'kill'), ...voxWho('pa', by)];
+    // a milestone in this match: "That's ten kills for number 8, Petrov!" (PA_MILESTONE), said in place of the play
+    const ps = by && plStat(by), mk = !ps ? null : reason === 'ace' ? (ps.aces === 3 ? 'aces.3' : null) : reason === 'stuff' ? (ps.blocks === 3 ? 'blocks.3' : null)
+      : ['kill', 'tooled', 'tip'].includes(reason) && [5, 10, 15].includes(ps.kills) ? 'kills.' + ps.kills : null;
+    if (mk) { play = `${PA_MILESTONE[mk]} ${paWho(by)}!`; vPlay = [mk, ...voxWho('pa', by)]; }
     const L2 = teams[1 - winner], need = Math.ceil(m.sets / 2);
     const atStake = afterDead ? '' : [W_, L2].find((t) => t.score >= target - 1 && t.score > teams[1 - t.idx].score);
     const stake = afterDead === 'match' ? `Game, set and match, ${spokenName(teamName(W_))}!` : afterDead === 'set' ? `That's the set, ${spokenName(teamName(W_))}.`
       : atStake ? (atStake.sets === need - 1 ? `Match point, ${spokenName(teamName(atStake))}.` : `Set point, ${spokenName(teamName(atStake))}.`) : '';
     const vStake = afterDead === 'match' ? ['matchend', voxTeam('pa', W_)] : afterDead === 'set' ? ['setend', voxTeam('pa', W_)]
       : atStake ? [atStake.sets === need - 1 ? 'matchpt' : 'setpt', voxTeam('pa', atStake)] : [];
-    if (play || stake) paSay([play, stake].filter(Boolean).join(' '), !!stake, [...vPlay, ...vStake]);
+    if (play || stake) paSay([play, stake].filter(Boolean).join(' '), !!stake || !!mk, [...vPlay, ...vStake]);
   }
   if (!demo) { // the TV booth: what kind of point that was, said once the PA or the DJ is done
     const cr = highlight.crossings || 0, saved = boothStake === 1 - winner, run = pointRun[winner];
@@ -7172,10 +7209,12 @@ $('#toBtn').addEventListener('click', (e) => { e.currentTarget.blur(); callTimeo
 function endBreak(skip) {
   for (const t of teams) for (const pl of t.players) { if (pl.anim.type === 'sit' || pl.anim.type === 'tout') setAnim(pl, 'idle'); if (pl.bottle) pl.bottle.visible = false; if (pl.towel) pl.towel.visible = false; pl.rest = null; }
   placeTeams(!!skip || teams.some((t) => t.players.some((pl) => pl.pos.z * t.side < 0.2))); // anyone still walking round is put on their end
-  if (breakKind === 'tto') { callout('Back to it', 'c-gold', `${home.score}–${away.score}`); djSay('And we are back!', true, ['back']); }
-  else if (breakKind === 'timeout') callout('Back to it', 'c-gold', `${home.score}–${away.score}`);
-  else { callout(`Set ${setNo}`, 'c-gold', `${home.sets}–${away.sets}`); djSay(`Here we go, set ${setNo === 3 ? 'three' : 'two'}!`, true, [setNo === 3 ? 'set.3' : 'set.2']); paSay(`Set ${['one', 'two', 'three', 'four', 'five'][setNo - 1] || setNo}.`, true, ['set.' + clamp(setNo, 2, 5)]); }
   startServe();
+  // the PA: who's serving, after a timeout and at the start of a set (indoors; paSay is quiet on the sand)
+  const sv = server && !demo ? [`Now serving, ${paWho(server)}.`, ['serving', ...voxWho('pa', server)]] : null;
+  if (breakKind === 'tto') { callout('Back to it', 'c-gold', `${home.score}–${away.score}`); djSay('And we are back!', true, ['back']); }
+  else if (breakKind === 'timeout') { callout('Back to it', 'c-gold', `${home.score}–${away.score}`); if (sv) paSay(sv[0], true, sv[1]); }
+  else { callout(`Set ${setNo}`, 'c-gold', `${home.sets}–${away.sets}`); djSay(`Here we go, set ${setNo === 3 ? 'three' : 'two'}!`, true, [setNo === 3 ? 'set.3' : 'set.2']); paSay(`Set ${['one', 'two', 'three', 'four', 'five'][setNo - 1] || setNo}.${sv ? ' ' + sv[0] : ''}`, true, ['set.' + clamp(setNo, 2, 5), ...(sv ? sv[1] : [])]); }
 }
 // a water bottle in the right hand, built with the player (in the bind pose) and shown while they sit
 const handBottle = (pl) => pl.mesh.rig.bottle;
@@ -7366,7 +7405,7 @@ function updateIndoorIntro() {
   if (!inCheered && k > RUN_OUT.t0 + (RUN_OUT.first - RUN_OUT.mouth) / RUN_OUT.v) { inCheered = true; cheer = 1; crowdCheer(1.3); } // the first one out: the place erupts
   if (!inCalled && k > 9.4) { inCalled = true; callout(`${teamName(home)} vs ${teamName(away)}`, 'c-gold', 'Welcome to the arena'); }
   // the PA over the intro: welcome, the home team out of the tunnel, the visitors, then the home six by name
-  const line = [[0.5, () => `Ladies and gentlemen, welcome to the KABOOM Arena!`, () => ['intro.welcome']], [RUN_OUT.t0, () => `And now, please welcome, your ${spokenName(teamName(home))}!`, () => ['intro.home', voxTeam('pa', home)]],
+  const line = [[0.5, () => (leagueKO() ? `Welcome to the KABOOM League ${leagueKO() === 'final' ? 'final' : 'semi-final'}!` : `Ladies and gentlemen, welcome to the KABOOM Arena!`), () => [leagueKO() ? `league.${leagueKO()}` : 'intro.welcome']], [RUN_OUT.t0, () => `And now, please welcome, your ${spokenName(teamName(home))}!`, () => ['intro.home', voxTeam('pa', home)]],
     [9.6, () => `Visiting today, ${spokenName(teamName(away))}.`, () => ['intro.away', voxTeam('pa', away)]],
     [12.2, () => `Starting for ${spokenName(teamName(home))}: ` + home.players.map((p) => `${numOf(home, p.idx)}, ${spokenName(nameOf(home, p.idx)).replace(/\.$/, '')}`).join('. ') + '.',
       () => ['intro.six', voxTeam('pa', home), ...home.players.flatMap((p) => voxWho('pa', p))]]];
@@ -8657,6 +8696,10 @@ const tourSave = () => {
 };
 const kitHex = (id) => '#' + (KITS.find((k) => k.id === id) || KITS[0]).j.toString(16).padStart(6, '0');
 function tourNew(pick) {
+  TOUR.t = { v: 1, court: settings.court, match: settings.match, year: new Date().getFullYear(), teams: tourDraw(pick), games: [], round: 0, stage: 'pool', place: null };
+  tourSave();
+}
+function tourDraw(pick) { // you + seven nations (the tournament and the season)
   const own = TEAMSET?.teams?.[0] ? { ...TEAMSET.teams[0] } : { ...DEFAULT_TEAM[0] };
   const mine = pick === 'own' ? { ...own, name: teamName(0) } : { ...own, name: KITS.find((k) => k.id === pick).name.toUpperCase(), kit: pick, country: pick, logo: undefined };
   const others = Object.keys(TOUR_NATIONS).filter((id) => id !== pick && id !== countryOf(0)).sort(() => Math.random() - 0.5).slice(0, 7);
@@ -8664,8 +8707,7 @@ function tourNew(pick) {
     const used = new Set(), num = () => { let n; do n = 1 + Math.floor(Math.random() * 24); while (used.has(n)); used.add(n); return n; };
     return { name: KITS.find((k) => k.id === id).name.toUpperCase(), kit: id, country: id, str: rand(0.3, 0.95), players: TOUR_NATIONS[id].map((name) => ({ name, num: num() })) };
   })];
-  TOUR.t = { v: 1, court: settings.court, match: settings.match, year: new Date().getFullYear(), teams, games: [], round: 0, stage: 'pool', place: null };
-  tourSave();
+  return teams;
 }
 const tourWin = (t, i) => t.games.filter((g) => (g.a === i && g.sa > g.sb) || (g.b === i && g.sb > g.sa)).length;
 function tourTable(t, pool) {
@@ -8831,6 +8873,168 @@ function syncTourSum() {
 }
 syncTourSum();
 
+// ---------------------------------------------------------------- Season (KABOOM League)
+// You and seven nations (`TOUR_NATIONS`) play a full round robin, one match a round (7 rounds, `SEASON_ROUNDS` by the
+// circle method); the other three matches of each round are simulated from strength (`tourSim`) as you play yours.
+// Then the top four play off: 1 v 4 and 2 v 3, then the final. A tournament-style match (`TOUR.live` with `season: true`:
+// the same team swap, difficulty from the opponent's strength and `tourLeave`). Winning the final adds a
+// "KABOOM League" cup to `CUPS` (a rafter banner) and a trophy on your locker's shelf. Device only: localStorage
+// `rallypoint-season` (the cups follow the account as usual).
+const SEASON = { t: store.get('rallypoint-season', null), confirmNew: 0 };
+const SEASON_ROUNDS = (() => { // circle method for 8: team 0 stays put, the rest turn
+  const r = [], ring = [1, 2, 3, 4, 5, 6, 7];
+  for (let k = 0; k < 7; k++) {
+    const order = [0, ...ring.slice(k), ...ring.slice(0, k)];
+    r.push([0, 1, 2, 3].map((i) => [order[i], order[7 - i]]));
+  }
+  return r;
+})();
+const seasonSave = () => store.set('rallypoint-season', SEASON.t);
+const leagueKO = () => (TOUR.live?.season && TOUR.live.nx.stage !== 'reg' ? TOUR.live.nx.stage : null); // 'semi' | 'final' in the playoffs
+const seasonTitle = (t) => (t.court === 'beach' ? 'KABOOM Beach League' : 'KABOOM League');
+function seasonNew(pick) {
+  SEASON.t = { v: 1, court: settings.court, match: settings.match, year: new Date().getFullYear(), teams: tourDraw(pick), games: [], round: 0, stage: 'reg', place: null };
+  seasonSave();
+}
+function seasonTable(t) {
+  return t.teams.map((_, i) => {
+    const gs = t.games.filter((g) => g.stage === 'reg' && (g.a === i || g.b === i));
+    const w = gs.filter((g) => (g.a === i ? g.sa > g.sb : g.sb > g.sa)).length, sf = gs.reduce((n, g) => n + (g.a === i ? g.sa : g.sb), 0), sa = gs.reduce((n, g) => n + (g.a === i ? g.sb : g.sa), 0);
+    return { i, p: gs.length, w, l: gs.length - w, sf, sa, pts: w * 3 };
+  }).sort((x, y) => y.w - x.w || (y.sf - y.sa) - (x.sf - x.sa) || y.sf - x.sf || t.teams[y.i].str - t.teams[x.i].str);
+}
+function seasonNext(t) {
+  if (!t || t.stage === 'done') return null;
+  if (t.stage === 'reg') { const pr = SEASON_ROUNDS[t.round].find((p) => p.includes(0)); return { opp: pr[0] === 0 ? pr[1] : pr[0], stage: 'reg', label: `Round ${t.round + 1} of 7` }; }
+  if (t.stage === 'semi') return { opp: t.ko.mySemi, stage: 'semi', label: 'Playoff semi-final' };
+  if (t.stage === 'final') return { opp: t.ko.myFinal, stage: 'final', label: 'League final' };
+  return null;
+}
+function seasonRecord(sa, sb) {
+  const t = SEASON.t, nx = seasonNext(t); if (!nx) return;
+  t.games.push({ a: 0, b: nx.opp, sa, sb, stage: nx.stage });
+  const won = sa > sb, win = (g) => (g.sa > g.sb ? g.a : g.b);
+  if (nx.stage === 'reg') {
+    for (const [a, b] of SEASON_ROUNDS[t.round]) if (a !== 0 && b !== 0) tourSim(t, a, b, 'reg');
+    t.round++;
+    if (t.round === 7) {
+      const top = seasonTable(t).map((r) => r.i);
+      t.ko = { semis: [[top[0], top[3]], [top[1], top[2]]], seed: top };
+      const mine = t.ko.semis.find((x) => x.includes(0));
+      if (mine) { t.ko.mySemi = mine[0] === 0 ? mine[1] : mine[0]; t.stage = 'semi'; }
+      else { // missed the playoffs: they're played without you
+        for (const x of t.ko.semis) tourSim(t, ...x, 'semi');
+        const g = t.games.slice(-2); tourSim(t, win(g[0]), win(g[1]), 'final');
+        t.place = top.indexOf(0) + 1; t.stage = 'done';
+      }
+    }
+  } else if (nx.stage === 'semi') {
+    tourSim(t, ...t.ko.semis.find((x) => !x.includes(0)), 'semi');
+    const ow = win(t.games[t.games.length - 1]);
+    if (won) { t.ko.myFinal = ow; t.stage = 'final'; }
+    else { tourSim(t, ow, nx.opp, 'final'); t.place = 3; t.stage = 'done'; }
+  } else if (nx.stage === 'final') { t.place = won ? 1 : 2; t.stage = 'done'; }
+  if (t.place === 1) {
+    const me = t.teams[0];
+    CUPS = [{ placement: 'gold', color: kitHex(me.kit), team: me.name, event: seasonTitle(t), org: `${t.court === 'beach' ? 'Beach' : 'Indoor'} · season champions`, year: t.year }, ...CUPS].slice(0, 6);
+    store.set('rallypoint-cups', CUPS); acctSave({ cups: CUPS }); hangChampionBanners(bannerList()); if (LK.mine) dressMyLocker();
+  }
+  seasonSave();
+}
+function seasonPlay() {
+  const t = SEASON.t, nx = seasonNext(t); if (!nx) return;
+  const opp = t.teams[nx.opp], step = opp.str < 0.45 ? -1 : opp.str > 0.78 ? 1 : 0;
+  TOUR.live = { season: true, nx, title: seasonTitle(t), lvl: LEVELS[clamp(LEVELS.indexOf(settings.diff) + step + (nx.stage === 'final' ? 1 : 0), 0, 2)], saved: TEAMSET, court: settings.court, match: settings.match, done: false };
+  TEAMSET = { teams: [t.teams[0], opp], saved: TEAMSET?.saved };
+  settings.match = t.match;
+  if (settings.court !== t.court) { settings.court = t.court; applyCourt(); }
+  applyTeamKits(); rebuildPlayers(); if (BEACH) updateNameSigns(); updateScorebug();
+  $('#seasonMenu').hidden = true;
+  newMatch();
+  if (BEACH) callout(nx.label, 'c-gold', `${seasonTitle(t)} · vs ${opp.name}`);
+}
+const seasonPlaceText = (p) => ({ 1: 'League champions', 2: 'Runners-up', 3: 'Out in the semi-finals' }[p] || (p ? `${p}${p === 4 ? 'th' : 'th'} in the table · missed the playoffs` : ''));
+function openSeason() {
+  $('#menu').hidden = true; $('#seasonMenu').hidden = false; SEASON.confirmNew = 0;
+  renderSeason(); $('#seasonGo').focus({ preventScroll: true });
+}
+function renderSeason() {
+  const t = SEASON.t, body = $('#seasonBody'), el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  body.replaceChildren(); body.style.display = 'grid'; body.style.gap = '12px';
+  $('#seasonNew').textContent = 'New season';
+  if (!t) {
+    $('#seasonKicker').textContent = 'Season'; $('#seasonTitle').textContent = settings.court === 'beach' ? 'KABOOM Beach League' : 'KABOOM League';
+    body.append(el('p', 'lede', `Eight teams, everyone plays everyone once: seven rounds. The top four go to the playoffs (1st v 4th, 2nd v 3rd), then the league final. ${settings.court === 'beach' ? 'Beach' : 'Indoor'} · ${{ quick: '1 set to 11', standard: 'best of 3 to 15', full: 'best of 3 to 25' }[settings.match]} (change them on the menu first).`));
+    const opt = el('div', 'opt'), lb = el('span', 'lbl', 'Play as'); lb.id = 'seasonAsLbl';
+    const grid = el('div', 'kits'); grid.setAttribute('role', 'group'); grid.setAttribute('aria-labelledby', 'seasonAsLbl');
+    const choices = [['own', teamName(0), kitOf(0).id], ...Object.keys(TOUR_NATIONS).map((id) => [id, KITS.find((k) => k.id === id).name, id])];
+    SEASON.pick = SEASON.pick || 'own';
+    for (const [id, name, kit] of choices) {
+      const b = el('button'); b.type = 'button'; b.setAttribute('aria-pressed', String(SEASON.pick === id));
+      const sh = el('span', 'shirt'); sh.style.background = kitHex(kit); b.append(sh, document.createTextNode(id === 'own' ? `${name} (yours)` : name));
+      b.addEventListener('click', () => { SEASON.pick = id; renderSeason(); }); grid.append(b);
+    }
+    opt.append(lb, grid); body.append(opt);
+    $('#seasonGo').textContent = 'Start season'; $('#seasonGo').hidden = false; $('#seasonNew').hidden = true; return;
+  }
+  $('#seasonNew').hidden = false;
+  $('#seasonKicker').textContent = `Season · ${t.court === 'beach' ? 'Beach' : 'Indoor'} · ${t.year}`; $('#seasonTitle').textContent = seasonTitle(t);
+  const nx = seasonNext(t);
+  if (nx) {
+    const card = el('div', 'tour-next'), txt = el('div'); txt.append(el('small', null, nx.label), el('b', null, 'vs '));
+    txt.querySelector('b').append(tourTeamEl(t, nx.opp));
+    const str = t.teams[nx.opp].str; txt.append(el('small', null, str > 0.78 ? 'Title favourites' : str < 0.45 ? 'Underdogs' : 'Evenly matched'));
+    card.append(txt); body.append(card);
+    $('#seasonGo').textContent = nx.stage === 'reg' && t.round === 0 ? 'Play round 1' : `Play the ${nx.stage === 'reg' ? 'next round' : nx.label.toLowerCase()}`; $('#seasonGo').hidden = false;
+  } else {
+    $('#seasonGo').hidden = true;
+    const head = el('div', 'tour-next'), tx = el('div'); tx.append(el('small', null, 'Your season'), el('b', null, seasonPlaceText(t.place)));
+    const fin = t.games.find((g) => g.stage === 'final');
+    if (fin) { const w = fin.sa > fin.sb ? fin.a : fin.b, sm = el('small', null, 'Champions: '); sm.append(tourTeamEl(t, w)); tx.append(sm); }
+    head.append(tx); body.append(head);
+  }
+  if (t.ko) {
+    const ko = el('div', 'tour-ko');
+    const row = (lbl, g, a, b) => { const d = el('div'); d.append(el('em', null, lbl)); const m = el('span'); m.append(tourTeamEl(t, a), document.createTextNode(' v '), tourTeamEl(t, b)); d.append(m, el('b', null, g ? (g.a === a ? `${g.sa}–${g.sb}` : `${g.sb}–${g.sa}`) : '–')); return d; };
+    const find = (st, a, b) => t.games.find((g) => g.stage === st && ((g.a === a && g.b === b) || (g.a === b && g.b === a)));
+    for (const [a, b] of t.ko.semis) ko.append(row('Semi', find('semi', a, b), a, b));
+    const f = t.games.find((x) => x.stage === 'final'); if (f) ko.append(row('Final', f, f.a, f.b));
+    body.append(ko);
+  }
+  // the table
+  const tb = el('table', 'tour-tbl league'); tb.append(el('caption', null, t.stage === 'reg' ? `Table · after round ${t.round}` : 'Final table'));
+  const hr = el('tr'); for (const h of ['#', 'Team', 'P', 'W', 'L', 'Sets', 'Pts']) hr.append(el('th', null, h)); tb.append(hr);
+  seasonTable(t).forEach((r, k) => {
+    const tr = el('tr', (r.i === 0 ? 'you ' : '') + (k < 4 ? 'thru' : '')); tr.append(el('td', null, String(k + 1)));
+    const td = el('td'); td.append(tourTeamEl(t, r.i)); tr.append(td);
+    for (const v of [r.p, r.w, r.l, `${r.sf}–${r.sa}`, r.pts]) tr.append(el('td', null, String(v))); tb.append(tr);
+  });
+  body.append(tb);
+  // your results so far
+  const mine = t.games.filter((g) => g.a === 0);
+  if (mine.length) {
+    const ko = el('div', 'tour-ko');
+    mine.forEach((g, k) => { const d = el('div'); d.append(el('em', null, g.stage === 'reg' ? `R${k + 1}` : g.stage === 'semi' ? 'Semi' : 'Final')); const m = el('span'); m.append(document.createTextNode('vs '), tourTeamEl(t, g.b)); d.append(m, el('b', null, `${g.sa > g.sb ? 'W' : 'L'} ${g.sa}–${g.sb}`)); ko.append(d); });
+    body.append(ko);
+  }
+}
+function syncSeasonSum() {
+  const t = SEASON.t, nx = seasonNext(t);
+  $('#seasonSum').textContent = !t ? 'KABOOM League · 7 rounds · playoffs' : nx ? `${seasonTitle(t)} · next: ${nx.label}` : `${seasonTitle(t)} · ${seasonPlaceText(t.place)}`;
+}
+$('#seasonBtn').addEventListener('click', openSeason);
+$('#seasonBack').addEventListener('click', () => { $('#seasonMenu').hidden = true; $('#menu').hidden = false; $('#seasonBtn').focus({ preventScroll: true }); syncSeasonSum(); });
+$('#seasonGo').addEventListener('click', () => {
+  audioInit();
+  if (!SEASON.t) { seasonNew(SEASON.pick || 'own'); renderSeason(); $('#seasonGo').focus({ preventScroll: true }); return; }
+  seasonPlay();
+});
+$('#seasonNew').addEventListener('click', () => {
+  if (SEASON.t && SEASON.t.stage !== 'done' && !SEASON.confirmNew) { SEASON.confirmNew = 1; $('#seasonNew').textContent = 'Tap again to abandon it'; return; }
+  SEASON.t = null; seasonSave(); SEASON.confirmNew = 0; renderSeason();
+});
+syncSeasonSum();
+
 // ---------------------------------------------------------------- Replay theatre (REELS)
 // "💾 Save clip" during any replay plays it again from the top and records the game's canvas (and its sound) with
 // MediaRecorder: MP4 where the browser can (Safari, recent Chrome), else WebM. Clips are kept in IndexedDB
@@ -8901,14 +9105,99 @@ async function openClips() {
   }
   $('#clipsBack').focus({ preventScroll: true });
 }
+
+// The match video (#mvBtn on the end screen): the best four points of the match (by the highlight score, then in
+// the order they happened) stitched into one recording with a title card before and the final score after, saved
+// to Clips like a single clip ("Match highlights"). A 2-D canvas (`REELS.mv.cv`, at most 1280 wide) copies each
+// game frame right after `composer.render()` (`mvDraw`) and draws the cards and a score bug over it; MediaRecorder
+// records that canvas plus the game's sound. Leaving for the menu drops it; the highlights stay watchable after.
+function mvStart() {
+  if (REELS.mv || REELS.rec || !REELS.can || !reel.length) return;
+  try {
+    const gl = renderer.domElement, k = Math.min(1, 1280 / gl.width), cv = document.createElement('canvas');
+    cv.width = Math.round(gl.width * k / 2) * 2; cv.height = Math.round(gl.height * k / 2) * 2;
+    const tracks = [...cv.captureStream(30).getVideoTracks()];
+    if (actx && master) { REELS.dest = REELS.dest || actx.createMediaStreamDestination(); if (!REELS.wired) { master.connect(REELS.dest); REELS.wired = true; } tracks.push(...REELS.dest.stream.getAudioTracks()); }
+    const mr = new MediaRecorder(new MediaStream(tracks), { mimeType: REELS.mime, videoBitsPerSecond: 6e6 }), chunks = [];
+    mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    const keep = [...reel], best = [...reel].sort((a, b) => b.score - a.score).slice(0, 4).sort((a, b) => a.keyT - b.keyT);
+    const hex = (n) => '#' + (n >>> 0).toString(16).padStart(6, '0').slice(-6);
+    const info = { teams: [teamName(0), teamName(1)], cols: [hex(home.kitJersey ?? home.color), hex(away.kitJersey ?? away.color)], sets: [home.sets, away.sets],
+      pts: [home.score, away.score], label: $('#endKicker').textContent, mvp: $('#endMvp').hidden ? '' : $('#endMvp').textContent.replace(/\s+/g, ' ').trim().slice(0, 60) };
+    const r = { mr, chunks, title: 'Match highlights', t0: performance.now(), drop: false };
+    mr.onstop = () => { if (!r.drop && chunks.length) clipKeep(r); };
+    REELS.mv = { cv, c: cv.getContext('2d'), mr, r, keep, info, phase: 'intro', t0: performance.now(), n: best.length };
+    reel.length = 0; reel.push(...best);
+    mr.start(250);
+    $('#endMenu').hidden = true; crowdCheer(0.8);
+  } catch { REELS.mv = null; feedback("This browser can't record a video", 'c-away'); }
+}
+function mvStop(drop = false) {
+  const m = REELS.mv; if (!m) return; REELS.mv = null;
+  m.r.drop = drop; try { m.mr.state !== 'inactive' && m.mr.stop(); } catch {}
+  reel.length = 0; reel.push(...m.keep); // Watch highlights still works afterwards
+  if (!drop) { $('#endMenu').hidden = false; $('#reelBtn').hidden = !reel.length; $('#mvBtn').hidden = true; }
+}
+function mvDraw() {
+  const m = REELS.mv, { cv, c, info } = m, W = cv.width, H = cv.height, u = Math.min(H / 720, W / 900), t = (performance.now() - m.t0) / 1000, tall = H > W;
+  c.fillStyle = '#0a0c10'; c.fillRect(0, 0, W, H);
+  try { c.drawImage(renderer.domElement, 0, 0, W, H); } catch {}
+  const font = (w, px) => `${w} ${Math.round(px * u)}px "Barlow Condensed", system-ui, sans-serif`;
+  const card = (a) => { c.fillStyle = `rgba(10,12,16,${0.82 * a})`; c.fillRect(0, 0, W, H); c.globalAlpha = a; };
+  const fit = (txt, w, px, max) => { let f = px; do c.font = font(w, f); while (c.measureText(txt).width > max && --f > 10); }; // shrink a long name to fit
+  const teamsRow = (y, big) => { // the two names with their colours, and the score (or "v") between: side by side, or stacked on a tall screen
+    c.textBaseline = 'middle'; const mid = big ? `${info.sets[0]}–${info.sets[1]}` : 'v';
+    c.font = font(800, big ? 72 : 44); const sw = c.measureText(mid).width;
+    if (tall) {
+      for (const i of [0, 1]) { const yy = y + (i ? 1 : -1) * 78 * u; fit(info.teams[i], 800, 56, W * 0.8); const nw = c.measureText(info.teams[i]).width;
+        c.fillStyle = info.cols[i]; c.fillRect(W / 2 - nw / 2 - 22 * u, yy - 26 * u, 10 * u, 52 * u); c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText(info.teams[i], W / 2 + 6 * u, yy); }
+    } else {
+      for (const i of [0, 1]) {
+        const x = W / 2 + (i ? 1 : -1) * (sw / 2 + 24 * u);
+        c.fillStyle = info.cols[i]; c.fillRect(i ? x : x - 10 * u, y - 34 * u, 10 * u, 68 * u);
+        c.fillStyle = '#fff'; c.textAlign = i ? 'left' : 'right'; fit(info.teams[i], 800, 56, W / 2 - sw / 2 - 70 * u); c.fillText(info.teams[i], x + (i ? 22 : -22) * u, y);
+      }
+    }
+    c.textAlign = 'center'; c.fillStyle = '#ffa800'; c.font = font(800, big ? 72 : 44); c.fillText(mid, W / 2, y);
+  };
+  if (m.phase === 'intro') { // 2.8 s: the title card, then the first point
+    const a = Math.min(1, t / 0.3);
+    card(a); c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = '#ffa800'; c.font = font(800, 30); c.fillText('KABOOM VOLLEYBALL', W / 2, H * 0.3);
+    c.fillStyle = '#fff'; fit('MATCH HIGHLIGHTS', 800, 96, W * 0.9); c.fillText('MATCH HIGHLIGHTS', W / 2, H * 0.42);
+    teamsRow(H * 0.6, false);
+    const sub = `${info.label}  ·  ${new Date().toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}`;
+    c.fillStyle = '#9aa3b2'; fit(sub, 600, 26, W * 0.9); c.fillText(sub, W / 2, H * 0.74);
+    c.globalAlpha = 1;
+    if (t > 2.8) { m.phase = 'reel'; playReel(); }
+  } else if (m.phase === 'reel') { // the points, with a small bug: whose game it is and which point
+    c.fillStyle = 'rgba(10,12,16,0.72)'; c.fillRect(24 * u, H - 74 * u, 470 * u, 50 * u);
+    c.fillStyle = '#ffa800'; c.fillRect(24 * u, H - 74 * u, 8 * u, 50 * u);
+    c.fillStyle = '#fff'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.font = font(700, 26);
+    c.fillText(`${info.teams[0]} ${info.sets[0]}–${info.sets[1]} ${info.teams[1]}`.slice(0, 34), 44 * u, H - 49 * u);
+    c.fillStyle = '#ffa800'; c.textAlign = 'right'; c.fillText(`${m.n - reel.length}/${m.n}`, 482 * u, H - 49 * u);
+  } else { // 'outro', 3.6 s: the final score
+    const a = Math.min(1, t / 0.35);
+    card(a); c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = '#ffa800'; c.font = font(800, 30); c.fillText('FINAL', W / 2, H * 0.3);
+    teamsRow(H * 0.46, true);
+    c.fillStyle = '#9aa3b2'; fit(info.label, 600, 26, W * 0.9); c.fillText(info.label, W / 2, tall ? H * 0.62 : H * 0.6);
+    if (info.mvp) { c.fillStyle = '#fff'; fit(info.mvp, 700, 30, W * 0.9); c.fillText(info.mvp, W / 2, H * 0.68); }
+    c.fillStyle = '#ffa800'; c.font = font(800, 24); c.fillText('fielddayapp.ca/rally-point', W / 2, H * 0.84);
+    c.globalAlpha = 1;
+    if (t > 3.6) mvStop(false);
+  }
+}
+$('#mvBtn').addEventListener('click', () => { audioInit(); mvStart(); });
 $('#clipSave').addEventListener('pointerdown', (e) => e.stopPropagation());
 $('#clipSave').addEventListener('click', (e) => { e.stopPropagation(); clipStart(); });
 $('#clipsBtn').addEventListener('click', openClips);
 $('#clipsBack').addEventListener('click', () => { for (const u of REELS.urls) URL.revokeObjectURL(u); REELS.urls = []; $('#clipsList').replaceChildren(); $('#clipsMenu').hidden = true; $('#menu').hidden = false; $('#clipsBtn').focus({ preventScroll: true }); });
 if (REELS.can) { $('#clipsBtn').hidden = false; }
 function showMenu() {
-  hideSetCard(); mvpShot = null; tourLeave(); $('#tourMenu').hidden = true; syncTourSum(); hangChampionBanners(bannerList());
+  hideSetCard(); mvpShot = null; tourLeave(); $('#tourMenu').hidden = true; $('#seasonMenu').hidden = true; syncTourSum(); syncSeasonSum(); hangChampionBanners(bannerList());
   tutExit(); $('#tutOffer').hidden = true; $('#learnMenu').hidden = true;
+  if (REELS.mv) mvStop(true);
   if (replay) { replay = null; $('#replayBadge').hidden = true; $('#clipSave').hidden = true; if (REELS.rec) clipStop(REELS.rec, true); bokeh.enabled = false; gradePass.uniforms.uBars.value = 0; }
   demo = true; paused = false; humanPlayer = null; subsOff();
   $('#hud').hidden = true; $('#menu').hidden = false; $('#endMenu').hidden = true; $('#pauseMenu').hidden = true;
@@ -8945,7 +9234,14 @@ function endMatch() {
   $('#endKicker').textContent = won ? 'Final · you take it' : 'Final · they take it';
   $('#endTitle').textContent = won ? 'You win' : NET.on ? `${teamName(1)} wins` : 'CPU wins';
   $('#againBtn').hidden = false; $('#againBtn').disabled = false; $('#againBtn').textContent = 'Rematch';
-  if (TOUR.live && !TOUR.live.done) { // a tournament match: file it, and the button goes on with the tournament
+  if (TOUR.live?.season && !TOUR.live.done) { // a season match: filed, and the button goes on with the season
+    TOUR.live.done = true; const nx = TOUR.live.nx; seasonRecord(home.sets, away.sets);
+    const t = SEASON.t; $('#endKicker').textContent = `${seasonTitle(t)} · ${nx.label}`; $('#againBtn').textContent = t.stage === 'done' ? 'See the season' : 'Continue season';
+    if (t.place === 1) { $('#endTitle').textContent = 'League champions!'; callout('League champions!', 'c-gold', 'A trophy for your locker'); paSay(`${spokenName(teamName(0))} are your KABOOM League champions!`, true, [voxTeam('pa', home), 'league.champs']); }
+    else if (t.place === 2) $('#endTitle').textContent = 'Runners-up';
+    else if (nx.stage === 'reg' && t.stage === 'semi') callout('Into the playoffs!', 'c-gold', `${seasonTable(t).findIndex((r) => r.i === 0) + 1}${['st', 'nd', 'rd', 'th'][Math.min(3, seasonTable(t).findIndex((r) => r.i === 0))]} in the table`);
+  }
+  if (TOUR.live && !TOUR.live.season && !TOUR.live.done) { // a tournament match: file it, and the button goes on with the tournament
     TOUR.live.done = true; const nx = TOUR.live.nx; tourRecord(home.sets, away.sets);
     const t = TOUR.t; $('#endKicker').textContent = `${tourTitle(t)} · ${nx.label}`; $('#againBtn').textContent = t.stage === 'done' ? 'See the results' : 'Continue tournament';
     if (t.place === 1) { $('#endTitle').textContent = 'Champions!'; callout('Champions!', 'c-gold', 'Your banner goes up in the rafters'); paSay(`${spokenName(teamName(0))} are the champions!`, true, [voxTeam('pa', home), 'champs']); }
@@ -8975,7 +9271,7 @@ function endMatch() {
     mine.append(row);
   }
   $('#hud').hidden = true; $('#endMenu').hidden = false;
-  $('#reelBtn').hidden = !reel.length;
+  $('#reelBtn').hidden = !reel.length; $('#mvBtn').hidden = !REELS.can || !reel.length || NET.on;
   $('#endAcct').hidden = true; if (NET.on) netReport(); // online: to your record
   if (won) crowdCheer(1.4); else crowdVoice('aww', 0.9); cheer = won ? 1.2 : 0.4;
   hideSetCard();
@@ -9264,7 +9560,7 @@ function tutFinish() {
   crowdCheer(1.2); cheer = 1.2;
   $('#tutPlay').focus({ preventScroll: true });
 }
-$('#againBtn').addEventListener('click', () => (CUP.report && CUP.playing ? cupBack() : NET.on ? netRematch() : TOUR.live ? (showMenu(), openTour()) : newMatch()));
+$('#againBtn').addEventListener('click', () => (CUP.report && CUP.playing ? cupBack() : NET.on ? netRematch() : TOUR.live ? (TOUR.live.season ? (showMenu(), openSeason()) : (showMenu(), openTour())) : newMatch()));
 $('#menuBtn').addEventListener('click', () => { if (CUP.t) { cupQuit(); return; } if (NET.on) netLeave(); showMenu(); });
 $('#reelBtn').addEventListener('click', () => { reel.sort((a, b) => a.keyT - b.keyT); playReel(); });
 renderer.domElement.addEventListener('pointerdown', () => { if (state === 'replay') endReplay(); });
@@ -9785,7 +10081,19 @@ function buildMyLocker(s, x0, steelMat) {
     disc.rotation.x = Math.PI / 2; disc.position.set(x, y, -0.022); door.add(disc);
     real.push({ disc, ribbon });
   }
-  LK.mine = { g, x0, hinge, door, light, medals, real, plate: plateM, canvas, tex, open: 0 };
+  // on the shelf: a trophy for each cup you've won (CUPS: tournaments, Friends Cups, seasons — a season's is the big one)
+  const gold = new THREE.MeshStandardMaterial({ color: 0xf2c14e, roughness: 0.2, metalness: 1 }), base = new THREE.MeshStandardMaterial({ color: 0x20242c, roughness: 0.5, metalness: 0.4 });
+  const cupGeo = new THREE.LatheGeometry([[0, 0], [0.028, 0], [0.028, 0.012], [0.008, 0.02], [0.006, 0.05], [0.012, 0.058], [0.034, 0.075], [0.042, 0.11], [0.044, 0.125], [0.04, 0.125], [0.037, 0.11], [0.03, 0.078], [0, 0.07]].map(([x, y]) => new THREE.Vector2(x, y)), 28);
+  const handleGeo = new THREE.TorusGeometry(0.018, 0.0035, 8, 16, Math.PI);
+  const trophies = [];
+  for (let i = 0; i < 3; i++) {
+    const tg = new THREE.Group(); tg.position.set(x0 + (i - 1) * 0.16, 1.67 + 0.01, -2.45);
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.03, 0.07), base); plinth.position.y = 0.015; tg.add(plinth);
+    const cup = new THREE.Mesh(cupGeo, gold); cup.position.y = 0.03; cup.castShadow = true; tg.add(cup);
+    for (const sd of [-1, 1]) { const h = new THREE.Mesh(handleGeo, gold); h.position.set(sd * 0.04, 0.13, 0); h.rotation.z = sd * -Math.PI / 2; tg.add(h); }
+    tg.visible = false; g.add(tg); trophies.push(tg);
+  }
+  LK.mine = { g, x0, hinge, door, light, medals, real, plate: plateM, canvas, tex, open: 0, trophies };
 }
 function dressMyLocker() { // your name and number on the card, a medal on each hook you've earned
   const L = LK.mine; if (!L) return;
@@ -9808,6 +10116,8 @@ function dressMyLocker() { // your name and number on the card, a medal on each 
   const real = ACCT?.signedIn ? ACCT.medals || [] : [];
   L.real.forEach((s, i) => { const m = real[i]; s.disc.visible = s.ribbon.visible = !!m; if (m) s.disc.material.color.setHex(MEDAL_COL[REAL_TIER[m.placement]]); });
   L.plate.visible = real.length > 0;
+  const big = (c) => /League/.test(c.event || ''), cups = [...CUPS].sort((x, y) => big(y) - big(x)).slice(0, 3);
+  L.trophies.forEach((tg, i) => { const c = cups[[1, 0, 2][i]]; tg.visible = !!c; if (c) tg.scale.setScalar(big(c) ? 1.3 : 0.95); }); // the biggest in the middle
 }
 async function loadLeaderboard() {
   try { const r = await fetch('/api/rally-point/leaderboard', { cache: 'no-store', credentials: 'same-origin' }); if (!r.ok) return null; const j = await r.json(); LB.top = Array.isArray(j.top) ? j.top : []; LB.me = j.me || null; LB.at = performance.now(); return j; } catch { return null; }
@@ -10319,7 +10629,47 @@ function crowdPoint(winner, reason) {
   const epic = clamp((highlight.crossings - 5) * 0.07, 0, 0.3); // a long rally: the whole building, both ends, louder the longer it went
   if (winner === 0) crowdCheer((big ? 1.15 : 0.85) + epic);
   else { crowdVoice(['net', 'antenna', 'out'].includes(reason) ? 'aww' : 'aww', big ? 0.8 : 0.6); crowdCheer(epic ? 0.7 + epic : 0.3); }
+  // the chants (CHANT): after the cheer has had its moment
+  const tg = curTarget(), late = Math.max(home.score, away.score) >= tg - 7;
+  if (winner === 0 && (big || pointRun[0] >= 2) && Math.random() < (pointRun[0] >= 2 ? 0.6 : 0.35)) crowdChant('kaboom', 1, 1.5);
+  else if (winner === 1 && late && away.score - home.score >= 2 && Math.random() < 0.45) crowdChant('letsgo', 0.9, 1.7);
   crowdEx = Math.max(crowdEx, big ? 0.9 : 0.6);
+}
+// ---- crowd chants (CHANT): the home stands, from the `voice-crowd` sprite (each chant ~14 Kokoro voices layered
+// with offsets and an arena room, 2 takes of each). "KA-BOOM!" after a big home point, "Let's go! Let's go!" when the
+// home side trails late in a set, "De-fense!" while the visitors serve on set point, boos for a video review that
+// drags (louder when it's the visitors') and for a call that goes against the home side. On a home set or match point
+// the stands stomp-stomp-clap until the serve (`chantTick`, synth). Not in the demo, lessons or the empty practice
+// gym; on the sand everything is quieter (`CHANT.beach`). Rate-limited (`CHANT.gap`) so they don't pile up.
+const CHANT = { gap: 7, last: -99, beach: 0.55, stompAt: 0, step: 0 };
+const curTarget = () => { const m = MATCH[settings.match]; return m.sets === 3 && setNo === 3 ? 15 : BEACH && settings.match === 'full' ? 21 : m.points; };
+function crowdChant(kind, level = 1, delay = 0, force = false) {
+  if (!audible() || TUT.on || !VOX.crowd || !VOX_MAP.crowd) return false;
+  const t = actx.currentTime + delay;
+  if (!force && t - CHANT.last < CHANT.gap) return false;
+  const ks = Object.keys(VOX_MAP.crowd).filter((k) => k.startsWith(kind + '.')); if (!ks.length) return false;
+  const [st, len] = VOX_MAP.crowd[pick(ks)], src = actx.createBufferSource(), g = actx.createGain();
+  src.buffer = VOX.crowd; src.playbackRate.value = rand(0.97, 1.03);
+  g.gain.value = 0.55 * level * (BEACH ? CHANT.beach : 1);
+  src.connect(g).connect(outAt(null, 0.45, 'crowd')); src.start(t, st, len + 0.05);
+  CHANT.last = t + len; window.__rp?.log.push('chant:' + kind);
+  return true;
+}
+// a home set/match point: stomp, stomp, clap, (rest) — until the ball is in play
+function chantTick(on) {
+  const tg = curTarget(), sp = on && !TUT.on && !NET.on && state === 'serve' && !replay && home.score >= tg - 1 && home.score > away.score;
+  if (!sp) { CHANT.stompAt = 0; return; }
+  const t = actx.currentTime, beat = 0.36, k = BEACH ? CHANT.beach : 1;
+  if (!CHANT.stompAt) { CHANT.stompAt = t + 0.4; CHANT.step = 0; }
+  while (CHANT.stompAt < t + 0.12) {
+    const at = CHANT.stompAt, dst = outAt(null, 0.5, 'crowd'), step = CHANT.step++ % 4;
+    if (step < 2) { // a stomp: thousands of feet on the bleachers — a low thud and the boards rattling
+      const o = actx.createOscillator(), og = actx.createGain(); o.frequency.setValueAtTime(95, at); o.frequency.exponentialRampToValueAtTime(42, at + 0.14);
+      env(og, at, 0.006, 0.42 * k, 0.2); o.connect(og).connect(dst); o.start(at); o.stop(at + 0.3);
+      burst(dst, at, { type: 'lowpass', f: 380, q: 0.7, peak: 0.28 * k, a: 0.004, d: 0.12 });
+    } else if (step === 2) for (let i = 0; i < 28; i++) burst(dst, at + Math.abs(rand(-1, 1) * rand(0, 1)) * 0.035, { f: rand(1100, 2600), q: 1.1, peak: rand(0.025, 0.06) * k, a: 0.001, d: rand(0.008, 0.02) });
+    CHANT.stompAt += beat;
+  }
 }
 // a long rally: from the 4th crossing the stands clap along, louder and quicker with every crossing, until the point
 let rallyClapAt = 0;
@@ -10443,12 +10793,15 @@ function musicStep(i, t, s16) {
 // voice (`micSay`). The PA plays through the hall reverb and a slapback (`VOX_SLAP`), the DJ with a little reverb,
 // the booth dry. One speech channel (`voxBusy`): a forced line cuts in; the commentary only talks when it's free.
 const VOX = {}, VOX_MAP = {};
+// bump with every re-rendered sprite (and in rally-point-sw.js): a sprite's map and its audio must never come from two
+// different renders, and the sounds are cached for a day
+const VOX_VER = '2';
 let VOX_SLAP = null, voxBusy = 0, voxGen = 0, voxSrcs = [];
 function loadVoices() {
-  for (const v of ['pa', 'dj', 'pbp', 'col']) {
+  for (const v of ['pa', 'dj', 'pbp', 'col', 'crowd']) {
     if (VOX[v]) continue;
-    Promise.all([fetch(`sounds/voice-${v}.json`).then((r) => (r.ok ? r.json() : Promise.reject(new Error(v)))),
-      fetch(`sounds/voice-${v}.mp4`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(v))))
+    Promise.all([fetch(`sounds/voice-${v}.json?v=${VOX_VER}`).then((r) => (r.ok ? r.json() : Promise.reject(new Error(v)))),
+      fetch(`sounds/voice-${v}.mp4?v=${VOX_VER}`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(v))))
         .then((b) => new Promise((res, rej) => actx.decodeAudioData(b, res, rej)))])
       .then(([m, buf]) => { VOX_MAP[v] = m; VOX[v] = buf; voxPrefetch(); }).catch(() => {});
   }
@@ -10611,6 +10964,7 @@ function audioTick(dt) {
   const on = audible() && !paused;
   const rally = state === 'rally' ? clamp(0.18 + 0.075 * highlight.crossings + (ball.v0.length() > 15 ? 0.12 : 0), 0, highlight.crossings >= 8 ? 1 : 0.85) : 0;
   rallyClaps(on && !TUT.on);
+  chantTick(on);
   const home_ = !BEACH && !demo && !TUT.on ? Math.max(0, momo) : 0; // the home crowd rides a home run (MOMO)
   const target = !on ? 0 : state === 'serve' ? 0.05 + (servingTeam === 1 ? MOMO.crowd * home_ : 0) : state === 'rally' ? rally : state === 'dead' ? 0.35 + 0.25 * home_ : 0.15;
   crowdEx += (target - crowdEx) * (1 - Math.exp(-dt * (target > crowdEx ? 1.4 : 0.5)));
@@ -10985,6 +11339,7 @@ function frame(t) {
   if (NET.want) netTick();
   if (NET_TAGS.length || NET.on) updateNetTags();
   composer.render();
+  if (REELS.mv) mvDraw(); // the match video copies the frame the moment it's drawn (no preserveDrawingBuffer needed)
 }
 // One draw call per material for the arena's static furniture: light housings, benches, posts, carts, tables...
 // (310 separate meshes, a third of every frame's draw calls). Anything that moves, bends, toggles or renders itself
