@@ -1,6 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { routingClash } from '@/lib/bracket-route-clash'
 import { after } from 'next/server'
 import { headers } from 'next/headers'
 import { z } from 'zod'
@@ -898,6 +899,30 @@ export async function updateMatchRouting(input: {
     const found = new Set((targets ?? []).map((t: { id: string }) => t.id))
     if (targetIds.some((id) => !found.has(id))) {
       return { error: 'One or more routing targets could not be found.' }
+    }
+
+    // One route per slot: a second route into a slot makes the later result
+    // overwrite the earlier team (two QF winners → one semi-final slot).
+    const { data: feeding } = await db
+      .from('bracket_matches')
+      .select('id, winner_to_match_id, winner_to_slot, loser_to_match_id, loser_to_slot')
+      .eq('organization_id', org.id)
+      .or(`winner_to_match_id.in.(${targetIds.join(',')}),loser_to_match_id.in.(${targetIds.join(',')})`)
+    const others = (feeding ?? []).map((m) => ({
+      id: m.id, winnerToMatchId: m.winner_to_match_id, winnerToSlot: m.winner_to_slot,
+      loserToMatchId: m.loser_to_match_id, loserToSlot: m.loser_to_slot,
+    }))
+    const clash = routingClash(others, {
+      id: input.matchId,
+      winnerToMatchId: input.winnerToMatchId, winnerToSlot: input.winnerToSlot ?? 1,
+      loserToMatchId: input.loserToMatchId, loserToSlot: input.loserToSlot ?? 1,
+    })
+    if (clash) {
+      return {
+        error: clash.feederId
+          ? `Slot ${clash.slot} of that match already gets a team from another match. Pick slot ${clash.slot === 1 ? 2 : 1}, or change the other match's routing first.`
+          : `The winner and loser can't go into the same slot.`,
+      }
     }
   }
 

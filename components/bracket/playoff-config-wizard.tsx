@@ -1105,8 +1105,16 @@ export function PlayoffConfigWizard({
         }))
     })
 
+    const routes = existingConfig.tiers.flatMap((tier) => (tier.bracket?.matches ?? []).map((m) => ({
+      id: m.id,
+      winnerToMatchId: m.winnerToMatchId ?? null,
+      winnerToSlot: m.winnerToSlot ?? null,
+      loserToMatchId: m.loserToMatchId ?? null,
+      loserToSlot: m.loserToSlot ?? null,
+    })))
+
     return (
-      <BracketRoutingProvider targets={routingTargets}>
+      <BracketRoutingProvider targets={routingTargets} routes={routes}>
       <div className="space-y-4">
         {/* Header bar */}
         <ManageHeader

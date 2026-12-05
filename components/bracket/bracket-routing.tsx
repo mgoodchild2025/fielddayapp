@@ -1,6 +1,7 @@
 'use client'
 
 import { createContext, useContext } from 'react'
+import type { MatchRoutes } from '@/lib/bracket-route-clash'
 
 /**
  * A match an admin can route a winner/loser into. Targets are collected across
@@ -19,17 +20,23 @@ export interface RoutingTarget {
 }
 
 const BracketRoutingContext = createContext<RoutingTarget[]>([])
+/** Every match's current routes, so the picker can show which slots are taken. */
+const BracketRoutesContext = createContext<MatchRoutes[]>([])
 
 export function BracketRoutingProvider({
   targets,
+  routes = [],
   children,
 }: {
   targets: RoutingTarget[]
+  routes?: MatchRoutes[]
   children: React.ReactNode
 }) {
   return (
     <BracketRoutingContext.Provider value={targets}>
-      {children}
+      <BracketRoutesContext.Provider value={routes}>
+        {children}
+      </BracketRoutesContext.Provider>
     </BracketRoutingContext.Provider>
   )
 }
@@ -37,4 +44,9 @@ export function BracketRoutingProvider({
 /** All routing targets across the config's brackets. Empty outside a provider. */
 export function useRoutingTargets(): RoutingTarget[] {
   return useContext(BracketRoutingContext)
+}
+
+/** Current routes of every match in the config. Empty outside a provider. */
+export function useBracketRoutes(): MatchRoutes[] {
+  return useContext(BracketRoutesContext)
 }
