@@ -656,7 +656,6 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
       <button class="toggle" id="hintsToggle" role="switch" data-key="hints"><i></i>Hints for new players</button>
       <button class="toggle" id="commToggle" role="switch" data-key="commentary"><i></i>TV commentary</button>
       <button class="toggle" id="chatCleanToggle" role="switch" data-key="chatClean"><i></i>Hide swearing in online chat</button>
-      <button class="toggle" id="soundToggle" role="switch" data-key="sound"><i></i>Sound</button>
     </div>
         <div class="actions"><button class="ghost" id="soundBtn">Sound levels</button><button class="ghost" id="installBtn" hidden>Install app</button></div>
         <p class="install-hint" id="installHint" hidden>On iPhone or iPad: tap <b>Share</b> <span aria-hidden="true">⎋</span> in Safari, then <b>Add to Home Screen</b>. It opens full screen and works offline.</p>
@@ -784,6 +783,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
   <div class="panel">
     <div class="kicker">Settings</div>
     <h2>Sound</h2>
+    <div class="toggles"><button class="toggle" id="soundToggle" role="switch" data-key="sound"><i></i>Sound</button></div>
     <div class="mixer" id="mixerRows"></div>
     <div class="actions"><button class="play" id="soundDone" type="button">Done</button><button class="ghost" id="soundReset" type="button">Reset</button></div>
   </div>
@@ -808,7 +808,6 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
       <button class="toggle" id="zoomToggle2" role="switch" data-key="zoom"><i></i>Zoom in on spikes &amp; blocks</button>
       <button class="toggle" id="replayToggle2" role="switch" data-key="replays"><i></i>Replays of great plays</button>
       <button class="toggle" id="hintsToggle2" role="switch" data-key="hints"><i></i>Hints for new players</button>
-      <button class="toggle" id="soundToggle2" role="switch" data-key="sound"><i></i>Sound</button>
     </div>
     <div class="actions"><button class="play" id="resumeBtn">Resume</button><button class="ghost" id="soundBtn2">Sound</button><button class="ghost" id="quitBtn">Quit match</button></div>
   </div>
@@ -4362,6 +4361,8 @@ async function loadModels() {
   rebuildPlayers();
   buildOfficials();
   courtVisibility();
+  setTimeout(lockerPrewarm, 2500); // the Locker room, ready before it's asked for
+  addEventListener('pointerdown', lockerPrewarm, { once: true }); // (or from the first tap, if the timer was held back)
 }
 // ---------------------------------------------------------------- team benches: substitutes and coaches on the far sideline
 // Benches sit opposite the first referee; each team's on its own half. Bench people aren't in the rally, so they get a
@@ -10703,7 +10704,7 @@ $('#teamsMenu').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e
 // ---------------------------------------------------------------- the Locker room: your own player on a turntable in front
 // of the lockers, cycling through poses, with sliders for their body. Saved on this device (ME); on Done they take their
 // place on your team. The game waits (frame() hands the screen over) while it's open.
-const LK = { open: false, scene: null, cam: null, pl: null, yaw: 0.6, drag: null, draft: null, pose: 0, poseT: 0, tab: 'you', court: 'indoor', beachU: { value: 0 }, zoom: 0, faceT: 0 };
+const LK = { open: false, scene: null, cam: null, pl: null, plKey: null, trash: [], yaw: 0.6, drag: null, draft: null, pose: 0, poseT: 0, tab: 'you', court: 'indoor', beachU: { value: 0 }, zoom: 0, faceT: 0 };
 const LK_SLIDERS = [['height', 'Height', 'Short', 'Tall'], ['weight', 'Build', 'Thin', 'Thick'], ['muscle', 'Muscle', 'Lean', 'Muscular'],
   ['chest', 'Chest', 'Flat', 'Full'], ['shoulders', 'Shoulders', 'Narrow', 'Broad'], ['hips', 'Hips', 'Narrow', 'Wide'], ['butt', 'Butt', 'Flat', 'Full']];
 const LK_POSES = ['fold', 'peace', 'bolt', 'reach', 'hips', 'head', 'flex', 'cross', 'idle'];
@@ -10771,8 +10772,11 @@ const lkBeach = () => LK.court === 'beach';
 const lkLook = () => { LK.beachU.value = lkBeach() ? 1 : 0; applyMeLook(LK.pl.mesh, LK.draft, lkBeach()); };
 function makeLockerPlayer() {
   const cur = LK.pl?.cur, pose = LK.pl;
-  if (LK.pl) disposeMesh(LK.pl.mesh);
+  // the old player is taken off now but freed only after the new one has been drawn (lockerFrame): freeing it first
+  // released its shaders, so every rebuild — every open, every hat or pair of shoes — compiled them all again
+  if (LK.pl) { LK.pl.mesh.g.removeFromParent(); LK.trash.push(LK.pl.mesh); }
   const d = LK.draft, mesh = makeModelPlayer(home, d.slot, d);
+  LK.plKey = lkKey(d);
   mesh.g.removeFromParent(); LK.scene.add(mesh.g); mesh.g.position.set(0, 0.06, 0);
   mesh.g.traverse((o) => { const u = o.material?.userData?.kit; if (u) u.uBeach = LK.beachU; }); // this court, not the match's
   LK.pl = { mesh, cur: null, vel: new V3(), pos: new V3(), jumpY: 0, anim: { type: 'locker', t0: 0 }, team: { idx: -1, active: null }, clipT: { idle: 1 }, trig: null, handPose: 'relaxed', idx: d.slot };
@@ -10901,7 +10905,10 @@ function renderLockerTabs() {
   $('#lkCourt').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === LK.court)));
   const live = (fn) => (v) => { fn(v); lkLook(); };          // a shader change: no rebuild
   const rebuild = (fn) => (v) => { fn(v); makeLockerPlayer(); }; // a new piece to wear: rebuild the player
+  // only the open tab is built (the others are built when you go to them): building all of them, ball pictures and all,
+  // was most of the wait when the Locker room opened
   const wb = $('#lkWear'); wb.replaceChildren();
+  if (LK.tab === 'wear') {
   lkChoices(wb, 'Top', WARDROBE.top, () => w.top, live((v) => { w.top = v; }), null, -1, (it) => LKI.of(it.id), 'Underwear'); // -1: down to the bra (or bare-chested)
   lkChoices(wb, 'Bottoms', WARDROBE.bottom, () => w.bottom, live((v) => { w.bottom = v; }), null, -1, (it) => LKI.of(it.id), 'Underwear'); // -1: down to briefs
   lkChoices(wb, 'Socks', WARDROBE.socks, () => w.socks, live((v) => { w.socks = v; }), null, 1, (it) => LKI.of(it.id));
@@ -10911,7 +10918,9 @@ function renderLockerTabs() {
     rebuild((v) => { d.shoe = v; }), (it) => cssHex(home, SHOE_WAYS[it.v][0]));
   lkChoices(wb, 'Shoe design', SHOE_DESIGNS.map(([id, label], i) => WI('shoed-' + id, label, i)), () => d.shoeDesign | 0, rebuild((v) => { d.shoeDesign = v; }), null, undefined, (it) => LKI.shoe(it.v));
   lkChoices(wb, 'Shoe size', SHOE_SIZES.map(([label], i) => WI('shoesz-' + i, label, i)), () => d.shoeSize ?? 2, rebuild((v) => { d.shoeSize = v; }));
+  }
   const fb = $('#lkFace'); fb.replaceChildren();
+  if (LK.tab === 'face') {
   lkChoices(fb, 'Hair', HAIR_ORDER.map((i) => WI('hair-' + i, HAIR_CHOICES[i][0], i)), () => d.hair, rebuild((v) => { d.hair = v; }), null, undefined, (it) => LKI.hair(it.v));
   lkChoices(fb, 'Hair colour', HAIR_PALETTE.map(([label], i) => WI('hc-' + i, label, i)), () => d.hairCol, rebuild((v) => { d.hairCol = v; }), (it) => '#' + new THREE.Color(HAIR_PALETTE[it.v][1]).multiplyScalar(Math.min(1.3, HAIR_PALETTE[it.v][2])).getHexString());
   const hairSw = (c) => '#' + new THREE.Color(HAIR_PALETTE[c][1]).multiplyScalar(Math.min(1.3, HAIR_PALETTE[c][2])).getHexString();
@@ -10920,8 +10929,10 @@ function renderLockerTabs() {
     (it) => (it.v < 0 ? `linear-gradient(135deg, ${hairSw(d.hairCol)} 0 55%, #f4f5f7 55% 62%, ${hairSw(d.hairCol)} 62%)` : hairSw(it.v)));
   if (d.sex === 'M') lkChoices(fb, 'Facial hair', FACIAL, () => d.facial, rebuild((v) => { d.facial = v; }), null, undefined, (it) => LKI.of(it.id));
   lkChoices(fb, 'Eyes', EYE_COLS.map(([label], i) => WI('eye-' + i, label, i)), () => d.eyeCol, live((v) => { d.eyeCol = v; }), (it) => (EYE_COLS[it.v][1] == null ? 'linear-gradient(135deg, #5a3a1e, #2f74c8)' : '#' + EYE_COLS[it.v][1].toString(16).padStart(6, '0')));
+  }
   if (LK.tab === 'trophies') { renderAch(); dressMyLocker(); if (ACCT && ACCT.signedIn && (!LB.at || performance.now() - LB.at > 30000)) loadLeaderboard().then(() => { if (LK.tab === 'trophies') renderAch(); }); }
   const xb = $('#lkExtras'); xb.replaceChildren();
+  if (LK.tab !== 'extras') return;
   lkChoices(xb, 'Match ball', BALLS.map((b, i) => WI('ball-' + b.id, b.label, i, b.wins ? { free: false, wins: b.wins } : {})), () => d.ball | 0,
     (v) => { d.ball = v; setMatchBall(v); }, null, undefined, (it) => `<img class="ballpic" src="${ballTexOf(BALLS[it.v].id).thumb}" alt="">`);
   lkChoices(xb, 'Hat', WARDROBE.hat, () => x.hat, rebuild((v) => { x.hat = v; }), null, undefined, (it) => LKI.of(it.id));
@@ -11156,6 +11167,7 @@ function lockerFrame(dt) {
   cam.setViewOffset(W, H, panelW / 2, panelH / 2, W, H);
   cam.updateProjectionMatrix();
   renderer.render(LK.scene, cam);
+  if (LK.trash.length) { for (const m of LK.trash) disposeMesh(m); LK.trash.length = 0; }
 }
 function lkWord(k, v) { const s = LK_SLIDERS.find((q) => q[0] === k); return v < 0.38 ? s[2] : v > 0.62 ? s[3] : 'Average'; }
 function renderLocker() {
@@ -11203,8 +11215,28 @@ function openLocker() {
   LK.draft = copyMe(ME || ME_DEFAULT); LK.pose = 0; LK.poseT = 0; ME_EDIT = LK.draft; fillFromAccount(LK.draft);
   LK.open = true; $('#menu').hidden = true; $('#lockerMenu').hidden = false;
   LK.tab = 'you'; LK.court = BEACH ? 'beach' : 'indoor';
-  makeLockerPlayer(); renderLocker(); buildLockerSliders(); renderLockerTabs(); dressMyLocker(); lkIdFields();
+  if (LK.pl && LK.plKey === lkKey(LK.draft)) { LK.pl.mesh.g.parent || LK.scene.add(LK.pl.mesh.g); lkLook(); } // the same player as last time: kept
+  else makeLockerPlayer();
+  renderLocker(); buildLockerSliders(); renderLockerTabs(); dressMyLocker(); lkIdFields();
   $('.lk-panel').scrollTop = 0; $('#lkUse button').focus({ preventScroll: true });
+}
+// what the turntable player was built from (the jersey's name and number follow the account too)
+const lkKey = (d) => JSON.stringify(d) + '|' + kitOf(0)?.id + '|' + (ACCT?.signedIn ? ACCT.name || '' : '');
+// Opening the Locker room the first time used to do a lot at the tap: draw the match balls' pictures (~180 ms on a
+// desktop, several times that on a phone), build your player and compile the room's and player's shaders. All of it is
+// done ahead, a piece at a time while the menu sits idle, so the tap only shows it.
+function lockerPrewarm() {
+  if (LK.warm || !modelsReady) return;
+  const idle = (fn) => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout: 2500 }) : setTimeout(fn, 400));
+  const steps = [() => { if (!LK.scene) buildLockerScene(); },
+    () => { if (LK.open || LK.pl) return; LK.draft = copyMe(ME || ME_DEFAULT); ME_EDIT = LK.draft; fillFromAccount(LK.draft); LK.court = BEACH ? 'beach' : 'indoor';
+      try { makeLockerPlayer(); } finally { ME_EDIT = null; } },
+    () => { renderer.compileAsync?.(LK.scene, LK.cam).catch(() => {}); },
+    ...BALLS.map((b) => () => ballTexOf(b.id))];
+  LK.warm = true;
+  const next = () => { if (!steps.length) return; if (state === 'rally' || LK.open) { setTimeout(() => idle(next), 1500); return; } // not mid-rally
+    try { steps.shift()(); } catch (e) { console.warn('locker prewarm', e); } idle(next); };
+  idle(next);
 }
 function closeLocker(save) {
   ME_EDIT = null;
@@ -11214,7 +11246,7 @@ function closeLocker(save) {
     if (first && ME.on && settings.playAs == null) { settings.playAs = ME.slot; store.set('rallypoint-settings', settings); } // you play as your own player
     rebuildPlayers(); if (BEACH) updateNameSigns(); renderPlayAs(); voxPrefetch();
   }
-  LK.open = false; if (LK.pl) { disposeMesh(LK.pl.mesh); LK.pl = null; } LK.drag = null;
+  LK.open = false; LK.drag = null; // (the player stays for next time; changes you cancelled don't match it, so it's rebuilt)
   setMatchBall(ME?.ball | 0); // (a ball tried on and cancelled goes back)
   $('#lockerMenu').hidden = true; $('#menu').hidden = false; $('#lockerBtn').focus();
 }
