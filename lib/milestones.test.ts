@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   EMPTY_MILESTONE_STATS, milestonesReached, topMilestones, nextMilestone, milestonesToCelebrate,
+  planCelebration, MILESTONE_ID_RE,
 } from './milestones'
 
 const stats = (s: Partial<typeof EMPTY_MILESTONE_STATS>) => ({ ...EMPTY_MILESTONE_STATS, ...s })
@@ -60,5 +61,40 @@ describe('milestonesToCelebrate', () => {
   })
   it('nothing new, nothing shown', () => {
     expect(milestonesToCelebrate(reached, new Set(reached.map((m) => m.id)))).toEqual([])
+  })
+})
+
+describe('planCelebration', () => {
+  const reached = milestonesReached(stats({ games: 60, events: 4, years: 3 }))
+  const all = reached.map((m) => m.id)
+  it('signing back in on a device that forgot: the server still remembers, nothing shown', () => {
+    const p = planCelebration(reached, all, null)
+    expect(p.fresh).toEqual([])
+    expect(p.record).toEqual([])
+  })
+  it('server not available yet: this device remembers', () => {
+    expect(planCelebration(reached, null, all).fresh).toEqual([])
+  })
+  it('a device that saw them before the server kept track: nothing shown, all recorded', () => {
+    const p = planCelebration(reached, [], all)
+    expect(p.fresh).toEqual([])
+    expect(p.record).toEqual(all)
+  })
+  it('never seen anywhere: one celebration, everything recorded', () => {
+    const p = planCelebration(reached, [], null)
+    expect(p.fresh.map((m) => m.id)).toEqual(['games:50'])
+    expect(p.record).toEqual(all)
+  })
+  it('a visit that counts fewer keeps what was seen (union, not replace)', () => {
+    const fewer = milestonesReached(stats({ events: 1 }))
+    const p = planCelebration(fewer, null, all)
+    expect(p.fresh).toEqual([])
+    expect(new Set(p.remember)).toEqual(new Set(all))
+    // …so the next full count celebrates nothing again
+    expect(planCelebration(reached, null, p.remember).fresh).toEqual([])
+  })
+  it('ids match the stored shape', () => {
+    for (const id of all) expect(MILESTONE_ID_RE.test(id)).toBe(true)
+    expect(MILESTONE_ID_RE.test('games:25; drop table')).toBe(false)
   })
 })

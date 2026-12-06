@@ -2443,6 +2443,27 @@ export type Database = {
         }
         Relationships: []
       }
+      player_milestones_seen: {
+        Row: {
+          milestone_id: string
+          organization_id: string
+          seen_at: string
+          user_id: string
+        }
+        Insert: {
+          milestone_id: string
+          organization_id: string
+          seen_at?: string
+          user_id: string
+        }
+        Update: {
+          milestone_id?: string
+          organization_id?: string
+          seen_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       rally_point_matches: {
         Row: {
           confirmed_at: string | null

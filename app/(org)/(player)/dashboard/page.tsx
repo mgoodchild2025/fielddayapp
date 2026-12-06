@@ -58,6 +58,11 @@ export default async function DashboardPage() {
       .select('hero_photo_url, jersey_number, position, hometown, years_playing, tagline, hidden_by_admin, show_on_displays')
       .eq('organization_id', org.id).eq('user_id', user.id).maybeSingle(),
     getPlayerCareer(db, org.id, user.id),
+    // Milestones already celebrated (any device). null = couldn't read: the
+    // strip falls back to what this device remembers.
+    db.from('player_milestones_seen').select('milestone_id')
+      .eq('organization_id', org.id).eq('user_id', user.id)
+      .then(({ data, error }) => (error ? null : (data ?? []).map((r) => r.milestone_id as string))),
   ])
   identityPromise.catch(() => {})
   const scorekeepingPromise = getMyScorekeeperEvents(org.id, user.id)
@@ -200,7 +205,7 @@ export default async function DashboardPage() {
 
   // ── Identity: trophy case + card — rendered in BOTH paths. A player with
   // nothing scheduled still has a career; the off-season dashboard keeps it.
-  const [myMedals, { data: myBioRow }, myCareer] = await identityPromise
+  const [myMedals, { data: myBioRow }, myCareer, milestonesSeen] = await identityPromise
   const scorekeeping = (await scorekeepingPromise)
     .filter((e) => e.leagueStatus !== 'completed')
     .map((e) => e.leagueName)
@@ -243,6 +248,7 @@ export default async function DashboardPage() {
           medals={myMedals}
           myCardBio={myCardBio}
           myCareer={myCareer}
+          milestonesSeen={milestonesSeen}
           myCardHref={`/players/${user.id}/card`}
           hasCardBio={hasCardBio}
           askToShowCard={askToShowCard}
@@ -880,6 +886,7 @@ export default async function DashboardPage() {
           medals={myMedals}
           myCardBio={myCardBio}
           myCareer={myCareer}
+          milestonesSeen={milestonesSeen}
           myCardHref={`/players/${user.id}/card`}
           hasCardBio={hasCardBio}
           askToShowCard={askToShowCard}
