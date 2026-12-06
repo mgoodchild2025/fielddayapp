@@ -1644,6 +1644,294 @@ function flashTick(t, cheer, filming) {
     f.sp.material.opacity = 0.85 + Math.random() * 0.15; f.sp.visible = true; f.until = t + 0.05 + Math.random() * 0.04;
   }
 }
+// ---- the beach crowd (BC): the bleachers' fans and the people round the sand, built with the beach venue (BC.build)
+// and moved by BC.tick (from updateVisuals on the beach, on the indoor crowd's cadence) — the same jointed figures as
+// the arena's crowd (body, legs, head, two-part arms) dressed for a summer's day: tees, tank tops, bare chests and
+// bikini tops (`top`), shorts, sun hats / bucket hats / caps / visors, sunglasses by day, a towel over the shoulder,
+// summer skin with the odd sunburn. A third of them wear a team's colours (`sup`, BC.dress from dressArena) and those
+// stand up when their side scores; the others' fans groan, hands on heads. Some hold a drink, an ice cream, a folding
+// fan, a little parasol or a phone (BC_PROPS; phones up for a big moment or a set point, and at sunset/night for
+// photos). By day people fan themselves between rallies. The wave goes round the bleachers in a long rally or a set
+// break (BC.waveT0). A beach ball is batted round the stands (BC.ball): the fan it's coming to reaches up, and now and
+// then it lands on the sand outside the court (only between rallies) to a groan and a shout, and is thrown back.
+// Around the sand: fans at the far fence and the near corners, kids at the fence who jump after a point, three
+// autograph hunters who walk to the players' chairs in a break (`auto`), people walking along the boardwalk (`walk`),
+// and sunbathers on towels up on the dunes (static). Sound: `fanSay` plays single fans' shouts and group ooh/aww from
+// the `voice-fans` sprite (Kokoro, open-air), placed at a fan in the stands.
+const BC = { on: false, fans: [], n: 0, waveT0: -99, waveRally: -1, waveBreak: -9, win: null, shoutAt: 0, ball: null, meshes: [] };
+const BC_SUMMER = [0xffffff, 0xf2c14e, 0xff6b6b, 0x4ecdc4, 0x1a535c, 0xff9f1c, 0x2ec4b6, 0xe71d36, 0x6a4c93, 0xf7fff7, 0x8ac926, 0x1982c4, 0xf4a6c6, 0x9bd3f0];
+const BC_SHORTS = [0x2b4a6f, 0xd9c7a3, 0x1c1d22, 0xe85d4a, 0x3fa7d6, 0x6b8f4e, 0xf2c14e, 0xffffff, 0x8a5a9e];
+const BC_SKINS = [0xf1c9a5, 0xe0b090, 0xd8a47f, 0xc68a62, 0xb27650, 0x8a5a3b, 0x5e3b25];
+const BC_PROPS = { drink: 0.12, icecream: 0.05, fan: 0.06, parasol: 0.03, phone: 0.06 };
+// hats and hair (each its own instanced mesh; a fan uses at most one hair piece and one hat)
+const bcSunhat = (() => { const brim = new THREE.CylinderGeometry(0.21, 0.21, 0.012, 14); brim.translate(0, 1.445, 0); const crown = new THREE.CylinderGeometry(0.085, 0.108, 0.1, 10); crown.translate(0, 1.5, 0); return mergeGeos([brim, crown]); })();
+const bcBucket = (() => { const brim = new THREE.CylinderGeometry(0.125, 0.165, 0.05, 12, 1, true); brim.translate(0, 1.44, 0); const crown = new THREE.CylinderGeometry(0.098, 0.118, 0.1, 10); crown.translate(0, 1.5, 0); return mergeGeos([brim, crown]); })();
+const bcVisor = (() => { const band = new THREE.CylinderGeometry(0.114, 0.114, 0.035, 12, 1, true); band.translate(0, 1.425, 0); return mergeGeos([band, capBill.clone().translate(0, -0.005, 0.01)]); })();
+const bcShades = (() => { const l = new THREE.BoxGeometry(0.044, 0.024, 0.012); const a = l.clone().translate(-0.034, 1.385, 0.1), b = l.clone().translate(0.034, 1.385, 0.1); const br = new THREE.BoxGeometry(0.03, 0.008, 0.01); br.translate(0, 1.39, 0.104); return mergeGeos([a, b, br]); })();
+const bcBikini = (() => { const g = new THREE.CylinderGeometry(0.224, 0.186, 0.085, 10, 1, true); g.translate(0, 0.99, 0); g.scale(1.13, 1, 0.73); return g; })();
+const bcTowel = (() => { const g = new THREE.BoxGeometry(0.2, 0.012, 0.5); g.translate(0, 0, 0); g.rotateZ(0.2); g.translate(0.13, 1.17, -0.02); return g; })();
+const bcShortsSit = (() => { const t = new THREE.CapsuleGeometry(0.084, 0.12, 1, 5); t.rotateX(Math.PI / 2); const a = t.clone().translate(-0.09, 0.5, 0.1), b = t.clone().translate(0.09, 0.5, 0.1); const hip = new THREE.BoxGeometry(0.34, 0.13, 0.2); hip.translate(0, 0.53, 0); return mergeGeos([a, b, hip]); })();
+const bcShortsStand = (() => { const t = new THREE.CapsuleGeometry(0.085, 0.16, 1, 5); const a = t.clone().translate(-0.09, 0.72, 0), b = t.clone().translate(0.09, 0.72, 0); const hip = new THREE.BoxGeometry(0.34, 0.12, 0.2); hip.translate(0, 0.84, 0); return mergeGeos([a, b, hip]); })();
+const bcLegStand = (() => { const l = new THREE.CapsuleGeometry(0.072, 0.7, 1, 4); l.translate(0, -0.42, 0); return l; })(); // hangs from the hip
+// the things in their hands, all upright in the world at the hand
+const bcCup = (() => { const c = new THREE.CylinderGeometry(0.034, 0.026, 0.12, 7); c.translate(0, 0.06, 0); const s = new THREE.CylinderGeometry(0.004, 0.004, 0.08, 4); s.rotateZ(0.25); s.translate(0.012, 0.15, 0); return mergeGeos([c, s]); })();
+const bcCone = (() => { const c = new THREE.ConeGeometry(0.027, 0.1, 7); c.rotateX(Math.PI); c.translate(0, 0.05, 0); return c; })();
+const bcScoop = (() => { const s = new THREE.SphereGeometry(0.032, 7, 5); s.translate(0, 0.115, 0); return s; })();
+const bcFan = (() => { const f = new THREE.CircleGeometry(0.13, 8, 0, Math.PI); f.translate(0, 0.02, 0); return f; })();
+const bcParasol = (() => { const c = new THREE.ConeGeometry(0.42, 0.14, 10, 1, true); c.translate(0, 0.62, 0); const st = new THREE.CylinderGeometry(0.007, 0.007, 0.62, 4); st.translate(0, 0.31, 0); return mergeGeos([c, st]); })();
+const bcBallTex = canvasTex(128, 64, (g, w, h) => { const cs = ['#ffffff', '#e63946', '#ffffff', '#2a7de1', '#ffffff', '#ffd23f']; cs.forEach((c, i) => { g.fillStyle = c; g.fillRect(i * w / 6, 0, w / 6 + 1, h); }); g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, 6); g.fillRect(0, h - 6, w, 6); });
+
+// people: { p (seat or feet), yaw, stand (feet on the ground, legs straight), kid, walk, auto, ... }
+function bcBuild(B, seated, standers) {
+  const fans = BC.fans = [...seated.map((f) => ({ ...f, stand: false })), ...standers.map((f) => ({ ...f, stand: true }))];
+  const N = BC.n = fans.length, mat = (o = {}) => new THREE.MeshStandardMaterial({ roughness: 0.82, ...o });
+  const im = (geo, m) => { const x = new THREE.InstancedMesh(geo, m, N); x.castShadow = false; x.frustumCulled = false; B.add(x); BC.meshes.push(x); return x; };
+  const M = BC.m = {
+    body: im(spectatorBody(), mat()), legs: im(spectatorLegs(), mat({ roughness: 0.6 })), shortsSit: im(bcShortsSit, mat({ roughness: 0.9 })),
+    legL: im(bcLegStand, mat({ roughness: 0.6 })), legR: im(bcLegStand, mat({ roughness: 0.6 })), shortsStand: im(bcShortsStand, mat({ roughness: 0.9 })),
+    neck: im(neckGeoC, mat({ roughness: 0.6 })), head: im(headGeo, mat({ roughness: 0.6, map: faceTex })),
+    hairS: im(hairShort, mat({ side: THREE.DoubleSide })), hairL: im(hairLong, mat({ side: THREE.DoubleSide })), hairB: im(hairLongBack, mat({ side: THREE.DoubleSide })),
+    cap: im(capGeo, mat({ side: THREE.DoubleSide })), sunhat: im(bcSunhat, mat({ roughness: 0.95, side: THREE.DoubleSide })), bucket: im(bcBucket, mat({ side: THREE.DoubleSide })), visor: im(bcVisor, mat({ side: THREE.DoubleSide })),
+    shades: im(bcShades, mat({ roughness: 0.15, metalness: 0.5 })), bikini: im(bcBikini, mat({ side: THREE.DoubleSide })), towel: im(bcTowel, mat({ roughness: 1 })),
+    armL: im(sleeveGeo, mat()), armR: im(sleeveGeo, mat()), foreL: im(foreGeo, mat({ roughness: 0.6 })), foreR: im(foreGeo, mat({ roughness: 0.6 })),
+    cup: im(bcCup, mat({ roughness: 0.3 })), cone: im(bcCone, mat({ color: 0xc98d4a, roughness: 0.9 })), scoop: im(bcScoop, mat({ roughness: 0.7 })),
+    fan: im(bcFan, mat({ side: THREE.DoubleSide })), parasol: im(bcParasol, mat({ side: THREE.DoubleSide })),
+    phone: im(phoneGeoC, mat({ color: 0x15171c, roughness: 0.4, metalness: 0.4 })), screen: im(screenGeoC, new THREE.MeshBasicMaterial({ color: 0xbfd8ff, toneMapped: false, fog: false })),
+  };
+  const c = new THREE.Color(), set = (m, i, hex, k = 1) => M[m].setColorAt(i, c.setHex(hex).multiplyScalar(k));
+  for (let i = 0; i < N; i++) for (const m of Object.values(M)) m.setMatrixAt(i, _zero);
+  fans.forEach((s, i) => {
+    s.i = i; s.ph = Math.random() * 6.28; s.fan = Math.random(); s.scale = (s.kid ? 0.62 : 0.92) + Math.random() * 0.16;
+    s.female = Math.random() < 0.5; s.r1 = Math.random(); s.r2 = Math.random();
+    s.top = s.kid ? 'tee' : s.female ? (Math.random() < 0.4 ? 'bikini' : Math.random() < 0.45 ? 'tank' : 'tee') : (Math.random() < 0.22 ? 'bare' : Math.random() < 0.3 ? 'tank' : 'tee');
+    const fair = Math.random() < 0.45, si = fair ? (Math.random() * 3) | 0 : 2 + ((Math.random() * 5) | 0);
+    s.skin = c.setHex(BC_SKINS[si]).lerp(new THREE.Color(0xf08a74), fair && Math.random() < 0.3 ? 0.35 : 0).multiplyScalar(0.7).getHex();
+    s.shirt = BC_SUMMER[(Math.random() * BC_SUMMER.length) | 0];
+    s.hair = s.female ? (Math.random() < 0.8 ? 2 : 1) : (Math.random() < 0.82 ? 1 : 0); // 0 none (bald/shaved), 1 short, 2 long
+    s.hat = Math.random() < 0.24 ? 1 : Math.random() < 0.18 ? 2 : Math.random() < 0.14 ? 3 : Math.random() < 0.1 ? 4 : 0; // cap, sun hat, bucket, visor
+    s.shades = Math.random() < 0.7; s.towel = !s.kid && Math.random() < 0.06 && s.top !== 'bikini';
+    s.hairCol = CROWD_HAIR[(Math.random() * CROWD_HAIR.length) | 0];
+    s.handFan = !s.stand && Math.random() < 0.12; s.clapper = Math.random() < 0.7; s.look = 0.6 + Math.random() * 0.4;
+    s.thin = !s.auto && !s.walk && Math.random() < 0.45;
+    let r = Math.random();
+    if (!s.walk && !s.auto) for (const [k, w] of Object.entries(BC_PROPS)) { if (r < w) { s.prop = k; s.snackPh = Math.random() * 40; break; } r -= w; }
+    if (s.walk) s.prop = Math.random() < 0.3 ? 'drink' : Math.random() < 0.2 ? 'icecream' : null;
+    if (s.auto) s.prop = 'phone';
+    s.home = s.p.clone(); s.yaw0 = s.yaw;
+    set('legs', i, s.skin); set('legL', i, s.skin); set('legR', i, s.skin); set('neck', i, s.skin); set('head', i, s.skin); set('foreL', i, s.skin); set('foreR', i, s.skin);
+    const sh = BC_SHORTS[(Math.random() * BC_SHORTS.length) | 0]; set('shortsSit', i, sh, 0.75); set('shortsStand', i, sh, 0.75);
+    set('hairS', i, s.hairCol, 0.7); set('hairL', i, s.hairCol, 0.7); set('hairB', i, s.hairCol, 0.7);
+    const hc = BC_SUMMER[(Math.random() * BC_SUMMER.length) | 0];
+    set('cap', i, hc, 0.7); set('sunhat', i, Math.random() < 0.6 ? 0xe9d8a6 : hc, 0.8); set('bucket', i, hc, 0.7); set('visor', i, hc, 0.75);
+    set('shades', i, Math.random() < 0.7 ? 0x111111 : 0x2a3f6a); set('bikini', i, BC_SUMMER[(Math.random() * BC_SUMMER.length) | 0], 0.8);
+    set('towel', i, BC_SUMMER[(Math.random() * BC_SUMMER.length) | 0], 0.85);
+    set('cup', i, [0xff6b6b, 0x4ecdc4, 0xffd23f, 0xff9f1c, 0xf7fff7][(Math.random() * 5) | 0], 0.85);
+    set('scoop', i, [0xf7c5d0, 0xfff3d6, 0x7a4a2a, 0xb5e3b0][(Math.random() * 4) | 0], 0.9);
+    set('fan', i, BC_SUMMER[(Math.random() * BC_SUMMER.length) | 0], 0.85); set('parasol', i, [0xe63946, 0xffd23f, 0x2a7de1, 0xf4a6c6][(Math.random() * 4) | 0], 0.85);
+  });
+  bcColours();
+  // the beach ball
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 10), new THREE.MeshStandardMaterial({ map: bcBallTex, roughness: 0.5 }));
+  ball.castShadow = false; B.add(ball);
+  BC.ball = { mesh: ball, mode: 'held', by: null, from: new V3(), to: new V3(), t0: 0, t1: 0, apex: 2.5, next: 0, spin: new V3(), sandUntil: 0 };
+  bcBallHold(bcPickFan(), 0, 6);
+  BC.on = true;
+}
+// shirts, arms and the team colours: called at build and from dressArena when the teams' kits are known
+function bcColours() {
+  const M = BC.m; if (!M) return;
+  const c = new THREE.Color(), pal = (t) => (t ? [t.kitJersey, t.kitJersey, t.kitShorts ?? t.kitJersey] : null);
+  const P = typeof teams !== 'undefined' && teams?.[1] ? [pal(teams[0]), pal(teams[1])] : [null, null];
+  for (const s of BC.fans) {
+    s.sup = !s.walk && s.r1 < 0.34 ? (s.r2 < 0.5 ? 0 : 1) : null;
+    const shirt = s.sup != null && P[s.sup] ? P[s.sup][(s.r2 * 6 | 0) % 3] : s.shirt;
+    const body = s.top === 'bare' || s.top === 'bikini' ? s.skin : shirt, arm = s.top === 'tee' ? shirt : s.skin;
+    M.body.setColorAt(s.i, c.setHex(body).multiplyScalar(s.top === 'bare' || s.top === 'bikini' ? 1 : 0.78));
+    M.armL.setColorAt(s.i, c.setHex(arm).multiplyScalar(s.top === 'tee' ? 0.78 : 1)); M.armR.setColorAt(s.i, c);
+    if (s.top === 'bikini' && s.sup != null && P[s.sup]) M.bikini.setColorAt(s.i, c.setHex(P[s.sup][0]).multiplyScalar(0.8));
+  }
+  for (const m of Object.values(M)) if (m.instanceColor) m.instanceColor.needsUpdate = true;
+}
+BC.dress = bcColours;
+// a random fan in the bleachers (someone the ball can go to), near `near` if given
+function bcPickFan(near = null, min = 2.5, max = 7) {
+  for (let k = 0; k < 30; k++) {
+    const s = BC.fans[(Math.random() * BC.n) | 0];
+    if (!s || s.stand || (gfx.crowdThin && s.thin)) continue;
+    if (near) { const d = s.p.distanceTo(near); if (d < min || d > max) continue; }
+    return s;
+  }
+  return BC.fans.find((s) => !s.stand) || BC.fans[0];
+}
+function bcBallHold(s, t, wait) { const b = BC.ball; b.mode = 'held'; b.by = s; b.next = t + wait; }
+function bcBallFly(to, t, dur, apex, target = null) {
+  const b = BC.ball; b.from.copy(b.mesh.position); b.to.copy(to); b.t0 = t; b.t1 = t + dur; b.apex = apex; b.mode = 'fly'; b.target = target;
+  b.spin.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(8);
+  if (target) target.reach = t + dur + 0.15;
+}
+const bcHand = (s) => new V3(s.p.x + Math.sin(s.yaw) * 0.1, s.p.y + 1.95 * s.scale, s.p.z + Math.cos(s.yaw) * 0.1);
+// every frame (smooth): the beach ball
+function bcBallStep(t, dt) {
+  const b = BC.ball; if (!b) return;
+  const between = state !== 'rally' && state !== 'replay';
+  if (b.mode === 'held') {
+    const s = b.by; b.mesh.position.copy(bcHand(s));
+    if (t > b.next) { // batted on: usually to another fan, between rallies sometimes onto the sand
+      if (between && state !== 'intro' && Math.random() < 0.14 && t - (BC.sandAt || -99) > 40) {
+        const side = s.p.x > 0 ? 1 : -1, far = s.p.z < -13;
+        const to = far ? new V3((Math.random() - 0.5) * 12, 0.22, -12.6) : new V3(side * (8.2 + Math.random() * 0.6), 0.22, (Math.random() - 0.5) * 12);
+        bcBallFly(to, t, 1.3, 2.6); b.toSand = true; BC.sandAt = t;
+      } else { const nx = bcPickFan(s.p); bcBallFly(bcHand(nx), t, 0.95 + Math.random() * 0.5, 1.6 + Math.random() * 1.5, nx); b.toSand = false; }
+    }
+  } else if (b.mode === 'fly') {
+    const u = clamp((t - b.t0) / (b.t1 - b.t0), 0, 1);
+    b.mesh.position.lerpVectors(b.from, b.to, u); b.mesh.position.y += Math.sin(u * Math.PI) * b.apex;
+    b.mesh.rotation.x += b.spin.x * dt; b.mesh.rotation.y += b.spin.y * dt; b.mesh.rotation.z += b.spin.z * dt;
+    if (u >= 1) {
+      if (b.toSand) { b.mode = 'sand'; b.sandUntil = t + 3.5 + Math.random() * 2; crowdVoice('aww', 0.35); fanSay('ball', 0.8, b.mesh.position, 0.4); }
+      else bcBallHold(b.target, t, b.target && Math.random() < 0.18 ? 6 + Math.random() * 12 : 0.05 + Math.random() * 0.25); // caught and held a while, or batted straight on
+    }
+  } else if (b.mode === 'sand') { // lying outside the court, rolling to a stop, then thrown back up into the stands
+    if (t > b.sandUntil || state === 'rally') { const nx = bcPickFan(b.mesh.position, 2, 12); bcBallFly(bcHand(nx), t, 1.3, 3.2, nx); b.toSand = false; }
+  }
+}
+// a point (from crowdPoint): that side's supporters get up, the others groan; the kids at the fence jump
+function bcPoint(winner, big) { BC.win = { team: winner, t: performance.now() / 1000, big }; }
+// single fans and group oohs from the voice-fans sprite, placed at a fan (or `pos`); false when it isn't loaded
+function fanSay(base, level = 1, pos = null, delay = 0) {
+  if (!audible() || !VOX.fans || !VOX_MAP.fans) return false;
+  const key = voxAlt('fans', base); if (!voxHas('fans', key)) return false;
+  const [st, len] = VOX_MAP.fans[key], at = pos || (BC.n ? bcPickFan().p : null);
+  const src = actx.createBufferSource(); src.buffer = VOX.fans; src.playbackRate.value = rand(0.96, 1.05);
+  const g = actx.createGain(); g.gain.value = 0.55 * level; src.connect(g).connect(outAt(at, 0.04, 'crowd'));
+  src.start(actx.currentTime + delay, Math.max(0, st - 0.02), len + 0.05); return true;
+}
+// the U of bleachers as one line round the court (metres), so the wave can travel along it
+const bcAlong = (p) => (p.x < -9.6 ? 11 - p.z : p.z < -13.9 ? 23.5 + (p.x + 9) : p.x > 9.6 ? 43 + (p.z + 11) : -99);
+// the autograph hunters' way in from the far corner (inside the fence's corner gap) to a player's chair
+function bcAutoSpot(s) {
+  const seats = BEACH_SEATS.flat(); if (!seats.length) return null;
+  const ch = seats[s.autoIdx % seats.length], f = new V3(Math.sin(ch.yaw), 0, Math.cos(ch.yaw));
+  return { p: ch.pos.clone().addScaledVector(f, 0.95), yaw: ch.yaw + Math.PI };
+}
+const BC_GATE = new V3(9.0, 0, -11.2), BC_MID = new V3(5.8, 0, -6.2);
+function bcTick(t, cheer) {
+  if (!BC.on) return;
+  const dt = Math.min(0.25, Math.max(0, t - (BC.lastT ?? t))); BC.lastT = t; // (called every few frames: the time since the last call)
+  const M = BC.m, day = !DUSK, tg = curTarget(), setPt = state === 'serve' && Math.max(home.score, away.score) >= tg - 1;
+  const filming = cheer > 0.55 || setPt;
+  // the wave: once a long rally gets going, and in some set breaks
+  if (state === 'rally' && highlight.crossings >= 7 && BC.waveRally !== serveSeq && t - BC.waveT0 > 20) { BC.waveRally = serveSeq; BC.waveT0 = t; }
+  if (state === 'break' && breakKind === 'set' && BC.waveBreak !== setNo && t - BC.waveT0 > 20) { BC.waveBreak = setNo; if (Math.random() < 0.6) BC.waveT0 = t + 2; }
+  if (state === 'serve' && t > BC.shoutAt) { BC.shoutAt = t + 9 + Math.random() * 14; if (Math.random() < 0.45) fanSay(Math.random() < 0.5 ? 'go' : 'come', 0.75); }
+  const wv = t - BC.waveT0, waving = wv > 0 && wv < 9;
+  const W = BC.win && t - BC.win.t < 2.8 ? BC.win : null, wk = W ? (t - W.t) / 2.8 : 1;
+  const bx = ballMesh.position.x, by = ballMesh.position.y, bz = ballMesh.position.z;
+  const inBreak = state === 'break';
+  if (inBreak && !BC.inBreak) BC.breakT0 = now; BC.inBreak = inBreak;
+  for (const s of BC.fans) {
+    const i = s.i;
+    if (gfx.crowdThin && s.thin) { if (!s.hid) { for (const m of Object.values(M)) m.setMatrixAt(i, _zero); s.hid = true; } continue; }
+    s.hid = false;
+    // where they are: walkers along the boardwalk, autograph hunters to the chairs and back
+    let walking = 0, lookAt = null;
+    if (s.walk) { s.p.x += s.walk * dt; if (s.p.x > 72) s.p.x = -72; if (s.p.x < -72) s.p.x = 72; s.yaw = s.walk > 0 ? Math.PI / 2 : -Math.PI / 2; walking = Math.abs(s.walk); }
+    if (s.auto) {
+      const spot = inBreak && now - BC.breakT0 > 1.5 && breakEnd - now > 3 ? bcAutoSpot(s) : null;
+      const want = spot ? 'in' : 'out';
+      if (s.dir !== want) { s.dir = want; s.wi = 0; if (want === 'in') s.wentIn = true; }
+      // in through the corner gap, across in front of the chairs (not through them) to the player; back the same way
+      const path = want === 'in' ? [BC_GATE, BC_MID, spot.p] : s.wentIn ? [BC_MID, BC_GATE, s.home] : [s.home];
+      let route = path[Math.min(s.wi, path.length - 1)];
+      while (s.wi < path.length - 1 && _v3b.subVectors(route, s.p).setY(0).length() < 0.3) route = path[++s.wi];
+      const d = _v3b.subVectors(route, s.p); d.y = 0; const L = d.length(), v = spot ? 1.3 : 2.4;
+      if (L > 0.05) { const st = Math.min(L, v * dt); s.p.addScaledVector(d.normalize(), st); s.yaw = Math.atan2(d.x, d.z); walking = v; }
+      else if (spot && s.wi === path.length - 1) { s.yaw = spot.yaw; s.signing = true; } else { s.yaw = s.yaw0; if (want === 'out') s.wentIn = false; }
+      if (!spot) s.signing = false;
+      if (s.signing) lookAt = route;
+    }
+    // stand-up: a big moment, their side scoring, the wave, the beach ball coming to them
+    let up = cheer > 0.75 ? Math.min(1, cheer * 1.2) * (s.fan > 0.35 ? 1 : 0.5) : 0;
+    if (W && s.sup === W.team) up = Math.max(up, (1 - wk) * (W.big ? 1 : 0.85));
+    const groan = W && s.sup != null && s.sup !== W.team && wk < 0.7 && s.fan > 0.3;
+    if (waving && !s.stand) { const ph = wv * 9 - bcAlong(s.p) * 0.45; if (ph > 0 && ph < 3) up = Math.max(up, Math.sin(ph / 3 * Math.PI)); }
+    if (s.reach > t - 0.25 && s.reach < t + 0.6) up = Math.max(up, 0.9);
+    let jump = 0;
+    if (s.kid && W) jump = Math.abs(Math.sin((t - W.t) * 9 + s.ph)) * 0.22 * (1 - wk);
+    const bounce = Math.max(0, Math.sin(t * (6 + s.fan * 3) + s.ph)) * cheer * (0.05 + s.fan * 0.08) + jump + (walking ? Math.abs(Math.sin(t * 7 + s.ph)) * 0.03 : 0);
+    const lift = s.stand ? 0.32 : up * 0.32;
+    dummy.position.set(s.p.x, s.p.y + lift + bounce, s.p.z); dummy.rotation.set(0, s.yaw + (walking ? 0 : Math.sin(t * 0.4 + s.ph) * 0.12), 0);
+    dummy.scale.setScalar(s.scale); dummy.updateMatrix();
+    M.body.setMatrixAt(i, dummy.matrix); M.neck.setMatrixAt(i, dummy.matrix);
+    M.bikini.setMatrixAt(i, s.top === 'bikini' ? dummy.matrix : _zero);
+    M.towel.setMatrixAt(i, s.towel ? dummy.matrix : _zero);
+    if (s.stand) {
+      _pm.copy(dummy.matrix); M.shortsStand.setMatrixAt(i, _m4.compose(_hand.set(s.p.x, s.p.y + bounce, s.p.z), _pq.setFromEuler(_pe.set(0, dummy.rotation.y, 0)), _ps.setScalar(s.scale)));
+      const base = _m4b.copy(_m4), sw = walking ? Math.sin(t * walking * 4.2 + s.ph) * 0.5 : 0;
+      for (const [m, sx, a] of [[M.legL, -1, sw], [M.legR, 1, -sw]]) { _arm.position.set(sx * 0.09, 0.865, 0); _arm.rotation.set(a, 0, 0); _arm.scale.setScalar(1); _arm.updateMatrix(); m.setMatrixAt(i, _pm.multiplyMatrices(base, _arm.matrix)); }
+      M.legs.setMatrixAt(i, _zero); M.shortsSit.setMatrixAt(i, _zero);
+    } else { M.legs.setMatrixAt(i, dummy.matrix); M.shortsSit.setMatrixAt(i, dummy.matrix); M.legL.setMatrixAt(i, _zero); M.legR.setMatrixAt(i, _zero); M.shortsStand.setMatrixAt(i, _zero); }
+    // the head: the ball (a touch late), the player they're asking for an autograph, or the way they're walking
+    const sn = s.prop === 'drink' ? snackAmt(t, s.snackPh, 18, 1.6) : s.prop === 'icecream' ? snackAmt(t, s.snackPh, 6, 1.2) : 0;
+    let hy, hp;
+    if (walking || (s.walk)) { hy = Math.sin(t * 0.5 + s.ph) * 0.3; hp = 0.05; }
+    else {
+      const tx = lookAt ? lookAt.x : bx, tz = lookAt ? lookAt.z : bz, ty = lookAt ? 0.9 : by;
+      const dx = tx - s.p.x, dz = tz - s.p.z, want = Math.atan2(dx, dz) - dummy.rotation.y;
+      hy = clamp(Math.atan2(Math.sin(want), Math.cos(want)) * s.look, -1.1, 1.1) + Math.sin(t * 0.7 + s.ph * 3) * 0.06;
+      hp = clamp(-Math.atan2(ty - (s.p.y + 1.4 + lift), Math.hypot(dx, dz)) * 0.6, -0.5, 0.35) * (1 - sn) - 0.35 * sn;
+    }
+    if (groan) hp = -0.25;
+    _arm.position.set(0, 1.25, 0); _arm.rotation.set(hp, hy, 0, 'YXZ'); _arm.scale.setScalar(1); _arm.updateMatrix();
+    _m4.multiplyMatrices(dummy.matrix, _arm.matrix).multiply(_unNeck);
+    M.head.setMatrixAt(i, _m4);
+    const hat = s.hat, hatted = hat >= 1 && hat <= 3; // (a visor leaves the top of the head showing)
+    M.hairS.setMatrixAt(i, s.hair === 1 && !hatted ? _m4 : _zero);
+    M.hairL.setMatrixAt(i, s.hair === 2 && !hatted ? _m4 : _zero);
+    M.hairB.setMatrixAt(i, s.hair === 2 && hatted ? _m4 : _zero); // long hair falling from under the hat
+    M.cap.setMatrixAt(i, hat === 1 ? _m4 : _zero); M.sunhat.setMatrixAt(i, hat === 2 ? _m4 : _zero);
+    M.bucket.setMatrixAt(i, hat === 3 ? _m4 : _zero); M.visor.setMatrixAt(i, hat === 4 ? _m4 : _zero);
+    M.shades.setMatrixAt(i, s.shades && day ? _m4 : _zero);
+    // the arms
+    let ax, az, el, bxx = 0;
+    if (groan) { ax = -2.5; az = 0.85; el = 2.25; }
+    else if (up > 0.4) { ax = -2.75 - Math.sin(t * 9 + s.ph) * 0.2 * up; az = 0.2; el = 0.15; }
+    else if ((cheer > 0.35 && s.clapper) || (W && s.sup === W.team)) { const c = Math.sin(t * (12 + s.fan * 5) + s.ph); ax = -0.75; az = -0.1 - Math.max(0, c) * 0.12; el = 1.3; bxx = 0.02 * c; }
+    else if (walking) { const sw = Math.sin(t * walking * 4.2 + s.ph) * 0.4; ax = sw; az = 0.08; el = 0.25; }
+    else if (s.stand) { ax = -0.05; az = 0.05; el = 0.2 + (s.fan > 0.6 ? 1.2 : 0); } // standing: arms loose, or resting on the rail
+    else if (s.fan < 0.5) { ax = -0.22 + Math.sin(s.ph) * 0.06; az = 0.16; el = 0.72; }
+    else { ax = -0.06; az = -0.06; el = 0.3; }
+    let R = [ax, az, el], L = [ax, az, el];
+    const busy = up > 0.4 || groan, pr = s.prop;
+    const fanning = day && !busy && state !== 'rally' && cheer < 0.45;
+    if (pr === 'drink' && !busy) R = [lerp(-0.45, -1.15, sn), lerp(0.12, 0.02, sn), lerp(1.25, 2.55, sn)];
+    else if (pr === 'icecream' && !busy) R = [lerp(-0.7, -1.2, sn), 0.08, lerp(1.6, 2.5, sn)];
+    else if (pr === 'fan') R = busy ? [-0.9, 0.05, 1.5] : [-1.05, 0.3 + Math.sin(t * 8 + s.ph) * 0.22, 1.95];
+    else if (pr === 'parasol') R = [-1.0, 0.12, 1.65];
+    else if (pr === 'phone') R = s.signing ? [-1.5, 0.05, 0.7] : (filming || (DUSK && snackAmt(t, s.snackPh, 20, 6) > 0)) ? [-1.65 - Math.sin(t * 0.9 + s.ph) * 0.05, 0.1, 0.55] : busy ? R : [-0.4, 0.1, 1.3];
+    if (!pr && s.handFan && fanning) R = [-1.0, 0.35 + Math.sin(t * 9 + s.ph) * 0.25, 2.0];
+    if (s.signing && pr !== 'phone') R = [-1.4, 0.05, 0.6];
+    for (const [ma, mf, sx, A] of [[M.armL, M.foreL, -1, L], [M.armR, M.foreR, 1, R]]) {
+      _arm.position.set(sx * (0.2 + bxx), 1.12, 0); _arm.rotation.set(A[0], 0, -sx * A[1]); _arm.scale.setScalar(1); _arm.updateMatrix();
+      _m4.multiplyMatrices(dummy.matrix, _arm.matrix); ma.setMatrixAt(i, _m4);
+      _elb.makeRotationX(-A[2]).premultiply(_elbUp).multiply(_elbDown); _m4.multiply(_elb); mf.setMatrixAt(i, _m4);
+      if (sx > 0) bcProp(s, _m4, sn, filming || s.signing || (DUSK && snackAmt(t, s.snackPh, 20, 6) > 0), t);
+    }
+  }
+  for (const m of Object.values(M)) m.instanceMatrix.needsUpdate = true;
+}
+// the thing in the right hand (`fore` = the forearm's matrix; the hand ~0.57 down it)
+function bcProp(s, fore, sn, filming, t) {
+  const M = BC.m, i = s.i, pr = s.prop;
+  if (!pr) return;
+  _hand.set(0, -0.57, 0.02).applyMatrix4(fore);
+  const put = (m, rx = 0, ry = s.yaw, dy = 0) => { _pe.set(rx, ry, 0, 'YXZ'); _pq.setFromEuler(_pe); _pm.compose(_v3b.copy(_hand).setY(_hand.y + dy), _pq, _ps.setScalar(s.scale)); M[m].setMatrixAt(i, _pm); };
+  if (pr === 'drink') put('cup', -1.1 * sn, s.yaw, -0.05);
+  else if (pr === 'icecream') { put('cone', -0.6 * sn, s.yaw, -0.03); put('scoop', -0.6 * sn, s.yaw, -0.03); }
+  else if (pr === 'fan') put('fan', 0, s.yaw + Math.PI / 2 + Math.sin(t * 8 + s.ph) * 0.4, 0);
+  else if (pr === 'parasol') put('parasol', 0, s.yaw, -0.05);
+  else if (pr === 'phone') { put('phone', filming ? 0 : -1.4); M.screen.setMatrixAt(i, filming ? _pm : _zero); }
+}
 function mergeGeos(list) {
   // minimal merge (positions, normals, uvs) so we don't need another library
   const out = new THREE.BufferGeometry(), pos = [], nor = [], uv = [], idx = [];
@@ -2309,6 +2597,7 @@ function dressArena() {
   const t = TOUR.live && (TOUR.live.season ? SEASON.t : TOUR.t);
   drawLed(t ? { title: TOUR.live.title || tourTitle(t), stage: TOUR.live.nx.label, flags: [teams[0].kitFlag, teams[1].kitFlag], names: [teamName(0), teamName(1)] } : null);
   drawSigns(t ? [teams[0].kitFlag, teams[1].kitFlag] : null);
+  try { BC.dress(); } catch {} // the beach fans in the teams' colours
   try { venue.drawCube(home.score, away.score, `Set ${setNo}`); } catch {} // (not yet at load: the teams' scores come later)
 }
 // a lathe from [radius, y] pairs listed bottom to top
@@ -11269,7 +11558,8 @@ function crowdCheer(level = 1) {
   const t = actx.currentTime + 0.15;
   const take = pickTake('cheer1', 'cheer2', 'cheer3', 'cheer4');
   if (take) { // a real crowd; a really big point gets a second take on top a moment later
-    const dst = outAt(null, 0.2, 'crowd');
+    const dst = outAt(null, BEACH ? 0.05 : 0.2, 'crowd'); // (on the sand: out in the open, hardly any room)
+    if (BEACH) { const cl = Math.round(14 * level); for (let i = 0; i < cl; i++) burst(dst, t + 0.15 + Math.pow(Math.random(), 1.5) * 2.4, { f: rand(1300, 2800), q: 1.2, peak: rand(0.02, 0.05) * level, a: 0.001, d: rand(0.008, 0.018) }); }
     playSnd(take, dst, t, { rate: rand(0.97, 1.03), gain: 0.25 * level });
     if (level > 1.1) { const t2 = pickTake('cheer1', 'cheer2', 'cheer3', 'cheer4'); if (t2) playSnd(t2, dst, t + 0.35, { rate: rand(0.97, 1.03), gain: 0.14 * level }); }
     return;
@@ -11298,7 +11588,13 @@ function crowdPoint(winner, reason) {
   if (!BEACH && !TUT.on) crowdFlashes(big ? 9 : winner === 0 ? 3 : 1); // the cameras go off
   if (!audible()) return;
   const epic = clamp((highlight.crossings - 5) * 0.07, 0, 0.3); // a long rally: the whole building, both ends, louder the longer it went
-  if (winner === 0) crowdCheer((big ? 1.15 : 0.85) + epic);
+  if (BEACH) { // the beach: both pairs have fans; theirs get up, a single voice or two after the cheer (BC)
+    try { bcPoint(winner, big); } catch {}
+    if (winner === 0) crowdCheer((big ? 1.15 : 0.85) + epic);
+    else { if (!fanSay('aww', big ? 0.9 : 0.7)) crowdVoice('aww', big ? 0.8 : 0.6); crowdCheer(epic ? 0.7 + epic : 0.45); }
+    if (Math.random() < 0.55) fanSay(winner === 0 ? (big ? 'nice' : 'yes') : (Math.random() < 0.5 ? 'come' : 'go'), 0.9, null, 0.7 + Math.random() * 0.8);
+    if (big && Math.random() < 0.4) fanSay('yes', 0.8, null, 1.5 + Math.random() * 0.6);
+  } else if (winner === 0) crowdCheer((big ? 1.15 : 0.85) + epic);
   else { crowdVoice(['net', 'antenna', 'out'].includes(reason) ? 'aww' : 'aww', big ? 0.8 : 0.6); crowdCheer(epic ? 0.7 + epic : 0.3); }
   // the chants (CHANT): after the cheer has had its moment
   const tg = curTarget(), late = Math.max(home.score, away.score) >= tg - 7;
@@ -11358,7 +11654,9 @@ function rallyClaps(on) {
 // a gasp at a big play (rate-limited so a scramble doesn't stack them up)
 function crowdReact(kind, level) {
   if (!audible() || now - lastOoh < 1.1) return;
-  lastOoh = now; crowdVoice(kind, level); crowdEx = Math.min(1, crowdEx + 0.2);
+  lastOoh = now; crowdEx = Math.min(1, crowdEx + 0.2);
+  if (BEACH && fanSay(kind === 'aww' ? 'aww' : 'ooh', level)) { if (kind === 'oohaah' && Math.random() < 0.5) fanSay('dig', 0.8, null, 0.9); return; } // the bleachers, out in the open
+  crowdVoice(kind, level);
 }
 // ---- the beach DJ: a synthesised tropical-house track through the booth's speakers. Like a real beach event, the
 // music plays between rallies and drops away when the ball is served; it ducks under the DJ's voice too.
@@ -11551,7 +11849,7 @@ const VOX_VER = '3';
 const DJ_PA_GAIN = 0.57; // the loudspeaker chain's level, matched to the dry DJ
 let VOX_SLAP = null, DJ_PA = null, voxBusy = 0, voxGen = 0, voxSrcs = [];
 function loadVoices() {
-  for (const v of ['pa', 'dj', 'pbp', 'col', 'crowd']) {
+  for (const v of ['pa', 'dj', 'pbp', 'col', 'crowd', 'fans']) {
     if (VOX[v]) continue;
     Promise.all([fetch(`sounds/voice-${v}.json?v=${VOX_VER}`).then((r) => (r.ok ? r.json() : Promise.reject(new Error(v)))),
       fetch(`sounds/voice-${v}.mp4?v=${VOX_VER}`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(v))))
@@ -12838,6 +13136,7 @@ function updateVisuals(dt) {
   shake = Math.max(0, shake - dt * 1.8);
   cheer = Math.max(0.12, cheer - dt * 0.45);
   if (state === 'rally' && highlight.crossings >= 4) cheer = Math.max(cheer, Math.min(0.95, 0.3 + 0.08 * (highlight.crossings - 4))); // the stands rise through a long rally
+  if (BEACH && BC.on) { bcBallStep(performance.now() / 1000, dt); if ((crowdTick++ % gfx.crowdEvery) === 0) bcTick(performance.now() / 1000, cheer); }
   if (!BEACH && !TUT.on && (crowdTick++ % gfx.crowdEvery) === 0) updateCrowd(performance.now() / 1000, cheer); // 30 times a second is plenty for a crowd (15 on low)
 }
 
@@ -12940,7 +13239,7 @@ function frame(t) {
     now += rdt;
   }
   audioTick(rdt);
-  if (state !== 'replay') updateVisuals(rdt); else { if (!BEACH && (crowdTick++ % gfx.crowdEvery) === 0) updateCrowd(performance.now() / 1000, cheer); updateNet(); updateBench(); marker.visible = timingRing.visible = selRing.visible = chevron.visible = false; aimDot.material.opacity = 0; tags.forEach((t) => { t.visible = false; }); }
+  if (state !== 'replay') updateVisuals(rdt); else { if (BEACH && BC.on && (crowdTick++ % gfx.crowdEvery) === 0) bcTick(performance.now() / 1000, cheer); if (!BEACH && (crowdTick++ % gfx.crowdEvery) === 0) updateCrowd(performance.now() / 1000, cheer); updateNet(); updateBench(); marker.visible = timingRing.visible = selRing.visible = chevron.visible = false; aimDot.material.opacity = 0; tags.forEach((t) => { t.visible = false; }); }
   updateBallMark();
   if (state === 'replay' && replay) replayCamera(); else updateCamera(rdt);
   gradePass.uniforms.uTime.value = (t % 1000) / 1000;
@@ -13939,22 +14238,33 @@ freezeStatics();
     }
   };
   bleacher('x', -1, 10.5, 22, 7); bleacher('x', 1, 10.5, 22, 7); bleacher('z', -1, 14.5, 18, 6);
-  const SUMMER = [0xffffff, 0xf2c14e, 0xff6b6b, 0x4ecdc4, 0x1a535c, 0xff9f1c, 0x2ec4b6, 0xe71d36, 0x6a4c93, 0xf7fff7, 0x8ac926, 0x1982c4];
-  const bodyI = new THREE.InstancedMesh(spectatorBody(), new THREE.MeshStandardMaterial({ roughness: 0.85 }), fans.length);
-  const legsI = new THREE.InstancedMesh(spectatorLegs(), new THREE.MeshStandardMaterial({ roughness: 0.9 }), fans.length);
-  const headI = new THREE.InstancedMesh(headGeo, new THREE.MeshStandardMaterial({ roughness: 0.6, map: faceTex }), fans.length);
-  const capI = new THREE.InstancedMesh(capGeo, new THREE.MeshStandardMaterial({ roughness: 0.8, side: THREE.DoubleSide }), fans.length);
-  const d = new THREE.Object3D(), col = new THREE.Color();
-  fans.forEach((f, i) => {
-    d.position.copy(f.p); d.rotation.set(0, f.yaw + gauss() * 0.15, 0); d.scale.setScalar(0.92 + Math.random() * 0.16); d.updateMatrix();
-    for (const im of [bodyI, legsI, headI]) im.setMatrixAt(i, d.matrix);
-    capI.setMatrixAt(i, Math.random() < 0.45 ? d.matrix : new THREE.Matrix4().makeScale(0, 0, 0));
-    bodyI.setColorAt(i, col.setHex(SUMMER[(Math.random() * SUMMER.length) | 0]).multiplyScalar(0.75));
-    legsI.setColorAt(i, col.setHex(Math.random() < 0.5 ? 0x2b4a6f : Math.random() < 0.5 ? 0xd9c7a3 : 0x1c1d22).multiplyScalar(0.7));
-    headI.setColorAt(i, col.setHex(SKINS[(Math.random() * SKINS.length) | 0]).multiplyScalar(0.68));
-    capI.setColorAt(i, col.setHex(SUMMER[(Math.random() * SUMMER.length) | 0]).multiplyScalar(0.7));
-  });
-  for (const im of [bodyI, legsI, headI, capI]) { im.castShadow = false; B.add(im); }
+  // the people round the sand (BC): along the far fence (kids at its end), at the near corners, three autograph
+  // hunters at the far corner by the players' umbrellas, and walkers on the boardwalk
+  const standers = [];
+  for (let x = -8.6; x < 3.2; x += 0.6 + Math.random() * 0.45) standers.push({ p: new V3(x, 0, -13.75 - Math.random() * 0.25), yaw: 0 });
+  for (let k = 0; k < 4; k++) standers.push({ p: new V3(5.2 + k * 0.5, 0, -13.7), yaw: 0, kid: true });
+  for (const sx of [-1, 1]) for (let k = 0; k < 5; k++) { const p = new V3(sx * (9.7 + Math.random() * 1.3), 0, 11.4 + Math.random() * 1.6); standers.push({ p, yaw: Math.atan2(-p.x, -p.z) }); }
+  for (let k = 0; k < 3; k++) standers.push({ p: new V3(7.6 + k * 0.55, 0, -13.75), yaw: 0, auto: true, autoIdx: k * 1 + (k > 1 ? 1 : 0) });
+  for (let k = 0; k < 16; k++) standers.push({ p: new V3((Math.random() - 0.5) * 140, 0.61, 31 + (Math.random() - 0.5) * 2.2), yaw: 0, walk: (Math.random() < 0.5 ? -1 : 1) * (1.1 + Math.random() * 0.5) });
+  bcBuild(B, fans, standers);
+  { // sunbathers on towels up on the dunes (still; far away)
+    const spots = [[-18, 39, 1.82], [-16.5, 38.6, 1.8], [24, 40, 1.96], [25.6, 40.4, 1.92], [2, 43, 3.1], [3.8, 42.4, 3.05], [-40, 42, 2.8], [44, 42, 2.66], [45.5, 41.6, 2.6]];
+    const lie = (g) => g.rotateX(-Math.PI / 2).translate(0, 0.12, 0.6); // on their back, head toward -z
+    const towel = new THREE.InstancedMesh(new THREE.BoxGeometry(0.8, 0.02, 1.9), new THREE.MeshStandardMaterial({ roughness: 1 }), spots.length);
+    const body = new THREE.InstancedMesh(lie(spectatorBody()), new THREE.MeshStandardMaterial({ roughness: 0.8 }), spots.length);
+    const head = new THREE.InstancedMesh(lie(headGeo.clone()), new THREE.MeshStandardMaterial({ roughness: 0.6, map: faceTex }), spots.length);
+    const legs = new THREE.InstancedMesh((() => { const l = new THREE.CapsuleGeometry(0.07, 0.75, 1, 4); l.rotateX(Math.PI / 2); return mergeGeos([l.clone().translate(-0.09, 0.1, 0.48), l.clone().translate(0.09, 0.1, 0.48)]); })(), new THREE.MeshStandardMaterial({ roughness: 0.6 }), spots.length);
+    const o = new THREE.Object3D(), cl = new THREE.Color();
+    spots.forEach(([x, z, y], i) => {
+      o.position.set(x, y - 0.05, z); o.rotation.set(0, Math.random() * 6.28, 0); o.updateMatrix();
+      for (const m of [towel, body, head, legs]) m.setMatrixAt(i, o.matrix);
+      towel.setColorAt(i, cl.setHex(BC_SUMMER[(Math.random() * BC_SUMMER.length) | 0]).multiplyScalar(0.85));
+      const sk = BC_SKINS[(Math.random() * BC_SKINS.length) | 0];
+      body.setColorAt(i, cl.setHex(Math.random() < 0.5 ? sk : BC_SUMMER[(Math.random() * BC_SUMMER.length) | 0]).multiplyScalar(0.75));
+      head.setColorAt(i, cl.setHex(sk).multiplyScalar(0.7)); legs.setColorAt(i, cl.setHex(sk).multiplyScalar(0.7));
+    });
+    for (const m of [towel, body, head, legs]) { m.castShadow = false; B.add(m); }
+  }
   // sponsor banners on a low fence round the sand, and a shade umbrella with chairs for each team
   const bannerTex = ledTex.clone(); bannerTex.needsUpdate = true; bannerTex.repeat.set(0.5, 1);
   const bannerMat = new THREE.MeshStandardMaterial({ map: bannerTex, roughness: 0.8 });
