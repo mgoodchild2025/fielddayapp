@@ -21,11 +21,11 @@ export function cleanLook(v: unknown): Record<string, unknown> | null {
   return JSON.stringify(keep).length <= LOOK_MAX_BYTES ? keep : null
 }
 
-type CleanTeam = { name: string; kit: string; country: string | null; city?: string; logo?: string; players: ({ name: string; num: number } | null)[] }
+type CleanTeam = { name: string; kit: string; country: string | null; city?: string; logo?: string; players: ({ name: string; num: number; sex?: 'F' | 'M' } | null)[] }
 function cleanOneTeam(t: unknown): CleanTeam | null {
   if (!isObj(t)) return null
   const players = Array.isArray(t.players)
-    ? t.players.slice(0, 6).map((p) => (isObj(p) ? { name: str(p.name, 14), num: int(p.num, 0, 99) } : null))
+    ? t.players.slice(0, 6).map((p) => (isObj(p) ? { name: str(p.name, 14), num: int(p.num, 0, 99), ...(p.sex === 'F' || p.sex === 'M' ? { sex: p.sex as 'F' | 'M' } : {}) } : null)) // sex: set on the Teams screen, else unset
     : []
   const out: CleanTeam = { name: str(t.name, 16), kit: str(t.kit, 24), country: typeof t.country === 'string' ? str(t.country, 24) : null, players }
   if (isUuid(t.logo)) out.logo = t.logo // a Fieldday team's logo, by team id

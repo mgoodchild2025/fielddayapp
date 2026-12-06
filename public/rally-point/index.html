@@ -459,7 +459,12 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
 .kits button[aria-pressed="true"] { border-color: var(--fg); background: rgba(255,255,255,.16); box-shadow: inset 0 0 0 1px var(--fg); }
 .shirt { width: 34px; height: 32px; clip-path: polygon(24% 0, 38% 0, 50% 10%, 62% 0, 76% 0, 100% 20%, 88% 38%, 78% 32%, 78% 100%, 22% 100%, 22% 32%, 12% 38%, 0 20%); }
 .roster { display: flex; flex-direction: column; gap: 6px; }
-.prow { display: grid; grid-template-columns: 58px 1fr 96px; gap: 6px; align-items: center; }
+.prow { display: grid; grid-template-columns: 52px minmax(0, 1fr) 44px 112px; gap: 6px; align-items: center; }
+.prow .pos.wide { grid-column: span 2; }
+.prow .sexb { padding: 0; font-family: var(--display); font-weight: 700; font-size: 15px; cursor: pointer; }
+.prow .sexb.auto { color: var(--muted, #8a93a6); border-style: dashed; font-weight: 500; }
+.prow .possel { width: 100%; padding: 0 6px; font-size: 13px; font-family: inherit; }
+.prow .possel option { color: #111; }
 .prow .num { text-align: center; padding: 0 4px; }
 .pos { font-family: var(--display); font-size: 14px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--fg); line-height: 1.15; }
 .pos small { display: block; font-size: 11px; letter-spacing: .1em; color: var(--home); }
@@ -745,7 +750,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
     <div class="opt"><label for="teamCityIn">Home town</label><input id="teamCityIn" class="tin" maxlength="16" autocomplete="off" spellcheck="false" placeholder="e.g. Toronto" aria-describedby="teamCityHint"><span class="hint" id="teamCityHint">The announcer says it first: “Toronto Pancakes”. A team named after a country is “Team Canada”.</span></div>
     <div class="opt"><span class="lbl" id="ctryLbl">Country</span><div class="chips ico-row" id="ctryGrid" role="group" aria-labelledby="ctryLbl"></div></div>
     <div class="opt"><span class="lbl" id="kitLbl">Jersey</span><div class="kits" id="kitGrid" role="group" aria-labelledby="kitLbl"></div></div>
-    <div class="opt"><span class="lbl">Players · number, name and position</span><p class="net-status" id="rosterYou" hidden></p><div class="roster" id="rosterRows"></div></div>
+    <div class="opt"><span class="lbl">Players · number, name, W/M and position</span><p class="net-status" id="rosterYou" hidden></p><div class="roster" id="rosterRows"></div></div>
     <div class="actions"><button class="play" id="teamsDone" type="button">Done</button><button class="ghost" id="teamsSave" type="button">Save this team</button><button class="ghost" id="teamsReset" type="button">Reset team</button></div>
   </div>
 </div>
@@ -2191,7 +2196,9 @@ const L_THIGH = 0.44, L_SHIN = 0.43, HIP_DROP = 0.04, FOOT = 0.0875;
 const std = (color, roughness) => new THREE.MeshStandardMaterial({ color, roughness });
 // coed rotation order alternates: OPP M, MB F, OH M, OH F, MB M, setter F
 const MIXED = ['M', 'F', 'M', 'F', 'M', 'F', 'F', 'M', 'F', 'M', 'F', 'F']; // starters, the bench, then the libero
-const genderOf = (i) => (settings.squad === 'men' ? 'M' : settings.squad === 'women' ? 'F' : MIXED[i]);
+// a player's gender: what the Teams screen set for that place (teamSet(team).players[i].sex), else Match → Players
+const genderOf = (i, team) => { const s = team != null ? teamSet(team)?.players?.[i]?.sex : null;
+  return s === 'F' || s === 'M' ? s : settings.squad === 'men' ? 'M' : settings.squad === 'women' ? 'F' : MIXED[i]; };
 // Ellie: your team's number 4 (the woman in your beach pair), fair-skinned with dark brown hair; her first name on her back
 // ---- your own player (the Locker room): one player on your team, shaped by you and saved on this device. ME is null
 // until the Locker room is first saved; slot is the roster place they take indoors, beachSlot the one on the sand.
@@ -2510,8 +2517,8 @@ const meSlot = (me = ME) => (BEACH ? me.beachSlot : me.slot);
 // whose Locker room player stands in a roster place: yours on your team; online, each friend's in their place (NET.looks)
 const lookOf = (team, i) => (NET.looks ? NET.looks[team.idx]?.[i] || null : team.idx === 0 && ME && ME.on && i === meSlot(ME) ? ME : null);
 const isMe = (team, i) => !!lookOf(team, i);
-const sexOf = (team, i) => lookOf(team, i)?.sex || genderOf(i);
-const isEllie = (team, i) => team.idx === 0 && i === 1 && genderOf(i) === 'F' && !isMe(team, i);
+const sexOf = (team, i) => lookOf(team, i)?.sex || genderOf(i, team);
+const isEllie = (team, i) => team.idx === 0 && i === 1 && genderOf(i, team) === 'F' && !isMe(team, i);
 const ELLIE_HAIR = 0x2a1a10;
 // ---- team set-up (the Teams screen): team names, uniforms, player names and numbers, saved on this device
 // j = jersey, s = shorts, t = trim (null: no piping, the shorts colour edges the kit)
@@ -2623,7 +2630,7 @@ const TORSO_SCALE = { M: [1.24, 1, 0.62], F: [1.12, 1, 0.68] };
 const shell = (prof, from, to, k) => lathe(prof.filter(([, y]) => y >= from && y <= to).map(([r, y]) => [r * k, y]));
 
 function makePlayer(team, i) {
-  const sex = genderOf(i), M = sex === 'M';
+  const sex = genderOf(i, team), M = sex === 'M';
   const skinHex = SKINS[(i * 3 + team.idx * 2) % SKINS.length];
   const hairHex = HAIRS[(i * 5 + team.idx * 2 + (M ? 0 : 3)) % HAIRS.length];
   const style = (M ? MALE_HAIR : FEMALE_HAIR)[(i + team.idx * 2) % 6];
@@ -3471,7 +3478,7 @@ function playerGear(team, i) {
     // piercings: bit 1 earrings (studs or hoops), bit 2 a nose stud
     pierce: [1, 0, 0, 2, 0, 0, 3, 0, 0, 1, 0, 0][(i * 7 + team.idx * 5) % 12],
     // some of the women: a navel piercing (seen on the sand, under the jersey indoors)
-    belly: genderOf(i) === 'F' && [1, 0, 1, 0, 0, 1, 0, 1][(i * 3 + team.idx * 5) % 8] === 1,
+    belly: genderOf(i, team) === 'F' && [1, 0, 1, 0, 0, 1, 0, 1][(i * 3 + team.idx * 5) % 8] === 1,
   };
 }
 // piercings, on the Head bone (placed from the model's eyes in the bind pose): bit 1 earrings, bit 2 a nose stud
@@ -3530,7 +3537,7 @@ function addBellyPiercing(inner, bones, lm, k) {
   return g;
 }
 function makeModelPlayer(team, i, me = lookOf(team, i)) {
-  const sex = me ? me.sex : genderOf(i), tpl = MODELS[sex], M = sex === 'M';
+  const sex = me ? me.sex : genderOf(i, team), tpl = MODELS[sex], M = sex === 'M';
   const inner = SkeletonUtils.clone(tpl.scene);
   const g = new THREE.Group(); g.add(inner);
   const bones = {};
@@ -6035,6 +6042,7 @@ function spotPos(team, k, phase) { const [x, d] = SPOTS[phase][k]; return new V3
 const ROLES = ['OPP', 'MB', 'OH', 'OH', 'MB', 'S'];          // by player index; spot = player index at the start
 const ROLE_NAMES = { S: 'Setter', OPP: 'Opposite', OH: 'Outside', MB: 'Middle', BLK: 'Blocker', DEF: 'Defender' };
 // a roster slot's position on either court (the first two are the beach pair: a blocker and a defender)
+const POS_LABELS = ['Opposite', 'Middle 1', 'Outside 1', 'Outside 2', 'Middle 2', 'Setter']; // the six indoor places, told apart (ROLES order)
 const posName = (i, beach) => ROLE_NAMES[beach ? (i === 0 ? 'BLK' : 'DEF') : ROLES[i]];
 const SPOT_TO_POS = { 0: 4, 1: 3, 2: 2, 3: 5, 4: 6, 5: 1 };
 // beach 2v2: a blocker and a defender; whoever didn't take the first touch sets, the passer hits
@@ -10558,7 +10566,7 @@ const cleanName = (v) => v.toUpperCase().replace(/[^\p{L}\p{N} '.-]/gu, '').slic
 const defaultsFor = (t) => ({ name: DEFAULT_TEAM[t].name, kit: DEFAULT_TEAM[t].kit, country: null, city: '',
   players: teams[t].roster.map((pl, i) => ({ name: isEllie(teams[t], i) ? 'ELLIE' : NAMES[t][i], num: NUMBERS[t][i] })) });
 function openTeams() {
-  teamDraft = [0, 1].map((t) => ({ name: teamName(t), city: cityOf(t), kit: kitOf(t).id, country: countryOf(t), logo: logoOf(t), players: teams[t].roster.map((pl, i) => ({ name: rosterName(teams[t], i), num: rosterNum(teams[t], i) })) }));
+  teamDraft = [0, 1].map((t) => ({ name: teamName(t), city: cityOf(t), kit: kitOf(t).id, country: countryOf(t), logo: logoOf(t), players: teams[t].roster.map((pl, i) => ({ name: rosterName(teams[t], i), num: rosterNum(teams[t], i), sex: setSex(teamSet(t)?.players?.[i]?.sex) })) }));
   teamTab = 0; $('#menu').hidden = true; $('#teamsMenu').hidden = false; renderTeams(); renderTeamLoad(); loadFdTeams(); $('#teamTabs button').focus();
 }
 function renderTeams() {
@@ -10607,7 +10615,7 @@ function renderTeams() {
       const num = Object.assign(document.createElement('span'), { className: 'tin num you-v', textContent: Number.isInteger(me.num) ? me.num : p.num });
       const nm = Object.assign(document.createElement('span'), { className: 'tin you-v', textContent: me.name || p.name });
       const tag = document.createElement('span'); tag.className = 'pos'; tag.append(Object.assign(document.createElement('b'), { className: 'you-b', textContent: 'YOU' }), ' ', posName(i, BEACH));
-      row.append(num, nm, tag); rows.append(row); return;
+      tag.classList.add('wide'); row.append(num, nm, tag); rows.append(row); return;
     }
     const num = document.createElement('input'); num.className = 'tin num'; num.inputMode = 'numeric'; num.maxLength = 2; num.value = p.num;
     num.setAttribute('aria-label', `Player ${i + 1} number`); num.autocomplete = 'off';
@@ -10615,18 +10623,35 @@ function renderTeams() {
     const nm = document.createElement('input'); nm.className = 'tin'; nm.maxLength = 12; nm.value = p.name; nm.spellcheck = false; nm.autocomplete = 'off';
     nm.setAttribute('aria-label', `Player ${i + 1} name`);
     nm.addEventListener('input', () => { const v = cleanName(nm.value); if (v !== nm.value) nm.value = v; p.name = v; });
-    const tag = document.createElement('span'); tag.className = 'pos'; tag.textContent = posName(i, false); // indoors; and on the sand for the beach pair
-    if (i < 2) { const b = document.createElement('small'); b.textContent = `Beach: ${posName(i, true)}`; tag.append(b); }
-    row.append(num, nm, tag); rows.append(row);
+    // gender: W / M, or Auto (faded: what Match → Players gives this place); a tap goes Auto → W → M → Auto
+    const sx = document.createElement('button'); sx.type = 'button'; sx.className = 'tin sexb';
+    const showSex = () => { const set = setSex(p.sex), eff = set || (settings.squad === 'men' ? 'M' : settings.squad === 'women' ? 'F' : MIXED[i]);
+      sx.textContent = eff === 'F' ? 'W' : 'M'; sx.classList.toggle('auto', !set);
+      const words = { F: 'woman', M: 'man' }; sx.title = set ? `Plays as a ${words[set]} (tap to change)` : `Auto: a ${words[eff]}, from Match → Players (tap to set)`;
+      sx.setAttribute('aria-label', `Player ${i + 1}: ${set ? words[set] : 'auto, ' + words[eff]}`); };
+    sx.addEventListener('click', () => { p.sex = !setSex(p.sex) ? 'F' : p.sex === 'F' ? 'M' : null; showSex(); });
+    showSex();
+    // position = the place on the team: picking another place swaps this player with whoever is in it
+    const tag = document.createElement('span'); tag.className = 'pos';
+    const sel = document.createElement('select'); sel.className = 'tin possel'; sel.setAttribute('aria-label', `Player ${i + 1} position`);
+    const mine = me ? (BEACH ? me.beachSlot : me.slot) : -1;
+    POS_LABELS.forEach((lb, j) => { if (j === mine) return; const o = document.createElement('option'); o.value = j; o.textContent = lb; o.selected = j === i; sel.append(o); });
+    sel.addEventListener('change', () => { const j = +sel.value; if (j === i) return;
+      for (const k of [i, j]) { const q = d.players[k]; if (!setSex(q.sex)) q.sex = settings.squad === 'men' ? 'M' : settings.squad === 'women' ? 'F' : MIXED[k]; } // a player keeps their gender when they move
+      [d.players[i], d.players[j]] = [d.players[j], d.players[i]]; renderTeams(); rows.children[j]?.querySelector('select')?.focus(); });
+    tag.append(sel);
+    if (i < 2) { const b = document.createElement('small'); b.textContent = `Beach: ${posName(i, true)}`; tag.append(b); } // the beach pair are the first two places
+    row.append(num, nm, sx, tag); rows.append(row);
   });
 }
 // ---- saved teams (up to 8, kept with the Teams screen: on this device and on your Fieldday account) and the Fieldday
 // teams you play on (GET /api/rally-point/teams: teammates as "Sam L." with their card numbers), loaded into either side
 const SAVED_MAX = 8;
+const setSex = (v) => (v === 'F' || v === 'M' ? v : null); // a player's gender on the Teams screen: 'F', 'M' or unset (follows Match → Players)
 const savedTeams = () => (Array.isArray(TEAMSET?.saved) ? TEAMSET.saved : []);
 let FD_TEAMS = null, fdLoading = false; // null: not asked yet this visit
 const draftTeam = (d, t) => ({ name: d.name.trim() || DEFAULT_TEAM[t].name, kit: d.kit, country: d.country || null, ...(cleanCity(d.city).trim() ? { city: cleanCity(d.city).trim() } : {}), ...(isTeamId(d.logo) ? { logo: d.logo } : {}),
-  players: d.players.map((p, i) => ({ name: p.name.trim() || defaultsFor(t).players[i].name, num: Number.isInteger(p.num) ? p.num : NUMBERS[t][i] })) });
+  players: d.players.map((p, i) => ({ name: p.name.trim() || defaultsFor(t).players[i].name, num: Number.isInteger(p.num) ? p.num : NUMBERS[t][i], ...(setSex(p.sex) ? { sex: p.sex } : {}) })) });
 function nearestKit(hex) { // a Fieldday team colour → the closest jersey you can wear
   const n = parseInt(String(hex).slice(1), 16); if (!Number.isFinite(n)) return null;
   const rgb = (c) => [(c >> 16) & 255, (c >> 8) & 255, c & 255], [r, g, b] = rgb(n);
@@ -14696,7 +14721,7 @@ function cleanTeam(t, side = 1) { // what a friend sends is data: names through 
   const kit = KITS.some((k) => k.id === t?.kit) ? t.kit : DEFAULT_TEAM[side].kit;
   const name = String(t?.name || '').toUpperCase().replace(/[^\p{L}\p{N} '.&-]/gu, '').slice(0, 14) || 'FRIENDS';
   const players = Array.from({ length: 6 }, (_, i) => { const p = t?.players?.[i] || {};
-    return { name: cleanName(String(p.name || '')) || NAMES[side][i], num: cleanNum(p.num, NUMBERS[side][i]) }; });
+    return { name: cleanName(String(p.name || '')) || NAMES[side][i], num: cleanNum(p.num, NUMBERS[side][i]), ...(p.sex === 'F' || p.sex === 'M' ? { sex: p.sex } : {}) }; });
   const city = cleanCity(t?.city).trim();
   return { name, kit, country: FLAGS[t?.country] && COUNTRIES.some(([id]) => id === t.country) ? t.country : null, ...(city ? { city } : {}), ...(isTeamId(t?.logo) ? { logo: t.logo } : {}), players };
 }
