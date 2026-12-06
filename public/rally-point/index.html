@@ -16410,17 +16410,24 @@ applyCourt();
     if (dismissed || !touch) return; // phones and tablets: a desktop gets the Settings button
     card.hidden = false; card.dataset.mode = mode;
     if (mode === 'fd') { sub.textContent = "You're in the Fieldday app. Open the game in your browser to give it its own icon."; go.textContent = 'How'; }
-    else if (mode === 'ios') { go.textContent = 'How'; }
+    else if (mode === 'ios' || mode === 'steps') { go.textContent = 'How'; }
+    else if (mode === 'prompt') { go.textContent = 'Install'; }
   };
   const stepsHtml = (mode) => mode === 'fd'
     ? `<ol><li>Tap <b>Open in browser</b> below${iOS ? ' (or copy the link and paste it into Safari)' : ' (or copy the link into Chrome)'}.</li>
        <li>${iOS ? `In Safari, tap <b>Share</b> ${SHARE} (or <b>•••</b> then Share), then <b>Add to Home Screen</b>.` : 'If it opens inside the app, tap <b>⋮</b> → <b>Open in Chrome</b>. Then tap <b>Install</b> on the game\'s home screen.'}</li></ol>
        <div class="ic-links"><a href="${location.origin}/rally-point" target="_blank" rel="noopener">Open in browser</a><button type="button" id="icCopy">Copy link</button></div>`
-    : `<ol><li>In Safari, tap <b>Share</b> ${SHARE} (on newer iPhones and iPads, tap <b>•••</b> first).</li>
-       <li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>. KABOOM opens full screen from its new icon.</li></ol>`;
+    : mode === 'steps' ? `<ol><li>Opened inside another app (like the Fieldday app)? Tap <b>⋮</b> → <b>Open in Chrome</b> first.</li>
+       <li>In Chrome, tap <b>⋮</b> (top right), then <b>Install app</b> or <b>Add to Home screen</b>.</li><li>Tap <b>Install</b>. KABOOM opens full screen from its new icon.</li></ol>`
+    : `<ol><li>Opened inside another app (like the Fieldday app)? Tap the <b>Safari</b> compass icon to open it in Safari first.</li>
+       <li>In Safari, tap <b>Share</b> ${SHARE} (on newer iPhones and iPads, tap <b>•••</b> first).</li>
+       <li>Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol>`;
   if (document.querySelector('link[rel="manifest"]') && !installed) {
-    addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; btn.hidden = false; if (!inFd) showCard('prompt'); });
+    addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; btn.hidden = false; if (!inFd) { steps.hidden = true; showCard('prompt'); } });
     if (inFd) showCard('fd'); else if (iOS) { btn.hidden = false; showCard('ios'); }
+    // no one-tap prompt (a link that opened in a mini browser over another app — a Chrome custom tab, an in-app
+    // browser — or a browser without one): the card shows the steps instead of waiting for it
+    else setTimeout(() => { if (!deferred && card.hidden) showCard('steps'); }, 1500);
     const install = async () => {
       if (deferred) { deferred.prompt(); const r = await deferred.userChoice.catch(() => null); deferred = null; if (r?.outcome === 'accepted') { btn.hidden = true; card.hidden = true; } return true; }
       return false;
