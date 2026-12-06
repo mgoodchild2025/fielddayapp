@@ -16070,7 +16070,7 @@ async function acctLoad() {
   let a;
   try { const r = await fetch('/api/rally-point/me', { cache: 'no-store', credentials: 'same-origin' }); if (!r.ok) return; a = await r.json(); } catch { return; }
   ACCT = a && a.signedIn ? { signedIn: true, name: String(a.name || 'Player').slice(0, 40), record: a.record || {}, unconfirmed: a.unconfirmed | 0,
-    num: Number.isInteger(a.num) && a.num >= 0 && a.num <= 99 ? a.num : null, medals: cleanRealMedals(a.medals) } : { signedIn: false, mfaPending: a?.mfaPending === true, why: a?.why === 'ended' ? 'ended' : 'none', ref: typeof a?.ref === 'string' ? a.ref.replace(/[^\w-]/g, '').slice(0, 48) : '' };
+    num: Number.isInteger(a.num) && a.num >= 0 && a.num <= 99 ? a.num : null, medals: cleanRealMedals(a.medals) } : { signedIn: false, mfaPending: a?.mfaPending === true, why: a?.why === 'ended' ? 'ended' : 'none', ref: (typeof a?.ref === 'string' ? a.ref.replace(/[^\w-]/g, '').slice(0, 48) : '') + (Array.isArray(a?.names) && a.names.length ? ' ' + a.names.slice(0, 6).map((n) => String(n).replace(/[^\w.-]/g, '').slice(0, 32)).join(' ') : '') };
   hangChampionBanners(bannerList());
   setMatchBall(ME?.ball | 0); // (an unlocked ball comes with the record)
   if (ACCT.signedIn && acctAdopted && demo && !TOUR.live && !NET.on && $('#teamsMenu').hidden && !LK.open) { // back to the app, at the menu
