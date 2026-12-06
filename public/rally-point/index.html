@@ -8121,18 +8121,48 @@ const FLY_EVENT = {
   'fly.x': 'Welcome to KABOOM beach volleyball!', 'tour.pool': "Welcome to the KABOOM Beach Open! It's pool play!", 'tour.semi': 'Welcome to the semi-finals of the KABOOM Beach Open!',
   'tour.final': 'This is it, the final of the KABOOM Beach Open!', 'tour.bronze': 'Welcome to the bronze medal match of the KABOOM Beach Open!',
   'league.reg': 'Welcome to KABOOM Beach League night!', 'league.semi': 'Welcome to the KABOOM Beach League semi-final!', 'league.final': 'Welcome to the KABOOM Beach League final!' };
-function flyLines() {
+function flyLines() { // [intro second, () => clip parts, () => words, cheer]
   const L = TOUR.live, st = L?.nx?.stage, key = L ? (L.season ? `league.${st === 'semi' || st === 'final' ? st : 'reg'}` : `tour.${['pool', 'semi', 'final', 'bronze'].includes(st) ? st : 'pool'}`) : 'fly.x';
-  const fin = L && st === 'final';
-  return [[0.4, key, 'Aloha, beach people! ' + FLY_EVENT[key], 1.1],
-    [3.9, fin ? 'fly.1f' : 'fly.1', fin ? 'What a crowd for the final! Thank you all for coming out!' : 'What a crowd! Thank you all for coming out to the sand today!', fin ? 1.3 : 1.15],
-    [6.9, 'fly.2', 'Make some noise!', 1.3], [8.6, 'meet', "Now, let's meet the players!", 0]];
+  const fin = L && st === 'final', crowd = fin ? 'What a crowd for the final! Thank you all for coming out!' : 'What a crowd! Thank you all for coming out to the sand today!';
+  const welcome = [0.4, () => [key], () => 'Aloha, beach people! ' + FLY_EVENT[key], 1.1], meet = [() => ['meet'], () => "Now, let's meet the players!", 0];
+  if (!L) return [welcome, // a friendly: who's playing, by name (recorded, or recorded once by the server — see voxDyn)
+    [3.3, () => ['today', voxTeam('dj', home), 'against', voxTeam('dj', away)], () => `Today, it's ${spokenName(teamName(home))} against ${spokenName(teamName(away))}!`, 1.2],
+    [6.2, () => [fin ? 'fly.1f' : 'fly.1'], () => crowd, 1.15], [8.9, ...meet]];
+  return [welcome, [3.9, () => [fin ? 'fly.1f' : 'fly.1'], () => crowd, fin ? 1.3 : 1.15], [6.9, () => ['fly.2'], () => 'Make some noise!', 1.3], [8.6, ...meet]];
 }
 const playerName = (pl) => nameOf(pl.team, pl.idx);
 const spoken = spokenName;
+// Waiting for the voices (INTRO_HOLD): the announcers' recordings start loading on the first tap — usually the one that
+// starts the match — and a name nobody recorded is fetched from the server (voxDyn). Rather than the device's voice
+// filling in, the intro holds at its start (the drone drifting slowly about the locker room, or round the venue on the
+// sand) until the voice and every name it'll say are here, for at most INTRO_HOLD.max s. introHold = when the hold
+// began (0 = not holding); holdH = how long it lasted, holdRel = when it ended (the drift eases back out from there).
+const INTRO_HOLD = { max: 8 };
+let introHold = 0, holdH = 0, holdRel = -99;
+const VOX_FAIL = {};
+function introVoicesReady(v) {
+  if (!actx || !audible()) return true; // no sound: nothing to wait for
+  if (VOX_FAIL[v]) return true;          // this voice can't load (offline, the artifact without it): the device's voice it is
+  if (!VOX[v]) return false;
+  for (const t of [home, away]) voxTeam(v, t); // asks for any name it'll need, once
+  for (const pl of v === 'pa' ? home.players : [...home.players, ...away.players]) voxName(v, nameOf(pl.team, pl.idx));
+  for (const x of VOX_DYN.values()) if (x === 'wait' || x instanceof ArrayBuffer) return false;
+  return true;
+}
+// called first thing each intro frame: true while holding (the intro's clock, and the runners' starts, move with now)
+function introHolding(v, onGo) {
+  if (!introHold) return false;
+  if (introVoicesReady(v) || now - introHold > INTRO_HOLD.max) { holdH = now - introHold; holdRel = now; introHold = 0; onGo?.(); return false; }
+  const d = now - introT0; introT0 = now;
+  for (const t of teams) for (const pl of t.players) if (pl.runOut) pl.runOut.t0 += d;
+  return true;
+}
+// the drift: seconds of drifting to show (still growing while holding), and how much of it is left after the hold
+const holdDrift = () => (introHold ? [now - introHold, 1] : [holdH, 1 - smooth01((now - holdRel) / 1.6)]);
 function startIntro() {
   updateNameSigns();
-  state = 'intro'; introT0 = now; introPhase = -1; flySaid = 0; flyNext = 0; FLY_LINES = flyLines();
+  state = 'intro'; introT0 = now; introPhase = -1; flySaid = 0; flyNext = 0; FLY_LINES = flyLines(); holdH = 0; holdRel = -99;
+  introHold = introVoicesReady('dj') ? 0 : now;
   introList = [...away.players, ...home.players];
   for (const t of teams) t.players.forEach((pl, j) => {
     pl.pos.set((j ? 1.4 : -1.4) * t.side, 0, t.side * 3.0); pl.vel.set(0, 0, 0); pl.jumpT0 = -1; pl.jumpY = 0;
@@ -8141,6 +8171,7 @@ function startIntro() {
   ball.inPlay = false; ball.pos.set(0, -2, 0); ball.dv.set(0, 0, 0);
 }
 function endIntro() {
+  introHold = 0; holdRel = -99;
   for (const t of teams) for (const pl of t.players) { pl.introYaw = null; if (pl.anim.type === 'introPose' || pl.anim.type === 'celebrate') setAnim(pl, 'idle'); }
   placeTeams(true);
   callout('Game on', 'c-gold', `First to ${MATCH[settings.match].points}`);
@@ -8162,6 +8193,7 @@ function introCam(pl, u) {
   return { tp: new V3(p.x + Math.sin(a) * r, lerp(1.6, 1.5, u), p.z + Math.cos(a) * r), tl: new V3(p.x, lerp(1.0, 1.25, u), p.z), fov: 40 };
 }
 function updateIntro() {
+  if (introHolding('dj')) return;
   const k = now - introT0, ph = k < INTRO_FLY ? -1 : Math.floor((k - INTRO_FLY) / INTRO_EACH);
   if (ph >= introList.length) { endIntro(); return; }
   if (ph !== introPhase) {
@@ -8176,8 +8208,8 @@ function updateIntro() {
     }
   }
   if (ph < 0 && flySaid < FLY_LINES.length && k >= Math.max(FLY_LINES[flySaid][0], flyNext)) { // the welcome, line by line as the drone comes down
-    const [, key, words, cheer] = FLY_LINES[flySaid++];
-    djSay(words, true, [key]); if (cheer) introCheer(cheer, 0.5);
+    const [, parts, words, cheer] = FLY_LINES[flySaid++];
+    djSay(words(), true, parts()); if (cheer) introCheer(cheer, 0.5);
     const left = actx && voxBusy > actx.currentTime ? voxBusy - actx.currentTime : 0; flyNext = k + left + 0.35; // the next waits for this one
   }
   for (const t of teams) for (const pl of t.players) pl.introYaw = t.side > 0 ? Math.PI : 0; // facing the net
@@ -8220,7 +8252,8 @@ function startIndoorIntro() {
   state = 'intro'; introT0 = now; introPhase = -1; introList = []; inCheered = inCalled = inBooed = inPyro = false; inSaid = 0;
   ball.pos.set(0, -2, 0);
   inCurve = new THREE.CatmullRomCurve3(IN_KEYS.map(([, x, y, dz]) => new V3(x, y, TUNNEL.z + dz)), false, 'centripetal');
-  tunnelDoor(0); arenaMusicStart(); noiseFlashes = 0; inSpotI = -1;
+  holdH = 0; holdRel = -99; introHold = introVoicesReady('pa') ? 0 : now;
+  tunnelDoor(0); if (!introHold) arenaMusicStart(); noiseFlashes = 0; inSpotI = -1; // (held: the music starts with the intro)
   inStarters = [...home.players];
   { // the fan's-eye seat: the top of the near end stand, a little left of centre
     let best = null; for (const st of crowdSeats) if (st.p.z > 18.5 && Math.abs(st.p.x + 2.5) < 3 && (!best || st.p.y > best.p.y + 0.05 || (Math.abs(st.p.y - best.p.y) < 0.05 && Math.abs(st.p.x + 2.5) < Math.abs(best.p.x + 2.5)))) best = st;
@@ -8267,6 +8300,7 @@ function runLook() { // the middle of the home team, for the drone's look as it 
   return c.lerp(a, 0.55 * smooth01((now - introT0 - AWAY_OUT.t0) / 1.4) * (1 - smooth01((now - introT0 - AWAY_OUT.t0 - 3.2) / 1.5)));
 }
 function endIndoorIntro() {
+  introHold = 0; holdRel = -99;
   for (const t of teams) for (const pl of t.players) if (pl.runOut) { pl.pos.copy(pl.runOut.spot); pl.yaw = pl.runOut.yaw; pl.vel.set(0, 0, 0); pl.runOut = null; }
   if (inSaid && now - introT0 < IN_INTRO.end - 0.1 && 'speechSynthesis' in window) try { speechSynthesis.cancel(); } catch {} // skipped: the PA stops too
   tunnelDoor(0); LIGHTS.on = 0; renderer.toneMappingExposure = expoBase; arenaMusicStop(); noiseBoard(false); introShowOff();
@@ -8334,6 +8368,7 @@ function paWelcome() {
     bronze: [G + 'welcome to the KABOOM Cup bronze medal match!', 'tour.bronze'] })[st] || [G + "welcome to the KABOOM Cup! It's pool play!", 'tour.pool'];
 }
 function updateIndoorIntro() {
+  if (introHolding('pa', arenaMusicStart)) return;
   const k = now - introT0;
   tunnelDoor(clamp((k - 2.4) / 0.9, 0, 1));
   if (!inCheered && k > RUN_OUT.t0 + (RUN_OUT.first - RUN_OUT.mouth) / RUN_OUT.v) { inCheered = true; cheer = 1; crowdCheer(1.3); } // the first one out: the place erupts
@@ -11960,7 +11995,7 @@ function arenaStep(i, t, s16) {
 const VOX = {}, VOX_MAP = {};
 // bump with every re-rendered sprite (and in rally-point-sw.js): a sprite's map and its audio must never come from two
 // different renders, and the sounds are cached for a day
-const VOX_VER = '6';
+const VOX_VER = '7';
 const DJ_PA_GAIN = 0.57; // the loudspeaker chain's level, matched to the dry DJ
 let VOX_SLAP = null, DJ_PA = null, voxBusy = 0, voxGen = 0, voxSrcs = [];
 function loadVoices() {
@@ -11969,7 +12004,7 @@ function loadVoices() {
     Promise.all([fetch(`sounds/voice-${v}.json?v=${VOX_VER}`).then((r) => (r.ok ? r.json() : Promise.reject(new Error(v)))),
       fetch(`sounds/voice-${v}.mp4?v=${VOX_VER}`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(v))))
         .then((b) => new Promise((res, rej) => actx.decodeAudioData(b, res, rej)))])
-      .then(([m, buf]) => { VOX_MAP[v] = m; VOX[v] = buf; voxPrefetch(); }).catch(() => {});
+      .then(([m, buf]) => { VOX_MAP[v] = m; VOX[v] = buf; voxPrefetch(); }).catch(() => { VOX_FAIL[v] = true; });
   }
 }
 const vkey = (s) => String(s).toUpperCase().replace(/Ü/g, 'U').replace(/[^A-Z0-9]/g, '');
@@ -12255,9 +12290,13 @@ function updateCamera(dt) {
     tp = m.clone().addScaledVector(out, -0.5 * back).addScaledVector(along, back).setY(lerp(1.8, 0.9, smooth01(k2)));
     tl = m.clone().setY(0.05); fov = lerp(40, 30, k2); rate = 4;
   } else if (shot.startsWith('intro')) {
-    if (!BEACH) { const c = indoorDrone(now - introT0); tp = c.tp; tl = c.tl; fov = c.fov; } // indoors: locker room, tunnel, the bowl
+    if (!BEACH) { // indoors: locker room, tunnel, the bowl (while the voices load, a slow drift along the lockers and back)
+      const c = indoorDrone(now - introT0); tp = c.tp; tl = c.tl; fov = c.fov;
+      const [h, w] = holdDrift(); if (w > 0 && h > 0) { const s = Math.sin(h * 0.42), q = 1 - Math.cos(h * 0.42);
+        tp = tp.clone().add(new V3(-0.8 * s * w, 0.1 * Math.sin(h * 0.7) * w, -0.3 * q * w)); tl = tl.clone().add(new V3(-1.6 * Math.sin(h * 0.3) * w, 0, 0)); }
+    }
     else if (introPhase < 0) { // a drone: high over the whole venue (sea, boardwalk, houses), spiralling down round the court
-      const u = clamp((now - introT0) / INTRO_FLY, 0, 1), e = smooth01(u), a = lerp(1.35 - Math.PI * 2 * 1.15, 1.35, e);
+      const u = clamp((now - introT0) / INTRO_FLY, 0, 1), e = smooth01(u), a = lerp(1.35 - Math.PI * 2 * 1.15, 1.35, e) - 0.05 * holdDrift()[0]; // (holding: circling slowly; the offset stays — the player shots cut in anyway)
       const r = lerp(44, 9.5, Math.pow(e, 0.85)), h = lerp(36, 3.4, Math.pow(e, 0.75));
       tp = new V3(Math.sin(a) * r, h, Math.cos(a) * r); tl = new V3(0, lerp(0, 1.0, e), 0); fov = lerp(66, 48, e);
     } else { const c = introCam(introList[introPhase], clamp((now - introT0 - INTRO_FLY - introPhase * INTRO_EACH) / INTRO_EACH, 0, 1)); tp = c.tp; tl = c.tl; fov = c.fov; }
