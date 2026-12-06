@@ -181,7 +181,7 @@ export function StripeKeyForm({ orgSlug, hasSecretKey, hasWebhookSecret, isTestM
         </div>
         <p className="text-xs text-gray-500">
           After adding the endpoint, copy the <strong>Signing secret</strong> (whsec_…) from Stripe and paste it in the Webhook Signing Secret field above.
-          Enable the <code className="bg-gray-100 px-1 rounded text-[11px]">checkout.session.completed</code> event at minimum.
+          Enable <code className="bg-gray-100 px-1 rounded text-[11px]">checkout.session.completed</code> and <code className="bg-gray-100 px-1 rounded text-[11px]">checkout.session.expired</code> (it releases shop orders nobody paid for).
         </p>
       </div>
     </div>

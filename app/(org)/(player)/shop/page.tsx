@@ -8,6 +8,7 @@ import { getShopItems } from '@/actions/merchandise'
 import { OrgNav } from '@/components/layout/org-nav'
 import { Footer } from '@/components/layout/footer'
 import { ShopClient } from '@/components/shop/shop-client'
+import { CancelledCheckout } from '@/components/shop/cancelled-checkout'
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = { title: 'Shop' }
@@ -15,11 +16,12 @@ export const metadata: Metadata = { title: 'Shop' }
 // Open to everyone — fans and parents can browse and buy without registering
 // for anything. Adding to the cart asks a signed-out visitor to sign in (or
 // create an account) and brings them back here.
-export default async function ShopPage() {
+export default async function ShopPage({ searchParams }: { searchParams: Promise<{ checkout?: string }> }) {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
 
   if (!await canAccess(org.id, 'merchandise_shop')) notFound()
+  const backedOut = (await searchParams).checkout === 'cancelled'
 
   const supabase = await createServerClient()
   const db = createServiceRoleClient()
@@ -63,6 +65,8 @@ export default async function ShopPage() {
           </p>
         </div>
       </div>
+
+      {backedOut && user && <CancelledCheckout />}
 
       {/* Content */}
       <div className="max-w-5xl mx-auto w-full px-4 sm:px-6 py-8 sm:py-10 flex-1">

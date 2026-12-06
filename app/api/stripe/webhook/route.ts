@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { clearSupersededOfflinePayments } from '@/lib/payments/clear-superseded-offline'
 import { metadataBelongsToOrg } from '@/lib/payments/webhook-scope'
+import { releaseShopOrders } from '@/lib/payments/shop-sessions'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { sendRegistrationConfirmation, sendPaymentFailedEmail, sendAdminPaymentFailedAlert, sendMerchOrderAdminNotification, sendRegistrationAdminNotification, type MerchOrderLine } from '@/actions/emails'
 import { calendarSubscribeUrls, ensureCalendarToken } from '@/lib/calendar-feed'
@@ -594,45 +595,10 @@ export async function POST(request: NextRequest) {
   if (event.type === 'checkout.session.expired') {
     const session = event.data.object as Stripe.Checkout.Session
     const { paymentType, merchOrderIds: rawIds } = session.metadata ?? {}
-
     if (paymentType === 'shop') {
-      const orderIds = rawIds?.split(',').filter(Boolean) ?? []
-      if (orderIds.length > 0) {
-        // Fetch the pending orders so we know which variants to restore
-
-        const { data: pendingOrders } = await supabase
-          .from('merchandise_orders')
-          .select('id, variant_id, quantity')
-          .in('id', orderIds).eq('organization_id', orgId)
-          .eq('status', 'pending')
-
-        // Restore stock: for each variant, re-read current qty and add back
-        for (const order of (pendingOrders ?? []) as { id: string; variant_id: string | null; quantity: number }[]) {
-          if (!order.variant_id) continue
-
-          const { data: variant } = await supabase
-            .from('merchandise_variants')
-            .select('stock_quantity')
-            .eq('id', order.variant_id)
-            .single()
-
-          if (variant && variant.stock_quantity !== null) {
-
-            await supabase
-              .from('merchandise_variants')
-              .update({ stock_quantity: variant.stock_quantity + order.quantity })
-              .eq('id', order.variant_id)
-          }
-        }
-
-        // Delete the abandoned pending orders (they were never paid)
-
-        await supabase
-          .from('merchandise_orders')
-          .delete()
-          .in('id', orderIds).eq('organization_id', orgId)
-          .eq('status', 'pending')
-      }
+      // Deletes the still-pending orders and restocks only what it deleted,
+      // so a back-out or the sweep releasing them too can't restock twice.
+      await releaseShopOrders(supabase, orgId, rawIds?.split(',').filter(Boolean) ?? [])
     }
   }
 

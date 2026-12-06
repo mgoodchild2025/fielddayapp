@@ -3097,6 +3097,7 @@ export type Database = {
           registration_id: string | null
           sale_source: string
           status: string
+          stripe_session_id: string | null
           unit_price_cents: number
           user_id: string | null
           variant_id: string | null
@@ -3123,6 +3124,7 @@ export type Database = {
           registration_id?: string | null
           sale_source?: string
           status?: string
+          stripe_session_id?: string | null
           unit_price_cents: number
           user_id?: string | null
           variant_id?: string | null
@@ -3149,6 +3151,7 @@ export type Database = {
           registration_id?: string | null
           sale_source?: string
           status?: string
+          stripe_session_id?: string | null
           unit_price_cents?: number
           user_id?: string | null
           variant_id?: string | null
