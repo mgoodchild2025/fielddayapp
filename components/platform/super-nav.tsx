@@ -12,6 +12,7 @@ const LINKS = [
   { href: '/super/compliance', label: 'Compliance' },
   { href: '/super/errors', label: 'Errors' },
   { href: '/super/phone-alerts', label: 'Phone Alerts' },
+  { href: '/super/kaboom', label: 'KABOOM game' },
 ]
 
 export function SuperNav({ email, stripeTest }: { email: string; stripeTest: boolean }) {
