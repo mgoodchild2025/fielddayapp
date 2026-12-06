@@ -138,6 +138,10 @@ export type PendingAction = {
   label: string
   sublabel: string
   href: string
+  /** Offline payments: where to send it (event's, else org's instructions). */
+  instructions?: string | null
+  /** Offline payments with no instructions: the organizer's email, if set. */
+  contactEmail?: string | null
 }
 
 interface Props {
@@ -779,10 +783,10 @@ export function DashboardClient({ firstName, orgName = 'this site', timezone, ne
 
       {/* ── Action banners ── */}
       {pendingActions.map((action) => (
+        <div key={action.href} className="bg-amber-50 border border-amber-200 rounded-xl overflow-hidden">
         <Link
-          key={action.href}
           href={action.href}
-          className="flex items-center gap-3 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3.5 hover:bg-amber-100 transition-colors"
+          className="flex items-center gap-3 px-4 py-3.5 hover:bg-amber-100 transition-colors"
         >
           {action.type === 'pending_payment'
             ? <AlertCircle className="w-5 h-5 text-amber-500 shrink-0" />
@@ -796,6 +800,24 @@ export function DashboardClient({ firstName, orgName = 'this site', timezone, ne
             {action.type === 'pending_payment' ? 'View' : 'Complete'} <ChevronRight className="w-3.5 h-3.5" />
           </span>
         </Link>
+        {/* Outside the link so an e-transfer address can be selected and copied. */}
+        {action.type === 'pending_payment' && (
+          <div className="border-t border-amber-200 px-4 py-3 text-xs text-amber-800">
+            <p className="font-semibold text-amber-900">How to pay</p>
+            {action.instructions ? (
+              <p className="mt-0.5 whitespace-pre-wrap [overflow-wrap:anywhere] select-text">{action.instructions}</p>
+            ) : action.contactEmail ? (
+              <p className="mt-0.5 [overflow-wrap:anywhere]">
+                Contact {orgName} at{' '}
+                <a href={`mailto:${action.contactEmail}`} className="font-semibold underline">{action.contactEmail}</a>{' '}
+                for where to send it.
+              </p>
+            ) : (
+              <p className="mt-0.5">Contact the organizer for where to send it.</p>
+            )}
+          </div>
+        )}
+        </div>
       ))}
 
       {/* ── Scorekeeping: the volunteer's way into the day's games ── */}
