@@ -47,6 +47,8 @@ describe('cleanTeamSet', () => {
     expect(cleanTeamSet({ teams: [{ name: 'KABOOM', kit: 'kaboom', players: [{ name: 'SAM', num: 140 }] }] }))
       .toEqual({ teams: [{ name: 'KABOOM', kit: 'kaboom', country: null, players: [{ name: 'SAM', num: 99 }] }] })
     expect(cleanTeamSet({ teams: [{ name: 'X', kit: 'royal', country: 'canada', players: [] }] })?.teams[0]).toMatchObject({ country: 'canada' })
+    expect(cleanTeamSet({ teams: [{ name: 'X', kit: 'royal', beach: [3, 1], players: [] }] })?.teams[0]).toMatchObject({ beach: [3, 1] })
+    for (const bad of [[2, 2], [0, 6], [1], 'x', [0.5, 1]]) expect(cleanTeamSet({ teams: [{ name: 'X', kit: 'royal', beach: bad, players: [] }] })?.teams[0]).not.toHaveProperty('beach')
     expect(cleanTeamSet({ teams: [{ name: 'X', kit: 'royal', players: [{ name: 'A', num: 1, sex: 'F' }, { name: 'B', num: 2, sex: 'x' }, { name: 'C', num: 3, sex: 'M' }] }] })?.teams[0]?.players)
       .toEqual([{ name: 'A', num: 1, sex: 'F' }, { name: 'B', num: 2 }, { name: 'C', num: 3, sex: 'M' }])
     expect(cleanTeamSet({ teams: [{ name: 'PANCAKES', kit: 'royal', city: 'Toronto', players: [] }] })?.teams[0]).toMatchObject({ city: 'Toronto' })

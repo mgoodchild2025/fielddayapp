@@ -21,7 +21,7 @@ export function cleanLook(v: unknown): Record<string, unknown> | null {
   return JSON.stringify(keep).length <= LOOK_MAX_BYTES ? keep : null
 }
 
-type CleanTeam = { name: string; kit: string; country: string | null; city?: string; logo?: string; players: ({ name: string; num: number; sex?: 'F' | 'M' } | null)[] }
+type CleanTeam = { name: string; kit: string; country: string | null; city?: string; logo?: string; beach?: [number, number]; players: ({ name: string; num: number; sex?: 'F' | 'M' } | null)[] }
 function cleanOneTeam(t: unknown): CleanTeam | null {
   if (!isObj(t)) return null
   const players = Array.isArray(t.players)
@@ -29,6 +29,8 @@ function cleanOneTeam(t: unknown): CleanTeam | null {
     : []
   const out: CleanTeam = { name: str(t.name, 16), kit: str(t.kit, 24), country: typeof t.country === 'string' ? str(t.country, 24) : null, players }
   if (isUuid(t.logo)) out.logo = t.logo // a Fieldday team's logo, by team id
+  const bp = t.beach // the beach pair: [blocker row, defender row], two different rows of the six
+  if (Array.isArray(bp) && bp.length === 2 && bp.every((x) => Number.isInteger(x) && x >= 0 && x < 6) && bp[0] !== bp[1]) out.beach = [bp[0], bp[1]]
   const city = typeof t.city === 'string' ? str(t.city, 16) : '' // its home town, for the PA ("Toronto Pancakes")
   if (city) out.city = city
   return out
