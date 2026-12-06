@@ -2,12 +2,14 @@
  * Rally Point and your Fieldday account.
  *   GET  → { signedIn: false } or { signedIn: true, name, num, look, team, record, unconfirmed, onLeaderboard, medals, tutorialDone, practice }
  *          num = the jersey number on your newest Fieldday player card; medals = the ones you've won in Fieldday leagues (with the team's colour and logo id,
- *          for the championship banners); { signedIn: false, mfaPending: true } while a two-factor code is still owed
+ *          for the championship banners); { signedIn: false, mfaPending: true } while a two-factor code is still owed;
+ *          signed out → { signedIn: false, why: 'none' | 'ended' } (no sign-in cookie at all, or one that's no longer accepted)
  *   PUT  { look?, team?, leaderboard?, tutorial?: true, practice? } → saves your Locker room player, Teams screen, leaderboard switch,
  *        that you finished Learn to play, and/or your Practice bests
  * The user comes from the session (two-factor gated, lib/supabase/server.ts); the tables are service-role only.
  */
 import { NextRequest, NextResponse } from 'next/server'
+import { cookies } from 'next/headers'
 import { createServerClient, getUserBeforeMfa } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { createRateLimiter } from '@/lib/rate-limit'
@@ -27,7 +29,11 @@ export async function GET() {
   if (!user) {
     // signed in with a password but the two-factor code not entered yet: the game sends them to finish (never authorises anything)
     const waiting = !!(await getUserBeforeMfa(supabase))
-    return NextResponse.json(waiting ? { signedIn: false, mfaPending: true } : { signedIn: false }, { headers: NO_STORE })
+    if (waiting) return NextResponse.json({ signedIn: false, mfaPending: true }, { headers: NO_STORE })
+    // why not, in words the game can show: this browser sent no Fieldday sign-in at all ('none'), or sent one that
+    // Supabase no longer accepts ('ended': signed out elsewhere, or expired). Only whether the cookie exists, never its value.
+    const hadCookie = (await cookies()).getAll().some((c) => /^sb-.+-auth-token(\.\d+)?$/.test(c.name))
+    return NextResponse.json({ signedIn: false, why: hadCookie ? 'ended' : 'none' }, { headers: NO_STORE })
   }
   const db = createServiceRoleClient()
   const [player, record, pending, profile, bio, medals] = await Promise.all([
