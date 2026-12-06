@@ -390,7 +390,7 @@ export default async function DashboardPage() {
 
       db.from('payments').select(`
         id, payment_method, amount_cents, currency,
-        league:leagues!payments_league_id_fkey(name, slug),
+        league:leagues!payments_league_id_fkey(name, slug, payment_instructions),
         registration:registrations!payments_registration_id_fkey(status)
       `)
         .eq('organization_id', org.id)
@@ -406,7 +406,7 @@ export default async function DashboardPage() {
       managerTeamIds.length > 0
         ? db.from('payments').select(`
             id, team_id, league_id, status, payment_method, amount_cents, currency,
-            league:leagues!payments_league_id_fkey(name, slug)
+            league:leagues!payments_league_id_fkey(name, slug, payment_instructions)
           `)
             .eq('organization_id', org.id)
             .eq('payment_type', 'team')
@@ -815,6 +815,7 @@ export default async function DashboardPage() {
       label: 'Payment outstanding',
       sublabel: `Your ${methodLabel} payment${amountFormatted} for ${league.name} hasn't been received yet.`,
       href: `/events/${league.slug}`,
+      instructions: league.payment_instructions?.trim() || null,
     })
   }
 
@@ -845,7 +846,25 @@ export default async function DashboardPage() {
       label: 'Team payment outstanding',
       sublabel: `Your team's ${methodLabel} payment${amountFormatted} for ${league.name} hasn't been received yet.`,
       href: `/events/${league.slug}`,
+      instructions: league.payment_instructions?.trim() || null,
     })
+  }
+
+  // Where to send it: the event's instructions, else the org's (the same
+  // fallback the payment step and success page use). With neither, the
+  // banner tells them to contact the organizer.
+  const paymentBanners = pendingActions.filter((a) => a.type === 'pending_payment')
+  if (paymentBanners.some((a) => !a.instructions)) {
+    const { data: orgPay } = await db
+      .from('org_payment_settings')
+      .select('registration_manual_instructions')
+      .eq('organization_id', org.id)
+      .maybeSingle()
+    const orgInstructions = orgPay?.registration_manual_instructions?.trim() || null
+    for (const a of paymentBanners) {
+      if (!a.instructions) a.instructions = orgInstructions
+      if (!a.instructions) a.contactEmail = branding?.contact_email ?? null
+    }
   }
 
   // ── Render ────────────────────────────────────────────────────────────────
