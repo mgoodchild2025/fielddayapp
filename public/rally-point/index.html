@@ -10434,6 +10434,7 @@ function newMatch() {
   setEnds(false); ttoSet = 0; momo = 0; rollWind(true); windSway(); setSnapshot(); hideSetCard(); mvpShot = null; pointRun = [0, 0]; toUsed = [-1, -1]; toCnt = [0, 0]; serveRun = 0; subsOff(); freshLegs(); for (const t of teams) t.subN = null; resetChallenges(); // back to your own end
   placeTeams(true); updateScorebug();
   if (NET.role === 'host') NET.matchId = crypto.randomUUID ? crypto.randomUUID() : null; // each online match is filed under its own id
+  stat(TUT.on ? 'practice' : NET.on ? 'online' : 'match'); // (anonymous play counts)
   if (BEACH && !NET.on) store.set('rallypoint-beach-seen', true);
   if (TUT.on) tutDrill(); // Learn to play: the first lesson's drill
   else if (BEACH && !NET.on) startIntro(); // on the sand the players are introduced first (not online: straight to it)
@@ -15366,6 +15367,7 @@ function netAnnounce(s) { // "Match found · vs Sam L." for a few seconds as it 
 }
 function guestNewMatch(first) { // the guest's screen: a match is starting (the host's snapshots fill it in)
   audioInit(); voxPrefetch(); demo = false; paused = false; resetStats(); NET.voted = false;
+  stat('online');
   $('#menu').hidden = true; $('#endMenu').hidden = true; $('#pauseMenu').hidden = true; $('#hud').hidden = false;
   if (first) { humanPlayer = null; for (const t of teams) { t.score = 0; t.sets = 0; } setNo = 1; state = 'serve'; serveSeq = null; placeTeams(true); }
   clearPrints(); updateScorebug(); // (the menu's demo match left its score on the board)
@@ -16030,6 +16032,7 @@ async function netQuick(since) {
   try { await netOpenTry('MATCH', 'Connecting'); } catch (e) { netClose(); quickUI(false); netStatus(`${e.message} Tap Find a match to try again.`); return; }
   if (NET.quickSince == null) { netClose(); return; } // stopped while connecting
   NET.queue = { pair: null, lookAt: 0, shownAt: 0 };
+  if (typeof since !== 'number') lookPing(); // a new look, not a pairing that fell through
   queueTick(performance.now());
 }
 function quickAgain() { NET.quick = false; NET.waiting = NET.joining = false; netQuick(NET.quickSince ?? performance.now()); }
@@ -16058,6 +16061,42 @@ function quickGo(code, host) { // leave the queue and meet in the room
   NET.queue = null; netClose(); NET.mode = '1v1'; NET.quick = true; netStatus('Found a player · starting…');
   if (host) netCreate(code); else setTimeout(() => { if (NET.quick && !NET.on) netJoin(code); }, 500); // (the host opens the room first)
 }
+
+// ---- play counts (anonymous, lib/rally-stats.ts → /api/rally-point/stat, migration 221): how many devices open the
+// game and play, for the Super admin stats page. A random id kept in this browser (`rallypoint-device`), never a person:
+// no name, no account id. One launch per visit (sessionStorage), sent once the account check has answered (signed in
+// or not), and one count per match / online match / lesson or drill from newMatch and guestNewMatch.
+const STAT_DEV = (() => { try {
+  let d = localStorage.getItem('rallypoint-device');
+  if (!/^[0-9a-f]{24}$/.test(d || '')) { d = [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('rallypoint-device', d); }
+  return d; } catch { return null; } })();
+function statPlatform() {
+  const ua = navigator.userAgent;
+  if (/iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 'ios';
+  if (/Android/.test(ua)) return 'android';
+  return navigator.maxTouchPoints > 0 ? 'other' : 'desktop';
+}
+function stat(e) {
+  if (!STAT_DEV || FRAMED) return; // (inside another page — the artifact viewer — there's no server to count to)
+  const standalone = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
+  try { fetch('/api/rally-point/stat', { method: 'POST', headers: { 'content-type': 'application/json' }, keepalive: true,
+    body: JSON.stringify({ d: STAT_DEV, e, p: statPlatform(), s: standalone, si: !!ACCT?.signedIn, b: !!BEACH }) }).catch(() => {}); } catch {}
+}
+let statLaunched = false;
+function statLaunch() {
+  if (statLaunched) return; statLaunched = true;
+  try { if (sessionStorage.getItem('rallypoint-launch')) return; sessionStorage.setItem('rallypoint-launch', '1'); } catch {}
+  stat('launch');
+}
+setTimeout(statLaunch, 8000); // (the account check never answered: count the visit anyway)
+// Someone tapped Find a match: the server may page the admins so one can come and play (lib/rally-stats.ts lookAlertDue)
+function lookPing() {
+  if (FRAMED || netLocal) return;
+  try { fetch('/api/rally-point/looking', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: '{}' }).catch(() => {}); } catch {}
+}
+// The admins' alert opens /rally-point#find: straight to Play online once the menu is up
+const GO_FIND = location.hash === '#find';
+if (GO_FIND) history.replaceState(null, '', location.pathname + location.search);
 
 // ---- your Fieldday account: sign in on fielddayapp.ca and the game keeps your player, your team and an online record
 // (/api/rally-point/me). Online matches are reported at the end (/api/rally-point/report) and count once a player on
@@ -16107,6 +16146,7 @@ async function acctLoad() {
     if (!$('#tourMenu').hidden) renderTour();
   }
   renderAcct();
+  statLaunch();
 }
 // your player and team from the account (a = GET /me): whichever copy was saved last wins — each save stamps `at`
 // (acctSave) — and the loser is sent up or replaced. On the first load a tie goes to the account (copies from before
@@ -16405,7 +16445,11 @@ $('#netMode').querySelectorAll('button').forEach((b) => b.addEventListener('clic
 $('#netStart').addEventListener('click', netStartMatch);
 $('#netMenu').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeNet(); } });
 $('#netCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(NET.code); $('#netCopy').textContent = 'Copied'; setTimeout(() => { $('#netCopy').textContent = 'Copy code'; }, 1500); } catch {} });
-netConfig().then((c) => { $('#netBtn').hidden = $('#lbBtn').hidden = !c; if (c && !c.local) acctLoad(); });
+netConfig().then((c) => {
+  $('#netBtn').hidden = $('#lbBtn').hidden = !c; if (c && !c.local) acctLoad();
+  if (c && GO_FIND) { const t0 = Date.now(); const go = () => { // wait for the arena to load and the menu to show
+    if (!$('#menu').hidden && !document.getElementById('loading')) openNet(); else if (Date.now() - t0 < 30000) setTimeout(go, 300); }; go(); }
+});
 setMatchBall(ME?.ball | 0); // your ball in play from the start // only where online play can reach the server (not in the artifact viewer)
 
 // the light for the court and time of day: indoors, the beach at midday, or the beach at sunset (a low warm sun over the
