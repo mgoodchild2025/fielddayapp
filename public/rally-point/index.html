@@ -16070,7 +16070,7 @@ async function acctLoad() {
   let a;
   try { const r = await fetch('/api/rally-point/me', { cache: 'no-store', credentials: 'same-origin' }); if (!r.ok) return; a = await r.json(); } catch { return; }
   ACCT = a && a.signedIn ? { signedIn: true, name: String(a.name || 'Player').slice(0, 40), record: a.record || {}, unconfirmed: a.unconfirmed | 0,
-    num: Number.isInteger(a.num) && a.num >= 0 && a.num <= 99 ? a.num : null, medals: cleanRealMedals(a.medals) } : { signedIn: false, mfaPending: a?.mfaPending === true, why: a?.why === 'ended' ? 'ended' : 'none' };
+    num: Number.isInteger(a.num) && a.num >= 0 && a.num <= 99 ? a.num : null, medals: cleanRealMedals(a.medals) } : { signedIn: false, mfaPending: a?.mfaPending === true, why: a?.why === 'ended' ? 'ended' : 'none', ref: typeof a?.ref === 'string' ? a.ref.replace(/[^\w-]/g, '').slice(0, 48) : '' };
   hangChampionBanners(bannerList());
   setMatchBall(ME?.ball | 0); // (an unlocked ball comes with the record)
   if (ACCT.signedIn && acctAdopted && demo && !TOUR.live && !NET.on && $('#teamsMenu').hidden && !LK.open) { // back to the app, at the menu
@@ -16203,6 +16203,7 @@ function renderAcct() {
       : iOS ? "This browser isn't signed in to Fieldday (it doesn't share your club app's sign-in). Sign in here, or open KABOOM from your club app's menu."
       : 'Sign in with your Fieldday account to keep your player and an online record on every device.';
     btn.textContent = 'Sign in'; btn.addEventListener('click', acctSignIn);
+    if (ACCT.ref) { const r = document.createElement('small'); r.className = 'acct-ref'; r.textContent = ` (ref ${ACCT.ref})`; txt.append(r); }
     net.textContent = 'Not signed in: matches won’t count toward a record. Sign in from the main menu.';
   }
   box.append(txt, btn);
