@@ -4724,8 +4724,27 @@ function champBannerTex(m) {
   if (m.logo) logoImg(m.logo).then((im) => { if (!im || !champTex.includes(t)) return; const c = t.image; draw(c.getContext('2d'), c.width, c.height, im); t.needsUpdate = true; });
   return t;
 }
+// The next free place (while there is one) shows YOUR BANNER HERE (`yourBannerTex`): a goal for players with no titles,
+// and the spot the next title takes. BANNERS = what's up: the titles (newest first) and where the empty spot is, for
+// the intros' pass (bannerPass) and the announcers.
+const BANNERS = { list: [], free: 0 };
+const champList = (medals) => (medals || []).filter((m) => m.placement === 'gold' || m.placement === 'tier_champion').sort((a, b) => (b.year ?? 0) - (a.year ?? 0)).slice(0, CHAMP_FAR.length);
+let yourTex = null;
+function yourBannerTex() {
+  return yourTex || (yourTex = canvasTex(256, 512, (g, w, h) => {
+    g.clearRect(0, 0, w, h); g.fillStyle = '#1b1e25'; g.fillRect(0, 0, w, h - 50);
+    g.beginPath(); g.moveTo(0, h - 50); g.lineTo(w / 2, h); g.lineTo(w, h - 50); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 6; g.setLineDash([18, 12]);
+    g.beginPath(); g.moveTo(16, 16); g.lineTo(w - 16, 16); g.lineTo(w - 16, h - 60); g.lineTo(w / 2, h - 18); g.lineTo(16, h - 60); g.closePath(); g.stroke(); g.setLineDash([]);
+    g.textAlign = 'center'; g.fillStyle = KABOOM_ORANGE; g.font = '800 120px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillText('?', w / 2, 170);
+    g.fillStyle = '#ffffff'; g.font = '800 54px "Barlow Condensed", "Arial Narrow", sans-serif';
+    ['YOUR', 'BANNER', 'HERE'].forEach((l, i) => g.fillText(l, w / 2, 250 + i * 54));
+    g.globalAlpha = 0.8; g.font = '600 26px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillText('WIN A TOURNAMENT', w / 2, 438); g.globalAlpha = 1;
+  }));
+}
 function hangChampionBanners(medals) {
-  const list = (medals || []).filter((m) => m.placement === 'gold' || m.placement === 'tier_champion').sort((a, b) => (b.year ?? 0) - (a.year ?? 0)).slice(0, CHAMP_FAR.length);
+  const list = champList(medals);
+  BANNERS.list = list; BANNERS.free = list.length < CHAMP_FAR.length ? list.length : -1;
   const key = JSON.stringify(list); if (key === champKey) return; champKey = key;
   for (const g of [CHAMP_IN, CHAMP_BEACH]) for (const o of [...g.children]) { g.remove(o); o.traverse((x) => { x.geometry?.dispose(); if (x.material && x.material !== champPoleMat) x.material.dispose(); }); }
   for (const [b, own] of RAFTERS) { b.material.map = own; b.material.needsUpdate = true; }
@@ -4746,6 +4765,14 @@ function hangChampionBanners(medals) {
       CHAMP_BEACH.add(pole, bar, f);
     }
   });
+  const i = BANNERS.free; if (i < 0) return; // the empty place: in the rafters, and a flag on a pole behind the far stand
+  if (i < RAFTERS.length) { RAFTERS[i][0].material.map = yourBannerTex(); RAFTERS[i][0].material.needsUpdate = true; }
+  else { const b = banner(yourBannerTex(), 1.6, 3.2); b.position.set(CHAMP_FAR[i], 18.0, -27.2); CHAMP_IN.add(b); }
+  const x = CHAMP_FAR[i] * 0.95, z = -20.4;
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 8, 8).translate(0, 4, 0), champPoleMat); pole.position.set(x, 0, z);
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.45, 6).rotateZ(Math.PI / 2), champPoleMat); bar.position.set(x, 7.75, z);
+  const f = banner(yourBannerTex(), 1.35, 2.7); f.position.set(x, 7.75 - 1.4, z + 0.06);
+  CHAMP_BEACH.add(pole, bar, f);
 }
 const champPoleMat = new THREE.MeshStandardMaterial({ color: 0xd9dde2, roughness: 0.4, metalness: 0.6 });
 // ---------------------------------------------------------------- the arena bowl above the seats: walls, suites, ribbon board, banners, haze
@@ -8147,6 +8174,66 @@ function updateNameSigns() {
     sg.tex.needsUpdate = true;
   }
 }
+// ---- the banner pass (BPASS): your championship banners get a look in both intros. Indoors, once the house lights
+// come up after the starters, the drone rises to the rafters over the far end and glides along the banners, slowing as
+// it passes your newest title while the PA names it ("Look up to the rafters! Your 2025 KABOOM Cup champions, …!"),
+// then comes down to the serve shot (the intro runs BPASS.glide + down − the old descent longer). On the sand, after the
+// flyover, a glide along the flags behind the far stand while the DJ names it, before the players are introduced.
+// With no titles, the empty place (YOUR BANNER HERE) gets the same look in the first intro of a visit and one in three
+// after that, with a line about it. Not in lessons, online or the demo.
+const BPASS = { on: false, empty: false, x: 0, t0: 0, glide: 7.2, down: 2.4, blend: 2.0, beach: 6.4 };
+let bannerTease = 0;
+function bannerPlan() {
+  const n = BANNERS.list.length;
+  BPASS.on = !TUT.on && !NET.on && !demo && (n > 0 || (BANNERS.free >= 0 && bannerTease++ % 3 === 0));
+  BPASS.empty = n === 0; BPASS.x = CHAMP_FAR[n ? 0 : Math.max(0, BANNERS.free)];
+  BPASS.t0 = IN_SHOW.up + 0.2;
+  if (BPASS.on && !BPASS.empty) for (const v of ['pa', 'dj']) voxBan(v, BANNERS.list[0].team); // the name, asked for now
+}
+const inEnd = () => (BPASS.on && !BEACH ? BPASS.t0 + BPASS.glide + BPASS.down + IN_INTRO.hold : IN_INTRO.end);
+const introFly = () => INTRO_FLY + (BPASS.on && BEACH ? BPASS.beach : 0);
+// where the camera is u = 0..1 along the glide: past the banners left to right, slowest at the featured one
+function bannerPose(u, beach) {
+  const v = clamp(u, 0, 1) - 0.58, f = (4 * v * v * v + 0.25 * v) / 0.625, fx = BPASS.x; // (slowest a little past halfway, as the name is said)
+  if (beach) { const x = clamp(fx * 0.95 + 5 * f, -12, 12); return { tp: new V3(x, 6.4, -10.8), tl: new V3(fx * 0.95 + 2.6 * f, 5.9, -20.4), fov: 56 }; }
+  const x = clamp(fx + 7 * f, -13, 13);
+  return { tp: new V3(x, 16.0, -18.6), tl: new V3(fx + 4 * f, 17.3, -27.2), fov: 56 };
+}
+// indoors: from wherever the orbit was, along the banners, then down to the serve shot
+function bannerDrone(k) {
+  const B = BPASS, P1 = B.t0 + B.glide, F = serveShotPose();
+  if (k <= P1) {
+    const c = bannerPose((k - B.t0) / B.glide, false), w = smooth01((k - B.t0) / B.blend);
+    if (w >= 1) return c;
+    const o = droneOrbit(k); return { tp: o.tp.lerp(c.tp, w), tl: o.tl.lerp(c.tl, w), fov: lerp(o.fov, c.fov, w) };
+  }
+  const c = bannerPose(1, false), d = smooth01((k - P1) / B.down), tp = c.tp.clone().lerp(F.tp, d);
+  tp.y = Math.max(tp.y, (standTop(tp.x, tp.z) + 1.6) * (1 - smooth01((d - 0.75) / 0.25)));
+  return { tp, tl: c.tl.clone().lerp(F.tl, d), fov: lerp(c.fov, F.fov, d) };
+}
+// a banner's team, said by name: recorded, or recorded once by the server (voxDyn), else the device's voice
+function voxBan(v, name) {
+  const n = String(name || '').trim(); if (!n) return { tts: '' };
+  if (voxHas(v, 't:' + vkey(n))) return 't:' + vkey(n);
+  const buf = voxDyn(v, 't', n); return buf ? { buf, tts: n + '!' } : { tts: spokenName(n) + '!' };
+}
+const BAN_KIND = { 'ban.k.gold': 'champions', 'ban.k.tier': 'division champions', 'ban.k.cup': 'KABOOM Cup champions', 'ban.k.league': 'KABOOM League champions',
+  'ban.k.open': 'KABOOM Beach Open champions', 'ban.k.bleague': 'KABOOM Beach League champions', 'ban.k.friends': 'Friends Cup champions' };
+const banKind = (m) => (m.placement !== 'gold' ? 'ban.k.tier' : m.event === 'KABOOM Cup' ? 'ban.k.cup' : m.event === 'KABOOM League' ? 'ban.k.league' : m.event === 'KABOOM Beach Open' ? 'ban.k.open'
+  : m.event === 'KABOOM Beach League' ? 'ban.k.bleague' : m.event === 'Friends Cup' ? 'ban.k.friends' : 'ban.k.gold');
+const BAN_COUNT = ['', '', 'Two', 'Three', 'Four', 'Five', 'Six'];
+// the line for the pass: [words, clip parts]
+function banLine(v) {
+  const L = BANNERS.list, n = L.length;
+  if (!n) return v === 'pa' ? ["See that empty spot up in the rafters? It's waiting for your banner. Win a tournament, and it goes up!", ['ban.empty']]
+    : ["See that empty flagpole? It's waiting for a champion. Win a tournament, and your flag goes up!", ['ban.empty']];
+  const m = L[0], team = String(m.team || '').trim();
+  if (v === 'dj') return n === 1 ? [`Look at that! That championship flag flies for ${team}! Let's hear it!`, ['ban.flag1', voxBan('dj', team), 'ban.cheer']]
+    : [`Look at all those championship flags! The newest one flies for ${team}! Let's hear it!`, ['ban.flags', voxBan('dj', team), 'ban.cheer']];
+  const y = Number(m.year), yk = 'ban.y:' + y, kk = banKind(m);
+  return [`Look up to the rafters!${n > 1 ? ` ${BAN_COUNT[n]} championship banners!` : ''} Your ${y || ''} ${BAN_KIND[kk]}, ${team}!`,
+    [n > 1 ? 'ban.look' + n : 'ban.look', voxHas('pa', yk) ? yk : { tts: `Your ${y || ''}` }, kk, voxBan('pa', team)]];
+}
 // ---- before a beach match: the camera flies round the court, then visits each player in turn (visitors first,
 // then your pair) while they pose, spin to show the name on their back and celebrate, and the DJ calls them out.
 // A tap skips it.
@@ -8164,10 +8251,12 @@ function flyLines() { // [intro second, () => clip parts, () => words, cheer]
   const L = TOUR.live, st = L?.nx?.stage, key = L ? (L.season ? `league.${st === 'semi' || st === 'final' ? st : 'reg'}` : `tour.${['pool', 'semi', 'final', 'bronze'].includes(st) ? st : 'pool'}`) : 'fly.x';
   const fin = L && st === 'final', crowd = fin ? 'What a crowd for the final! Thank you all for coming out!' : 'What a crowd! Thank you all for coming out to the sand today!';
   const welcome = [0.4, () => [key], () => 'Aloha, beach people! ' + FLY_EVENT[key], 1.1], meet = [() => ['meet'], () => "Now, let's meet the players!", 0];
+  // with the banner pass, the flags get their line after the flyover and the players wait for it
+  const ban = BPASS.on ? [[INTRO_FLY + 0.3, () => banLine('dj')[1], () => banLine('dj')[0], BPASS.empty ? 0.8 : 1.2]] : [], mt = BPASS.on ? introFly() - 1.2 : 0;
   if (!L) return [welcome, // a friendly: who's playing, by name (recorded, or recorded once by the server — see voxDyn)
     [3.3, () => ['today', voxTeam('dj', home), 'against', voxTeam('dj', away)], () => `Today, it's ${spokenName(teamName(home))} against ${spokenName(teamName(away))}!`, 1.2],
-    [6.2, () => [fin ? 'fly.1f' : 'fly.1'], () => crowd, 1.15], [8.9, ...meet]];
-  return [welcome, [3.9, () => [fin ? 'fly.1f' : 'fly.1'], () => crowd, fin ? 1.3 : 1.15], [6.9, () => ['fly.2'], () => 'Make some noise!', 1.3], [8.6, ...meet]];
+    [6.2, () => [fin ? 'fly.1f' : 'fly.1'], () => crowd, 1.15], ...ban, [mt || 8.9, ...meet]];
+  return [welcome, [3.9, () => [fin ? 'fly.1f' : 'fly.1'], () => crowd, fin ? 1.3 : 1.15], [6.9, () => ['fly.2'], () => 'Make some noise!', 1.3], ...ban, [mt || 8.6, ...meet]];
 }
 const playerName = (pl) => nameOf(pl.team, pl.idx);
 const spoken = spokenName;
@@ -8184,6 +8273,7 @@ function introVoicesReady(v) {
   if (VOX_FAIL[v]) return true;          // this voice can't load (offline, the artifact without it): the device's voice it is
   if (!VOX[v]) return false;
   for (const t of [home, away]) voxTeam(v, t); // asks for any name it'll need, once
+  if (BPASS.on && !BPASS.empty) voxBan(v, BANNERS.list[0].team);
   for (const pl of v === 'pa' ? home.players : [...home.players, ...away.players]) voxName(v, nameOf(pl.team, pl.idx));
   for (const x of VOX_DYN.values()) if (x === 'wait' || x instanceof ArrayBuffer) return false;
   return true;
@@ -8200,7 +8290,7 @@ function introHolding(v, onGo) {
 const holdDrift = () => (introHold ? [now - introHold, 1] : [holdH, 1 - smooth01((now - holdRel) / 1.6)]);
 function startIntro() {
   updateNameSigns();
-  state = 'intro'; introT0 = now; introPhase = -1; introSay = null; flySaid = 0; flyNext = 0; FLY_LINES = flyLines(); holdH = 0; holdRel = -99;
+  state = 'intro'; introT0 = now; introPhase = -1; introSay = null; flySaid = 0; flyNext = 0; bannerPlan(); FLY_LINES = flyLines(); holdH = 0; holdRel = -99;
   introHold = introVoicesReady('dj') ? 0 : now;
   introList = [...away.players, ...home.players];
   for (const t of teams) t.players.forEach((pl, j) => {
@@ -8233,7 +8323,7 @@ function introCam(pl, u) {
 }
 function updateIntro() {
   if (introHolding('dj')) return;
-  const k = now - introT0, ph = k < INTRO_FLY ? -1 : Math.floor((k - INTRO_FLY) / INTRO_EACH);
+  const IF = introFly(), k = now - introT0, ph = k < IF ? -1 : Math.floor((k - IF) / INTRO_EACH);
   if (ph >= introList.length) { endIntro(); return; }
   if (ph !== introPhase) {
     introPhase = ph;
@@ -8247,7 +8337,7 @@ function updateIntro() {
   }
   // the player's call waits for the DJ's line before it to finish (the welcome's last line used to be cut off by the first
   // player), for up to INTRO_SAY_WAIT s into the shot; then it's said
-  if (introSay && introSay.ph === ph && (!actx || voxBusy <= actx.currentTime + 0.05 || k - INTRO_FLY - ph * INTRO_EACH > INTRO_SAY_WAIT)) {
+  if (introSay && introSay.ph === ph && (!actx || voxBusy <= actx.currentTime + 0.05 || k - IF - ph * INTRO_EACH > INTRO_SAY_WAIT)) {
     const q = introSay; introSay = null;
     djSay(q.text, true, q.parts());
     introCheer(q.ours ? 1.15 : 0.85); // as the name lands (your pair is the crowd's favourite)
@@ -8259,7 +8349,7 @@ function updateIntro() {
   }
   for (const t of teams) for (const pl of t.players) pl.introYaw = t.side > 0 ? Math.PI : 0; // facing the net
   if (ph >= 0) {
-    const pl = introList[ph], u = (k - INTRO_FLY - ph * INTRO_EACH) / INTRO_EACH, c = introCam(pl, u);
+    const pl = introList[ph], u = (k - IF - ph * INTRO_EACH) / INTRO_EACH, c = introCam(pl, u);
     // face the camera, spin round slowly to show the back, then all the way round to face it again and celebrate
     const turn = u < 0.12 ? 0 : u < 0.45 ? smooth01((u - 0.12) / 0.33) * Math.PI : u < 0.6 ? Math.PI : Math.PI + smooth01((u - 0.6) / 0.22) * Math.PI;
     pl.introYaw = Math.atan2(c.tp.x - pl.pos.x, c.tp.z - pl.pos.z) + turn;
@@ -8294,7 +8384,7 @@ const AWAY_OUT = { t0: 13.1, v: 4.6, first: 11.1, gap: 1.15, via: [[10.0, -15.2]
 function startIndoorIntro() {
   startServe(); // everyone in place, the server on the end line with the ball...
   officialQueue.length = 0; aiServeAt = Infinity; serveRoutine = null; setAnim(server, 'idle'); // ...but nobody serves yet
-  state = 'intro'; introT0 = now; introPhase = -1; introList = []; inCheered = inCalled = inBooed = inPyro = false; inSaid = 0;
+  state = 'intro'; introT0 = now; introPhase = -1; introList = []; inCheered = inCalled = inBooed = inPyro = false; inSaid = 0; bannerPlan();
   ball.pos.set(0, -2, 0);
   inCurve = new THREE.CatmullRomCurve3(IN_KEYS.map(([, x, y, dz]) => new V3(x, y, TUNNEL.z + dz)), false, 'centripetal');
   holdH = 0; holdRel = -99; introHold = introVoicesReady('pa') ? 0 : now;
@@ -8347,7 +8437,7 @@ function runLook() { // the middle of the home team, for the drone's look as it 
 function endIndoorIntro() {
   introHold = 0; holdRel = -99;
   for (const t of teams) for (const pl of t.players) if (pl.runOut) { pl.pos.copy(pl.runOut.spot); pl.yaw = pl.runOut.yaw; pl.vel.set(0, 0, 0); pl.runOut = null; }
-  if (inSaid && now - introT0 < IN_INTRO.end - 0.1 && 'speechSynthesis' in window) try { speechSynthesis.cancel(); } catch {} // skipped: the PA stops too
+  if (inSaid && now - introT0 < inEnd() - 0.1 && 'speechSynthesis' in window) try { speechSynthesis.cancel(); } catch {} // skipped: the PA stops too
   tunnelDoor(0); LIGHTS.on = 0; renderer.toneMappingExposure = expoBase; arenaMusicStop(); noiseBoard(false); introShowOff();
   callout('Game on', 'c-gold', `First to ${MATCH[settings.match].points}`);
   startServe();
@@ -8380,13 +8470,13 @@ function fanEye(k) {
 // little toward the spot (SHOW.spotAt). From the lights coming up it comes down, still turning, to the serve shot.
 const IN_ORBIT = { r: 18, h: 8, a0: 0.55, look: new V3(0, 7.2, 0.6), fov: 68 };
 function droneOrbit(k) {
-  const I = IN_INTRO, O = IN_ORBIT, S = IN_SHOW, F = serveShotPose(), t1 = I.end - I.hold;
+  const I = IN_INTRO, O = IN_ORBIT, S = IN_SHOW, F = serveShotPose(), t1 = inEnd() - I.hold;
   const u = clamp((k - S.drop) / (t1 - S.drop), 0, 1), af = Math.atan2(F.tp.x, F.tp.z), rf = Math.hypot(F.tp.x, F.tp.z);
   // the shorter way round that's still at least half a turn
   let sp = af - O.a0; while (sp < Math.PI) sp += Math.PI * 2; while (sp >= Math.PI * 3) sp -= Math.PI * 2;
   let sn = af - O.a0; while (sn > -Math.PI) sn -= Math.PI * 2; while (sn <= -Math.PI * 3) sn += Math.PI * 2;
   const sweep = Math.abs(sp) <= Math.abs(sn) ? sp : sn, a = O.a0 + sweep * (1 - Math.pow(1 - u, 1.5));
-  const d = smooth01((k - S.up) / (t1 - S.up)); // the descent
+  const d = BPASS.on ? 0 : smooth01((k - S.up) / (t1 - S.up)); // the descent (after the banner pass instead, bannerDrone)
   const r = lerp(O.r, rf, d), h = lerp(O.h, F.tp.y, Math.pow(d, 0.8));
   const tp = new V3(Math.sin(a) * r, h, Math.cos(a) * r);
   tp.y = Math.max(tp.y, (standTop(tp.x, tp.z) + 1.6) * (1 - smooth01((d - 0.75) / 0.25))); // over the stands, never into them
@@ -8395,6 +8485,7 @@ function droneOrbit(k) {
 }
 function indoorDrone(k) {
   if (k >= IN_SHOW.fan0 && k < IN_SHOW.fan1 && inFan) return fanEye(k);
+  if (BPASS.on && k >= BPASS.t0) return bannerDrone(k);
   if (k >= IN_SHOW.drop) return droneOrbit(k);
   const I = IN_INTRO, u = inParam(k), p = inCurve.getPoint(u), ahead = inCurve.getPoint(Math.min(1, u + 0.05)).sub(p);
   let tl = ahead.lengthSq() > 1e-6 ? p.clone().addScaledVector(ahead.normalize(), 4) : p.clone().add(new V3(-4, 0, 0));
@@ -8424,9 +8515,12 @@ function updateIndoorIntro() {
     [IN_SHOW.away, () => `Visiting today, ${teamCall(away)}.`, () => ['intro.away', voxTeam('pa', away)]],
     [IN_SHOW.six, () => `Your starting lineup for ${teamCall(home)}:`, () => ['intro.lineup', voxTeam('pa', home)]],
     // then each starter on their own, as the spot finds them
-    ...inStarters.map((p, i) => [IN_SHOW.st0 + i * IN_SHOW.gap + 0.15, () => `${numOf(home, p.idx)}, ${spokenName(nameOf(home, p.idx)).replace(/\.$/, '')}.`, () => voxWho('pa', p)])];
-  if (inSaid < line.length && k >= line[inSaid][0]) { paSay(line[inSaid][1](), true, line[inSaid][2]()); inSaid++; }
-  if (k >= IN_INTRO.end) endIndoorIntro();
+    ...inStarters.map((p, i) => [IN_SHOW.st0 + i * IN_SHOW.gap + 0.15, () => `${numOf(home, p.idx)}, ${spokenName(nameOf(home, p.idx)).replace(/\.$/, '')}.`, () => voxWho('pa', p)]),
+    // the banner pass: waits for the last starter's name to finish (up to 1.5 s), then a cheer as the team's name lands
+    ...(BPASS.on ? [[BPASS.t0 + 0.8, () => banLine('pa')[0], () => banLine('pa')[1], true]] : [])];
+  const L = line[inSaid];
+  if (L && k >= L[0] && !(L[3] && actx && voxBusy > actx.currentTime + 0.05 && k < L[0] + 1.5)) { paSay(L[1](), true, L[2]()); inSaid++; if (L[3]) introCheer(BPASS.empty ? 0.7 : 1.15); }
+  if (k >= inEnd()) endIndoorIntro();
 }
 // ------------------------------------------------------------------ player movement & animation
 function phaseOf(team) {
@@ -12120,7 +12214,7 @@ function arenaStep(i, t, s16) {
 const VOX = {}, VOX_MAP = {};
 // bump with every re-rendered sprite (and in rally-point-sw.js): a sprite's map and its audio must never come from two
 // different renders, and the sounds are cached for a day
-const VOX_VER = '7';
+const VOX_VER = '8';
 const VOX_GAP = { dj: 0.15 }; // the breath between a line's pieces ("Today, it's" · team · "against" · team)
 const DJ_PA_GAIN = 0.57; // the loudspeaker chain's level, matched to the dry DJ
 let VOX_SLAP = null, DJ_PA = null, voxBusy = 0, voxGen = 0, voxSrcs = [];
@@ -12169,6 +12263,7 @@ function voxMaps() {
 function voxPrefetch() {
   voxMaps();
   if (typeof teams === 'undefined' || !teams) return;
+  const bt = BANNERS.list[0]?.team; if (bt) for (const v of ['pa', 'dj']) if (VOX_MAP[v]) voxBan(v, bt); // the newest banner, for the intros' pass
   for (const t of teams) for (const v of ['pa', 'dj', 'pbp']) {
     if (!VOX_MAP[v]) continue;
     if (v === 'pa') { const c = teamCall(t); if (!voxHas(v, 't:' + vkey(c))) voxDyn(v, 't', c); }
@@ -12421,11 +12516,14 @@ function updateCamera(dt) {
       const [h, w] = holdDrift(); if (w > 0 && h > 0) { const s = Math.sin(h * 0.42), q = 1 - Math.cos(h * 0.42);
         tp = tp.clone().add(new V3(-0.8 * s * w, 0.1 * Math.sin(h * 0.7) * w, -0.3 * q * w)); tl = tl.clone().add(new V3(-1.6 * Math.sin(h * 0.3) * w, 0, 0)); }
     }
+    else if (introPhase < 0 && BPASS.on && now - introT0 >= INTRO_FLY) { // the banner pass: along the flags behind the far stand
+      const c = bannerPose((now - introT0 - INTRO_FLY) / BPASS.beach, true); tp = c.tp; tl = c.tl; fov = c.fov;
+    }
     else if (introPhase < 0) { // a drone: high over the whole venue (sea, boardwalk, houses), spiralling down round the court
       const u = clamp((now - introT0) / INTRO_FLY, 0, 1), e = smooth01(u), a = lerp(1.35 - Math.PI * 2 * 1.15, 1.35, e) - 0.05 * holdDrift()[0]; // (holding: circling slowly; the offset stays — the player shots cut in anyway)
       const r = lerp(44, 9.5, Math.pow(e, 0.85)), h = lerp(36, 3.4, Math.pow(e, 0.75));
       tp = new V3(Math.sin(a) * r, h, Math.cos(a) * r); tl = new V3(0, lerp(0, 1.0, e), 0); fov = lerp(66, 48, e);
-    } else { const c = introCam(introList[introPhase], clamp((now - introT0 - INTRO_FLY - introPhase * INTRO_EACH) / INTRO_EACH, 0, 1)); tp = c.tp; tl = c.tl; fov = c.fov; }
+    } else { const c = introCam(introList[introPhase], clamp((now - introT0 - introFly() - introPhase * INTRO_EACH) / INTRO_EACH, 0, 1)); tp = c.tp; tl = c.tl; fov = c.fov; }
     rate = 12;
   } else if (shot === 'trophy') { const c = celebCam(); tp = c.tp; tl = c.tl; fov = c.fov; rate = 5;
   } else if (shot === 'mvp') { const c = introCam(mvpShot.pl, clamp((now - mvpShot.t0) / MVP.show, 0, 1)); tp = c.tp; tl = c.tl; fov = c.fov; rate = 8;
