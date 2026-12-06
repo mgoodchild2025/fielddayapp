@@ -9746,12 +9746,20 @@ function tourRecord(sa, sb) {
   }
   tourSave();
 }
+// your team in a tournament/season match: the copy taken when it began (its name and jersey), but playing as your own
+// team its players are your Teams screen's as they are now — names, numbers, genders and places changed since count
+// (they used to stay as they were when the tournament started). A nation you picked to play as keeps its own roster.
+function tourMine(t, set) {
+  const mine = t.teams[0], now = set?.teams?.[0];
+  const nation = TOUR_NATIONS[mine.kit] && mine.country === mine.kit && !(now && now.kit === mine.kit && now.country === mine.country);
+  return !nation && Array.isArray(now?.players) ? { ...mine, players: now.players } : mine;
+}
 // a tournament match: the two teams go on for it (your own Teams screen is put back afterwards: tourLeave)
 function tourPlay() {
   const t = TOUR.t, nx = tourNext(t); if (!nx) return;
   const opp = t.teams[nx.opp], step = opp.str < 0.45 ? -1 : opp.str > 0.78 ? 1 : 0;
   TOUR.live = { nx, lvl: LEVELS[clamp(LEVELS.indexOf(settings.diff) + step + (nx.stage === 'final' ? 1 : 0), 0, 2)], saved: TEAMSET, court: settings.court, match: settings.match, done: false };
-  TEAMSET = { teams: [t.teams[0], opp], saved: TEAMSET?.saved }; voxPrefetch();
+  TEAMSET = { teams: [tourMine(t, TEAMSET), opp], saved: TEAMSET?.saved }; voxPrefetch();
   settings.match = t.match;
   if (settings.court !== t.court) { settings.court = t.court; applyCourt(); }
   applyTeamKits(); rebuildPlayers(); if (BEACH) updateNameSigns(); updateScorebug();
@@ -9922,7 +9930,7 @@ function seasonPlay() {
   const t = SEASON.t, nx = seasonNext(t); if (!nx) return;
   const opp = t.teams[nx.opp], step = opp.str < 0.45 ? -1 : opp.str > 0.78 ? 1 : 0;
   TOUR.live = { season: true, nx, title: seasonTitle(t), lvl: LEVELS[clamp(LEVELS.indexOf(settings.diff) + step + (nx.stage === 'final' ? 1 : 0), 0, 2)], saved: TEAMSET, court: settings.court, match: settings.match, done: false };
-  TEAMSET = { teams: [t.teams[0], opp], saved: TEAMSET?.saved }; voxPrefetch();
+  TEAMSET = { teams: [tourMine(t, TEAMSET), opp], saved: TEAMSET?.saved }; voxPrefetch();
   settings.match = t.match;
   if (settings.court !== t.court) { settings.court = t.court; applyCourt(); }
   applyTeamKits(); rebuildPlayers(); if (BEACH) updateNameSigns(); updateScorebug();
