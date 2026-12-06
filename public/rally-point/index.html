@@ -2206,7 +2206,15 @@ const MIXED = ['M', 'F', 'M', 'F', 'M', 'F', 'F', 'M', 'F', 'M', 'F', 'F']; // s
 // (i is the court place: on the sand it's the beach pair's player — pidx)
 const rowGender = (team, j) => { const s = teamSet(team)?.players?.[j]?.sex; // by roster row
   return s === 'F' || s === 'M' ? s : settings.squad === 'men' ? 'M' : settings.squad === 'women' ? 'F' : MIXED[j]; };
-const genderOf = (i, team) => (team != null ? rowGender(team, pidx(team, i)) : settings.squad === 'men' ? 'M' : settings.squad === 'women' ? 'F' : MIXED[i]);
+const genderOf = (i, team) => (team != null ? (i === 11 ? liberoSex(team) : rowGender(team, pidx(team, i))) : settings.squad === 'men' ? 'M' : settings.squad === 'women' ? 'F' : MIXED[i]);
+// the libero (place 11) comes on for a middle in the back row, so they're the middles' gender when the two agree (your own
+// player counted as you); else Match → Players' — they used to be a woman in Mixed whoever the middles were, so a male
+// middle looked like he turned into a woman at the back
+function liberoSex(team) {
+  const mine = (k) => (NET.looks ? NET.looks[team.idx]?.[k]?.sex : team.idx === 0 && ME && ME.on && ME.slot === k ? ME.sex : null);
+  const mids = [1, 4].map((k) => mine(k) || rowGender(team, k)); // the indoor rows, whichever court is picked
+  return mids[0] === mids[1] ? mids[0] : rowGender(team, 11);
+}
 // Ellie: your team's number 4 (the woman in your beach pair), fair-skinned with dark brown hair; her first name on her back
 // ---- your own player (the Locker room): one player on your team, shaped by you and saved on this device. ME is null
 // until the Locker room is first saved; slot is the roster place they take indoors, beachSlot the one on the sand.
