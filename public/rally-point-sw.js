@@ -7,7 +7,7 @@
 //   three.js on jsDelivr               pinned version URLs never change: cache first
 //   Google Fonts                       cache first, refreshed in the background
 const CACHE = 'rally-point-v1';
-const VOX_VER = '3'; // the voice sprites' version: the same as VOX_VER in the page
+const VOX_VER = '4'; // the voice sprites' version: the same as VOX_VER in the page
 const PAGE = '/rally-point';
 const PRECACHE = [
   PAGE, '/rally-point/manifest.webmanifest',

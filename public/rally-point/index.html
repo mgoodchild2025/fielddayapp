@@ -8113,12 +8113,15 @@ function updateNameSigns() {
 // then your pair) while they pose, spin to show the name on their back and celebrate, and the DJ calls them out.
 // A tap skips it.
 const INTRO_FLY = 10, INTRO_EACH = 3.9;
-let introT0 = 0, introList = [], introPhase = -1;
+let introT0 = 0, introList = [], introPhase = -1, flySaid = 0;
+// the DJ over the drone's flyover: [intro second, clip, words, crowd cheer after it] — the event, then the crowd, then the players
+const FLY_LINES = [[0.6, 'fly.0', 'Aloha, beach people! Welcome to the KABOOM Beach Open!', 1.1], [3.9, 'fly.1', 'What a crowd! Thank you all for coming out to the sand today!', 1.15],
+  [6.9, 'fly.2', 'Make some noise!', 1.3], [8.6, 'meet', "Now, let's meet the players!", 0]];
 const playerName = (pl) => nameOf(pl.team, pl.idx);
 const spoken = spokenName;
 function startIntro() {
   updateNameSigns();
-  state = 'intro'; introT0 = now; introPhase = -1;
+  state = 'intro'; introT0 = now; introPhase = -1; flySaid = 0;
   introList = [...away.players, ...home.players];
   for (const t of teams) t.players.forEach((pl, j) => {
     pl.pos.set((j ? 1.4 : -1.4) * t.side, 0, t.side * 3.0); pl.vel.set(0, 0, 0); pl.jumpT0 = -1; pl.jumpY = 0;
@@ -8152,8 +8155,7 @@ function updateIntro() {
   if (ph >= introList.length) { endIntro(); return; }
   if (ph !== introPhase) {
     introPhase = ph;
-    if (ph < 0) { djSay("Welcome to the beach! Let's meet the players!", true, ['welcome']); introCheer(1.15, 0.5); }
-    else {
+    if (ph >= 0) {
       const pl = introList[ph], name = playerName(pl), num = numOf(pl.team, pl.idx), ours = pl.team.idx === 0;
       callout(`#${num} ${name}`, ours ? 'c-home' : 'c-away', teamName(pl.team));
       djSay(`${ph === 0 ? `For ${spokenName(teamName(away))},` : ph === 2 ? `And for ${spokenName(teamName(home))},` : 'And'} number ${num}, ${spoken(name)}!`, true,
@@ -8161,6 +8163,10 @@ function updateIntro() {
       setAnim(pl, 'introPose'); pl.cel = ['point', 'double', 'raise', 'pump'][ph % 4]; pl.celPh = 0;
       introCheer(ours ? 1.15 : 0.85); // as the name lands (your pair is the crowd's favourite)
     }
+  }
+  if (ph < 0) while (flySaid < FLY_LINES.length && k >= FLY_LINES[flySaid][0]) { // the welcome, line by line as the drone comes down
+    const [, key, words, cheer] = FLY_LINES[flySaid++];
+    djSay(words, true, [key]); if (cheer) introCheer(cheer, 0.5);
   }
   for (const t of teams) for (const pl of t.players) pl.introYaw = t.side > 0 ? Math.PI : 0; // facing the net
   if (ph >= 0) {
@@ -11782,7 +11788,8 @@ function musicTick() {
   }
   if (RECS.gain && !RECS.wired) { RECS.gain.connect(music.bus); RECS.wired = true; }
   const t = actx.currentTime, rally = state === 'rally';
-  music.bus.gain.setTargetAtTime(!want ? 0.0001 : rally ? 0.04 : speaking ? 0.1 : 0.24, t, rally ? 0.25 : 0.7);
+  const fly = state === 'intro' && introPhase < 0; // the drone's flyover: the DJ's set is up front, under the welcome
+  music.bus.gain.setTargetAtTime(!want ? 0.0001 : rally ? 0.04 : fly ? (speaking ? 0.17 : 0.36) : speaking ? 0.1 : 0.24, t, rally ? 0.25 : fly ? 0.3 : 0.7);
   music.lp.frequency.setTargetAtTime(rally ? 700 : 12000, t, 0.3);
   if (usingRecords()) { // the record keeps playing under the rally (ducked), and stops a moment after the music isn't wanted
     const el = RECS.el;
@@ -11929,7 +11936,7 @@ function arenaStep(i, t, s16) {
 const VOX = {}, VOX_MAP = {};
 // bump with every re-rendered sprite (and in rally-point-sw.js): a sprite's map and its audio must never come from two
 // different renders, and the sounds are cached for a day
-const VOX_VER = '3';
+const VOX_VER = '4';
 const DJ_PA_GAIN = 0.57; // the loudspeaker chain's level, matched to the dry DJ
 let VOX_SLAP = null, DJ_PA = null, voxBusy = 0, voxGen = 0, voxSrcs = [];
 function loadVoices() {
