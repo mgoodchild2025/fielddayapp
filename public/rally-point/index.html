@@ -461,6 +461,8 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
 .roster { display: flex; flex-direction: column; gap: 6px; }
 .prow { display: grid; grid-template-columns: 52px minmax(0, 1fr) 44px 112px; gap: 6px; align-items: center; }
 .prow .pos.wide { grid-column: span 2; }
+.prow.lib { margin-top: 6px; }
+.prow .lib-pos { font-family: var(--display); font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted, #8a93a6); padding-left: 8px; }
 .prow .sexb { padding: 0; font-family: var(--display); font-weight: 700; font-size: 15px; cursor: pointer; }
 .prow .sexb.auto { color: var(--muted, #8a93a6); border-style: dashed; font-weight: 500; }
 .prow .possel { width: 100%; padding: 0 6px; font-size: 13px; font-family: inherit; }
@@ -2204,13 +2206,14 @@ const std = (color, roughness) => new THREE.MeshStandardMaterial({ color, roughn
 const MIXED = ['M', 'F', 'M', 'F', 'M', 'F', 'F', 'M', 'F', 'M', 'F', 'F']; // starters, the bench, then the libero
 // a player's gender: what the Teams screen set for that place (teamSet(team).players[i].sex), else Match → Players
 // (i is the court place: on the sand it's the beach pair's player — pidx)
-const rowGender = (team, j) => { const s = teamSet(team)?.players?.[j]?.sex; // by roster row
+const rowGender = (team, j) => { const s = (j === 11 ? teamSet(team)?.libero : teamSet(team)?.players?.[j])?.sex; // by roster row (11 = the libero)
   return s === 'F' || s === 'M' ? s : settings.squad === 'men' ? 'M' : settings.squad === 'women' ? 'F' : MIXED[j]; };
 const genderOf = (i, team) => (team != null ? (i === 11 ? liberoSex(team) : rowGender(team, pidx(team, i))) : settings.squad === 'men' ? 'M' : settings.squad === 'women' ? 'F' : MIXED[i]);
 // the libero (place 11) comes on for a middle in the back row, so they're the middles' gender when the two agree (your own
 // player counted as you); else Match → Players' — they used to be a woman in Mixed whoever the middles were, so a male
 // middle looked like he turned into a woman at the back
 function liberoSex(team) {
+  const set = teamSet(team)?.libero?.sex; if (set === 'F' || set === 'M') return set; // set on the Teams screen's libero row
   const mine = (k) => (NET.looks ? NET.looks[team.idx]?.[k]?.sex : team.idx === 0 && ME && ME.on && ME.slot === k ? ME.sex : null);
   const mids = [1, 4].map((k) => mine(k) || rowGender(team, k)); // the indoor rows, whichever court is picked
   return mids[0] === mids[1] ? mids[0] : rowGender(team, 11);
@@ -2533,7 +2536,7 @@ const meSlot = (me = ME) => (BEACH ? me.beachSlot : me.slot);
 // whose Locker room player stands in a roster place: yours on your team; online, each friend's in their place (NET.looks)
 const lookOf = (team, i) => (NET.looks ? NET.looks[team.idx]?.[i] || null : team.idx === 0 && ME && ME.on && i === meSlot(ME) ? ME : null);
 const isMe = (team, i) => !!lookOf(team, i);
-const sexOf = (team, i) => lookOf(team, i)?.sex || genderOf(i, team);
+const sexOf = (team, i) => (libOn(team, i) ? genderOf(11, team) : lookOf(team, i)?.sex || genderOf(i, team));
 const ellieRow = (team, j) => team.idx === 0 && j === 1 && rowGender(team, j) === 'F'; // the roster's row 1, when she's a woman
 const isEllie = (team, i) => ellieRow(team, pidx(team, i)) && !isMe(team, i);
 const ELLIE_HAIR = 0x2a1a10;
@@ -2599,12 +2602,14 @@ const youAt = (team, i) => {
   if (ME_EDIT) return i === ME_EDIT.slot || i === ME_EDIT.beachSlot ? ME_EDIT : null; // the Locker room: always your own jersey, whichever court it's dressed for
   return ME && ME.on && i === meSlot(ME) ? ME : null;
 };
-function rosterName(team, i) { return teamSet(team)?.players?.[i]?.name || (ellieRow(team, i) ? 'ELLIE' : NAMES[team.idx][i]); } // (by roster row)
-function rosterNum(team, i) { const n = teamSet(team)?.players?.[i]?.num; return Number.isInteger(n) ? n : NUMBERS[team.idx][i]; }
+function rosterName(team, i) { return (i === 11 ? teamSet(team)?.libero : teamSet(team)?.players?.[i])?.name || (ellieRow(team, i) ? 'ELLIE' : NAMES[team.idx][i]); } // (by roster row; 11 = the libero)
+function rosterNum(team, i) { const n = (i === 11 ? teamSet(team)?.libero : teamSet(team)?.players?.[i])?.num; return Number.isInteger(n) ? n : NUMBERS[team.idx][i]; }
 // your own player with no name on their jersey is "YOU" — they used to take the name of the roster player whose place
 // they stand in (on the sand that player sits out), so your own player looked like that teammate with the wrong body
-function nameOf(team, i) { const m = youAt(team, i); return m ? (m.name || 'YOU') : rosterName(team, pidx(team, i)); }
-function numOf(team, i) { const m = youAt(team, i); return m && Number.isInteger(m.num) ? m.num : rosterNum(team, pidx(team, i)); }
+// a middle's place while the libero is on for them (updateLibero) plays under the libero's name and number
+const libOn = (team, i) => !BEACH && i < 6 && !!team?.players?.some((p) => p.idx === i && p.libero);
+function nameOf(team, i) { if (libOn(team, i)) return rosterName(team, 11); const m = youAt(team, i); return m ? (m.name || 'YOU') : rosterName(team, pidx(team, i)); }
+function numOf(team, i) { if (libOn(team, i)) return rosterNum(team, 11); const m = youAt(team, i); return m && Number.isInteger(m.num) ? m.num : rosterNum(team, pidx(team, i)); }
 // the kit colours each player's material is built from (applied before the players are made, and again on Done)
 const countryOf = (t) => { const c = teamSet(t)?.country; return c && FLAGS[c] ? c : null; };
 const logoOf = (t) => { const l = teamSet(t)?.logo; return isTeamId(l) ? l : null; }; // a team loaded from Fieldday: its logo
@@ -9790,7 +9795,7 @@ function tourRecord(sa, sb) {
 // (they used to stay as they were when the tournament started). A nation you picked to play as keeps its own roster.
 function tourMine(t, set) {
   const mine = t.teams[0], now = set?.teams?.[0];
-  return Array.isArray(now?.players) ? { ...mine, players: now.players, beach: now.beach } : mine;
+  return Array.isArray(now?.players) ? { ...mine, players: now.players, beach: now.beach, libero: now.libero } : mine;
 }
 // a tournament match: the two teams go on for it (your own Teams screen is put back afterwards: tourLeave)
 function tourPlay() {
@@ -10672,9 +10677,10 @@ let teamTab = 0, teamDraft = null;
 const hexCss = (n) => '#' + n.toString(16).padStart(6, '0');
 const cleanName = (v) => v.toUpperCase().replace(/[^\p{L}\p{N} '.-]/gu, '').slice(0, 12);
 const defaultsFor = (t) => ({ name: DEFAULT_TEAM[t].name, kit: DEFAULT_TEAM[t].kit, country: null, city: '',
-  players: teams[t].roster.map((pl, i) => ({ name: ellieRow(teams[t], i) ? 'ELLIE' : NAMES[t][i], num: NUMBERS[t][i] })) });
+  players: teams[t].roster.map((pl, i) => ({ name: ellieRow(teams[t], i) ? 'ELLIE' : NAMES[t][i], num: NUMBERS[t][i] })), libero: { name: NAMES[t][11], num: NUMBERS[t][11] } });
 function openTeams() {
-  teamDraft = [0, 1].map((t) => ({ name: teamName(t), city: cityOf(t), kit: kitOf(t).id, country: countryOf(t), logo: logoOf(t), beach: beachPair(t).slice(), meBeach: ME ? ME.beachSlot : 0, players: teams[t].roster.map((pl, i) => ({ name: rosterName(teams[t], i), num: rosterNum(teams[t], i), sex: setSex(teamSet(t)?.players?.[i]?.sex) })) }));
+  teamDraft = [0, 1].map((t) => ({ name: teamName(t), city: cityOf(t), kit: kitOf(t).id, country: countryOf(t), logo: logoOf(t), beach: beachPair(t).slice(), meBeach: ME ? ME.beachSlot : 0, players: teams[t].roster.map((pl, i) => ({ name: rosterName(teams[t], i), num: rosterNum(teams[t], i), sex: setSex(teamSet(t)?.players?.[i]?.sex) })),
+    libero: { name: rosterName(teams[t], 11), num: rosterNum(teams[t], 11), sex: setSex(teamSet(t)?.libero?.sex) } }));
   teamTab = 0; $('#menu').hidden = true; $('#teamsMenu').hidden = false; renderTeams(); renderTeamLoad(); loadFdTeams(); $('#teamTabs button').focus();
 }
 function renderTeams() {
@@ -10740,7 +10746,7 @@ function renderTeams() {
       sx.textContent = eff === 'F' ? 'W' : 'M'; sx.classList.toggle('auto', !set);
       const words = { F: 'woman', M: 'man' }; sx.title = `Plays as a ${words[eff]} (tap to change)`;
       sx.setAttribute('aria-label', `Player ${i + 1}: ${words[eff]}${set ? '' : ', not set'} (tap to change)`); };
-    sx.addEventListener('click', () => { p.sex = draftSex(d, i) === 'F' ? 'M' : 'F'; showSex(); showMix(d, me); });
+    sx.addEventListener('click', () => { p.sex = draftSex(d, i) === 'F' ? 'M' : 'F'; showSex(); showMix(d, me); if (i === 1 || i === 4) { const f = document.activeElement; renderLiberoRow(d, me); f?.focus(); } }); // (the libero follows the middles)
     showSex();
     // position = the place on the team: picking another place swaps this player with whoever is in it
     const tag = document.createElement('span'); tag.className = 'pos';
@@ -10756,7 +10762,30 @@ function renderTeams() {
     row.append(num, nm, sx, tag); rows.append(row);
   });
   showMix(d, me);
+  renderLiberoRow(d, me);
   renderBeachPair(d, me);
+}
+// the libero (indoors): comes on for a middle in the back row (updateLibero) and plays under their own name and number.
+// W/M faded = not set: the middles' gender when both agree, else Match → Players' (liberoSex)
+function renderLiberoRow(d, me) {
+  $('#rosterRows').querySelector('.prow.lib')?.remove();
+  if (!d.libero) d.libero = { ...defaultsFor(teamTab).libero };
+  const L = d.libero, row = document.createElement('div'); row.className = 'prow lib';
+  const num = document.createElement('input'); num.className = 'tin num'; num.inputMode = 'numeric'; num.maxLength = 2; num.value = L.num ?? '';
+  num.setAttribute('aria-label', 'Libero number'); num.autocomplete = 'off';
+  num.addEventListener('input', () => { num.value = num.value.replace(/\D/g, '').slice(0, 2); L.num = num.value === '' ? null : +num.value; });
+  const nm = document.createElement('input'); nm.className = 'tin'; nm.maxLength = 12; nm.value = L.name || ''; nm.spellcheck = false; nm.autocomplete = 'off';
+  nm.setAttribute('aria-label', 'Libero name');
+  nm.addEventListener('input', () => { const v = cleanName(nm.value); if (v !== nm.value) nm.value = v; L.name = v; });
+  const mid = (k) => (me && k === me.slot ? me.sex : draftSex(d, k));
+  const eff = () => setSex(L.sex) || (mid(1) === mid(4) ? mid(1) : settings.squad === 'men' ? 'M' : settings.squad === 'women' ? 'F' : MIXED[11]);
+  const sx = document.createElement('button'); sx.type = 'button'; sx.className = 'tin sexb';
+  const show = () => { const e = eff(), w = e === 'F' ? 'woman' : 'man'; sx.textContent = e === 'F' ? 'W' : 'M'; sx.classList.toggle('auto', !setSex(L.sex));
+    sx.title = setSex(L.sex) ? `Plays as a ${w} (tap to change)` : `A ${w}, like the middles (tap to set)`; sx.setAttribute('aria-label', `Libero: ${w}${setSex(L.sex) ? '' : ', not set'} (tap to change)`); };
+  sx.addEventListener('click', () => { L.sex = eff() === 'F' ? 'M' : 'F'; show(); });
+  show();
+  const tag = document.createElement('span'); tag.className = 'pos lib-pos'; tag.textContent = 'Libero';
+  row.append(num, nm, sx, tag); $('#rosterRows').append(row);
 }
 // once a team has any gender set, every player on it gets one (what the row shows), so Match → Players never changes them
 function pinSexes(d, t) {
@@ -10808,7 +10837,8 @@ const savedTeams = () => (Array.isArray(TEAMSET?.saved) ? TEAMSET.saved : []);
 let FD_TEAMS = null, fdLoading = false; // null: not asked yet this visit
 const draftTeam = (d, t) => (pinSexes(d, t), { name: d.name.trim() || DEFAULT_TEAM[t].name, kit: d.kit, country: d.country || null, ...(cleanCity(d.city).trim() ? { city: cleanCity(d.city).trim() } : {}), ...(isTeamId(d.logo) ? { logo: d.logo } : {}),
   players: d.players.map((p, i) => ({ name: p.name.trim() || defaultsFor(t).players[i].name, num: Number.isInteger(p.num) ? p.num : NUMBERS[t][i], ...(setSex(p.sex) ? { sex: p.sex } : {}) })),
-  ...(Array.isArray(d.beach) && d.beach.length === 2 && d.beach[0] !== d.beach[1] && !(d.beach[0] === 0 && d.beach[1] === 1) ? { beach: d.beach.slice() } : {}) });
+  ...(Array.isArray(d.beach) && d.beach.length === 2 && d.beach[0] !== d.beach[1] && !(d.beach[0] === 0 && d.beach[1] === 1) ? { beach: d.beach.slice() } : {}),
+  ...(d.libero ? { libero: { name: (d.libero.name || '').trim() || NAMES[t][11], num: Number.isInteger(d.libero.num) ? d.libero.num : NUMBERS[t][11], ...(setSex(d.libero.sex) ? { sex: d.libero.sex } : {}) } } : {}) });
 function nearestKit(hex) { // a Fieldday team colour → the closest jersey you can wear
   const n = parseInt(String(hex).slice(1), 16); if (!Number.isFinite(n)) return null;
   const rgb = (c) => [(c >> 16) & 255, (c >> 8) & 255, c & 255], [r, g, b] = rgb(n);
@@ -10822,7 +10852,8 @@ function fdToDraft(ft, t) { // your place (when your player is on) stays yours; 
   const players = base.players.map((def, i) => { if (i === mine) return { ...def }; const p = mates.shift(); return p ? { name: cleanName(p.name) || def.name, num: Number.isInteger(p.num) ? p.num : null } : { ...def, num: null }; });
   const taken = new Set(players.map((p) => p.num).filter((n) => n != null)); // no card number: the first free one of the usual numbers
   players.forEach((p, i) => { if (p.num != null) return; let n = base.players[i].num; for (let k = 1; taken.has(n) && k < 100; k++) n = k; p.num = n; taken.add(n); });
-  return { name: String(ft.name).toUpperCase().replace(/[^\p{L}\p{N} '.&-]/gu, '').slice(0, 14) || base.name, kit: nearestKit(ft.color) || base.kit, country: null,
+  const lp = mates.shift(), libero = lp ? { name: cleanName(lp.name) || base.libero.name, num: Number.isInteger(lp.num) && !taken.has(lp.num) ? lp.num : base.libero.num } : { ...base.libero }; // a seventh player: the libero
+  return { libero, name: String(ft.name).toUpperCase().replace(/[^\p{L}\p{N} '.&-]/gu, '').slice(0, 14) || base.name, kit: nearestKit(ft.color) || base.kit, country: null,
     ...(isTeamId(ft.logo) ? { logo: ft.logo } : {}), players };
 }
 async function loadFdTeams() {
@@ -12141,7 +12172,7 @@ function voxPrefetch() {
     if (!VOX_MAP[v]) continue;
     if (v === 'pa') { const c = teamCall(t); if (!voxHas(v, 't:' + vkey(c))) voxDyn(v, 't', c); }
     else if (v === 'dj') { const tn = teamName(t); if (!voxHas(v, 't:' + vkey(tn))) voxDyn(v, 't', tn); }
-    for (let i = 0; i < t.roster.length; i++) { const nm = nameOf(t, i); if (!voxHas(v, 'n:' + vkey(nm))) voxDyn(v, 'n', nm); }
+    for (const i of [...t.roster.keys(), 11]) { const nm = i === 11 ? rosterName(t, 11) : nameOf(t, i); if (!voxHas(v, 'n:' + vkey(nm))) voxDyn(v, 'n', nm); } // (11: the libero)
   }
 }
 const voxName = (v, name) => { if (voxHas(v, 'n:' + vkey(name))) return 'n:' + vkey(name);
@@ -14888,7 +14919,8 @@ function cleanTeam(t, side = 1) { // what a friend sends is data: names through 
     return { name: cleanName(String(p.name || '')) || NAMES[side][i], num: cleanNum(p.num, NUMBERS[side][i]), ...(p.sex === 'F' || p.sex === 'M' ? { sex: p.sex } : {}) }; });
   const city = cleanCity(t?.city).trim();
   const bp = t?.beach, beach = Array.isArray(bp) && bp.length === 2 && bp.every((x) => Number.isInteger(x) && x >= 0 && x < 6) && bp[0] !== bp[1] ? [bp[0], bp[1]] : null;
-  return { name, kit, country: FLAGS[t?.country] && COUNTRIES.some(([id]) => id === t.country) ? t.country : null, ...(city ? { city } : {}), ...(isTeamId(t?.logo) ? { logo: t.logo } : {}), ...(beach ? { beach } : {}), players };
+  const L = t?.libero, libero = L && typeof L === 'object' ? { name: cleanName(String(L.name || '')) || NAMES[side][11], num: cleanNum(L.num, NUMBERS[side][11]), ...(L.sex === 'F' || L.sex === 'M' ? { sex: L.sex } : {}) } : null;
+  return { name, kit, country: FLAGS[t?.country] && COUNTRIES.some(([id]) => id === t.country) ? t.country : null, ...(city ? { city } : {}), ...(isTeamId(t?.logo) ? { logo: t.logo } : {}), ...(beach ? { beach } : {}), ...(libero ? { libero } : {}), players };
 }
 function cleanMe(m) {
   if (!m || typeof m !== 'object' || !m.on) return null;
