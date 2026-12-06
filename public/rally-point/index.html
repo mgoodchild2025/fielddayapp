@@ -7806,7 +7806,15 @@ function endIntro() {
   placeTeams(true);
   callout('Game on', 'c-gold', `First to ${MATCH[settings.match].points}`);
   djSay("Let's play some volleyball!", true, ['play']);
+  introCheer(1.25, 0.6);
   startServe();
+}
+// the beach crowd cheering through the intro: when the DJ's line is about to finish (the name lands), or after `late`
+// s when the line isn't timed (the device's voice). Dropped if the intro was skipped meanwhile, except the last one.
+function introCheer(level, late = 0.9) {
+  if (!actx) return;
+  const st = state, wait = voxBusy > actx.currentTime && voxBusy < actx.currentTime + 6 ? (voxBusy - actx.currentTime - 0.55) : late;
+  setTimeout(() => { if (st === 'intro' && state !== 'intro' && level < 1.2) return; crowdCheer(level); }, Math.max(0, wait) * 1000);
 }
 // where the camera is in a player's shot, at u = 0..1 through it: in front of them, orbiting and closing in
 function introCam(pl, u) {
@@ -7819,13 +7827,14 @@ function updateIntro() {
   if (ph >= introList.length) { endIntro(); return; }
   if (ph !== introPhase) {
     introPhase = ph;
-    if (ph < 0) djSay("Welcome to the beach! Let's meet the players!", true, ['welcome']);
+    if (ph < 0) { djSay("Welcome to the beach! Let's meet the players!", true, ['welcome']); introCheer(1.15, 0.5); }
     else {
       const pl = introList[ph], name = playerName(pl), num = numOf(pl.team, pl.idx), ours = pl.team.idx === 0;
       callout(`#${num} ${name}`, ours ? 'c-home' : 'c-away', teamName(pl.team));
       djSay(`${ph === 0 ? `For ${spokenName(teamName(away))},` : ph === 2 ? `And for ${spokenName(teamName(home))},` : 'And'} number ${num}, ${spoken(name)}!`, true,
         [...(ph === 0 ? ['for', voxTeam('dj', away)] : ph === 2 ? ['andfor', voxTeam('dj', home)] : ['and']), voxNum('dj', num), voxName('dj', name)]);
       setAnim(pl, 'introPose'); pl.cel = ['point', 'double', 'raise', 'pump'][ph % 4]; pl.celPh = 0;
+      introCheer(ours ? 1.15 : 0.85); // as the name lands (your pair is the crowd's favourite)
     }
   }
   for (const t of teams) for (const pl of t.players) pl.introYaw = t.side > 0 ? Math.PI : 0; // facing the net
@@ -10960,6 +10969,25 @@ function audioSetup(ctx) {
   const slapLp = actx.createBiquadFilter(); slapLp.type = 'lowpass'; slapLp.frequency.value = 2600;
   slap.connect(slapLp).connect(slapFb).connect(slap); const slapOut = actx.createGain(); slapOut.gain.value = 0.32; slapLp.connect(slapOut).connect(BUS.voice);
   VOX_SLAP = slap;
+  // the beach DJ booth's loudspeakers (DJ_PA): the mic through horn speakers — no deep lows or airy highs, a forward
+  // honk round 2 kHz, a touch of overdrive and a limiter — then the open air: no hall, just the speaker stacks down the
+  // beach answering ~110 ms and ~240 ms later, darker and quieter
+  { const hp = actx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 280; hp.Q.value = 0.9;
+    const horn = actx.createBiquadFilter(); horn.type = 'peaking'; horn.frequency.value = 2000; horn.Q.value = 0.9; horn.gain.value = 6;
+    const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200; lp.Q.value = 0.8;
+    const sh = actx.createWaveShaper(), curve = new Float32Array(1024);
+    for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; curve[i] = Math.tanh(2.2 * x) / Math.tanh(2.2); }
+    sh.curve = curve; sh.oversample = '2x';
+    const pre = actx.createGain(); pre.gain.value = 1;
+    const lim = actx.createDynamicsCompressor(); lim.threshold.value = -16; lim.ratio.value = 6; lim.attack.value = 0.003; lim.release.value = 0.12;
+    const mk = actx.createGain(); mk.gain.value = DJ_PA_GAIN;
+    DJ_PA = actx.createGain();
+    DJ_PA.connect(hp).connect(horn).connect(pre).connect(sh).connect(lp).connect(lim).connect(mk).connect(BUS.voice);
+    for (const [dt, g, f] of [[0.11, 0.32, 3200], [0.24, 0.2, 2200]]) {
+      const d = actx.createDelay(1); d.delayTime.value = dt; const df = actx.createBiquadFilter(); df.type = 'lowpass'; df.frequency.value = f;
+      const dg = actx.createGain(); dg.gain.value = g; mk.connect(d).connect(df).connect(dg).connect(BUS.voice);
+    }
+  }
   applyVolumes();
   // crowd bed: a low murmur that never stops, and a brighter roar layer that rises with the play
   const loop = (rate) => { const n = actx.createBufferSource(); n.buffer = noise; n.loop = true; n.playbackRate.value = rate; n.start(); return n; };
@@ -11520,7 +11548,8 @@ const VOX = {}, VOX_MAP = {};
 // bump with every re-rendered sprite (and in rally-point-sw.js): a sprite's map and its audio must never come from two
 // different renders, and the sounds are cached for a day
 const VOX_VER = '3';
-let VOX_SLAP = null, voxBusy = 0, voxGen = 0, voxSrcs = [];
+const DJ_PA_GAIN = 0.57; // the loudspeaker chain's level, matched to the dry DJ
+let VOX_SLAP = null, DJ_PA = null, voxBusy = 0, voxGen = 0, voxSrcs = [];
 function loadVoices() {
   for (const v of ['pa', 'dj', 'pbp', 'col', 'crowd']) {
     if (VOX[v]) continue;
@@ -11591,9 +11620,9 @@ function voxSay(v, parts, force = false, gap = 0.07) {
   if (!force && t0 < voxBusy) return true; // someone's talking: this line is dropped (said, as far as the caller knows)
   voxStop();
   const gen = ++voxGen; window.__rp?.log.push(`vox:${v}:` + parts.map((p) => (typeof p === 'string' ? p : (p.buf ? '+' : '~') + p.tts)).join(' '));
-  const out = actx.createGain(); out.gain.value = v === 'col' ? 0.9 : 1; out.connect(BUS.voice);
+  const out = actx.createGain(); out.gain.value = v === 'col' ? 0.9 : 1; out.connect(v === 'dj' && DJ_PA ? DJ_PA : BUS.voice);
   if (v === 'pa') { const s2 = actx.createGain(); s2.gain.value = 0.85; out.connect(s2).connect(BUS_SEND.voice); if (VOX_SLAP) out.connect(VOX_SLAP); }
-  else if (v === 'dj') { const s2 = actx.createGain(); s2.gain.value = 0.25; out.connect(s2).connect(BUS_SEND.voice); }
+  else if (v === 'dj' && !DJ_PA) { const s2 = actx.createGain(); s2.gain.value = 0.25; out.connect(s2).connect(BUS_SEND.voice); }
   let at = t0 + 0.03, i = 0, dyn = null;
   const run = () => {
     if (gen !== voxGen) return;
@@ -11708,7 +11737,7 @@ function audioTick(dt) {
   chantTick(on);
   arenaMusicTick();
   const home_ = !BEACH && !demo && !TUT.on ? Math.max(0, momo) : 0; // the home crowd rides a home run (MOMO)
-  const target = !on ? 0 : state === 'serve' ? 0.05 + (servingTeam === 1 ? MOMO.crowd * home_ : 0) : state === 'rally' ? rally : state === 'dead' ? 0.35 + 0.25 * home_ : 0.15;
+  const target = !on ? 0 : state === 'serve' ? 0.05 + (servingTeam === 1 ? MOMO.crowd * home_ : 0) : state === 'rally' ? rally : state === 'dead' ? 0.35 + 0.25 * home_ : state === 'intro' && BEACH ? 0.3 : 0.15;
   crowdEx += (target - crowdEx) * (1 - Math.exp(-dt * (target > crowdEx ? 1.4 : 0.5)));
   const t = actx.currentTime;
   const fans = on && !TUT.on; // the practice gym is empty
