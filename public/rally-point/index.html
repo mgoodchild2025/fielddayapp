@@ -3604,7 +3604,7 @@ function applyMeLook(mesh, me, beach = BEACH) {
   const b = me.body, sv = (v) => (v - 0.5) * 2, [tex, tint] = skinTone(me.skin), w = me.wear[beach ? 'beach' : 'indoor'], x = me.extras;
   mesh.g.traverse((o) => {
     const u = o.material?.userData?.kit; if (!u) return;
-    u.uBody.value.set(sv(b.chest), sv(b.weight), sv(b.muscle), sv(b.butt)); u.uBody2.value.set(sv(b.hips), sv(b.shoulders), 0, 0);
+    u.uBody.value.set(0, sv(b.weight), sv(b.muscle), 0); // chest and butt aren't adjustable any more (on request): saved values are ignored u.uBody2.value.set(sv(b.hips), sv(b.shoulders), 0, 0);
     u.uStyle.value.set(w.top, w.bottom, w.socks, 0); u.uStyle2.value.set(0, w.knee, w.feet, 0);
     u.uGear.value.x = x.armSleeve; u.uGear.value.y = x.tape; u.uGear.value.z = x.legSleeve;
     u.uGear2.value.x = x.fingers; u.uGear2.value.y = x.tattoo; u.uGear2.value.z = x.tattooSide;
@@ -8324,6 +8324,15 @@ function indoorDrone(k) {
   tl.lerp(runLook(), smooth01((k - 7.6) / (I.spiral - 7.6)));                                                   // out of the tunnel: after the team
   return { tp: p, tl, fov: lerp(64, 60, smooth01((k - 7.4) / 2)) };
 }
+// the PA's opening line names the event: a friendly (the arena), the KABOOM Cup's pool play / semi-finals / final / bronze
+// match, or the KABOOM League's night / semi-final / final — [words, PA clip]
+function paWelcome() {
+  const L = TOUR.live, st = L?.nx?.stage, G = 'Ladies and gentlemen, ';
+  if (!L) return [G + 'welcome to the KABOOM Arena!', 'intro.welcome'];
+  if (L.season) return st === 'semi' || st === 'final' ? [`Welcome to the KABOOM League ${st === 'final' ? 'final' : 'semi-final'}!`, `league.${st}`] : [G + 'welcome to KABOOM League night!', 'league.reg'];
+  return ({ semi: [G + 'welcome to the semi-finals of the KABOOM Cup!', 'tour.semi'], final: [G + 'this is it, the final of the KABOOM Cup!', 'tour.final'],
+    bronze: [G + 'welcome to the KABOOM Cup bronze medal match!', 'tour.bronze'] })[st] || [G + "welcome to the KABOOM Cup! It's pool play!", 'tour.pool'];
+}
 function updateIndoorIntro() {
   const k = now - introT0;
   tunnelDoor(clamp((k - 2.4) / 0.9, 0, 1));
@@ -8331,7 +8340,7 @@ function updateIndoorIntro() {
   if (!inBooed && k > AWAY_OUT.t0 + 0.5) { inBooed = true; crowdChant('boo', 0.85, 0, true); cheer = Math.max(cheer, 0.4); }
   if (!inCalled && k > IN_SHOW.drop + 0.1) { inCalled = true; callout(`${teamName(home)} vs ${teamName(away)}`, 'c-gold', 'Welcome to the arena'); }
   // the PA over the intro: welcome, the home team out of the tunnel, the visitors, then the home six by name
-  const line = [[0.5, () => (leagueKO() ? `Welcome to the KABOOM League ${leagueKO() === 'final' ? 'final' : 'semi-final'}!` : `Ladies and gentlemen, welcome to the KABOOM Arena!`), () => [leagueKO() ? `league.${leagueKO()}` : 'intro.welcome']], [IN_HOME_AT, () => `And now, please welcome, your ${teamCall(home)}!`, () => ['intro.home', voxTeam('pa', home)]],
+  const line = [[0.2, () => paWelcome()[0], () => [paWelcome()[1]]], [IN_HOME_AT, () => `And now, please welcome, your ${teamCall(home)}!`, () => ['intro.home', voxTeam('pa', home)]],
     [IN_SHOW.away, () => `Visiting today, ${teamCall(away)}.`, () => ['intro.away', voxTeam('pa', away)]],
     [IN_SHOW.six, () => `Your starting lineup for ${teamCall(home)}:`, () => ['intro.lineup', voxTeam('pa', home)]],
     // then each starter on their own, as the spot finds them
@@ -9824,7 +9833,6 @@ const SEASON_ROUNDS = (() => { // circle method for 8: team 0 stays put, the res
   return r;
 })();
 const seasonSave = () => store.set('rallypoint-season', SEASON.t);
-const leagueKO = () => (TOUR.live?.season && TOUR.live.nx.stage !== 'reg' ? TOUR.live.nx.stage : null); // 'semi' | 'final' in the playoffs
 const seasonTitle = (t) => (t.court === 'beach' ? 'KABOOM Beach League' : 'KABOOM League');
 function seasonNew(pick) {
   SEASON.t = { v: 1, court: settings.court, match: settings.match, year: new Date().getFullYear(), teams: tourDraw(pick), games: [], round: 0, stage: 'reg', place: null };
@@ -10753,7 +10761,7 @@ $('#teamsMenu').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e
 // place on your team. The game waits (frame() hands the screen over) while it's open.
 const LK = { open: false, scene: null, cam: null, pl: null, plKey: null, trash: [], yaw: 0.6, drag: null, draft: null, pose: 0, poseT: 0, tab: 'you', court: 'indoor', beachU: { value: 0 }, zoom: 0, faceT: 0 };
 const LK_SLIDERS = [['height', 'Height', 'Short', 'Tall'], ['weight', 'Build', 'Thin', 'Thick'], ['muscle', 'Muscle', 'Lean', 'Muscular'],
-  ['chest', 'Chest', 'Flat', 'Full'], ['shoulders', 'Shoulders', 'Narrow', 'Broad'], ['hips', 'Hips', 'Narrow', 'Wide'], ['butt', 'Butt', 'Flat', 'Full']];
+  ['shoulders', 'Shoulders', 'Narrow', 'Broad'], ['hips', 'Hips', 'Narrow', 'Wide']];
 const LK_POSES = ['fold', 'peace', 'bolt', 'reach', 'hips', 'head', 'flex', 'cross', 'idle'];
 const copyMe = (m) => JSON.parse(JSON.stringify(m));
 function buildLockerScene() {
@@ -11952,7 +11960,7 @@ function arenaStep(i, t, s16) {
 const VOX = {}, VOX_MAP = {};
 // bump with every re-rendered sprite (and in rally-point-sw.js): a sprite's map and its audio must never come from two
 // different renders, and the sounds are cached for a day
-const VOX_VER = '4';
+const VOX_VER = '5';
 const DJ_PA_GAIN = 0.57; // the loudspeaker chain's level, matched to the dry DJ
 let VOX_SLAP = null, DJ_PA = null, voxBusy = 0, voxGen = 0, voxSrcs = [];
 function loadVoices() {
