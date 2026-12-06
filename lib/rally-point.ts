@@ -35,10 +35,11 @@ function cleanOneTeam(t: unknown): CleanTeam | null {
   if (city) out.city = city
   return out
 }
-/** The Teams screen: { teams: [two teams of six], saved?: [up to 8 teams kept to load later] }. */
-export function cleanTeamSet(v: unknown): { teams: (CleanTeam | null)[]; saved?: CleanTeam[] } | null {
+/** The Teams screen: { teams: [two teams of six], saved?: [up to 8 teams kept to load later], at?: when saved }. */
+export function cleanTeamSet(v: unknown): { teams: (CleanTeam | null)[]; saved?: CleanTeam[]; at?: number } | null {
   if (!isObj(v) || !Array.isArray(v.teams)) return null
-  const out: { teams: (CleanTeam | null)[]; saved?: CleanTeam[] } = { teams: v.teams.slice(0, 2).map(cleanOneTeam) }
+  const out: { teams: (CleanTeam | null)[]; saved?: CleanTeam[]; at?: number } = { teams: v.teams.slice(0, 2).map(cleanOneTeam) }
+  if (typeof v.at === 'number' && Number.isFinite(v.at) && v.at > 0) out.at = int(v.at, 0, 8.64e15) // when the device saved it (the newer copy wins)
   if (Array.isArray(v.saved)) out.saved = v.saved.slice(0, SAVED_TEAMS_MAX).map(cleanOneTeam).filter((t): t is CleanTeam => !!t && !!t.name)
   return JSON.stringify(out).length <= TEAM_MAX_BYTES ? out : null
 }

@@ -8136,7 +8136,8 @@ function updateNameSigns() {
 // ---- before a beach match: the camera flies round the court, then visits each player in turn (visitors first,
 // then your pair) while they pose, spin to show the name on their back and celebrate, and the DJ calls them out.
 // A tap skips it.
-const INTRO_FLY = 10, INTRO_EACH = 3.9;
+const INTRO_FLY = 10, INTRO_EACH = 3.9, INTRO_SAY_WAIT = 1.3;
+let introSay = null; // a player's call waiting for the DJ to finish the line before it
 let introT0 = 0, introList = [], introPhase = -1, flySaid = 0, flyNext = 0, FLY_LINES = [];
 // the DJ over the drone's flyover: [intro second, clip, words, crowd cheer after it] — the event (a friendly, the Beach Open's
 // pool play / semi-finals / final / bronze match, or the Beach League's night / semi-final / final), the crowd, the players.
@@ -8185,7 +8186,7 @@ function introHolding(v, onGo) {
 const holdDrift = () => (introHold ? [now - introHold, 1] : [holdH, 1 - smooth01((now - holdRel) / 1.6)]);
 function startIntro() {
   updateNameSigns();
-  state = 'intro'; introT0 = now; introPhase = -1; flySaid = 0; flyNext = 0; FLY_LINES = flyLines(); holdH = 0; holdRel = -99;
+  state = 'intro'; introT0 = now; introPhase = -1; introSay = null; flySaid = 0; flyNext = 0; FLY_LINES = flyLines(); holdH = 0; holdRel = -99;
   introHold = introVoicesReady('dj') ? 0 : now;
   introList = [...away.players, ...home.players];
   for (const t of teams) t.players.forEach((pl, j) => {
@@ -8225,11 +8226,17 @@ function updateIntro() {
     if (ph >= 0) {
       const pl = introList[ph], name = playerName(pl), num = numOf(pl.team, pl.idx), ours = pl.team.idx === 0;
       callout(`#${num} ${name}`, ours ? 'c-home' : 'c-away', teamName(pl.team));
-      djSay(`${ph === 0 ? `For ${spokenName(teamName(away))},` : ph === 2 ? `And for ${spokenName(teamName(home))},` : 'And'} number ${num}, ${spoken(name)}!`, true,
-        [...(ph === 0 ? ['for', voxTeam('dj', away)] : ph === 2 ? ['andfor', voxTeam('dj', home)] : ['and']), voxNum('dj', num), voxName('dj', name)]);
+      introSay = { ph, ours, text: `${ph === 0 ? `For ${spokenName(teamName(away))},` : ph === 2 ? `And for ${spokenName(teamName(home))},` : 'And'} number ${num}, ${spoken(name)}!`,
+        parts: () => [...(ph === 0 ? ['for', voxTeam('dj', away)] : ph === 2 ? ['andfor', voxTeam('dj', home)] : ['and']), voxNum('dj', num), voxName('dj', name)] };
       setAnim(pl, 'introPose'); pl.cel = ['point', 'double', 'raise', 'pump'][ph % 4]; pl.celPh = 0;
-      introCheer(ours ? 1.15 : 0.85); // as the name lands (your pair is the crowd's favourite)
     }
+  }
+  // the player's call waits for the DJ's line before it to finish (the welcome's last line used to be cut off by the first
+  // player), for up to INTRO_SAY_WAIT s into the shot; then it's said
+  if (introSay && introSay.ph === ph && (!actx || voxBusy <= actx.currentTime + 0.05 || k - INTRO_FLY - ph * INTRO_EACH > INTRO_SAY_WAIT)) {
+    const q = introSay; introSay = null;
+    djSay(q.text, true, q.parts());
+    introCheer(q.ours ? 1.15 : 0.85); // as the name lands (your pair is the crowd's favourite)
   }
   if (ph < 0 && flySaid < FLY_LINES.length && k >= Math.max(FLY_LINES[flySaid][0], flyNext)) { // the welcome, line by line as the drone comes down
     const [, parts, words, cheer] = FLY_LINES[flySaid++];
@@ -9775,8 +9782,7 @@ function tourRecord(sa, sb) {
 // (they used to stay as they were when the tournament started). A nation you picked to play as keeps its own roster.
 function tourMine(t, set) {
   const mine = t.teams[0], now = set?.teams?.[0];
-  const nation = TOUR_NATIONS[mine.kit] && mine.country === mine.kit && !(now && now.kit === mine.kit && now.country === mine.country);
-  return !nation && Array.isArray(now?.players) ? { ...mine, players: now.players, beach: now.beach } : mine;
+  return Array.isArray(now?.players) ? { ...mine, players: now.players, beach: now.beach } : mine;
 }
 // a tournament match: the two teams go on for it (your own Teams screen is put back afterwards: tourLeave)
 function tourPlay() {
@@ -11483,7 +11489,7 @@ function audioSetup(ctx) {
     const mk = actx.createGain(); mk.gain.value = DJ_PA_GAIN;
     DJ_PA = actx.createGain();
     DJ_PA.connect(hp).connect(horn).connect(pre).connect(sh).connect(lp).connect(lim).connect(mk).connect(BUS.voice);
-    for (const [dt, g, f] of [[0.11, 0.32, 3200], [0.24, 0.2, 2200]]) {
+    for (const [dt, g, f] of [[0.21, 0.12, 2400], [0.39, 0.07, 1700]]) { // far stacks, faint: a close loud echo read as a stutter
       const d = actx.createDelay(1); d.delayTime.value = dt; const df = actx.createBiquadFilter(); df.type = 'lowpass'; df.frequency.value = f;
       const dg = actx.createGain(); dg.gain.value = g; mk.connect(d).connect(df).connect(dg).connect(BUS.voice);
     }
@@ -12058,6 +12064,7 @@ const VOX = {}, VOX_MAP = {};
 // bump with every re-rendered sprite (and in rally-point-sw.js): a sprite's map and its audio must never come from two
 // different renders, and the sounds are cached for a day
 const VOX_VER = '7';
+const VOX_GAP = { dj: 0.15 }; // the breath between a line's pieces ("Today, it's" · team · "against" · team)
 const DJ_PA_GAIN = 0.57; // the loudspeaker chain's level, matched to the dry DJ
 let VOX_SLAP = null, DJ_PA = null, voxBusy = 0, voxGen = 0, voxSrcs = [];
 function loadVoices() {
@@ -12123,7 +12130,7 @@ const voxTeam = (v, t) => {
 };
 const voxWho = (v, pl) => [voxNum(v, numOf(pl.team, pl.idx)), voxName(v, nameOf(pl.team, pl.idx))];
 // play a line; returns false when it didn't (busy, muted, or that voice isn't here — the caller falls back)
-function voxSay(v, parts, force = false, gap = 0.07) {
+function voxSay(v, parts, force = false, gap = VOX_GAP[v] ?? 0.07) {
   if (!VOX[v] || !actx || actx.state !== 'running' || !audible() || paused) return false;
   if (parts.some((p) => typeof p === 'string' && !voxHas(v, p))) return false;
   const t0 = actx.currentTime;
@@ -12143,8 +12150,8 @@ function voxSay(v, parts, force = false, gap = 0.07) {
           const pr = actx.createBiquadFilter(); pr.type = 'peaking'; pr.frequency.value = 3200; pr.Q.value = 1.2; pr.gain.value = 3.5;
           const cp = actx.createDynamicsCompressor(); cp.threshold.value = -20; cp.ratio.value = 3.5; cp.attack.value = 0.004; cp.release.value = 0.09;
           const mk = actx.createGain(); mk.gain.value = 1.2; hp.connect(pr).connect(cp).connect(mk).connect(out); dyn = hp; }
-        const src = actx.createBufferSource(); src.buffer = p.buf; src.connect(dyn); src.start(at, 0.07); voxSrcs.push(src);
-        at += Math.max(0.2, p.buf.duration - 0.14) + gap; continue;
+        const src = actx.createBufferSource(); src.buffer = p.buf; src.connect(dyn); src.start(at, 0.05); voxSrcs.push(src);
+        at += Math.max(0.2, p.buf.duration - 0.12) + gap; continue; // (the server pads each 0.1 s)
       }
       if (typeof p !== 'string') { // a typed name: the device's voice, then on with the clips
         const wait = Math.max(0, (at - actx.currentTime) * 1000); i++;
@@ -14873,6 +14880,7 @@ function cleanMe(m) {
   for (const k in o.face) o.face[k] = num(m.face?.[k], 0, 1, 0.5);
   for (const c of ['indoor', 'beach']) for (const k in o.wear[c]) o.wear[c][k] = int(m.wear?.[c]?.[k], -1, 12, 0);
   for (const k in o.extras) o.extras[k] = int(m.extras?.[k], -1, 10, o.extras[k]);
+  if (typeof m.at === 'number' && m.at > 0 && Number.isFinite(m.at)) o.at = m.at; // when it was last saved (the newer copy wins)
   return o;
 }
 // both teams in the same kit: the second team changes (decided by the host, so every screen agrees)
@@ -15807,21 +15815,12 @@ async function acctLoad() {
     num: Number.isInteger(a.num) && a.num >= 0 && a.num <= 99 ? a.num : null, medals: cleanRealMedals(a.medals) } : { signedIn: false, mfaPending: a?.mfaPending === true };
   hangChampionBanners(bannerList());
   setMatchBall(ME?.ball | 0); // (an unlocked ball comes with the record)
+  if (ACCT.signedIn && acctAdopted && demo && !TOUR.live && !NET.on && $('#teamsMenu').hidden && !LK.open) { // back to the app, at the menu
+    if (acctTake(a, false)) { applyTeamKits(); rebuildPlayers(); if (BEACH) updateNameSigns(); updateScorebug(); renderPlayAs(); voxPrefetch(); }
+  }
   if (ACCT.signedIn && !acctAdopted) {
-    acctAdopted = true; // the account's player and team win over this device's (they follow you from device to device)
-    const look = cleanMe(a.look);
-    if (look) { ME = look; store.set('rallypoint-me', ME); } else if (ME && ME.on) acctSave({ look: ME });
-    if (ME && fillFromAccount(ME)) { store.set('rallypoint-me', ME); acctSave({ look: ME }); } // your surname on the back, your Fieldday card's number on it
-    if (Array.isArray(a.team?.teams) && a.team.teams.length) {
-      // the account's teams; saved teams from both, the account's first (a name saved on both keeps the account's)
-      const acctSaved = (Array.isArray(a.team.saved) ? a.team.saved : []).map((t) => cleanTeam(t, 1)), names = new Set(acctSaved.map((t) => t.name));
-      const saved = [...acctSaved, ...savedTeams().filter((t) => !names.has(t.name))].slice(0, SAVED_MAX);
-      const had = savedTeams().length;
-      TEAMSET = { teams: a.team.teams.slice(0, 2).map((t, i) => (t ? cleanTeam(t, i) : null)), saved }; store.set('rallypoint-teams', TEAMSET);
-      if (saved.length > acctSaved.length && had) acctSave({ team: TEAMSET }); // this device had some the account didn't
-    }
-    else if (TEAMSET) acctSave({ team: TEAMSET });
-    if (!NET.on && (look || a.team)) { applyTeamKits(); rebuildPlayers(); if (BEACH) updateNameSigns(); updateScorebug(); renderPlayAs(); }
+    acctAdopted = true; // the account's player and team follow you from device to device: the newer copy wins
+    if (acctTake(a, true) && !NET.on) { applyTeamKits(); rebuildPlayers(); if (BEACH) updateNameSigns(); updateScorebug(); renderPlayAs(); }
     voxPrefetch();
     for (const rep of store.get('rallypoint-reports', [])) sendReport(rep, true);
     // Learn to play and Practice follow the account: done on any device = done; the higher best of each wins
@@ -15851,6 +15850,32 @@ async function acctLoad() {
   }
   renderAcct();
 }
+// your player and team from the account (a = GET /me): whichever copy was saved last wins — each save stamps `at`
+// (acctSave) — and the loser is sent up or replaced. On the first load a tie goes to the account (copies from before
+// the stamps have none); on a later one (back in the app at the menu) only a newer copy is taken. Saved teams are merged
+// either way, the account's first. True when this device's player or teams changed.
+function acctTake(a, first) {
+  let changed = false;
+  const look = cleanMe(a.look), lookAt = look?.at || 0, meAt = ME?.at || 0;
+  if (look && (first ? lookAt >= meAt : lookAt > meAt)) { ME = look; store.set('rallypoint-me', ME); changed = true; }
+  else if (ME && ME.on && meAt > lookAt) acctSave({ look: ME });
+  if (first && ME && fillFromAccount(ME)) { store.set('rallypoint-me', ME); acctSave({ look: ME }); changed = true; } // your surname on the back, your Fieldday card's number on it
+  if (Array.isArray(a.team?.teams) && a.team.teams.length) {
+    const acctSaved = (Array.isArray(a.team.saved) ? a.team.saved : []).map((t) => cleanTeam(t, 1)), names = new Set(acctSaved.map((t) => t.name));
+    const had = savedTeams(), saved = [...acctSaved, ...had.filter((t) => !names.has(t.name))].slice(0, SAVED_MAX);
+    const tAt = Number.isFinite(a.team.at) ? a.team.at : 0, mineAt = TEAMSET?.at || 0;
+    if (first ? tAt >= mineAt : tAt > mineAt) {
+      TEAMSET = { teams: a.team.teams.slice(0, 2).map((t, i) => (t ? cleanTeam(t, i) : null)), saved, ...(tAt ? { at: tAt } : {}) }; store.set('rallypoint-teams', TEAMSET); changed = true;
+      if (saved.length > acctSaved.length && had.length) acctSave({ team: TEAMSET }); // this device had some the account didn't
+    } else {
+      const more = saved.length !== had.length;
+      TEAMSET = { ...(TEAMSET || { teams: [null, null] }), saved }; store.set('rallypoint-teams', TEAMSET);
+      if (mineAt > tAt || saved.length > acctSaved.length) acctSave({ team: TEAMSET }); // this device's is newer
+      if (more) changed = true;
+    }
+  } else if (TEAMSET) acctSave({ team: TEAMSET });
+  return changed;
+}
 // signed in, an empty jersey takes your account surname and the number on your Fieldday player card (yours to change)
 const acctSurname = () => cleanName(String(ACCT?.name || '').trim().split(/\s+/).pop() || '');
 function fillFromAccount(m) {
@@ -15869,11 +15894,23 @@ function cleanRealMedals(v) {
     color: /^#[0-9a-f]{6}$/i.test(m.color || '') ? m.color : null, logo: isTeamId(m.logo) ? m.logo : null }));
 }
 function acctSave(part) { // debounced: the Locker room and Teams screens save as you go
+  const at = Date.now(); // when this device's player / teams changed: the newer copy wins on another device (acctTake)
+  if (part.team && part.team === TEAMSET && !TOUR.live) { TEAMSET.at = at; store.set('rallypoint-teams', TEAMSET); }
+  if (part.look && part.look === ME) { ME.at = at; store.set('rallypoint-me', ME); }
   if (!ACCT || !ACCT.signedIn) return;
   Object.assign(acctPending, part); clearTimeout(acctSaveT);
-  acctSaveT = setTimeout(() => { const body = acctPending; acctPending = {};
-    fetch('/api/rally-point/me', { method: 'PUT', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify(body) }).catch(() => {}); }, 800);
+  acctSaveT = setTimeout(acctFlush, 800);
 }
+function acctFlush() { // send what's waiting now (also when the app goes to the background: it may never come back)
+  clearTimeout(acctSaveT); acctSaveT = null;
+  if (!Object.keys(acctPending).length) return;
+  const body = acctPending; acctPending = {};
+  fetch('/api/rally-point/me', { method: 'PUT', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', keepalive: true, body: JSON.stringify(body) })
+    .then((r) => { if (!r.ok && r.status >= 500) { for (const k in body) if (!(k in acctPending)) acctPending[k] = body[k]; acctSaveT = setTimeout(acctFlush, 20000); } })
+    .catch(() => { for (const k in body) if (!(k in acctPending)) acctPending[k] = body[k]; acctSaveT = setTimeout(acctFlush, 20000); }); // offline: again later
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') acctFlush(); });
+addEventListener('pagehide', () => acctFlush());
 function acctRecordText() {
   const r = ACCT.record || {};
   return `${r.wins || 0}–${r.losses || 0} online` + (ACCT.unconfirmed ? ` · ${ACCT.unconfirmed} waiting to be confirmed` : '');
