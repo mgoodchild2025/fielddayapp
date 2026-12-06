@@ -8307,8 +8307,8 @@ function banLine(v) {
     if (v === 'dj') return [`Hey hey hey! Up goes a brand new championship flag, for ${team}! Let's hear it!`, ['raise.0', voxBan('dj', team), 'ban.cheer']];
     return [`Your ${y || ''} ${BAN_KIND[kk]}, ${team}!`, [voxHas('pa', yk) ? yk : { tts: `Your ${y || ''}` }, kk, voxBan('pa', team)]];
   }
-  if (!n) return v === 'pa' ? ["See that empty spot up in the rafters? It's waiting for your banner. Win a tournament, and it goes up!", ['ban.empty']]
-    : ["See that empty flagpole? It's waiting for a champion. Win a tournament, and your flag goes up!", ['ban.empty']];
+  if (!n) return v === 'pa' ? ["See that empty spot up in the rafters? That's waiting for a banner. Win a tournament, and yours goes up!", ['ban.empty']]
+    : ["See that empty flagpole? That's waiting for a champion. Win a tournament, and your flag goes up!", ['ban.emptyb']];
   const m = L[0], team = String(m.team || '').trim();
   if (v === 'dj') return n === 1 ? [`Look at that! That championship flag flies for ${team}! Let's hear it!`, ['ban.flag1', voxBan('dj', team), 'ban.cheer']]
     : [`Look at all those championship flags! The newest one flies for ${team}! Let's hear it!`, ['ban.flags', voxBan('dj', team), 'ban.cheer']];
@@ -8334,7 +8334,7 @@ function flyLines() { // [intro second, () => clip parts, () => words, cheer]
   const fin = L && st === 'final', crowd = fin ? 'What a crowd for the final! Thank you all for coming out!' : 'What a crowd! Thank you all for coming out to the sand today!';
   const welcome = [0.4, () => [key], () => 'Aloha, beach people! ' + FLY_EVENT[key], 1.1], meet = [() => ['meet'], () => "Now, let's meet the players!", 0];
   // with the banner pass, the flags get their line after the flyover and the players wait for it
-  const ban = BPASS.on ? [[INTRO_FLY + 0.3, () => banLine('dj')[1], () => banLine('dj')[0], BPASS.empty ? 0.8 : BPASS.raise ? 1.4 : 1.2]] : [], mt = BPASS.on ? introFly() - 1.2 : 0;
+  const ban = BPASS.on ? [[INTRO_FLY + 0.3, () => banLine('dj')[1], () => banLine('dj')[0], BPASS.empty ? 0 : BPASS.raise ? 1.4 : 1.2, BPASS.empty ? 'booth' : '']] : [], mt = BPASS.on ? introFly() - 1.2 : 0;
   if (!L) return [welcome, // a friendly: who's playing, by name (recorded, or recorded once by the server — see voxDyn)
     [3.3, () => ['today', voxTeam('dj', home), 'against', voxTeam('dj', away)], () => `Today, it's ${spokenName(teamName(home))} against ${spokenName(teamName(away))}!`, 1.2],
     [6.2, () => [fin ? 'fly.1f' : 'fly.1'], () => crowd, 1.15], ...ban, [mt || 8.9, ...meet]];
@@ -8427,8 +8427,8 @@ function updateIntro() {
     introCheer(q.ours ? 1.15 : 0.85); // as the name lands (your pair is the crowd's favourite)
   }
   if (ph < 0 && flySaid < FLY_LINES.length && k >= Math.max(FLY_LINES[flySaid][0], flyNext)) { // the welcome, line by line as the drone comes down
-    const [, parts, words, cheer] = FLY_LINES[flySaid++];
-    djSay(words(), true, parts()); if (cheer) introCheer(cheer, 0.5);
+    const [, parts, words, cheer, by] = FLY_LINES[flySaid++];
+    if (by === 'booth') boothIntro(parts()); else djSay(words(), true, parts()); if (cheer) introCheer(cheer, 0.5);
     const left = actx && voxBusy > actx.currentTime ? voxBusy - actx.currentTime : 0; flyNext = k + left + 0.35; // the next waits for this one
   }
   for (const t of teams) for (const pl of t.players) pl.introYaw = t.side > 0 ? Math.PI : 0; // facing the net
@@ -8603,13 +8603,13 @@ function updateIndoorIntro() {
     // the banner pass: waits for the last starter's name to finish (up to 1.5 s), then a cheer as the team's name lands
     ...(BPASS.on && BPASS.raise ? [[BPASS.t0 + 0.6, () => 'Ladies and gentlemen... tonight, we raise a new banner to the rafters!', () => ['raise.0'], 'quiet'],
       [BPASS.t0 + RAISE.blend + 3.6, () => banLine('pa')[0], () => banLine('pa')[1], true]]
-      : BPASS.on ? [[BPASS.t0 + 0.8, () => banLine('pa')[0], () => banLine('pa')[1], true]] : [])];
+      : BPASS.on ? [[BPASS.t0 + 0.8, () => banLine('pa')[0], () => banLine('pa')[1], BPASS.empty ? 'booth' : true]] : [])];
   if (BPASS.on && BPASS.raise) { // the new banner: low over the far stand, then up into the rafters
     const b = BANNERS.mesh[BPASS.j]; if (b) b.position.y = k < BPASS.t0 ? RAISE.y0 : raiseY(k);
     if (k > BPASS.t0 + RAISE.blend) { BPASS.rose = true; cheer = Math.max(cheer, 0.55 + 0.35 * smooth01((k - BPASS.t0 - RAISE.blend) / RAISE.rise)); }
   }
   const L = line[inSaid];
-  if (L && k >= L[0] && !(L[3] && actx && voxBusy > actx.currentTime + 0.05 && k < L[0] + 1.5)) { paSay(L[1](), true, L[2]()); inSaid++; if (L[3] === true) introCheer(BPASS.empty ? 0.7 : BPASS.raise ? 1.35 : 1.15); }
+  if (L && k >= L[0] && !(L[3] && actx && voxBusy > actx.currentTime + 0.05 && k < L[0] + 1.5)) { if (L[3] === 'booth') boothIntro(L[2]()); else paSay(L[1](), true, L[2]()); inSaid++; if (L[3] === true) introCheer(BPASS.empty ? 0.7 : BPASS.raise ? 1.35 : 1.15); }
   if (k >= inEnd()) endIndoorIntro();
 }
 // ------------------------------------------------------------------ player movement & animation
@@ -12304,7 +12304,7 @@ function arenaStep(i, t, s16) {
 const VOX = {}, VOX_MAP = {};
 // bump with every re-rendered sprite (and in rally-point-sw.js): a sprite's map and its audio must never come from two
 // different renders, and the sounds are cached for a day
-const VOX_VER = '9';
+const VOX_VER = '10';
 const VOX_GAP = { dj: 0.15 }; // the breath between a line's pieces ("Today, it's" · team · "against" · team)
 const DJ_PA_GAIN = 0.57; // the loudspeaker chain's level, matched to the dry DJ
 let VOX_SLAP = null, DJ_PA = null, voxBusy = 0, voxGen = 0, voxSrcs = [];
@@ -12427,6 +12427,13 @@ function ttsPart(text, done) {
 // off; the booth keeps quiet for `rest` s after it last spoke unless it's a big moment (odds 1). No names: the lines are
 // recorded once (VOX `pbp` / `col`). Not in the demo, lessons or practice.
 const BOOTH = { reply: 0.5, rest: 7, wait: 3, named: 0.7, last: null, lastAt: -99 };
+// the commentator in an intro (the empty banner spot's "win a tournament and yours goes up" is theirs, not the PA's
+// or the DJ's): dry, from the TV booth; nothing when TV commentary is off or its voice didn't load
+function boothIntro(parts) {
+  if (!settings.commentary || !VOX.pbp || !parts.every((k) => voxHas('pbp', k))) return false;
+  if (!voxSay('pbp', parts, true)) return false;
+  boothAt = performance.now() / 1000; return true;
+}
 let boothAt = -99, boothStake = -1;
 function booth(kind, delay = 0.7, odds = 0.5, who = null) {
   if (!settings.commentary || demo || TUT.on || !VOX.pbp || Math.random() >= odds) return;
