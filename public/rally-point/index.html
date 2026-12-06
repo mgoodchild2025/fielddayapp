@@ -629,7 +629,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
     </div>
     <div class="opt"><span class="lbl" id="squadLbl">Players</span>
       <div class="seg" role="group" aria-labelledby="squadLbl" data-key="squad">
-        <button id="squad-mixed" data-val="mixed">Mixed<small>3 women, 3 men</small></button><button id="squad-women" data-val="women">Women</button><button id="squad-men" data-val="men">Men</button>
+        <button id="squad-mixed" data-val="mixed">Mixed<small>3 women, 3 men, unless set in Teams</small></button><button id="squad-women" data-val="women">Women</button><button id="squad-men" data-val="men">Men</button>
       </div>
     </div>
     <div class="opt"><span class="lbl" id="playAsLbl">Play as</span>
@@ -755,7 +755,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
     <div class="opt"><label for="teamCityIn">Home town</label><input id="teamCityIn" class="tin" maxlength="16" autocomplete="off" spellcheck="false" placeholder="e.g. Toronto" aria-describedby="teamCityHint"><span class="hint" id="teamCityHint">The announcer says it first: “Toronto Pancakes”. A team named after a country is “Team Canada”.</span></div>
     <div class="opt"><span class="lbl" id="ctryLbl">Country</span><div class="chips ico-row" id="ctryGrid" role="group" aria-labelledby="ctryLbl"></div></div>
     <div class="opt"><span class="lbl" id="kitLbl">Jersey</span><div class="kits" id="kitGrid" role="group" aria-labelledby="kitLbl"></div></div>
-    <div class="opt"><span class="lbl">Players · number, name, W/M and indoor position</span><p class="net-status" id="rosterYou" hidden></p><div class="roster" id="rosterRows"></div></div>
+    <div class="opt"><span class="lbl">Players · number, name, W/M and indoor position</span><p class="net-status" id="rosterYou" hidden></p><div class="roster" id="rosterRows"></div><p class="hint" id="rosterMix" aria-live="polite"></p></div>
     <div class="opt"><span class="lbl" id="bpLbl">Beach pair · who plays on the sand</span><div class="bpair" id="beachPair" role="group" aria-labelledby="bpLbl"></div></div>
     <div class="actions"><button class="play" id="teamsDone" type="button">Done</button><button class="ghost" id="teamsSave" type="button">Save this team</button><button class="ghost" id="teamsReset" type="button">Reset team</button></div>
   </div>
@@ -10725,13 +10725,14 @@ function renderTeams() {
     const nm = document.createElement('input'); nm.className = 'tin'; nm.maxLength = 12; nm.value = p.name; nm.spellcheck = false; nm.autocomplete = 'off';
     nm.setAttribute('aria-label', `Player ${i + 1} name`);
     nm.addEventListener('input', () => { const v = cleanName(nm.value); if (v !== nm.value) nm.value = v; p.name = v; });
-    // gender: W / M, or Auto (faded: what Match → Players gives this place); a tap goes Auto → W → M → Auto
+    // gender: W / M. A tap switches what it shows and sets it (it used to go Auto → W, so tapping a faded M made a woman).
+    // Faded = not set yet: what Match → Players gives this place, until the team has any set (then Done sets them all)
     const sx = document.createElement('button'); sx.type = 'button'; sx.className = 'tin sexb';
-    const showSex = () => { const set = setSex(p.sex), eff = set || (settings.squad === 'men' ? 'M' : settings.squad === 'women' ? 'F' : MIXED[i]);
+    const showSex = () => { const set = setSex(p.sex), eff = draftSex(d, i);
       sx.textContent = eff === 'F' ? 'W' : 'M'; sx.classList.toggle('auto', !set);
-      const words = { F: 'woman', M: 'man' }; sx.title = set ? `Plays as a ${words[set]} (tap to change)` : `Auto: a ${words[eff]}, from Match → Players (tap to set)`;
-      sx.setAttribute('aria-label', `Player ${i + 1}: ${set ? words[set] : 'auto, ' + words[eff]}`); };
-    sx.addEventListener('click', () => { p.sex = !setSex(p.sex) ? 'F' : p.sex === 'F' ? 'M' : null; showSex(); });
+      const words = { F: 'woman', M: 'man' }; sx.title = `Plays as a ${words[eff]} (tap to change)`;
+      sx.setAttribute('aria-label', `Player ${i + 1}: ${words[eff]}${set ? '' : ', not set'} (tap to change)`); };
+    sx.addEventListener('click', () => { p.sex = draftSex(d, i) === 'F' ? 'M' : 'F'; showSex(); showMix(d, me); });
     showSex();
     // position = the place on the team: picking another place swaps this player with whoever is in it
     const tag = document.createElement('span'); tag.className = 'pos';
@@ -10746,7 +10747,23 @@ function renderTeams() {
     tag.append(sel);
     row.append(num, nm, sx, tag); rows.append(row);
   });
+  showMix(d, me);
   renderBeachPair(d, me);
+}
+// once a team has any gender set, every player on it gets one (what the row shows), so Match → Players never changes them
+function pinSexes(d, t) {
+  const me = t === 0 && ME && ME.on ? ME : null;
+  if (!d.players.some((p, i) => setSex(p.sex) && !(me && i === me.slot))) return;
+  d.players.forEach((p, i) => { if (!setSex(p.sex)) p.sex = draftSex(d, i); });
+}
+// what a Teams-screen row plays as: set on the row, else Match → Players for that place
+const draftSex = (d, i) => setSex(d.players[i]?.sex) || (settings.squad === 'men' ? 'M' : settings.squad === 'women' ? 'F' : MIXED[i]);
+// "Indoors: 2 women, 4 men" (your own player counted as you), and that the team's picks win over Match → Players
+function showMix(d, me) {
+  const sexes = d.players.map((_, i) => (me && i === me.slot ? me.sex : draftSex(d, i))), w = sexes.filter((x) => x === 'F').length;
+  const set = d.players.some((p, i) => setSex(p.sex) && !(me && i === me.slot));
+  $('#rosterMix').textContent = `Indoors: ${w} ${w === 1 ? 'woman' : 'women'}, ${6 - w} ${6 - w === 1 ? 'man' : 'men'}. ` +
+    (set ? 'Set here, these win over Match → Players.' : 'Faded = from Match → Players; tap one to set it for this team.');
 }
 // Beach pair: the two of the six who play on the sand, Blocker and Defender (d.beach = [blocker row, defender row]).
 // With your own player on, you take one of the two places (d.meBeach → ME.beachSlot on Done) and pick your partner.
@@ -10781,7 +10798,7 @@ const SAVED_MAX = 8;
 const setSex = (v) => (v === 'F' || v === 'M' ? v : null); // a player's gender on the Teams screen: 'F', 'M' or unset (follows Match → Players)
 const savedTeams = () => (Array.isArray(TEAMSET?.saved) ? TEAMSET.saved : []);
 let FD_TEAMS = null, fdLoading = false; // null: not asked yet this visit
-const draftTeam = (d, t) => ({ name: d.name.trim() || DEFAULT_TEAM[t].name, kit: d.kit, country: d.country || null, ...(cleanCity(d.city).trim() ? { city: cleanCity(d.city).trim() } : {}), ...(isTeamId(d.logo) ? { logo: d.logo } : {}),
+const draftTeam = (d, t) => (pinSexes(d, t), { name: d.name.trim() || DEFAULT_TEAM[t].name, kit: d.kit, country: d.country || null, ...(cleanCity(d.city).trim() ? { city: cleanCity(d.city).trim() } : {}), ...(isTeamId(d.logo) ? { logo: d.logo } : {}),
   players: d.players.map((p, i) => ({ name: p.name.trim() || defaultsFor(t).players[i].name, num: Number.isInteger(p.num) ? p.num : NUMBERS[t][i], ...(setSex(p.sex) ? { sex: p.sex } : {}) })),
   ...(Array.isArray(d.beach) && d.beach.length === 2 && d.beach[0] !== d.beach[1] && !(d.beach[0] === 0 && d.beach[1] === 1) ? { beach: d.beach.slice() } : {}) });
 function nearestKit(hex) { // a Fieldday team colour → the closest jersey you can wear
