@@ -5616,7 +5616,13 @@ const SIG = {
   flagTouch: { shR: -3.0, shRz: 0.05, elR: -0.05, shL: -3.1, shLz: 0.6, elL: -0.1 },
 };
 const officialQueue = [];
-function officialCue(o, anim, delay) { if (o) officialQueue.push({ o, anim, at: now + delay }); }
+function officialCue(o, anim, delay, long = false) { if (o) officialQueue.push({ o, anim, at: now + delay, long }); }
+// the referee's whistle, heard: every 'whistle' cue blows it (updateOfficials) — the dead ball, the serve, timeouts,
+// subs, the end of a set (a long blast) and the match. No officials (or a lesson): the sound alone.
+function refWhistle(delay = 0, long = false, role = 'r1') {
+  const o = officials.find((x) => x.role === role) || officials.find((x) => x.role === 'r1');
+  if (o) officialCue(o, 'whistle', delay, long); else if (!TUT.on) setTimeout(() => sfxWhistle(long), delay * 1000);
+}
 // which arm points at the home side (z > 0) for an official facing `yaw`
 const homeArm = (o) => (-Math.sin(o.yaw) * home.side > 0 ? 'R' : 'L'); // the arm toward your team's end
 function officialsOnPoint(winner, reason, landPos) {
@@ -5646,7 +5652,7 @@ function officialsOnServe() {
 function updateOfficials(dt) {
   for (let i = officialQueue.length - 1; i >= 0; i--) {
     const q = officialQueue[i];
-    if (now >= q.at) { setAnim(q.o, q.anim); officialQueue.splice(i, 1); }
+    if (now >= q.at) { setAnim(q.o, q.anim); officialQueue.splice(i, 1); if (q.anim === 'whistle' && !TUT.on) sfxWhistle(q.long); }
   }
   for (const o of officials) {
     if (o.role === 'r2') {
@@ -7741,7 +7747,7 @@ function challenge(by) {
   CHAL.run = { by, t0: now, shown: false }; pendingClip = null; $('#chalBtn').hidden = true;
   coachProtest[by] = now; // the coach who asked for it, arms out at the call
   callout('Video challenge', by === 0 ? 'c-home' : 'c-away', `${teamName(teams[by])} challenge the call`); booth('video', 0.4, 1);
-  sfxWhistle();
+  refWhistle(0);
 }
 $('#chalBtn').addEventListener('click', (e) => { e.currentTarget.blur(); if (canChallenge()) challenge(0); });
 // while a challenge is on offer or running the dead ball waits (returns true)
@@ -7869,7 +7875,7 @@ function endRally(winner, reason) {
     const sub = ['out', 'net', 'antenna', 'down'].includes(reason) ? (winner === 0 ? 'Their error' : 'Your error') : (winner === 0 ? 'Your point' : 'Their point');
     callout(REASONS[reason], who, (settings.hints !== false && missWhy(winner, reason)) || sub); // what went wrong, when it was yours
   }
-  sfxWhistle();
+  if (!officials.length) sfxWhistle(); // (with officials, the first referee's whistle cue in officialsOnPoint blows it)
   cheer = winner === 0 || demo ? 1 : 0.45;
   crowdPoint(winner, reason);
   if (Math.random() < 0.12) waveT0 = performance.now() / 1000 + 0.8;
@@ -8046,6 +8052,7 @@ function startBreak(kind = 'set') {
   if (kind !== 'set') freshLegs(FATIGUE.rest); // a breather
   momo *= MOMO.timeout; updateScorebug(); // a timeout (or a set break) takes the heat out of a run
   if (kind === 'set') setEnds(true); // the set is over: they come back out at the other end
+  if (!TUT.on) refWhistle(kind === 'set' ? 0.2 : 0.1, kind === 'set', kind === 'set' ? 'r1' : 'r2'); // a timeout's tweet from the second referee; the set's long blast
   if (!BEACH && !TUT.on) { if (kind === 'set') cubeCamStart(); else if (kind === 'timeout') teeStart(); }
   for (const t of teams) { t.active = null; t.blockPlan = null; t.huddle = null; t.formation = serveFormation(t); const huddle = kind === 'timeout' && !BEACH ? huddleSpots(t) : null; t.players.forEach((pl, j) => { pl.rest = huddle ? huddle[j] : BEACH_SEATS[t.idx][j]; pl.decoy = null; if (pl.jumpT0 < 0 && pl.anim.type !== 'dive') setAnim(pl, 'idle'); }); }
   if (kind === 'tto') { callout('Technical timeout', 'c-gold', `${home.score}–${away.score} · tap to skip`); djSay('Technical timeout! Grab some water.', true, ['tto']); }
@@ -10216,6 +10223,7 @@ function newMatch() {
 function endMatch() {
   const fin = !!(TOUR.live && !TOUR.live.done && TOUR.live.nx?.stage === 'final') && !NET.on && !demo;
   state = 'over';
+  { const r1 = officials.find((o) => o.role === 'r1'); if (r1) setAnim(r1, 'whistle'); if (!TUT.on) setTimeout(() => sfxWhistle(true), 300); } // the end of the match: a long blast (the game no longer steps, so not a queued cue)
   if (FIREWORKS && !demo) FIREWORKS.salvo(14); // the finale
   const won = home.sets > away.sets;
   $('#endKicker').textContent = won ? 'Final · you take it' : 'Final · they take it';
@@ -15696,7 +15704,7 @@ function guestPoint(winner, reason, landPos) { // the host scored a point: the o
   const who = winner === 0 ? 'c-home' : 'c-away';
   const sub = ['out', 'net', 'antenna', 'down'].includes(reason) ? (winner === 0 ? 'Their error' : 'Your error') : (winner === 0 ? 'Your point' : 'Their point');
   callout(REASONS[reason] || 'Point', who, sub);
-  sfxWhistle(); cheer = winner === 0 ? 1 : 0.45; crowdPoint(winner, reason);
+  if (!officials.length) sfxWhistle(); cheer = winner === 0 ? 1 : 0.45; crowdPoint(winner, reason);
   updateScorebug();
 }
 // ---- Find a match: a 1 v 1 against someone else who's looking. Everyone looking shares one channel and says so every
