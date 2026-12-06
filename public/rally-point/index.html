@@ -2579,7 +2579,9 @@ const youAt = (team, i) => {
 };
 function rosterName(team, i) { return teamSet(team)?.players?.[i]?.name || (isEllie(team, i) ? 'ELLIE' : NAMES[team.idx][i]); }
 function rosterNum(team, i) { const n = teamSet(team)?.players?.[i]?.num; return Number.isInteger(n) ? n : NUMBERS[team.idx][i]; }
-function nameOf(team, i) { const m = youAt(team, i); return m && m.name ? m.name : rosterName(team, i); }
+// your own player with no name on their jersey is "YOU" — they used to take the name of the roster player whose place
+// they stand in (on the sand that player sits out), so your own player looked like that teammate with the wrong body
+function nameOf(team, i) { const m = youAt(team, i); return m ? (m.name || 'YOU') : rosterName(team, i); }
 function numOf(team, i) { const m = youAt(team, i); return m && Number.isInteger(m.num) ? m.num : rosterNum(team, i); }
 // the kit colours each player's material is built from (applied before the players are made, and again on Done)
 const countryOf = (t) => { const c = teamSet(t)?.country; return c && FLAGS[c] ? c : null; };
@@ -10693,7 +10695,7 @@ function renderTeams() {
     if (you) {
       row.classList.add('you');
       const num = Object.assign(document.createElement('span'), { className: 'tin num you-v', textContent: Number.isInteger(me.num) ? me.num : p.num });
-      const nm = Object.assign(document.createElement('span'), { className: 'tin you-v', textContent: me.name || p.name });
+      const nm = Object.assign(document.createElement('span'), { className: 'tin you-v', textContent: me.name || 'YOU' });
       const tag = document.createElement('span'); tag.className = 'pos'; tag.append(Object.assign(document.createElement('b'), { className: 'you-b', textContent: 'YOU' }), ' ', posName(i, false));
       if (i < 2) { const b = document.createElement('small'); b.textContent = `Beach: ${beachYou ? 'you, ' : ''}${posName(i, true)}`; tag.append(b); }
       tag.classList.add('wide'); row.append(num, nm, tag); rows.append(row); return;
@@ -10721,7 +10723,7 @@ function renderTeams() {
       for (const k of [i, j]) { const q = d.players[k]; if (!setSex(q.sex)) q.sex = settings.squad === 'men' ? 'M' : settings.squad === 'women' ? 'F' : MIXED[k]; } // a player keeps their gender when they move
       [d.players[i], d.players[j]] = [d.players[j], d.players[i]]; renderTeams(); rows.children[j]?.querySelector('select')?.focus(); });
     tag.append(sel);
-    if (i < 2) { const b = document.createElement('small'); b.textContent = beachYou ? `Beach: you play ${posName(i, true)}` : `Beach: ${posName(i, true)}`; tag.append(b); } // the beach pair are the first two places
+    if (i < 2) { const b = document.createElement('small'); b.textContent = beachYou ? `Beach: you play ${posName(i, true)} (${p.name || 'they'} sits out)` : `Beach: ${posName(i, true)}`; tag.append(b); } // the beach pair are the first two places
     row.append(num, nm, sx, tag); rows.append(row);
   });
 }
