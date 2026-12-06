@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getCurrentOrg } from '@/lib/tenant'
 import { requireOrgMember } from '@/lib/auth'
+import { navLinkUrl, NAV_LINK_URL_ERROR } from '@/lib/nav-link-url'
 
 export type NavLink = {
   id: string
@@ -69,14 +70,12 @@ export async function addUrlNavLink(
   await requireOrgMember(org, ['org_admin'])
 
   const trimmedLabel = label.trim()
-  const trimmedUrl = url.trim()
+  const trimmedUrl = navLinkUrl(url, headersList.get('host'))
 
   if (!trimmedLabel || trimmedLabel.length > 60) {
     return { error: 'Label must be 1–60 characters.' }
   }
-  if (!trimmedUrl.match(/^https?:\/\//)) {
-    return { error: 'URL must start with http:// or https://' }
-  }
+  if (!trimmedUrl) return { error: NAV_LINK_URL_ERROR }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const db = createServiceRoleClient() as any
@@ -180,8 +179,8 @@ export async function updateNavLink(
     update.label = label
   }
   if (fields.url !== undefined) {
-    const url = fields.url.trim()
-    if (!url.match(/^https?:\/\//)) return { error: 'URL must start with http:// or https://' }
+    const url = navLinkUrl(fields.url, headersList.get('host'))
+    if (!url) return { error: NAV_LINK_URL_ERROR }
     update.url = url
   }
   if (fields.open_in_new_tab !== undefined) {

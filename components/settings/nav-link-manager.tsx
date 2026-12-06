@@ -120,13 +120,21 @@ function NavLinkForm({ initial, onSave, onCancel, pending, error }: NavLinkFormP
           <div>
             <label className="block text-xs font-medium text-gray-600 mb-1">URL</label>
             <input aria-label="URL"
-              type="url"
+              type="text"
+              inputMode="url"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              aria-describedby="nav-link-url-hint"
               value={state.url}
               onChange={e => set('url', e.target.value)}
-              placeholder="https://"
+              placeholder="https://… or /rally-point"
               required={!isEditing || initial?.link_type === 'url'}
               className="w-full border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
             />
+            <p id="nav-link-url-hint" className="mt-1 text-xs text-gray-500">
+              For a page on this site, start with / (like /rally-point): the link then works on every address your site is reached on, and players stay signed in.
+            </p>
           </div>
           <label className="flex items-center gap-2 cursor-pointer select-none">
             <input
