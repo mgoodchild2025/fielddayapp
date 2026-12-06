@@ -12,6 +12,9 @@ import { createServerClient, getUserBeforeMfa } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { createRateLimiter } from '@/lib/rate-limit'
 import { cleanCups, cleanLook, cleanPractice, cleanTeamSet, cleanTour } from '@/lib/rally-point'
+
+/** `unconfirmed` counts your matches still waiting for the other team's score from the last WAITING_DAYS days only. */
+const WAITING_DAYS = 7
 import type { Json } from '@/types/database'
 
 export const dynamic = 'force-dynamic'
@@ -30,7 +33,7 @@ export async function GET() {
   const [player, record, pending, profile, bio, medals] = await Promise.all([
     db.from('rally_point_players').select('look, team, hide_from_leaderboard, tutorial_done_at, practice, tour, cups').eq('user_id', user.id).maybeSingle(),
     db.from('rally_point_records').select('matches, wins, losses, aces, kills, blocks, perfects').eq('user_id', user.id).maybeSingle(),
-    db.from('rally_point_reports').select('match_id', { count: 'exact', head: true }).eq('user_id', user.id).eq('credited', false),
+    db.from('rally_point_reports').select('match_id', { count: 'exact', head: true }).eq('user_id', user.id).eq('credited', false).gte('created_at', new Date(Date.now() - WAITING_DAYS * 864e5).toISOString()), // recent ones only: an old one won't be confirmed now
     db.from('profiles').select('full_name').eq('id', user.id).maybeSingle(),
     db.from('player_bios').select('jersey_number').eq('user_id', user.id).not('jersey_number', 'is', null).order('updated_at', { ascending: false }).limit(1),
     loadRealMedals(db, user.id),
