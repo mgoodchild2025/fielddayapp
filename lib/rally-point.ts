@@ -21,7 +21,8 @@ export function cleanLook(v: unknown): Record<string, unknown> | null {
   return JSON.stringify(keep).length <= LOOK_MAX_BYTES ? keep : null
 }
 
-type CleanTeam = { name: string; kit: string; country: string | null; city?: string; logo?: string; beach?: [number, number]; players: ({ name: string; num: number; sex?: 'F' | 'M' } | null)[] }
+type CleanPlayer = { name: string; num: number; sex?: 'F' | 'M' }
+type CleanTeam = { name: string; kit: string; country: string | null; city?: string; logo?: string; beach?: [number, number]; libero?: CleanPlayer; players: ({ name: string; num: number; sex?: 'F' | 'M' } | null)[] }
 function cleanOneTeam(t: unknown): CleanTeam | null {
   if (!isObj(t)) return null
   const players = Array.isArray(t.players)
@@ -31,6 +32,8 @@ function cleanOneTeam(t: unknown): CleanTeam | null {
   if (isUuid(t.logo)) out.logo = t.logo // a Fieldday team's logo, by team id
   const bp = t.beach // the beach pair: [blocker row, defender row], two different rows of the six
   if (Array.isArray(bp) && bp.length === 2 && bp.every((x) => Number.isInteger(x) && x >= 0 && x < 6) && bp[0] !== bp[1]) out.beach = [bp[0], bp[1]]
+  const L = t.libero // the libero (indoors): name, number and W/M from the Teams screen's libero row
+  if (isObj(L)) out.libero = { name: str(L.name, 14), num: int(L.num, 0, 99), ...(L.sex === 'F' || L.sex === 'M' ? { sex: L.sex as 'F' | 'M' } : {}) }
   const city = typeof t.city === 'string' ? str(t.city, 16) : '' // its home town, for the PA ("Toronto Pancakes")
   if (city) out.city = city
   return out

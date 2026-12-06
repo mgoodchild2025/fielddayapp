@@ -48,6 +48,8 @@ describe('cleanTeamSet', () => {
       .toEqual({ teams: [{ name: 'KABOOM', kit: 'kaboom', country: null, players: [{ name: 'SAM', num: 99 }] }] })
     expect(cleanTeamSet({ teams: [{ name: 'X', kit: 'royal', country: 'canada', players: [] }] })?.teams[0]).toMatchObject({ country: 'canada' })
     expect(cleanTeamSet({ teams: [{ name: 'X', kit: 'royal', beach: [3, 1], players: [] }] })?.teams[0]).toMatchObject({ beach: [3, 1] })
+    expect(cleanTeamSet({ teams: [{ name: 'X', kit: 'royal', libero: { name: 'LEE', num: 140, sex: 'M', x: 1 }, players: [] }] })?.teams[0]?.libero).toEqual({ name: 'LEE', num: 99, sex: 'M' })
+    expect(cleanTeamSet({ teams: [{ name: 'X', kit: 'royal', libero: 'nope', players: [] }] })?.teams[0]).not.toHaveProperty('libero')
     expect(cleanTeamSet({ teams: [], at: 1796500000000 })?.at).toBe(1796500000000) // when saved: the newer copy wins
     for (const bad of [-1, 'x', NaN, 0]) expect(cleanTeamSet({ teams: [], at: bad })).not.toHaveProperty('at')
     for (const bad of [[2, 2], [0, 6], [1], 'x', [0.5, 1]]) expect(cleanTeamSet({ teams: [{ name: 'X', kit: 'royal', beach: bad, players: [] }] })?.teams[0]).not.toHaveProperty('beach')
