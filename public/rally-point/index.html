@@ -4727,7 +4727,23 @@ function champBannerTex(m) {
 // The next free place (while there is one) shows YOUR BANNER HERE (`yourBannerTex`): a goal for players with no titles,
 // and the spot the next title takes. BANNERS = what's up: the titles (newest first) and where the empty spot is, for
 // the intros' pass (bannerPass) and the announcers.
-const BANNERS = { list: [], free: 0 };
+const BANNERS = { list: [], free: 0, mesh: [], flag: [] };
+// A title nobody has seen go up yet is RAISED in the next intro (raisePending → bannerPlan): indoors the house lights
+// stay down, a follow spot finds the new banner low over the far stand and it rises into the rafters while the PA
+// announces it, then pyro and the lights; on the sand its flag is hoisted up its pole while the DJ calls it. Raised
+// titles are kept on the device (`rallypoint-raised`); the titles you already had when this arrived — your cups at the
+// first look, your Fieldday medals (and the cups that came with your account) at the first account load — count as raised.
+let RAISED = null;
+const titleKey = (m) => [m.placement, m.event, m.team, m.year, m.label || ''].join('|');
+function raiseSync() {
+  if (!RAISED) RAISED = store.get('rallypoint-raised', null) || { keys: [], cups: false, acct: false };
+  let ch = false; const mark = (l) => { for (const m of champList(l)) if (!RAISED.keys.includes(titleKey(m))) RAISED.keys.push(titleKey(m)); ch = true; };
+  if (!RAISED.cups) { mark(CUPS); RAISED.cups = true; }
+  if (!RAISED.acct && ACCT?.signedIn && ACCT.medals) { mark(bannerList()); RAISED.acct = true; }
+  if (ch) { RAISED.keys = RAISED.keys.slice(-60); store.set('rallypoint-raised', RAISED); }
+}
+const raisePending = () => { if (!RAISED) raiseSync(); return BANNERS.list.findIndex((m) => !RAISED.keys.includes(titleKey(m))); };
+function raiseDone(m) { if (!m || RAISED.keys.includes(titleKey(m))) return; RAISED.keys = [...RAISED.keys, titleKey(m)].slice(-60); store.set('rallypoint-raised', RAISED); }
 const champList = (medals) => (medals || []).filter((m) => m.placement === 'gold' || m.placement === 'tier_champion').sort((a, b) => (b.year ?? 0) - (a.year ?? 0)).slice(0, CHAMP_FAR.length);
 let yourTex = null;
 function yourBannerTex() {
@@ -4744,8 +4760,8 @@ function yourBannerTex() {
 }
 function hangChampionBanners(medals) {
   const list = champList(medals);
-  BANNERS.list = list; BANNERS.free = list.length < CHAMP_FAR.length ? list.length : -1;
-  const key = JSON.stringify(list); if (key === champKey) return; champKey = key;
+  BANNERS.list = list; BANNERS.free = list.length < CHAMP_FAR.length ? list.length : -1; raiseSync();
+  const key = JSON.stringify(list); if (key === champKey) return; champKey = key; BANNERS.mesh = []; BANNERS.flag = [];
   for (const g of [CHAMP_IN, CHAMP_BEACH]) for (const o of [...g.children]) { g.remove(o); o.traverse((x) => { x.geometry?.dispose(); if (x.material && x.material !== champPoleMat) x.material.dispose(); }); }
   for (const [b, own] of RAFTERS) { b.material.map = own; b.material.needsUpdate = true; }
   for (const t of champTex) t.dispose();
@@ -4753,8 +4769,8 @@ function hangChampionBanners(medals) {
   const banner = (map, w, hgt) => new THREE.Mesh(new THREE.PlaneGeometry(w, hgt), new THREE.MeshStandardMaterial({ map, roughness: 0.85, side: THREE.DoubleSide }));
   champTex.forEach((map, i) => {
     // indoors: the rafters over the far end (the made-up banners' places, then further out), and the wall behind the near end
-    if (i < RAFTERS.length) { RAFTERS[i][0].material.map = map; RAFTERS[i][0].material.needsUpdate = true; }
-    else { const b = banner(map, 1.6, 3.2); b.position.set(CHAMP_FAR[i], 18.0, -27.2); CHAMP_IN.add(b); }
+    if (i < RAFTERS.length) { RAFTERS[i][0].material.map = map; RAFTERS[i][0].material.needsUpdate = true; BANNERS.mesh[i] = RAFTERS[i][0]; }
+    else { const b = banner(map, 1.6, 3.2); b.position.set(CHAMP_FAR[i], 18.0, -27.2); CHAMP_IN.add(b); BANNERS.mesh[i] = b; }
     const nb = banner(map, 1.6, 3.2); nb.position.set(-CHAMP_FAR[i], 18.0, 29.9); nb.rotation.y = Math.PI; CHAMP_IN.add(nb);
     // the sand: a flag on a pole with a crossbar, behind the far stand and on the boardwalk behind the near end
     for (const [z, ry] of [[-20.4, 0], [32.3, Math.PI]]) {
@@ -4762,7 +4778,7 @@ function hangChampionBanners(medals) {
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 8, 8).translate(0, 4, 0), champPoleMat); pole.position.set(x, 0, z);
       const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.45, 6).rotateZ(Math.PI / 2), champPoleMat); bar.position.set(x, 7.75, z);
       const f = banner(map, 1.35, 2.7); f.position.set(x, 7.75 - 1.4, z + (ry ? -0.06 : 0.06)); f.rotation.y = ry;
-      CHAMP_BEACH.add(pole, bar, f);
+      CHAMP_BEACH.add(pole, bar, f); if (!ry) BANNERS.flag[i] = [f, bar];
     }
   });
   const i = BANNERS.free; if (i < 0) return; // the empty place: in the rafters, and a flag on a pole behind the far stand
@@ -8181,17 +8197,35 @@ function updateNameSigns() {
 // flyover, a glide along the flags behind the far stand while the DJ names it, before the players are introduced.
 // With no titles, the empty place (YOUR BANNER HERE) gets the same look in the first intro of a visit and one in three
 // after that, with a line about it. Not in lessons, online or the demo.
-const BPASS = { on: false, empty: false, x: 0, t0: 0, glide: 7.2, down: 2.4, blend: 2.0, beach: 6.4 };
+const BPASS = { on: false, empty: false, x: 0, t0: 0, glide: 7.2, down: 2.4, blend: 2.0, beach: 6.4, raise: false, j: 0, rose: false };
+// the raising (BPASS.raise): RAISE.blend s to frame the banner, RAISE.rise s up from y0 to the rafters, RAISE.hold s of
+// pyro and the lights coming up; on the sand RAISE.beach s with the flag hoisted from flag0 over RAISE.hoist s
+const RAISE = { blend: 1.6, rise: 7.0, hold: 2.2, y0: 10.2, top: 18.0, beach: 7.6, hoist: 5.2, flag0: 1.7 };
 let bannerTease = 0;
 function bannerPlan() {
-  const n = BANNERS.list.length;
-  BPASS.on = !TUT.on && !NET.on && !demo && (n > 0 || (BANNERS.free >= 0 && bannerTease++ % 3 === 0));
-  BPASS.empty = n === 0; BPASS.x = CHAMP_FAR[n ? 0 : Math.max(0, BANNERS.free)];
+  const n = BANNERS.list.length, ok = !TUT.on && !NET.on && !demo, j = ok ? raisePending() : -1;
+  BPASS.raise = j >= 0; BPASS.j = Math.max(0, j); BPASS.rose = false;
+  BPASS.on = ok && (BPASS.raise || n > 0 || (BANNERS.free >= 0 && bannerTease++ % 3 === 0));
+  BPASS.empty = n === 0; BPASS.x = CHAMP_FAR[n ? BPASS.j : Math.max(0, BANNERS.free)];
   BPASS.t0 = IN_SHOW.up + 0.2;
-  if (BPASS.on && !BPASS.empty) for (const v of ['pa', 'dj']) voxBan(v, BANNERS.list[0].team); // the name, asked for now
+  if (BPASS.on && !BPASS.empty) for (const v of ['pa', 'dj']) voxBan(v, BANNERS.list[BPASS.j].team); // the name, asked for now
+  if (BPASS.raise) { const b = BANNERS.mesh[BPASS.j], f = BANNERS.flag[BPASS.j]; if (b && !BEACH) b.position.y = RAISE.y0; if (f && BEACH) raiseFlag(0); } // waiting low
 }
-const inEnd = () => (BPASS.on && !BEACH ? BPASS.t0 + BPASS.glide + BPASS.down + IN_INTRO.hold : IN_INTRO.end);
-const introFly = () => INTRO_FLY + (BPASS.on && BEACH ? BPASS.beach : 0);
+const passLen = () => (BPASS.raise ? RAISE.blend + RAISE.rise + RAISE.hold : BPASS.glide);
+const raiseTop = () => BPASS.t0 + RAISE.blend + RAISE.rise; // indoors: the banner reaches the rafters (the house lights come up then)
+const inUpAt = () => (BPASS.on && BPASS.raise && !BEACH ? raiseTop() : IN_SHOW.up);
+const inEnd = () => (BPASS.on && !BEACH ? BPASS.t0 + passLen() + BPASS.down + IN_INTRO.hold : IN_INTRO.end);
+const introFly = () => INTRO_FLY + (BPASS.on && BEACH ? (BPASS.raise ? RAISE.beach : BPASS.beach) : 0);
+// the new banner's height at intro second k (indoors), and the beach flag hoisted u = 0..1 up its pole
+const raiseY = (k) => lerp(RAISE.y0, RAISE.top, smooth01((k - BPASS.t0 - RAISE.blend) / RAISE.rise));
+function raiseFlag(u) { const f = BANNERS.flag[BPASS.j]; if (!f) return; const y = lerp(RAISE.flag0, 6.35, smooth01(u)); f[0].position.y = y; f[1].position.y = y + 1.4; }
+// the end of an intro (or a skip): the banner or flag goes to its place, and it counts as raised once it started rising
+function raiseFinish() {
+  if (!BPASS.raise) return;
+  const b = BANNERS.mesh[BPASS.j]; if (b) b.position.y = RAISE.top; raiseFlag(1);
+  if (BPASS.rose) raiseDone(BANNERS.list[BPASS.j]);
+  BPASS.raise = false;
+}
 // where the camera is u = 0..1 along the glide: past the banners left to right, slowest at the featured one
 function bannerPose(u, beach) {
   const v = clamp(u, 0, 1) - 0.58, f = (4 * v * v * v + 0.25 * v) / 0.625, fx = BPASS.x; // (slowest a little past halfway, as the name is said)
@@ -8199,15 +8233,22 @@ function bannerPose(u, beach) {
   const x = clamp(fx + 7 * f, -13, 13);
   return { tp: new V3(x, 16.0, -18.6), tl: new V3(fx + 4 * f, 17.3, -27.2), fov: 56 };
 }
-// indoors: from wherever the orbit was, along the banners, then down to the serve shot
+// the raising: low over the far stand, a little to the side, looking at the banner as it goes up
+function raisePose(k, beach) {
+  const fx = BPASS.x;
+  if (beach) { const u = (k - INTRO_FLY - 0.6) / RAISE.hoist, y = lerp(RAISE.flag0, 6.35, smooth01(u)); return { tp: new V3(fx * 0.95 - 2.2, 5.2, -11.2), tl: new V3(fx * 0.95, Math.max(3.4, y - 0.5), -20.4), fov: 50 }; }
+  const y = raiseY(k), u = clamp((k - BPASS.t0) / (RAISE.blend + RAISE.rise + RAISE.hold), 0, 1);
+  return { tp: new V3(fx * 0.8 + 3.2 - 2 * u, 12.4 + 2.2 * u, -15.8 - 0.6 * u), tl: new V3(fx, y - 0.4, -27.2), fov: 48 };
+}
+// indoors: from wherever the orbit was, along the banners (or up with the new one), then down to the serve shot
 function bannerDrone(k) {
-  const B = BPASS, P1 = B.t0 + B.glide, F = serveShotPose();
+  const B = BPASS, P1 = B.t0 + passLen(), F = serveShotPose(), pose = (t) => (B.raise ? raisePose(t, false) : bannerPose((t - B.t0) / B.glide, false));
   if (k <= P1) {
-    const c = bannerPose((k - B.t0) / B.glide, false), w = smooth01((k - B.t0) / B.blend);
+    const c = pose(k), w = smooth01((k - B.t0) / (B.raise ? RAISE.blend : B.blend));
     if (w >= 1) return c;
     const o = droneOrbit(k); return { tp: o.tp.lerp(c.tp, w), tl: o.tl.lerp(c.tl, w), fov: lerp(o.fov, c.fov, w) };
   }
-  const c = bannerPose(1, false), d = smooth01((k - P1) / B.down), tp = c.tp.clone().lerp(F.tp, d);
+  const c = pose(P1), d = smooth01((k - P1) / B.down), tp = c.tp.clone().lerp(F.tp, d);
   tp.y = Math.max(tp.y, (standTop(tp.x, tp.z) + 1.6) * (1 - smooth01((d - 0.75) / 0.25)));
   return { tp, tl: c.tl.clone().lerp(F.tl, d), fov: lerp(c.fov, F.fov, d) };
 }
@@ -8225,6 +8266,11 @@ const BAN_COUNT = ['', '', 'Two', 'Three', 'Four', 'Five', 'Six'];
 // the line for the pass: [words, clip parts]
 function banLine(v) {
   const L = BANNERS.list, n = L.length;
+  if (BPASS.raise && L[BPASS.j]) { // the raising: the PA's second line names it (raiseLine says the first), the DJ in one line
+    const m = L[BPASS.j], team = String(m.team || '').trim(), y = Number(m.year), yk = 'ban.y:' + y, kk = banKind(m);
+    if (v === 'dj') return [`Hey hey hey! Up goes a brand new championship flag, for ${team}! Let's hear it!`, ['raise.0', voxBan('dj', team), 'ban.cheer']];
+    return [`Your ${y || ''} ${BAN_KIND[kk]}, ${team}!`, [voxHas('pa', yk) ? yk : { tts: `Your ${y || ''}` }, kk, voxBan('pa', team)]];
+  }
   if (!n) return v === 'pa' ? ["See that empty spot up in the rafters? It's waiting for your banner. Win a tournament, and it goes up!", ['ban.empty']]
     : ["See that empty flagpole? It's waiting for a champion. Win a tournament, and your flag goes up!", ['ban.empty']];
   const m = L[0], team = String(m.team || '').trim();
@@ -8252,7 +8298,7 @@ function flyLines() { // [intro second, () => clip parts, () => words, cheer]
   const fin = L && st === 'final', crowd = fin ? 'What a crowd for the final! Thank you all for coming out!' : 'What a crowd! Thank you all for coming out to the sand today!';
   const welcome = [0.4, () => [key], () => 'Aloha, beach people! ' + FLY_EVENT[key], 1.1], meet = [() => ['meet'], () => "Now, let's meet the players!", 0];
   // with the banner pass, the flags get their line after the flyover and the players wait for it
-  const ban = BPASS.on ? [[INTRO_FLY + 0.3, () => banLine('dj')[1], () => banLine('dj')[0], BPASS.empty ? 0.8 : 1.2]] : [], mt = BPASS.on ? introFly() - 1.2 : 0;
+  const ban = BPASS.on ? [[INTRO_FLY + 0.3, () => banLine('dj')[1], () => banLine('dj')[0], BPASS.empty ? 0.8 : BPASS.raise ? 1.4 : 1.2]] : [], mt = BPASS.on ? introFly() - 1.2 : 0;
   if (!L) return [welcome, // a friendly: who's playing, by name (recorded, or recorded once by the server — see voxDyn)
     [3.3, () => ['today', voxTeam('dj', home), 'against', voxTeam('dj', away)], () => `Today, it's ${spokenName(teamName(home))} against ${spokenName(teamName(away))}!`, 1.2],
     [6.2, () => [fin ? 'fly.1f' : 'fly.1'], () => crowd, 1.15], ...ban, [mt || 8.9, ...meet]];
@@ -8300,7 +8346,7 @@ function startIntro() {
   ball.inPlay = false; ball.pos.set(0, -2, 0); ball.dv.set(0, 0, 0);
 }
 function endIntro() {
-  introHold = 0; holdRel = -99;
+  introHold = 0; holdRel = -99; raiseFinish();
   for (const t of teams) for (const pl of t.players) { pl.introYaw = null; if (pl.anim.type === 'introPose' || pl.anim.type === 'celebrate') setAnim(pl, 'idle'); }
   placeTeams(true);
   callout('Game on', 'c-gold', `First to ${MATCH[settings.match].points}`);
@@ -8325,6 +8371,8 @@ function updateIntro() {
   if (introHolding('dj')) return;
   const IF = introFly(), k = now - introT0, ph = k < IF ? -1 : Math.floor((k - IF) / INTRO_EACH);
   if (ph >= introList.length) { endIntro(); return; }
+  if (BPASS.raise && k >= INTRO_FLY + 0.6) { BPASS.rose = true; raiseFlag((k - INTRO_FLY - 0.6) / RAISE.hoist); } // the new flag goes up
+  if (BPASS.raise && ph >= 0) raiseFinish();
   if (ph !== introPhase) {
     introPhase = ph;
     if (ph >= 0) {
@@ -8435,7 +8483,7 @@ function runLook() { // the middle of the home team, for the drone's look as it 
   return c.lerp(a, 0.55 * smooth01((now - introT0 - AWAY_OUT.t0) / 1.4) * (1 - smooth01((now - introT0 - AWAY_OUT.t0 - 3.2) / 1.5)));
 }
 function endIndoorIntro() {
-  introHold = 0; holdRel = -99;
+  introHold = 0; holdRel = -99; raiseFinish();
   for (const t of teams) for (const pl of t.players) if (pl.runOut) { pl.pos.copy(pl.runOut.spot); pl.yaw = pl.runOut.yaw; pl.vel.set(0, 0, 0); pl.runOut = null; }
   if (inSaid && now - introT0 < inEnd() - 0.1 && 'speechSynthesis' in window) try { speechSynthesis.cancel(); } catch {} // skipped: the PA stops too
   tunnelDoor(0); LIGHTS.on = 0; renderer.toneMappingExposure = expoBase; arenaMusicStop(); noiseBoard(false); introShowOff();
@@ -8517,9 +8565,15 @@ function updateIndoorIntro() {
     // then each starter on their own, as the spot finds them
     ...inStarters.map((p, i) => [IN_SHOW.st0 + i * IN_SHOW.gap + 0.15, () => `${numOf(home, p.idx)}, ${spokenName(nameOf(home, p.idx)).replace(/\.$/, '')}.`, () => voxWho('pa', p)]),
     // the banner pass: waits for the last starter's name to finish (up to 1.5 s), then a cheer as the team's name lands
-    ...(BPASS.on ? [[BPASS.t0 + 0.8, () => banLine('pa')[0], () => banLine('pa')[1], true]] : [])];
+    ...(BPASS.on && BPASS.raise ? [[BPASS.t0 + 0.6, () => 'Ladies and gentlemen... tonight, we raise a new banner to the rafters!', () => ['raise.0'], 'quiet'],
+      [BPASS.t0 + RAISE.blend + 3.6, () => banLine('pa')[0], () => banLine('pa')[1], true]]
+      : BPASS.on ? [[BPASS.t0 + 0.8, () => banLine('pa')[0], () => banLine('pa')[1], true]] : [])];
+  if (BPASS.on && BPASS.raise) { // the new banner: low over the far stand, then up into the rafters
+    const b = BANNERS.mesh[BPASS.j]; if (b) b.position.y = k < BPASS.t0 ? RAISE.y0 : raiseY(k);
+    if (k > BPASS.t0 + RAISE.blend) { BPASS.rose = true; cheer = Math.max(cheer, 0.55 + 0.35 * smooth01((k - BPASS.t0 - RAISE.blend) / RAISE.rise)); }
+  }
   const L = line[inSaid];
-  if (L && k >= L[0] && !(L[3] && actx && voxBusy > actx.currentTime + 0.05 && k < L[0] + 1.5)) { paSay(L[1](), true, L[2]()); inSaid++; if (L[3]) introCheer(BPASS.empty ? 0.7 : 1.15); }
+  if (L && k >= L[0] && !(L[3] && actx && voxBusy > actx.currentTime + 0.05 && k < L[0] + 1.5)) { paSay(L[1](), true, L[2]()); inSaid++; if (L[3] === true) introCheer(BPASS.empty ? 0.7 : BPASS.raise ? 1.35 : 1.15); }
   if (k >= inEnd()) endIndoorIntro();
 }
 // ------------------------------------------------------------------ player movement & animation
@@ -10318,7 +10372,7 @@ $('#clipsBtn').addEventListener('click', openClips);
 $('#clipsBack').addEventListener('click', () => { for (const u of REELS.urls) URL.revokeObjectURL(u); REELS.urls = []; $('#clipsList').replaceChildren(); $('#clipsMenu').hidden = true; $('#menu').hidden = false; $('#clipsBtn').focus({ preventScroll: true }); });
 if (REELS.can) { $('#clipsBtn').hidden = false; }
 function showMenu() {
-  celebClear(); hideSetCard(); mvpShot = null; tourLeave(); $('#tourMenu').hidden = true; $('#seasonMenu').hidden = true; syncTourSum(); syncSeasonSum(); hangChampionBanners(bannerList());
+  celebClear(); hideSetCard(); mvpShot = null; raiseFinish(); tourLeave(); $('#tourMenu').hidden = true; $('#seasonMenu').hidden = true; syncTourSum(); syncSeasonSum(); hangChampionBanners(bannerList());
   tutExit(); $('#tutOffer').hidden = true; $('#learnMenu').hidden = true; $('#drillHow').hidden = true;
   if (REELS.mv) mvStop(true);
   if (replay) { replay = null; $('#replayBadge').hidden = true; $('#clipSave').hidden = true; if (REELS.rec) clipStop(REELS.rec, true); bokeh.enabled = false; gradePass.uniforms.uBars.value = 0; }
@@ -12214,7 +12268,7 @@ function arenaStep(i, t, s16) {
 const VOX = {}, VOX_MAP = {};
 // bump with every re-rendered sprite (and in rally-point-sw.js): a sprite's map and its audio must never come from two
 // different renders, and the sounds are cached for a day
-const VOX_VER = '8';
+const VOX_VER = '9';
 const VOX_GAP = { dj: 0.15 }; // the breath between a line's pieces ("Today, it's" · team · "against" · team)
 const DJ_PA_GAIN = 0.57; // the loudspeaker chain's level, matched to the dry DJ
 let VOX_SLAP = null, DJ_PA = null, voxBusy = 0, voxGen = 0, voxSrcs = [];
@@ -12516,8 +12570,8 @@ function updateCamera(dt) {
       const [h, w] = holdDrift(); if (w > 0 && h > 0) { const s = Math.sin(h * 0.42), q = 1 - Math.cos(h * 0.42);
         tp = tp.clone().add(new V3(-0.8 * s * w, 0.1 * Math.sin(h * 0.7) * w, -0.3 * q * w)); tl = tl.clone().add(new V3(-1.6 * Math.sin(h * 0.3) * w, 0, 0)); }
     }
-    else if (introPhase < 0 && BPASS.on && now - introT0 >= INTRO_FLY) { // the banner pass: along the flags behind the far stand
-      const c = bannerPose((now - introT0 - INTRO_FLY) / BPASS.beach, true); tp = c.tp; tl = c.tl; fov = c.fov;
+    else if (introPhase < 0 && BPASS.on && now - introT0 >= INTRO_FLY) { // the banner pass: along the flags behind the far stand (or the new one going up)
+      const c = BPASS.raise ? raisePose(now - introT0, true) : bannerPose((now - introT0 - INTRO_FLY) / BPASS.beach, true); tp = c.tp; tl = c.tl; fov = c.fov;
     }
     else if (introPhase < 0) { // a drone: high over the whole venue (sea, boardwalk, houses), spiralling down round the court
       const u = clamp((now - introT0) / INTRO_FLY, 0, 1), e = smooth01(u), a = lerp(1.35 - Math.PI * 2 * 1.15, 1.35, e) - 0.05 * holdDrift()[0]; // (holding: circling slowly; the offset stays — the player shots cut in anyway)
@@ -13139,10 +13193,13 @@ function spotShow(k, dt) {
     let can = SPOT_CANS[0], bd = 1e9; for (const c of SPOT_CANS) { const d = Math.hypot(c[0] - to.x, c[2] - to.z); if (d < bd) { bd = d; can = c; } }
     SHOW.spot.position.set(...can); SHOW.spot.target.position.copy(SHOW.spotAt).setY(0.9);
   }
-  const vis = SHOW.spotK > 0.01;
-  SHOW.spot.intensity = 14 * SHOW.spotK; SHOW.beam.visible = SHOW.pool.visible = vis;
+  // the raising: the spot from the far can on the new banner as it goes up (no pool: it's in the air)
+  const rb = BPASS.on && BPASS.raise ? BANNERS.mesh[BPASS.j] : null, rOn = !!rb && k > BPASS.t0 + 0.4 && k < raiseTop() + 0.6;
+  if (rb) { SHOW.raiseK = clamp((SHOW.raiseK || 0) + (rOn ? dt / 0.3 : -dt / 0.6), 0, 1); if (SHOW.raiseK > 0) { SHOW.spotK = SHOW.raiseK; SHOW.spotAt.copy(rb.position); SHOW.spot.position.set(...SPOT_CANS[BPASS.x < 0 ? 0 : 1]); SHOW.spot.target.position.copy(rb.position); } }
+  const vis = SHOW.spotK > 0.01, onBanner = rb && SHOW.raiseK > 0;
+  SHOW.spot.intensity = 14 * SHOW.spotK; SHOW.beam.visible = vis; SHOW.pool.visible = vis && !onBanner;
   if (vis) {
-    const from = SHOW.spot.position, at = SHOW.spotAt.clone().setY(0);
+    const from = SHOW.spot.position, at = onBanner ? SHOW.spotAt.clone() : SHOW.spotAt.clone().setY(0);
     SHOW.beam.position.copy(from); SHOW.beam.lookAt(at); SHOW.beam.scale.set(1, 1, from.distanceTo(at));
     SHOW.beam.material.color.setScalar(SHOW.spotK * Math.min(3, showBoost())); SHOW.pool.position.set(at.x, 0.02, at.z); SHOW.pool.material.color.setScalar(0.55 * SHOW.spotK * Math.min(3, showBoost()));
   }
@@ -13353,10 +13410,11 @@ function arenaLights(dt, intro, k) {
     else if (k < S.drop) { const b = smooth01((k - S.call) / (S.drop - S.call)); baseI = 0.18 + 0.25 * b; chase = 0.6 + 0.6 * b; chaseV = 0.08 + 0.35 * b; chaseN = 6; level = 0.3 + 0.7 * Math.exp(-bp * 4) * b; }
     else if (k < S.noise) { baseI = 0.35 + 0.9 * Math.exp(-bp * 5); chase = 1; chaseV = 0.6; chaseN = 8; strobe = 1.6 * Math.exp(-(k - S.drop) * 5); level = Math.exp(-bp * 3); beams = 1; }
     else if (k < S.six) { u.uBase.value.copy(A); u.uChaseCol.value.copy(A); baseI = 0.16 + 0.12 * Math.sin(k * 2.2); chase = 0.3; chaseV = -0.05; level = 0.25; } // the visitors: their colour, low and slow
-    else { baseI = 0.3; chase = 0.5; chaseV = 0.12; chaseN = 4; level = 0.6 + 0.4 * Math.exp(-bp * 3); beams = k < S.up ? 0.55 : 0;
+    else { baseI = 0.3; chase = 0.5; chaseV = 0.12; chaseN = 4; level = 0.6 + 0.4 * Math.exp(-bp * 3); beams = k < inUpAt() ? 0.55 : 0;
+      if (k > IN_SHOW.stEnd && k < inUpAt()) { baseI = 0.12; chase = 0.35; chaseV = 0.03; level = 0.5; beams = 0; } // the raising: the bowl dark round the spot
       const i = k >= S.st0 ? Math.floor((k - S.st0) / S.gap) : -1; // each starter: a wipe out from where they stand
       if (i >= 0 && i < 6 && i !== AL.starterI && inStarters[i]) { AL.starterI = i; AL.wipeT0 = now; AL.wipeA = angOf(inStarters[i].pos.x, inStarters[i].pos.z); AL.wipeCol.set(1, 1, 1); } }
-    if (k > S.up) { baseI = Math.max(baseI, 0.42); if (!AL.upSpark) { AL.upSpark = true; AL.sparkT0 = now; AL.sparkCol.copy(H); AL.cardsUntil = now + 14; } }
+    if (k > inUpAt()) { baseI = Math.max(baseI, 0.42); if (!AL.upSpark) { AL.upSpark = true; AL.sparkT0 = now; AL.sparkCol.copy(H); AL.cardsUntil = now + 14; } }
     if (k < 0.2) { AL.starterI = -1; AL.upSpark = false; }
   } else if (breakNow && (breakKind === 'timeout' || breakKind === 'tto')) { texAmt = 1; chase = 0.8; chaseV = 0.2; chaseN = 5; beams = 0.7; }
   else if (breakNow && breakKind === 'set') { texAmt = 1; chase = 0.6; beams = 0.6; cards = true; }
@@ -13413,10 +13471,10 @@ function arenaLife(dt) {
   // the house lights: down as the home team runs out of the tunnel, phone lights up all round, back up for the spiral's end
   const intro = state === 'intro' && !TUT.on, k = now - introT0;
   if (intro && !inPyro && k > ARENA_DROP) { inPyro = true; pyroFire(0, 'co2'); }
-  if (intro && !SHOW.upPyro && k > IN_SHOW.up) { SHOW.upPyro = true; pyroFire(0, 'both'); crowdCheer(1.2); cheer = Math.max(cheer, 0.9); }
+  if (intro && !SHOW.upPyro && k > inUpAt()) { SHOW.upPyro = true; pyroFire(0, 'both'); crowdCheer(BPASS.raise ? 1.45 : 1.2); cheer = Math.max(cheer, 0.9); if (BPASS.raise) crowdChant('kaboom', 0.9, 0.8, true); }
   if (intro && !SHOW.waveCheer && k > 8.1) { SHOW.waveCheer = true; crowdCheer(0.8); cheer = Math.max(cheer, 0.5); } // the phones come on
   if (intro) {
-    const d = 1 - smooth01((k - IN_SHOW.up) / 2.4);
+    const d = 1 - smooth01((k - inUpAt()) / 2.4);
     LIGHTS.on = d; renderer.toneMappingExposure = expoBase * (1 - 0.68 * d);
   } else if (LIGHTS.on) { LIGHTS.on = 0; renderer.toneMappingExposure = expoBase; }
   if (!intro && SHOW.on) introShowOff();
