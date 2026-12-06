@@ -330,6 +330,14 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
 #installCard .ic-share { display: inline-block; width: 16px; height: 18px; vertical-align: -3px; }
 #installCard .ic-links { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 #installCard .ic-links a, #installCard .ic-links button { min-height: 36px; padding: 0 12px; display: inline-flex; align-items: center; border-radius: 9px; border: 1px solid var(--line); background: rgba(0,0,0,.25); color: var(--fg); font: 600 14px var(--body); text-decoration: none; cursor: pointer; }
+#hoCard { margin: 12px 0 0; padding: 12px 14px; border: 1px solid rgba(80,170,255,.45); border-radius: 14px; background: linear-gradient(135deg, rgba(80,170,255,.16), rgba(80,120,255,.08)); }
+#hoCard .ic-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+#hoCard .ic-txt { flex: 1 1 180px; min-width: 0; font-size: 14px; line-height: 1.35; color: var(--muted); }
+#hoCard .ic-txt b { display: block; color: var(--fg); font-size: 15px; }
+#hoCard .ho-btns { display: flex; gap: 8px; flex: none; }
+#hoCard .ic-go { min-height: 40px; padding: 0 16px; border-radius: 10px; border: 0; background: var(--home); color: #1a1000; font: 700 15px var(--body); cursor: pointer; }
+#hoCard .ho-no { min-height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--fg); font: 600 14px var(--body); cursor: pointer; }
+#installCard .ic-note { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
 .install-hint b { color: var(--fg); }
 .seg button small { display: block; font-size: 11px; font-weight: 500; color: var(--muted); }
 .seg button[aria-pressed="true"] { background: var(--fg); color: var(--ink); }
@@ -625,6 +633,12 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
       <button class="ghost" id="learnBtn">Learn &amp; practise<small>lessons · skill drills</small></button>
     </div>
     <p class="install-hint" id="netNote" hidden></p>
+    <div id="hoCard" hidden role="region" aria-labelledby="hoTitle">
+      <div class="ic-row">
+        <div class="ic-txt"><b id="hoTitle">Continue as you?</b><span id="hoSub">You're signed in to Fieldday in the app you came from.</span></div>
+        <div class="ho-btns"><button class="ic-go" id="hoGo">Continue</button><button class="ho-no" id="hoNo">Not now</button></div>
+      </div>
+    </div>
     <div id="installCard" hidden>
       <div class="ic-row">
         <img src="/rally-point/icons/icon-192.png?v=2" alt="">
@@ -16178,11 +16192,61 @@ function renderAcct() {
     net.textContent = 'Not signed in: matches won’t count toward a record. Sign in from the main menu.';
   }
   box.append(txt, btn);
+  if (typeof HO !== 'undefined' && HO.code) hoShow();
 }
 function acctSignIn() { location.href = '/login?redirect=' + encodeURIComponent('/rally-point'); }
 async function acctSignOut() {
   try { await fetch('/api/rally-point/signout', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: '{}' }); } catch {}
   ACCT = { signedIn: false }; acctAdopted = false; renderAcct(); hangChampionBanners(bannerList());
+}
+// Sign-in handoff (lib/rally-handoff.ts): the game opened from "Open in browser" carries a one-time code in its
+// fragment (#h=…). It's taken off the address at once, the server says whose it is, and nothing happens until the
+// tap on "Continue as Sam L." — then this browser gets a sign-in of its own. An expired or used code says so.
+var HO = { code: null, name: '' }; // var: renderAcct checks it, and may run before this line
+{
+  const m = /^#(?:.*&)?h=([A-Za-z0-9._-]{20,400})/.exec(location.hash);
+  if (m) {
+    HO.code = m[1];
+    try { history.replaceState(history.state, '', location.pathname + location.search); } catch {}
+    fetch('/api/rally-point/handoff/redeem', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ code: HO.code, preview: true }) })
+      .then((r) => r.ok ? r.json() : null).then((j) => { if (j && j.name) { HO.name = String(j.name).slice(0, 40); hoShow(); } else HO.code = null; }).catch(() => { HO.code = null; });
+  }
+}
+const hoName = (full) => { // = leaderboardName in lib/rally-point.ts, so it matches the server's preview
+  const p = String(full || '').trim().split(/\s+/).filter(Boolean); return p.length > 1 ? `${p[0].slice(0, 16)} ${p[p.length - 1][0].toUpperCase()}.` : (p[0] || '').slice(0, 16); };
+function hoShow() {
+  const card = $('#hoCard');
+  if (!HO.code || !HO.name) { card.hidden = true; return; }
+  if (ACCT && ACCT.signedIn && hoName(ACCT.name) === HO.name) { HO.code = null; card.hidden = true; return; } // already them here
+  $('#hoTitle').textContent = `Continue as ${HO.name}?`;
+  $('#hoSub').textContent = ACCT && ACCT.signedIn ? `Signed in here as ${hoName(ACCT.name)}. Switch to ${HO.name}'s Fieldday account.` : "You're signed in to Fieldday in the app you came from. Carry it over here.";
+  $('#hoGo').textContent = `Continue as ${HO.name}`; $('#hoGo').disabled = false;
+  card.hidden = false;
+}
+$('#hoNo').addEventListener('click', () => { HO.code = null; $('#hoCard').hidden = true; });
+$('#hoGo').addEventListener('click', async () => {
+  const go = $('#hoGo'); if (!HO.code) return;
+  go.disabled = true; go.textContent = 'Signing in…';
+  let msg = '';
+  try {
+    const r = await fetch('/api/rally-point/handoff/redeem', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ code: HO.code }) });
+    if (!r.ok) msg = (await r.json().catch(() => null))?.error || "Couldn't sign you in. Try again.";
+  } catch { msg = "Couldn't reach the server. Check your connection."; }
+  HO.code = null;
+  if (msg) { $('#hoTitle').textContent = 'Not signed in'; $('#hoSub').textContent = msg; go.hidden = true; $('#hoNo').textContent = 'OK'; return; }
+  $('#hoCard').hidden = true;
+  await acctLoad();
+});
+// The other end: a code for "Open in browser" while signed in here (kept fresh; a code lives 5 minutes)
+let hoMine = null, hoMineAt = 0;
+async function handoffCode() {
+  if (!ACCT || !ACCT.signedIn) return null;
+  if (hoMine && Date.now() - hoMineAt < 3 * 60_000) return hoMine;
+  try {
+    const r = await fetch('/api/rally-point/handoff', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: '{}' });
+    if (!r.ok) return null;
+    const j = await r.json(); hoMine = typeof j.code === 'string' ? j.code : null; hoMineAt = Date.now(); return hoMine;
+  } catch { return null; }
 }
 function endAcct(text) { const el = $('#endAcct'); el.textContent = text; el.hidden = !text; }
 // the end of an online match: your report, in the host's frame (team 0 = the host's team)
@@ -16416,7 +16480,8 @@ applyCourt();
   const stepsHtml = (mode) => mode === 'fd'
     ? `<ol><li>Tap <b>Open in browser</b> below${iOS ? ' (or copy the link and paste it into Safari)' : ' (or copy the link into Chrome)'}.</li>
        <li>${iOS ? `In Safari, tap <b>Share</b> ${SHARE} (or <b>•••</b> then Share), then <b>Add to Home Screen</b>.` : 'If it opens inside the app, tap <b>⋮</b> → <b>Open in Chrome</b>. Then tap <b>Install</b> on the game\'s home screen.'}</li></ol>
-       <div class="ic-links"><a href="${location.origin}/rally-point" target="_blank" rel="noopener">Open in browser</a><button type="button" id="icCopy">Copy link</button></div>`
+       <div class="ic-links"><a id="icOpen" href="${location.origin}/rally-point" target="_blank" rel="noopener">Open in browser</a><button type="button" id="icCopy">Copy link</button></div>
+       <p class="ic-note" id="icNote" hidden>You'll stay signed in to Fieldday there.</p>`
     : mode === 'steps' ? `<ol><li>Opened inside another app (like the Fieldday app)? Tap <b>⋮</b> → <b>Open in Chrome</b> first.</li>
        <li>In Chrome, tap <b>⋮</b> (top right), then <b>Install app</b> or <b>Add to Home screen</b>.</li><li>Tap <b>Install</b>. KABOOM opens full screen from its new icon.</li></ol>`
     : `<ol><li>Opened inside another app (like the Fieldday app)? Tap the <b>Safari</b> compass icon to open it in Safari first.</li>
@@ -16441,7 +16506,18 @@ applyCourt();
         const url = location.origin + '/rally-point';
         try { await navigator.clipboard.writeText(url); e.target.textContent = 'Copied'; } catch { prompt('Copy this link:', url); }
       });
+      armOpen();
     });
+    // signed in here: "Open in browser" carries a one-time sign-in code (the copied link never does), renewed
+    // before it runs out while the steps are open, so the browser it opens is signed in too
+    const armOpen = async () => {
+      const a = $('#icOpen'); if (!a || steps.hidden) return;
+      const code = await handoffCode();
+      if (!code || !a.isConnected) return;
+      a.href = `${location.origin}/rally-point#h=${code}`; $('#icNote').hidden = false;
+      a.onclick = () => { hoMine = null; setTimeout(armOpen, 800); }; // a code works once: the next tap gets a new one
+    };
+    setInterval(() => { if (!steps.hidden && !card.hidden) armOpen(); }, 60_000);
     $('#icX').addEventListener('click', () => { card.hidden = true; store.set('rallypoint-install-x', Date.now()); });
     addEventListener('appinstalled', () => { btn.hidden = true; hint.hidden = true; card.hidden = true; });
   }
