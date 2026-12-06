@@ -6,7 +6,8 @@
  * DERIVED, never stored: the counts come from records that already exist
  * (getPlayerCareer loads them into `career.milestoneStats`), so a milestone
  * can't drift from the history it describes. Which ones a player has already
- * SEEN is the browser's business (the dashboard celebrates each once).
+ * SEEN is stored (player_milestones_seen, plus this device as a fallback), so
+ * each is celebrated once per player, not once per sign-in.
  *
  * "Games" are the games the player's team played while they were on it — the
  * app records RSVPs, not per-game attendance — so the copy says "team games"
@@ -165,4 +166,29 @@ export function milestonesToCelebrate(reached: Milestone[], seen: Set<string> | 
   const perKind = new Map<MilestoneKind, Milestone>()
   for (const m of ranked) if (!perKind.has(m.kind)) perKind.set(m.kind, m)
   return [...perKind.values()].slice(0, 3)
+}
+
+/** "games:25" — the only shape a milestone id takes (and the table's CHECK). */
+export const MILESTONE_ID_RE = /^(events|games|sessions|teammates|years):\d{1,5}$/
+
+/**
+ * What to celebrate on this visit, from what the server and this device
+ * remember. Remembered sets are UNIONED, never replaced: a visit that counts
+ * fewer milestones (a query that came back empty) must not forget earlier
+ * celebrations, or the next full count celebrates them again. `null` from both
+ * = never seen any anywhere (one celebration, the biggest).
+ * `record` = reached ids the server doesn't have yet.
+ */
+export function planCelebration(
+  reached: Milestone[],
+  serverSeen: string[] | null,
+  localSeen: string[] | null,
+): { fresh: Milestone[]; record: string[]; remember: string[] } {
+  const known = new Set<string>([...(serverSeen ?? []), ...(localSeen ?? [])])
+  const seen = known.size > 0 ? known : null
+  const fresh = milestonesToCelebrate(reached, seen)
+  const server = new Set(serverSeen ?? [])
+  const record = reached.map((m) => m.id).filter((id) => !server.has(id))
+  const remember = [...new Set([...known, ...reached.map((m) => m.id)])]
+  return { fresh, record, remember }
 }

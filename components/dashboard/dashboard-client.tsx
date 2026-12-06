@@ -168,6 +168,8 @@ interface Props {
   /** My card (flip): bio front + career back. */
   myCardBio?: BioCardData | null
   myCareer?: PlayerCareer | null
+  /** Milestones already celebrated, from the server (null = unavailable). */
+  milestonesSeen?: string[] | null
   /** Shareable card page for the signed-in player. */
   myCardHref?: string | null
   /** The player has a player_bios row (else the card is only name + avatar). */
@@ -615,10 +617,10 @@ function MyCardSection({ myCardBio, myCareer, myCardHref, hasCardBio, myCardGaps
   )
 }
 
-export function DashboardClient({ firstName, orgName = 'this site', timezone, nextItem, callOffs = [], scorekeeping = [], nextSessions = [], sameDayGames = [], teams, pendingActions, medals = [], myCardBio = null, myCareer = null, myCardHref = null, hasCardBio = false, myCardGaps = [], askToShowCard = false, showShop = false, streak = null, streakNextDay = null, birthdayToday = false, kudosPrompt = null }: Props) {
+export function DashboardClient({ firstName, orgName = 'this site', timezone, nextItem, callOffs = [], scorekeeping = [], nextSessions = [], sameDayGames = [], teams, pendingActions, medals = [], myCardBio = null, myCareer = null, milestonesSeen = null, myCardHref = null, hasCardBio = false, myCardGaps = [], askToShowCard = false, showShop = false, streak = null, streakNextDay = null, birthdayToday = false, kudosPrompt = null }: Props) {
   // The medal celebration nudges a photo onto the card the medal now sits on.
   const milestoneStrip = myCareer?.milestoneStats
-    ? <MilestoneStrip stats={myCareer.milestoneStats} orgName={orgName} storageKey={`fd-milestones-seen:${orgName}`} />
+    ? <MilestoneStrip stats={myCareer.milestoneStats} orgName={orgName} storageKey={`fd-milestones-seen:${orgName}`} serverSeen={milestonesSeen} />
     : null
   const medalCardNudge = myCardGaps.includes('photo')
     ? { text: "It's on your player card now. Add a photo?", href: '/profile#bio' }
