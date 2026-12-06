@@ -8113,15 +8113,26 @@ function updateNameSigns() {
 // then your pair) while they pose, spin to show the name on their back and celebrate, and the DJ calls them out.
 // A tap skips it.
 const INTRO_FLY = 10, INTRO_EACH = 3.9;
-let introT0 = 0, introList = [], introPhase = -1, flySaid = 0;
-// the DJ over the drone's flyover: [intro second, clip, words, crowd cheer after it] — the event, then the crowd, then the players
-const FLY_LINES = [[0.6, 'fly.0', 'Aloha, beach people! Welcome to the KABOOM Beach Open!', 1.1], [3.9, 'fly.1', 'What a crowd! Thank you all for coming out to the sand today!', 1.15],
-  [6.9, 'fly.2', 'Make some noise!', 1.3], [8.6, 'meet', "Now, let's meet the players!", 0]];
+let introT0 = 0, introList = [], introPhase = -1, flySaid = 0, flyNext = 0, FLY_LINES = [];
+// the DJ over the drone's flyover: [intro second, clip, words, crowd cheer after it] — the event (a friendly, the Beach Open's
+// pool play / semi-finals / final / bronze match, or the Beach League's night / semi-final / final), the crowd, the players.
+// A line waits for the one before it to finish (voxBusy), so the longer event calls never get cut off.
+const FLY_EVENT = {
+  'fly.x': 'Welcome to KABOOM beach volleyball!', 'tour.pool': "Welcome to the KABOOM Beach Open! It's pool play!", 'tour.semi': 'Welcome to the semi-finals of the KABOOM Beach Open!',
+  'tour.final': 'This is it, the final of the KABOOM Beach Open!', 'tour.bronze': 'Welcome to the bronze medal match of the KABOOM Beach Open!',
+  'league.reg': 'Welcome to KABOOM Beach League night!', 'league.semi': 'Welcome to the KABOOM Beach League semi-final!', 'league.final': 'Welcome to the KABOOM Beach League final!' };
+function flyLines() {
+  const L = TOUR.live, st = L?.nx?.stage, key = L ? (L.season ? `league.${st === 'semi' || st === 'final' ? st : 'reg'}` : `tour.${['pool', 'semi', 'final', 'bronze'].includes(st) ? st : 'pool'}`) : 'fly.x';
+  const fin = L && st === 'final';
+  return [[0.4, key, 'Aloha, beach people! ' + FLY_EVENT[key], 1.1],
+    [3.9, fin ? 'fly.1f' : 'fly.1', fin ? 'What a crowd for the final! Thank you all for coming out!' : 'What a crowd! Thank you all for coming out to the sand today!', fin ? 1.3 : 1.15],
+    [6.9, 'fly.2', 'Make some noise!', 1.3], [8.6, 'meet', "Now, let's meet the players!", 0]];
+}
 const playerName = (pl) => nameOf(pl.team, pl.idx);
 const spoken = spokenName;
 function startIntro() {
   updateNameSigns();
-  state = 'intro'; introT0 = now; introPhase = -1; flySaid = 0;
+  state = 'intro'; introT0 = now; introPhase = -1; flySaid = 0; flyNext = 0; FLY_LINES = flyLines();
   introList = [...away.players, ...home.players];
   for (const t of teams) t.players.forEach((pl, j) => {
     pl.pos.set((j ? 1.4 : -1.4) * t.side, 0, t.side * 3.0); pl.vel.set(0, 0, 0); pl.jumpT0 = -1; pl.jumpY = 0;
@@ -8164,9 +8175,10 @@ function updateIntro() {
       introCheer(ours ? 1.15 : 0.85); // as the name lands (your pair is the crowd's favourite)
     }
   }
-  if (ph < 0) while (flySaid < FLY_LINES.length && k >= FLY_LINES[flySaid][0]) { // the welcome, line by line as the drone comes down
+  if (ph < 0 && flySaid < FLY_LINES.length && k >= Math.max(FLY_LINES[flySaid][0], flyNext)) { // the welcome, line by line as the drone comes down
     const [, key, words, cheer] = FLY_LINES[flySaid++];
     djSay(words, true, [key]); if (cheer) introCheer(cheer, 0.5);
+    const left = actx && voxBusy > actx.currentTime ? voxBusy - actx.currentTime : 0; flyNext = k + left + 0.35; // the next waits for this one
   }
   for (const t of teams) for (const pl of t.players) pl.introYaw = t.side > 0 ? Math.PI : 0; // facing the net
   if (ph >= 0) {
@@ -10612,15 +10624,19 @@ function renderTeams() {
   const rows = $('#rosterRows'); rows.replaceChildren();
   // your own player (your team, when they're on it): the place you picked in the Locker room, under your name and number
   const me = teamTab === 0 && ME && ME.on ? ME : null;
-  $('#rosterYou').hidden = !me; $('#rosterYou').textContent = me ? `You play in the place marked YOU${BEACH ? ' on the sand' : ' indoors'}, under the name and number from your Locker room (change them, and your place, there).` : '';
+  $('#rosterYou').hidden = !me; $('#rosterYou').textContent = me ? `You play in the place marked YOU, under the name and number from your Locker room (change them, and your places, there).${me.beachSlot !== me.slot ? ` On the sand you take the ${posName(me.beachSlot, true)}'s place.` : ''}` : '';
+  // the rows are the indoor places (positions): YOU marks your indoor place; the first two are also the beach pair, where you
+  // take your beach place (that row's player sits out on the sand — they still play it indoors)
   d.players.forEach((p, i) => {
     const row = document.createElement('div'); row.className = 'prow';
-    const you = me && i === (BEACH ? me.beachSlot : me.slot); // your place on this court
+    const you = me && i === me.slot; // your indoor place
+    const beachYou = me && i === me.beachSlot; // on the sand you're here
     if (you) {
       row.classList.add('you');
       const num = Object.assign(document.createElement('span'), { className: 'tin num you-v', textContent: Number.isInteger(me.num) ? me.num : p.num });
       const nm = Object.assign(document.createElement('span'), { className: 'tin you-v', textContent: me.name || p.name });
-      const tag = document.createElement('span'); tag.className = 'pos'; tag.append(Object.assign(document.createElement('b'), { className: 'you-b', textContent: 'YOU' }), ' ', posName(i, BEACH));
+      const tag = document.createElement('span'); tag.className = 'pos'; tag.append(Object.assign(document.createElement('b'), { className: 'you-b', textContent: 'YOU' }), ' ', posName(i, false));
+      if (i < 2) { const b = document.createElement('small'); b.textContent = `Beach: ${beachYou ? 'you, ' : ''}${posName(i, true)}`; tag.append(b); }
       tag.classList.add('wide'); row.append(num, nm, tag); rows.append(row); return;
     }
     const num = document.createElement('input'); num.className = 'tin num'; num.inputMode = 'numeric'; num.maxLength = 2; num.value = p.num;
@@ -10640,13 +10656,13 @@ function renderTeams() {
     // position = the place on the team: picking another place swaps this player with whoever is in it
     const tag = document.createElement('span'); tag.className = 'pos';
     const sel = document.createElement('select'); sel.className = 'tin possel'; sel.setAttribute('aria-label', `Player ${i + 1} position`);
-    const mine = me ? (BEACH ? me.beachSlot : me.slot) : -1;
+    const mine = me ? me.slot : -1;
     POS_LABELS.forEach((lb, j) => { if (j === mine) return; const o = document.createElement('option'); o.value = j; o.textContent = lb; o.selected = j === i; sel.append(o); });
     sel.addEventListener('change', () => { const j = +sel.value; if (j === i) return;
       for (const k of [i, j]) { const q = d.players[k]; if (!setSex(q.sex)) q.sex = settings.squad === 'men' ? 'M' : settings.squad === 'women' ? 'F' : MIXED[k]; } // a player keeps their gender when they move
       [d.players[i], d.players[j]] = [d.players[j], d.players[i]]; renderTeams(); rows.children[j]?.querySelector('select')?.focus(); });
     tag.append(sel);
-    if (i < 2) { const b = document.createElement('small'); b.textContent = `Beach: ${posName(i, true)}`; tag.append(b); } // the beach pair are the first two places
+    if (i < 2) { const b = document.createElement('small'); b.textContent = beachYou ? `Beach: you play ${posName(i, true)}` : `Beach: ${posName(i, true)}`; tag.append(b); } // the beach pair are the first two places
     row.append(num, nm, sx, tag); rows.append(row);
   });
 }
