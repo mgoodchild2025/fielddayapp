@@ -8324,11 +8324,11 @@ function indoorDrone(k) {
   tl.lerp(runLook(), smooth01((k - 7.6) / (I.spiral - 7.6)));                                                   // out of the tunnel: after the team
   return { tp: p, tl, fov: lerp(64, 60, smooth01((k - 7.4) / 2)) };
 }
-// the PA's opening line names the event: a friendly (the arena), the KABOOM Cup's pool play / semi-finals / final / bronze
+// the PA's opening line names the event: a friendly (friendly night at the arena), the KABOOM Cup's pool play / semi-finals / final / bronze
 // match, or the KABOOM League's night / semi-final / final — [words, PA clip]
 function paWelcome() {
   const L = TOUR.live, st = L?.nx?.stage, G = 'Ladies and gentlemen, ';
-  if (!L) return [G + 'welcome to the KABOOM Arena!', 'intro.welcome'];
+  if (!L) return [G + 'welcome to friendly night at the KABOOM Arena!', 'intro.friendly'];
   if (L.season) return st === 'semi' || st === 'final' ? [`Welcome to the KABOOM League ${st === 'final' ? 'final' : 'semi-final'}!`, `league.${st}`] : [G + 'welcome to KABOOM League night!', 'league.reg'];
   return ({ semi: [G + 'welcome to the semi-finals of the KABOOM Cup!', 'tour.semi'], final: [G + 'this is it, the final of the KABOOM Cup!', 'tour.final'],
     bronze: [G + 'welcome to the KABOOM Cup bronze medal match!', 'tour.bronze'] })[st] || [G + "welcome to the KABOOM Cup! It's pool play!", 'tour.pool'];
@@ -11960,7 +11960,7 @@ function arenaStep(i, t, s16) {
 const VOX = {}, VOX_MAP = {};
 // bump with every re-rendered sprite (and in rally-point-sw.js): a sprite's map and its audio must never come from two
 // different renders, and the sounds are cached for a day
-const VOX_VER = '5';
+const VOX_VER = '6';
 const DJ_PA_GAIN = 0.57; // the loudspeaker chain's level, matched to the dry DJ
 let VOX_SLAP = null, DJ_PA = null, voxBusy = 0, voxGen = 0, voxSrcs = [];
 function loadVoices() {
