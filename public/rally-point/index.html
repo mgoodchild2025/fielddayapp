@@ -6891,7 +6891,18 @@ function spikeTarget(team, pl, humanAim, dir) {
 }
 
 function resolveContact(team, a, q) {
-  if (NET.role === 'guest') { netGuestTouch(team, a, q); return; } // the host plays it out
+  // a guest's own touch is played out here at once, from the moment of contact, exactly as the host will (the flight goes
+  // to the host with the touch, and the host plays that flight) — it used to wait a round trip for the host, so on a phone
+  // the ball fell through the floor after a good bump before the host's flight arrived. Only the flight is kept here: the
+  // score, the plan and the stats stay the host's.
+  if (NET.role === 'guest' && !NET.predicting) {
+    const keep = [touches, lastTeam, lastPlayer, lastActor, serveInFlight, lastAction, ball.floatKicks];
+    NET.predicting = true; posAt(a.tc, ball.pos); NET.contactAt = a.tc;
+    try { resolveContact(team, a, q); }
+    catch (e) { console.warn('prediction', e); if (!a.sent) netGuestTouch(team, a, q); }
+    finally { NET.predicting = false; NET.contactAt = null; [touches, lastTeam, lastPlayer, lastActor, serveInFlight, lastAction, ball.floatKicks] = keep; }
+    return;
+  }
   ball.floatKicks = null;
   lastActor = a.player;
   const pl = a.player, s = team.side, human = isHuman(pl);
@@ -6973,6 +6984,7 @@ function resolveContact(team, a, q) {
     const bounceOk = !BEACH && !offNet && Math.abs(from.z) < BOUNCE_NET && bounceSpot(from) && !bounceBlocked(team, from) && (shot === 'hit' || shot === 'cut');
     // yours: a perfect swing with most of the power, or a good one with all of it; the computer's: 30% of its clean swings
     if (bounceOk && (human ? (q === 'perfect' && (a.power ?? 0) >= 0.75) || (q === 'good' && (a.power ?? 0) >= 0.92 && !a.late && !a.early) : q !== 'poor' && Math.random() < 0.3)) shot = 'bounce';
+    if (NET.applyingRemote && NET.flight?.shot) shot = NET.flight.shot; // the shot your friend's screen played
     ball.shot = shot;
   }
   // deep or short spot furthest from any defender who can get there
@@ -7026,7 +7038,22 @@ function resolveContact(team, a, q) {
     setAnim(pl, 'swing'); pl.hitP = from.clone(); strength = human ? 0.55 + 0.5 * pw : 1.0;
     shake = (q === 'perfect' ? 0.35 : 0.2) * (human ? 0.6 + 0.6 * pw : 1);
   }
+  if (NET.applyingRemote && NET.flight) { // the host: a friend's touch goes where their screen sent it (netGuestTouch)
+    const f = NET.flight; v = f.v.clone();
+    if (a.type === 'set' || a.type === 'bumpset') {
+      if (f.ls) team.lastSet = f.ls;
+      if (a.type === 'set') { team.quickSet = f.qT ? { at: NET.contactAt ?? now, t: (NET.contactAt ?? now) + f.qT } : null; for (const p of team.players) { const qq = quickOf(p); if (qq) qq.real = !!f.qT; } }
+    }
+    if (a.type === 'pass' && v.y > 11) skyBall = now;
+  }
   setBall(from, v);
+  if (NET.predicting) { // the guest: this flight now, and to the host with the touch
+    if (a.type !== 'spike') ball.shot = null;
+    if (Math.abs(pl.anim.t0 - now) < 1e-9) pl.anim.t0 = a.tc; // (the host's copy starts at the contact too, so it doesn't restart)
+    netGuestTouch(team, a, q, from, v);
+    guestContactSfx(a.type === 'spike' ? (ball.shot === 'tip' || ball.shot === 'roll' ? 'tip' : 'spike') : a.type);
+    return;
+  }
   if (a.type === 'spike' && ball.shot === 'tip') for (const p of teams[1 - team.idx].players) p.tipFrom = p.pos.clone(); // quality: TIP_DIG
   ball.unplayable = a.type === 'spike' && ball.shot === 'bounce'; // a bounce is too fast and steep for anyone to dig (plan() leaves it)
   recContact(pl, a.pancake ? 'pancake' : { swing: 'hit', tip: 'hit', roll: 'hit', set: 'set', pass: 'platform' }[pl.anim.type] || 'any', from);
@@ -13093,6 +13120,7 @@ function updateVisuals(dt) {
     }
   }
   ballMesh.position.copy(ball.pos).add(liveBallOffset());
+  if (NET.on) ballMesh.position.add(netEase());
   { // up in the rafters the ball is a dark dot against the roof: it lifts itself (its own colours, glowing) from 5 m up,
     // fully by 9 m — indoors and under the beach lights, not against a bright sky (`BALL_GLOW`)
     const g = !BEACH || NIGHT ? BALL_GLOW * smooth01((ballMesh.position.y - 5) / 4) : 0;
@@ -13177,7 +13205,8 @@ function step(dt) {
     if (ball.floatKicks && ball.floatKicks.length && now >= ball.floatKicks[0]) {
       // the float knuckles: a late drift and dip the receivers have to re-read
       ball.floatKicks.shift();
-      if (serveInFlight) {
+      // (not while a friend's touch is due: it would restart the flight from where the ball waits and drop their pass)
+      if (serveInFlight && !(NET.role === 'host' && remoteTouchDue())) {
         const k = ball.knuckle || 1, v = velAt(now);
         const push = new V3(gauss() * 2.6 * k, gauss() * 1.3 * k - 0.35, gauss() * 0.6 * k).add(windAcc('float')); // a new shove from the air (and the breeze)
         setBall(ball.pos.clone(), v, push); ball.spin = 0; ball.knuckle = k; plan();
@@ -13186,7 +13215,9 @@ function step(dt) {
     if (joust) joustTick();
     const prev = ball.pos.clone();
     posAt(now, ball.pos);
-    if (prev.z !== 0 && ball.pos.z !== 0 && Math.sign(prev.z) !== Math.sign(ball.pos.z)) {
+    const hp = NET.on && NET.role === 'host' && state === 'rally' ? hostHoldPoint() : null;
+    if (hp) ball.pos.copy(hp); // a friend's touch is on its way: the ball waits at their arms
+    else if (prev.z !== 0 && ball.pos.z !== 0 && Math.sign(prev.z) !== Math.sign(ball.pos.z)) {
       netCross(prev, ball.pos);
       if (state === 'rally') posAt(now, ball.pos);
     }
@@ -14518,6 +14549,7 @@ const hemi = scene.children.find((o) => o.isHemisphereLight);
 // NET_GONE_MS goes on without them (1 v 1 ends; 2 v 2: the computer plays their player until they're back).
 const NET_GRACE = 1.2;                // how long the host waits past the moment for a friend's touch (a phone's round trip, over the relay, can pass half a second; a friend who missed says so at once)
 const NET_SNAP_MS = 1000 / 12;        // host → guests snapshots
+const NET_SNAP_RALLY_MS = 1000 / 20;  // … 20 a second while the ball is in play
 const NET_WAIT_MS = 3000, NET_GONE_MS = 60000, NET_LOBBY_GONE_MS = 9000;
 const ROOM_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 NET.id = Math.random().toString(36).slice(2, 10);
@@ -15193,7 +15225,7 @@ function netTick() {
     netHold(!!why && state !== 'over', holdText(why));
     // whose player is whose: initials over everyone else's
     NET.humans = NET.remotes.filter((r) => !r.gone && r.pl).map((r) => ({ pl: r.pl, ini: initials(r.nm), id: r.id }));
-    if (t - netSnapAt >= NET_SNAP_MS) { netSnapAt = t; netSend(snapState(why)); }
+    if (t - netSnapAt >= (state === 'rally' ? NET_SNAP_RALLY_MS : NET_SNAP_MS)) { netSnapAt = t; netSend(snapState(why)); }
   } else {
     const q = t - NET.lastRx;
     if (q > NET_GONE_MS) { netLost('Lost the connection to the host.'); return; }
@@ -15226,8 +15258,94 @@ function applyRemoteTouch(team, a, r) {
   a.late = !!m.late; a.early = !!m.early;
   NET.inOverride = { x: clamp(+m.st?.x || 0, -1, 1), y: clamp(+m.st?.y || 0, -1, 1) };
   NET.rPick = Number.isInteger(m.pick) ? m.pick : 0; NET.rShot = ['hit', 'tip', 'roll'].includes(m.shot) ? m.shot : 'hit';
+  NET.flight = netFlightOf(m, a, ball.pos);
+  const shown = (ball.heldAt || ball.pos).clone();
   NET.applyingRemote = true; NET.contactAt = at;
-  try { resolveContact(team, a, m.q); } finally { NET.inOverride = null; NET.applyingRemote = false; NET.contactAt = null; }
+  try { resolveContact(team, a, m.q); } finally { NET.inOverride = null; NET.applyingRemote = false; NET.contactAt = null; NET.flight = null; }
+  if (Math.abs(a.player.anim.t0 - now) < 1e-9) a.player.anim.t0 = at; // the touch's movement from the moment, as their screen played it
+  if (ball.t0 === at) { // the flight started at the contact (on their screen): from where the ball waited
+    posAt(now, ball.pos);
+    if (ball.pos.y < BALL_R) floorOnPath(at); // it would have come down while the touch was on its way: there, on its path
+    netEaseFrom(shown);
+  }
+}
+// put the ball where its flight met the floor (between `from` and now)
+function floorOnPath(from) {
+  let lo = from, hi = now; const q = new V3();
+  for (let i = 0; i < 24; i++) { const mid = (lo + hi) / 2; posAt(mid, q); if (q.y > BALL_R) lo = mid; else hi = mid; }
+  posAt(hi, ball.pos); ball.pos.y = BALL_R;
+}
+// the flight a friend's screen played for their touch, if it's believable: finite, from where the ball was at the moment
+// (within 0.6 m), at a speed a touch can give it. Otherwise the host works the touch out itself, as before.
+const NET_SETS = new Set(['Dump', 'Quick', '31', 'A', 'Shoot', 'High set', 'Out of system']);
+function netFlightOf(m, a, from) {
+  const ok3 = (x) => Array.isArray(x) && x.length === 3 && x.every((n) => Number.isFinite(n));
+  if (!ok3(m.fv) || !ok3(m.fp)) return null;
+  const v = new V3(m.fv[0], m.fv[1], m.fv[2]), fp = new V3(m.fp[0], m.fp[1], m.fp[2]);
+  if (fp.distanceTo(from) > 0.6 || v.length() > (a.type === 'spike' ? 45 : 26)) return null;
+  const shot = ['hit', 'tip', 'roll', 'bounce', 'cut', 'tool'].includes(m.fs) ? m.fs : null;
+  const ls = typeof m.ls === 'string' && (NET_SETS.has(m.ls) || Object.values(SET_TYPES).flat().some((t) => t.name === m.ls)) ? m.ls : null;
+  const qT = Number.isFinite(m.qT) && m.qT >= 0.1 && m.qT <= 0.9 ? m.qT : null;
+  return { v, shot: a.type === 'spike' ? shot : null, ls, qT };
+}
+// The ball on screen doesn't jump when a flight arrives late (a friend's touch reaching the host, the host's flight
+// reaching a guest). When it was waiting where the new flight starts, it CATCHES UP along that flight — shown a little
+// behind on its own path and running faster until it's level (`warp`, done before the next touch is due); otherwise it
+// glides from where it was over NET_EASE seconds. Either way only the picture moves: the game uses the true flight.
+const NET_EASE = 0.15;
+function netEaseFrom(shown) {
+  const lag = now - ball.t0, start = posAt(ball.t0);
+  if (state === 'rally' && lag > 0.03 && lag < 1.5 && shown.distanceTo(start) < 0.35) {
+    const next = Math.min(...teams.map((t) => (t.active && !t.active.done ? t.active.tc - now : 9)));
+    const D = Math.max(0.08, Math.min(clamp(lag, 0.12, 0.45), next * 0.8));
+    NET.ease = { warp: true, t0: ball.t0, lag, real: now, D, base: shown.clone().sub(start) };
+    return;
+  }
+  const off = shown.clone().sub(ball.pos);
+  NET.ease = off.length() > 0.02 && off.length() < 8 ? { off, at: performance.now() } : null;
+}
+const _ne = new V3(), _nw = new V3();
+function netEase() {
+  const e = NET.ease; if (!e) return _ne.set(0, 0, 0);
+  if (state !== 'rally') { NET.ease = null; return _ne.set(0, 0, 0); }
+  if (e.warp) {
+    if (ball.t0 !== e.t0) { NET.ease = null; return _ne.set(0, 0, 0); } // another touch: the true flight from here
+    const u = (now - e.real) / e.D;
+    if (u >= 1) { NET.ease = null; return _ne.set(0, 0, 0); }
+    const k = 1 - u * u * (3 - 2 * u); // how much of the lag is still showing
+    posAt(now - e.lag * k, _nw); if (_nw.y < BALL_R) _nw.y = BALL_R;
+    return _ne.copy(_nw).sub(ball.pos).addScaledVector(e.base, k);
+  }
+  const u = (performance.now() - e.at) / 1000 / NET_EASE;
+  if (u >= 1) { NET.ease = null; return _ne.set(0, 0, 0); }
+  return _ne.copy(e.off).multiplyScalar(1 - u * u * (3 - 2 * u));
+}
+// The host: while a friend's touch is on its way, the ball waits at their arms (where it was at the moment of contact)
+// instead of carrying on past them toward the floor. If no touch comes (a miss), it goes back to its path, put on the
+// floor where that path met it, and the point is played out from there.
+function hostHoldPoint() {
+  const due = teams.map((t) => t.active).find((a) => a && !a.done && remoteOf(a.player) && !tutAuto(a) && now <= a.tc + 0.14 * W() + NET_GRACE);
+  if (due && now > due.tc && ball.t0 < due.tc) {
+    if (!ball.heldAt) { ball.heldAt = posAt(due.tc, new V3()); ball.heldT = due.tc; }
+    return ball.heldAt;
+  }
+  if (ball.heldAt && ball.heldT != null && !due) { // released without a new flight
+    const shown = ball.heldAt.clone(); ball.heldAt = null;
+    posAt(now, ball.pos);
+    if (ball.pos.y < BALL_R) floorOnPath(ball.heldT); // where the path met the floor
+    ball.heldT = null; netEaseFrom(shown);
+    return null;
+  }
+  return null;
+}
+// A guest: someone else's touch is due and its flight hasn't come in yet — the ball waits at their arms too
+const _gh = new V3();
+function guestHoldPoint() {
+  for (const t of teams) {
+    const a = t.active;
+    if (a && !a.done && !a.letGo && now > a.tc && now < a.tc + 1.2 && ball.t0 < a.tc - 1e-6) return posAt(a.tc, _gh);
+  }
+  return null;
 }
 function remoteServe(m, r) {
   const type = ['standing', 'float', 'jump', 'sky'].includes(m.type) && (BEACH || m.type !== 'sky') ? m.type : 'float';
@@ -15274,10 +15392,21 @@ function applySnap(s) {
   home.side = sx * s.sd[H]; away.side = sx * s.sd[A];
   home.spot = s.sp[H]; away.spot = s.sp[A]; home.srv = s.sr[H]; away.srv = s.sr[A];
   lastTeam = s.lt >= 0 ? K(s.lt) : s.lt; lastAction = { ...(lastAction || {}), type: s.la, team: lastTeam };
-  const b = s.b, t0Changed = ball.t0 !== b[6];
-  mv(b, 0, ball.p0); mv(b, 3, ball.v0); ball.t0 = b[6]; mv(b, 7, ball.acc); ball.inPlay = !!b[10];
-  if (s.st !== 'rally') { mv(b, 11, ball.pos); mv(b, 14, ball.dv); }
-  if (t0Changed && !first && s.st === 'rally') guestContactSfx(s.la);
+  const b = s.b, pr = NET.pred;
+  // your own touch's flight (played here at once) stands until the host's copy of it arrives (the same t0), or a later
+  // touch, the end of the rally, or 1.5 s
+  if (pr && (b[6] >= pr.t0 - 1e-6 || s.st !== 'rally' || performance.now() - pr.at > 1500)) NET.pred = null;
+  const ownT0 = pr && !NET.pred ? pr.t0 : NET.predT0;
+  if (!NET.pred) {
+    const t0Changed = ball.t0 !== b[6], shown = ball.pos.clone();
+    mv(b, 0, ball.p0); mv(b, 3, ball.v0); ball.t0 = b[6]; mv(b, 7, ball.acc); ball.inPlay = !!b[10];
+    if (s.st !== 'rally') { mv(b, 11, ball.pos); mv(b, 14, ball.dv); }
+    if (t0Changed && !first && s.st === 'rally') {
+      if (Math.abs(b[6] - (ownT0 ?? -1)) > 1e-6) guestContactSfx(s.la); // (your own touch already sounded)
+      posAt(now, ball.pos); netEaseFrom(shown); // glide onto the host's flight
+    }
+  }
+  if (pr && !NET.pred) NET.predT0 = pr.t0;
   server = s.svr ? T(s.svr[0]).roster[s.svr[1]] : null;
   if (s.sq) {
     const q = s.sq, keep = serveSeq && serveSeq.tContact === q.tcn ? serveSeq : null;
@@ -15336,8 +15465,11 @@ function guestStep(dt) {
   if (NET.hold) return; // the match is waiting for someone
   now += dt;
   if (!NET.snapSeen) return;
-  if (state === 'rally') posAt(now, ball.pos);
-  else if (state === 'dead') { // the ball bounces on, as on the host
+  if (state === 'rally') {
+    posAt(now, ball.pos);
+    const h = guestHoldPoint(); if (h) ball.pos.copy(h); // someone's touch is due and the host's flight hasn't come in
+    if (ball.pos.y < BALL_R) ball.pos.y = BALL_R; // never through the floor while the host decides the point
+  } else if (state === 'dead') { // the ball bounces on, as on the host
     ball.dv.y -= G * dt; ball.pos.addScaledVector(ball.dv, dt);
     if (ball.pos.y < BALL_R) floorBounce(dt);
     bounceOffBoxes();
@@ -15399,11 +15531,15 @@ function netAdopt(dt) {
     pl.pos.x += ex * k; pl.pos.z += ez * k; pl.vel.x += (o.vx - pl.vel.x) * k; pl.vel.z += (o.vz - pl.vel.z) * k;
   }
 }
-function netGuestTouch(team, a, q) { // the guest's judged touch, sent to the host to play out
+function netGuestTouch(team, a, q, from, v) { // the guest's judged touch, sent to the host to play out (with the flight it played here)
   a.done = true; a.sent = true;
-  const st = stick();
+  const st = stick(), sx = NET.flip ? -1 : 1, r4 = (n) => +n.toFixed(4);
+  const fl = from && v ? { fv: [r4(sx * v.x), r4(v.y), r4(sx * v.z)], fp: [r4(sx * from.x), r4(from.y), r4(sx * from.z)],
+    fs: a.type === 'spike' ? ball.shot : null, ls: (a.type === 'set' || a.type === 'bumpset') ? team.lastSet : null,
+    qT: a.type === 'set' && team.quickSet && team.quickSet.at === a.tc ? r4(team.quickSet.t - a.tc) : null } : {};
+  if (from && v) NET.pred = { t0: a.tc, at: performance.now() }; // applySnap keeps this flight until the host's copy of it arrives
   netSend({ t: 'touch', p: a.player.idx, tc: a.tc, q, power: a.power ?? null, late: !!a.late, early: !!a.early, st: { x: +st.x.toFixed(2), y: +st.y.toFixed(2) }, pick: pickKey,
-    shot: a.pick || shotHeld() || 'hit' });
+    shot: a.pick || shotHeld() || 'hit', ...fl });
   pickKey = 0;
   if (q === 'perfect') feedback('Perfect', 'c-gold');
   else if (q === 'good') feedback('Good', 'c-home');
