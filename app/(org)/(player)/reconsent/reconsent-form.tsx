@@ -35,7 +35,7 @@ export function ReconsentForm({
     // so the next person on a shared phone can't open them.
     clearOfflineCache()
     const supabase = createClient()
-    await supabase.auth.signOut()
+    await supabase.auth.signOut({ scope: 'local' }) // this device only: the default ('global') signed the account out on every phone and computer
     router.replace('/login')
   }
 

@@ -291,7 +291,7 @@ export async function signUp(input: { email: string; password: string; fullName:
 
 export async function logout(formData?: FormData) {
   const supabase = await createServerClient()
-  await supabase.auth.signOut()
+  await supabase.auth.signOut({ scope: 'local' }) // this device only: the default ('global') signed the account out on every phone and computer
   // "Sign in as someone else" (wrong-account invite) passes where to go next.
   const next = safeRelativePath(formData?.get('next')?.toString())
   redirect(next ?? '/')

@@ -16474,7 +16474,9 @@ applyCourt();
   if (saMode && !document.fullscreenElement && (fromSite || (!iOS && !fsMode))) sessionStorage.setItem('rallypoint-in-fd', '1');
   const inFd = saMode && sessionStorage.getItem('rallypoint-in-fd') === '1';
   const installed = !document.fullscreenElement && (fsMode || saMode) && !inFd;
-  const dismissed = Number(store.get('rallypoint-install-x', 0)) > Date.now() - 30 * 864e5;
+  // inside the Fieldday app the card is the way out to a browser (and carries the sign-in), so it has its own ✕
+  const xKey = inFd ? 'rallypoint-install-fdx' : 'rallypoint-install-x';
+  const dismissed = Number(store.get(xKey, 0)) > Date.now() - 30 * 864e5;
   let deferred = null;
   const SHARE = '<svg class="ic-share" viewBox="0 0 16 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 11V1.5M4.8 4.5 8 1.3l3.2 3.2M5 7.5H3.2v9h9.6v-9H11"/></svg>';
   const showCard = (mode) => {
@@ -16525,7 +16527,7 @@ applyCourt();
       a.onclick = () => { hoMine = null; setTimeout(armOpen, 800); }; // a code works once: the next tap gets a new one
     };
     setInterval(() => { if (!steps.hidden && !card.hidden) armOpen(); }, 60_000);
-    $('#icX').addEventListener('click', () => { card.hidden = true; store.set('rallypoint-install-x', Date.now()); });
+    $('#icX').addEventListener('click', () => { card.hidden = true; store.set(xKey, Date.now()); });
     addEventListener('appinstalled', () => { btn.hidden = true; hint.hidden = true; card.hidden = true; });
   }
 }
