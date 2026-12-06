@@ -330,7 +330,9 @@ export async function POST(request: NextRequest) {
         merchOrderIds: orderIds.join(','),
       },
       success_url: `${origin}/shop/success?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url:  `${origin}/shop`,
+      // Back from Stripe without paying: the shop closes this session and
+      // releases the orders (CancelledCheckout → cancelMyShopCheckout).
+      cancel_url:  `${origin}/shop?checkout=cancelled`,
     })
   } catch (err) {
     // Stripe session creation failed — restore stock and delete the pending orders
@@ -339,6 +341,11 @@ export async function POST(request: NextRequest) {
     console.error('[shop-checkout] Stripe session creation failed:', err)
     return NextResponse.json({ error: 'Could not create checkout session. Please try again.' }, { status: 500 })
   }
+
+  // Remember the session on the orders, so a back-out or the sweep can settle
+  // them with Stripe (lib/payments/shop-sessions.ts).
+  await db.from('merchandise_orders').update({ stripe_session_id: session.id })
+    .in('id', orderIds).eq('organization_id', orgId)
 
   // Lock in discount use count
   if (discountApplied) {

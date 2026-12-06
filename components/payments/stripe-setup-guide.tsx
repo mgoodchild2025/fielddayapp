@@ -148,7 +148,7 @@ const STEPS: Step[] = [
           <Step number={4}>
             Under <strong>Select events</strong>, search for and select these events:
             <ul className="mt-2 space-y-1.5 ml-1">
-              {['checkout.session.completed', 'payment_intent.payment_failed'].map((e) => (
+              {['checkout.session.completed', 'checkout.session.expired', 'payment_intent.payment_failed'].map((e) => (
                 <li key={e} className="flex items-center gap-2">
                   <span className="w-1.5 h-1.5 rounded-full bg-gray-400 shrink-0" />
                   <code className="bg-gray-100 px-1.5 py-0.5 rounded text-[11px] font-mono">{e}</code>

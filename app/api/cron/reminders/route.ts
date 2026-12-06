@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { sweepAbandonedShopOrders } from '@/lib/payments/shop-sessions'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getResend, FROM_EMAIL } from '@/lib/resend'
 import { sendSms } from '@/lib/twilio'
@@ -1806,6 +1807,15 @@ export async function GET(req: NextRequest) {
         results.push(`session reminder batch: ${sessionEmailBatch.length} email(s) dispatched`)
       }
     }
+  }
+
+  // ── Shop orders taken to Stripe and never paid ─────────────────────────────
+  // Settled with Stripe (expired → orders removed, stock back; paid → marked
+  // paid), whether or not the org's webhook sends checkout.session.expired.
+  try {
+    results.push(...await sweepAbandonedShopOrders(supabase))
+  } catch (e) {
+    results.push(`shop sweep error: ${e instanceof Error ? e.message : e}`)
   }
 
   return NextResponse.json({ ok: true, processed: results, sms_diagnostics })
