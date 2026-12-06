@@ -27,18 +27,15 @@ export async function GET() {
   // what the browser sent, read BEFORE getUser: a refresh that fails deletes the session cookies from this request's store
   const sent = (await cookies()).getAll().map((c) => c.name)
   const supabase = await createServerClient()
-  const { data: { user }, error } = await supabase.auth.getUser()
+  const { data: { user } } = await supabase.auth.getUser()
   if (!user) {
     // signed in with a password but the two-factor code not entered yet: the game sends them to finish (never authorises anything)
     const waiting = !!(await getUserBeforeMfa(supabase))
     if (waiting) return NextResponse.json({ signedIn: false, mfaPending: true }, { headers: NO_STORE })
     // why not, in words the game can show: this browser sent no Fieldday sign-in at all ('none'), or sent one that
     // Supabase no longer accepts ('ended': signed out elsewhere, or expired). Only whether the cookie exists, never its value.
-    // `ref` is a short code for the game to show, so a phone that says "not signed in" can tell us which case it is:
-    // how many cookies the browser sent at all, and the Auth error's code; `names` = the first few cookie NAMES (never a value)
     const hadCookie = sent.some((n) => /^sb-.+-auth-token(\.\d+)?$/.test(n))
-    const code = error && typeof (error as { code?: unknown }).code === 'string' ? String((error as { code: string }).code).slice(0, 40) : ''
-    return NextResponse.json({ signedIn: false, why: hadCookie ? 'ended' : 'none', ref: `${sent.length}${hadCookie ? 's' : ''}${code ? '-' + code : ''}`, names: sent.slice(0, 6).map((n) => n.replace(/[^\w.-]/g, '').slice(0, 32)) }, { headers: NO_STORE })
+    return NextResponse.json({ signedIn: false, why: hadCookie ? 'ended' : 'none' }, { headers: NO_STORE })
   }
   const db = createServiceRoleClient()
   const [player, record, pending, profile, bio, medals] = await Promise.all([
