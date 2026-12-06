@@ -11,7 +11,7 @@ const VOX_VER = '9'; // the voice sprites' version: the same as VOX_VER in the p
 const PAGE = '/rally-point';
 const PRECACHE = [
   PAGE, '/rally-point/manifest.webmanifest',
-  '/rally-point/icons/icon-192.png', '/rally-point/icons/icon-512.png', '/rally-point/icons/apple-touch-icon.png',
+  '/rally-point/icons/icon-192.png?v=2', '/rally-point/icons/icon-512.png?v=2', '/rally-point/icons/icon-maskable-512.png?v=2', '/rally-point/icons/apple-touch-icon.png?v=2',
   ...['anim_f.json', 'anim_m.json', 'eye.jpg', 'f_dark.jpg', 'f_light.jpg', 'f_normal.png', 'female.json', 'hair1.png', 'hair2.png',
     'hair_beard.json', 'hair_buns.json', 'hair_buzzed.json', 'hair_buzzedfemale.json', 'hair_long.json', 'hair_simpleparted.json',
     'm_dark.jpg', 'm_light.jpg', 'm_normal.png', 'male.json'].map((f) => `/rally-point/models/${f}`),
