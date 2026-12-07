@@ -467,7 +467,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
 .chips button[aria-pressed="true"] small { color: #4a5470; }
 #lkPos button { padding: 4px 12px; text-align: left; }
 @media (orientation: portrait), (max-width: 640px) {
-  .lk-panel { top: auto; left: 0; right: 0; bottom: 0; width: auto; height: 52%; border-radius: 16px 16px 0 0; border-bottom: 0;
+  .lk-panel { top: auto; left: 0; right: 0; bottom: 0; width: auto; height: 46%; border-radius: 16px 16px 0 0; border-bottom: 0;
     padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
 }
 .chips button { min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255,255,255,.04); font-weight: 600; font-size: 14px; }
@@ -11531,6 +11531,16 @@ $('#lbShow').addEventListener('click', async () => {
 $('#lbBtn').addEventListener('click', openLeaderboard);
 $('#lbBack').addEventListener('click', () => { $('#lbMenu').hidden = true; $('#menu').hidden = false; $('#lbBtn').focus(); });
 $('#lbMenu').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); $('#lbBack').click(); } });
+// the notch / Dynamic Island's height (env(safe-area-inset-top)), read once from a probe and again on a resize/rotation
+let LK_SAFE = null;
+function lkSafeTop() {
+  if (LK_SAFE == null) {
+    const d = document.createElement('div'); d.style.cssText = 'position:fixed;top:0;left:0;width:0;visibility:hidden;pointer-events:none;height:env(safe-area-inset-top, 0px)';
+    document.body.append(d); LK_SAFE = d.getBoundingClientRect().height || 0; d.remove();
+  }
+  return LK_SAFE;
+}
+addEventListener('resize', () => { LK_SAFE = null; });
 function lockerFrame(dt) {
   const pl = LK.pl; if (!pl) return;
   LK.poseT += dt;
@@ -11549,14 +11559,17 @@ function lockerFrame(dt) {
   c.py = Math.max(legHeight(c.hipL, c.kneeL), legHeight(c.hipR, c.kneeR));
   animateActor(pl, dt);
   // frame the player in the part of the screen the panel leaves free (the right side, or the top half on a phone)
+  // On a phone the free part starts below the notch / Dynamic Island (full screen, the page runs under it) and ends at the
+  // panel's top edge, measured, so the head and a raised hand are never under either.
   const W = innerWidth, H = innerHeight, cam = LK.cam, wide = W > H && W > 640;
-  const panelW = wide ? Math.min(400, W * 0.45) + 32 : 0, panelH = wide ? 0 : H * 0.52;
-  const vw = W - panelW, vh = H - panelH, t = Math.tan((cam.fov * Math.PI) / 360);
+  const top = wide ? 0 : lkSafeTop(), pr = wide ? null : document.querySelector('.lk-panel')?.getBoundingClientRect();
+  const panelW = wide ? Math.min(400, W * 0.45) + 32 : 0, panelH = wide ? 0 : Math.max(0, H - (pr && pr.height ? pr.top : H * 0.54));
+  const vw = W - panelW, vh = Math.max(80, H - panelH - top), t = Math.tan((cam.fov * Math.PI) / 360);
   cam.aspect = W / H;
-  const d = Math.max((2.4 / (2 * t)) * (H / vh), (1.3 / (2 * t * cam.aspect)) * (W / vw));
+  const d = Math.max((2.45 / (2 * t)) * (H / vh), (1.3 / (2 * t * cam.aspect)) * (W / vw)); // 2.45 m tall: the raised hand of the poses (~2.2 m) with room over it
   const eyeH = 0.06 + faceLm(pl.mesh.rig.tpl).eyeY * g.scale.y, dF = Math.max((0.62 / (2 * t)) * (H / vh), (0.5 / (2 * t * cam.aspect)) * (W / vw));
   const z = smooth01(LK.zoom);
-  cam.position.set(0, lerp(1.12, eyeH - 0.02, z), lerp(d, dF, z)); cam.lookAt(0, lerp(1.0, eyeH - 0.06, z), 0);
+  cam.position.set(0, lerp(1.2, eyeH - 0.02, z), lerp(d, dF, z)); cam.lookAt(0, lerp(1.08, eyeH - 0.06, z), 0);
   const L = LK.mine, tro = LK.tab === 'trophies';
   if (L) { // your locker: the door swings open and the camera steps in to the medals; your player steps out of the way
     L.open += ((tro ? 1 : 0) - L.open) * (1 - Math.exp(-(reduceMotion ? 30 : 4) * dt));
@@ -11564,10 +11577,10 @@ function lockerFrame(dt) {
     L.hinge.rotation.y = 1.95 * o; L.light.intensity = 1.6 * o;
     const dL = Math.max((2.25 / (2 * t)) * (H / vh), (1.7 / (2 * t * cam.aspect)) * (W / vw)); // the whole locker, its door open beside it
     const at = new V3(L.x0 + 0.12, 1.05, -2.45), from = new V3(L.x0 - 0.45, 1.25, -2.45 + dL);
-    if (o > 0.001) { cam.position.lerp(from, o); const look = new V3(0, lerp(1.0, eyeH - 0.06, z), 0).lerp(at, o); cam.lookAt(look); }
+    if (o > 0.001) { cam.position.lerp(from, o); const look = new V3(0, lerp(1.08, eyeH - 0.06, z), 0).lerp(at, o); cam.lookAt(look); }
     g.visible = o < 0.5;
   }
-  cam.setViewOffset(W, H, panelW / 2, panelH / 2, W, H);
+  cam.setViewOffset(W, H, panelW / 2, (panelH - top) / 2, W, H);
   cam.updateProjectionMatrix();
   renderer.render(LK.scene, cam);
   if (LK.trash.length) { for (const m of LK.trash) disposeMesh(m); LK.trash.length = 0; }
