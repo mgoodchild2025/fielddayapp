@@ -430,6 +430,28 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
 .lb li small { color: var(--muted); text-align: right; }
 .lb-empty { color: var(--muted); font-size: 15px; }
 .ach { display: flex; flex-direction: column; gap: 10px; }
+.lk-need { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.06); font-size: 13px; line-height: 1.4; color: var(--muted); }
+.lk-need b { color: var(--fg); }
+.lk-need .ach-bar { display: block; }
+.chips button.locked { opacity: .55; }
+.chips button.locked[aria-pressed="true"] { opacity: 1; outline: 2px solid rgba(255,168,0,.7); }
+#kitGrid small.kit-need { display: block; font-size: 10px; font-weight: 500; color: var(--muted); line-height: 1.2; white-space: normal; }
+.unl-list { display: grid; gap: 8px; margin-top: 6px; }
+.unl-row { display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: center; }
+.unl-ic { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: 17px; background: rgba(255,255,255,.07); }
+.unl-ic.got { background: radial-gradient(circle at 35% 30%, #ffe28a, #c7901a); }
+.unl-row b { display: block; font-size: 14px; }
+.unl-row small { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.35; }
+#unlockCard { margin: 12px 0 0; padding: 12px 14px; border: 1px solid rgba(232,178,58,.45); border-radius: 14px; background: linear-gradient(135deg, rgba(232,178,58,.16), rgba(255,120,40,.07)); }
+#unlockCard .nc-head b { font-size: 15px; color: var(--fg); }
+#unlockCard ul { margin: 6px 0 0; padding-left: 20px; font-size: 14px; line-height: 1.45; }
+#unlockCard .nc-btns { display: flex; gap: 8px; margin-top: 10px; }
+#unlockCard .ic-go, #endUnlock .ic-go { min-height: 40px; padding: 0 18px; border-radius: 10px; border: 0; background: var(--home); color: #1a1000; font: 700 15px var(--body); cursor: pointer; }
+#unlockCard .nc-all { min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--fg); font: 600 14px var(--body); cursor: pointer; }
+#endUnlock { border: 1px solid rgba(232,178,58,.45); border-radius: 12px; padding: 10px 12px; background: rgba(232,178,58,.1); }
+#endUnlock ul { margin: 4px 0 8px; padding-left: 20px; font-size: 15px; }
+#unlockNext { display: block; width: 100%; margin: 10px 0 0; padding: 8px 12px; border: 1px dashed rgba(255,255,255,.18); border-radius: 12px; background: transparent; color: var(--muted); font: 500 13.5px var(--body); text-align: left; cursor: pointer; line-height: 1.35; }
+#unlockNext b { color: var(--fg); }
 .ach-row { display: grid; grid-template-columns: 40px 1fr; gap: 10px; align-items: center; }
 .ach-medal { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 22px; background: rgba(255,255,255,.06); border: 1px dashed rgba(255,255,255,.2); }
 .ach-medal.t1 { background: radial-gradient(circle at 35% 30%, #f0b27a, #a0522d); border: 0; }
@@ -649,6 +671,12 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
       <ul id="newsNew"></ul>
       <div class="nc-btns"><button class="ic-go" id="newsOk">Got it</button><button class="nc-all" id="newsAll">See all</button></div>
     </div>
+    <div id="unlockCard" hidden role="region" aria-labelledby="unlockTitle">
+      <div class="nc-head"><b id="unlockTitle">🔓 New in your locker</b></div>
+      <ul id="unlockList"></ul>
+      <div class="nc-btns"><button class="ic-go" id="unlockTry">Try it on</button><button class="nc-all" id="unlockOk">Got it</button></div>
+    </div>
+    <button id="unlockNext" type="button" hidden></button>
     <div id="hoCard" hidden role="region" aria-labelledby="hoTitle">
       <div class="ic-row">
         <div class="ic-txt"><b id="hoTitle">Continue as you?</b><span id="hoSub">You're signed in to Fieldday in the app you came from.</span></div>
@@ -891,6 +919,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
     <div class="stats" id="endStats"></div>
     <div class="opt" id="endMvp" hidden></div>
     <div class="opt" id="endMine" hidden></div>
+    <div class="opt" id="endUnlock" hidden><div class="lbl">🔓 Unlocked</div><ul id="endUnlockList"></ul><button class="ic-go" id="endTry" type="button">Try it on</button></div>
     <p class="net-status" id="endAcct" role="status" aria-live="polite" hidden></p>
     <div class="actions"><button class="play" id="againBtn">Rematch</button><button class="ghost" id="reelBtn" hidden>Watch highlights</button><button class="ghost" id="mvBtn" hidden>🎬 Save match video</button><button class="ghost" id="menuBtn">Menu</button></div>
   </div>
@@ -2080,14 +2109,16 @@ for (const z of [-9, -3, 3, 9]) {
   const up = new THREE.PointLight(0xfff1d8, 60, 30, 1.6); up.position.set(0, 19.2, 0); scene.add(up); // spill from the rigs onto the deck
 }
 // ------------------------------------------------------------------ the match ball: 18-panel blue/yellow pattern, dimpled surface
-// match balls: the classic and four to unlock by confirmed online wins (BALLS; ME.ball picks one, setMatchBall puts it in play)
+// match balls: the classic and the ones to unlock (BALLS, UNLOCKS; ME.ball picks one, setMatchBall puts it in play)
 const BALLS = [
   { id: 'classic', label: 'Classic', print: 'PRO MATCH  V5' },
-  { id: 'spiral', label: 'Spiral pro', wins: 2, print: 'SPIRAL PRO' },
-  { id: 'beach', label: 'Beach pro', wins: 4, print: 'BEACH PRO' },
-  { id: 'night', label: 'Night', wins: 8, print: 'NIGHT MATCH' },
-  { id: 'gold', label: 'Gold', wins: 20, print: 'CHAMPIONS' },
-];
+  { id: 'spiral', label: 'Spiral pro', print: 'SPIRAL PRO' },
+  { id: 'beach', label: 'Beach pro', print: 'BEACH PRO' },
+  { id: 'night', label: 'Night', print: 'NIGHT MATCH' },
+  { id: 'gold', label: 'Gold', print: 'CHAMPIONS' },
+  { id: 'podium', label: 'Podium', print: 'PODIUM' },
+  { id: 'sunset', label: 'Sunset', print: 'SUNSET BEACH' },
+]; // all but the classic are unlocked: UNLOCKS['ball-<id>']
 function makeBallTextures(kind = 'classic') {
   const W = 1024, H = 512;
   const col = document.createElement('canvas'); col.width = W; col.height = H;
@@ -2120,6 +2151,8 @@ function makeBallTextures(kind = 'classic') {
         seamEdge = Math.min(Math.abs(py - 0.34), Math.abs(py + 0.42), Math.abs(py + 0.05), Math.abs(((lonD * 4) % 1) - 0.5) < 0.02 && Math.abs(py) < 0.4 ? 0 : 1) * 1.2;
       } else if (kind === 'night') c = (strip === 1) === (face === 1) || (face === 2 && strip !== 1) ? [24, 26, 30] : [120, 255, 60];
       else if (kind === 'gold') c = (strip === 1) === (face === 1) || (face === 2 && strip !== 1) ? [238, 236, 228] : [214, 162, 38];
+      else if (kind === 'podium') c = [[214, 162, 38], [206, 212, 220], [184, 115, 58]][(strip + face) % 3]; // gold, silver and bronze panels
+      else if (kind === 'sunset') c = (strip === 1) === (face === 1) || (face === 2 && strip !== 1) ? [255, 122, 60] : [92, 40, 140];
       if (seamEdge < 0.018) c = seam;
       const o = (y * W + x) * 4;
       ci.data[o] = c[0]; ci.data[o + 1] = c[1]; ci.data[o + 2] = c[2]; ci.data[o + 3] = 255;
@@ -2158,9 +2191,9 @@ ballMesh.material.emissiveMap = ballTex.map; // its glow when it's high (BALL_GL
 const BALL_GLOW = 0.55;
 scene.add(ballMesh);
 function setMatchBall(i) { // the ball in play (and on the Locker room bench): your choice, if it's unlocked
-  const b = BALLS[i] && (!BALLS[i].wins || acctWins() >= BALLS[i].wins) ? BALLS[i] : BALLS[0], t = ballTexOf(b.id), m = ballMesh.material;
+  const b = BALLS[i] && owned('ball-' + BALLS[i].id) ? BALLS[i] : BALLS[0], t = ballTexOf(b.id), m = ballMesh.material;
   if (m.map === t.map) return;
-  m.map = m.emissiveMap = t.map; m.normalMap = t.normalMap; m.metalness = b.id === 'gold' ? 0.35 : 0; m.needsUpdate = true;
+  m.map = m.emissiveMap = t.map; m.normalMap = t.normalMap; m.metalness = b.id === 'gold' ? 0.35 : b.id === 'podium' ? 0.25 : 0; m.needsUpdate = true;
 }
 const blob = new THREE.Mesh(new THREE.CircleGeometry(0.26, 24), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45, depthWrite: false }));
 blob.rotation.x = -Math.PI / 2; blob.position.y = 0.012; scene.add(blob);
@@ -2291,12 +2324,98 @@ const ME_DEFAULT = { on: true, name: '', num: null, ball: 0, sex: 'F', slot: 1, 
 let ME = store.get('rallypoint-me', null);
 if (ME) ME = { ...ME_DEFAULT, ...ME, body: { ...ME_DEFAULT.body, ...ME.body }, extras: { ...ME_DEFAULT.extras, ...ME.extras }, face: { ...ME_DEFAULT.face, ...ME.face }, // older saves pick up new choices
   wear: { indoor: { ...WEAR_DEFAULT, ...ME.wear?.indoor }, beach: { ...WEAR_DEFAULT, ...ME.wear?.beach } } };
-// The wardrobe. Every item carries `free`; the gold pieces are `free: false` with `wins`: they unlock at that many
-// CONFIRMED online wins on your Fieldday account (ACCT, the account section near the end; owned() is the one check).
-// `sex` limits an item to one player type.
-const UNLOCKED = new Set(store.get('rallypoint-unlocks', []));
+// ---- unlocks: every locked piece and what earns it, in ONE place (UNLOCKS, keyed by the item's id: 'shoe-9', 'ball-podium',
+// 'kit-gilded'…). Each has one or more ways in (`any`), and owned() is the one check everywhere (Locker room, Teams, the
+// ball in play). Ways in: 'medal' (a Fieldday medal, t = 1 any / 2 silver or better / 3 gold or a division title — the
+// club's medals unlock the most, on request), 'medals' (how many), 'online' (confirmed online wins), 'cpu' / 'hard' /
+// 'beach' (wins against the computer, on this device: PROG), 'practice' (a best streak in any drill), 'learn' (Learn to
+// play done), 'cup' (a tournament, league or Friends Cup won). Once earned it's kept (UNLOCKED, localStorage
+// `rallypoint-unlocks`) even if the reason goes away. `old` = the gold pieces that unlocked by online wins before this
+// list existed: they're never announced on the home screen (the online end screen already says so).
+// `sex` (on wardrobe items) limits an item to one player type.
 const UNLOCK_WINS = { shoe: 1, lens: 3, hat: 5, acc: 10, kit: 25 };
-const owned = (it) => it.free !== false || UNLOCKED.has(it.id) || (!!it.wins && acctWins() >= it.wins);
+const GOLD_MEDAL = { k: 'medal', t: 3 };
+const UNLOCKS = {
+  // your club's medals
+  'ball-podium': { name: 'Podium ball', any: [{ k: 'medal', t: 1 }] },
+  'shoe-9': { name: 'Bronze shoes', any: [{ k: 'medal', t: 1 }] },
+  'shoe-10': { name: 'Silver shoes', any: [{ k: 'medal', t: 2 }] },
+  'hatc-7': { name: 'Silver hat', any: [{ k: 'medal', t: 2 }] },
+  'kit-gilded': { name: 'Gilded kit', any: [GOLD_MEDAL] },
+  'acc-7': { name: 'Bronze sleeves & tape', any: [{ k: 'medals', n: 3 }] },
+  // the gold pieces: a gold medal at your club, or confirmed online wins
+  'shoe-8': { name: 'Gold shoes', old: true, any: [GOLD_MEDAL, { k: 'online', n: UNLOCK_WINS.shoe }] },
+  'lens-6': { name: 'Gold mirror lenses', old: true, any: [GOLD_MEDAL, { k: 'online', n: UNLOCK_WINS.lens }] },
+  'hatc-6': { name: 'Gold hat', old: true, any: [GOLD_MEDAL, { k: 'online', n: UNLOCK_WINS.hat }] },
+  'acc-6': { name: 'Gold sleeves & tape', old: true, any: [GOLD_MEDAL, { k: 'online', n: UNLOCK_WINS.acc }] },
+  'ball-gold': { name: 'Gold ball', old: true, any: [GOLD_MEDAL, { k: 'online', n: 20 }] },
+  'kit-champions': { name: 'Champions kit', old: true, any: [GOLD_MEDAL, { k: 'online', n: UNLOCK_WINS.kit }] },
+  'ball-spiral': { name: 'Spiral pro ball', old: true, any: [{ k: 'online', n: 2 }] },
+  'ball-beach': { name: 'Beach pro ball', old: true, any: [{ k: 'online', n: 4 }] },
+  'ball-night': { name: 'Night ball', old: true, any: [{ k: 'online', n: 8 }] },
+  // playing the game
+  'shoe-11': { name: 'Mint shoes', any: [{ k: 'learn' }] },
+  'hatc-8': { name: 'Sky hat', any: [{ k: 'cpu', n: 1 }] },
+  'lens-7': { name: 'Violet lenses', any: [{ k: 'practice', n: 10 }] },
+  'ball-sunset': { name: 'Sunset ball', any: [{ k: 'beach', n: 5 }] },
+  'kit-volcano': { name: 'Volcano kit', any: [{ k: 'cpu', n: 10 }] },
+  'shoe-12': { name: 'Lava shoes', any: [{ k: 'hard', n: 1 }] },
+  'kit-cup': { name: 'Cup winners kit', any: [{ k: 'cup' }] },
+};
+const UNLOCKED = new Set(store.get('rallypoint-unlocks', []));
+const PROG = Object.assign({ cpu: 0, hard: 0, beach: 0 }, store.get('rallypoint-prog', {})); // wins against the computer, this device
+const MEDAL_RANK = { bronze: 1, silver: 2, gold: 3, tier_champion: 3 };
+const medalsOf = () => (typeof ACCT !== 'undefined' && ACCT?.signedIn && Array.isArray(ACCT.medals) ? ACCT.medals : []);
+function unlockHave(a) { // [have, need] for one way in
+  try {
+    switch (a.k) {
+      case 'medal': return [medalsOf().some((m) => (MEDAL_RANK[m.placement] || 0) >= a.t) ? 1 : 0, 1];
+      case 'medals': return [medalsOf().length, a.n];
+      case 'online': return [acctWins(), a.n];
+      case 'cpu': case 'hard': case 'beach': return [PROG[a.k] | 0, a.n];
+      case 'practice': return [Math.max(0, ...Object.values(PRACTICE).map((v) => v | 0)), a.n];
+      case 'learn': return [store.get('rallypoint-tut', null) ? 1 : 0, 1];
+      case 'cup': return [CUPS.length ? 1 : 0, 1];
+    }
+  } catch { /* (before the account section has loaded) */ }
+  return [0, 1];
+}
+const unlockMet = (u) => u.any.some((a) => { const [h, n] = unlockHave(a); return h >= n; });
+const owned = (it) => { const id = typeof it === 'string' ? it : it.id, u = UNLOCKS[id]; return !u || UNLOCKED.has(id) || unlockMet(u); };
+const isClubWay = (a) => a.k === 'medal' || a.k === 'medals';
+function wayText(a) {
+  switch (a.k) {
+    case 'medal': return ['', 'Win a medal in a Fieldday league', 'Win a silver or gold medal in a Fieldday league', 'Win a gold medal or a division title in a Fieldday league'][a.t];
+    case 'medals': return `Win ${a.n} medals in Fieldday leagues`;
+    case 'online': return `Win ${a.n} online match${a.n > 1 ? 'es' : ''}`;
+    case 'cpu': return a.n > 1 ? `Beat the computer ${a.n} times` : 'Beat the computer';
+    case 'hard': return 'Beat the computer on Hard';
+    case 'beach': return `Win ${a.n} beach matches`;
+    case 'practice': return `Get a streak of ${a.n} in any drill`;
+    case 'learn': return 'Finish Learn to play';
+    case 'cup': return 'Win a tournament, the KABOOM League or a Friends Cup';
+  }
+  return '';
+}
+// how to earn it, with progress: "Beat the computer 10 times · 7 of 10"; "Win a gold medal … or win 25 online matches"
+function unlockNeed(id) {
+  const u = UNLOCKS[id]; if (!u) return '';
+  const parts = u.any.map((a, i) => { const t = wayText(a); return i ? 'or ' + t[0].toLowerCase() + t.slice(1) : t; });
+  const prog = u.any.map(unlockHave).filter(([h, n]) => n > 1 && h > 0).sort((x, y) => y[0] / y[1] - x[0] / x[1])[0];
+  const out = parts.join(', ') + (prog ? ` · ${Math.min(prog[0], prog[1])} of ${prog[1]}` : '');
+  const signIn = u.any.every((a) => isClubWay(a) || a.k === 'online') && !(typeof ACCT !== 'undefined' && ACCT?.signedIn);
+  return out + (signIn ? ' (sign in with your Fieldday account)' : '');
+}
+// how near it is (0..1), for the "next unlocks" lists: the best of its ways in that the game counts (not medals)
+const unlockFrac = (id) => Math.max(0, ...UNLOCKS[id].any.filter((a) => !isClubWay(a)).map((a) => { const [h, n] = unlockHave(a); return Math.min(1, h / n); }));
+// newly earned: kept for good, and returned so they can be shown (the end screen, the home screen's card)
+function checkUnlocks() {
+  const fresh = Object.keys(UNLOCKS).filter((id) => !UNLOCKED.has(id) && unlockMet(UNLOCKS[id]));
+  if (!fresh.length) return [];
+  for (const id of fresh) UNLOCKED.add(id);
+  store.set('rallypoint-unlocks', [...UNLOCKED]);
+  return fresh;
+}
 const GOLD = 0xd9a521;
 const WI = (id, label, v, extra = {}) => ({ id, label, v, free: true, ...extra }); // one wardrobe item
 const WARDROBE = {
@@ -2316,12 +2435,16 @@ const WARDROBE = {
 };
 // shoes (upper, sole, accent; null = the team's trim colour), hats, and the colour of sleeves and tape
 const SHOE_WAYS = [[0xf4f5f7, 0x1b1e26, null], [0x17181c, 0x0b0b0c, null], [null, 0x1b1e26, 0xf4f5f7], [0xd4f53c, 0x1b1e26, 0x17181c],
-  [0xf4f5f7, 0x8a5a2b, 0xe63946], [0x2347c9, 0x111318, 0xf4f5f7], [0xff7a1a, 0x111318, 0xf4f5f7], [0xe8508a, 0xf4f5f7, 0x17181c], [0xd9a521, 0x17181c, 0xf4f5f7]]; // the last: gold, unlocked by wins
+  [0xf4f5f7, 0x8a5a2b, 0xe63946], [0x2347c9, 0x111318, 0xf4f5f7], [0xff7a1a, 0x111318, 0xf4f5f7], [0xe8508a, 0xf4f5f7, 0x17181c], [0xd9a521, 0x17181c, 0xf4f5f7],
+  [0xb8733a, 0x2a1a10, 0xf4f5f7], [0xc9d0d8, 0x1b1e26, 0x17181c], [0x7fe0c4, 0x1b1e26, 0xf4f5f7], [0x17181c, 0x0b0b0c, 0xff4a1a]]; // from 8 on: unlocked (UNLOCKS)
+const SHOE_NAMES = ['White', 'Black', 'Team', 'Volt', 'Classic', 'Royal', 'Orange', 'Pink', 'Gold', 'Bronze', 'Silver', 'Mint', 'Lava'];
 // shoe designs (the upper's shape and graphics; the colourway is SHOE_WAYS) and sizes (length; width grows half as much)
 const SHOE_DESIGNS = [['classic', 'Classic'], ['knit', 'Knit runner'], ['block', 'Colour block'], ['mid', 'Mid-top'], ['high', 'High-top'], ['retro', 'Retro']];
 const SHOE_SIZES = [['XS', 0.9], ['S', 0.95], ['M', 1], ['L', 1.06], ['XL', 1.12]];
-const HAT_COLS = [0xf4f5f7, 0x15161b, null, 0x0f8a9a, 0xff7a1a, 0xe8508a, 0xd9a521];
-const ACC_COLS = [0x111216, 0xf2f3f5, null, 0x2a5bd7, 0xe8508a, 0xd9b48f, 0xd9a521];
+const HAT_COLS = [0xf4f5f7, 0x15161b, null, 0x0f8a9a, 0xff7a1a, 0xe8508a, 0xd9a521, 0xc9d0d8, 0x6ec3ff];
+const HAT_NAMES = ['White', 'Black', 'Team', 'Teal', 'Orange', 'Pink', 'Gold', 'Silver', 'Sky'];
+const ACC_COLS = [0x111216, 0xf2f3f5, null, 0x2a5bd7, 0xe8508a, 0xd9b48f, 0xd9a521, 0xb8733a];
+const ACC_NAMES = ['Black', 'White', 'Team', 'Blue', 'Pink', 'Tan', 'Gold', 'Bronze'];
 const teamCol = (team, hex) => hex ?? (team.kitTrim ?? team.color);
 // hair (any style on anyone: the pieces are skinned by bone name, so they follow either head), its colour (the hair texture
 // is dark, so each colour carries the lift it needs to read true), eyes and facial hair. null = shaved.
@@ -2622,7 +2745,10 @@ const KITS = [
   { id: 'purple', name: 'Purple', j: 0x6a3fb5, s: 0x24124d, t: 0xffffff },
   { id: 'teal', name: 'Teal', j: 0x13a3a3, s: 0x0b3b3b, t: 0xffffff },
   { id: 'pink', name: 'Pink', j: 0xf05a9b, s: 0x2a1020, t: 0xffffff },
-  { id: 'champions', name: 'Champions', j: 0xd9a521, s: 0x15171c, t: 0xffffff, wins: UNLOCK_WINS.kit }, // unlocked by wins
+  { id: 'champions', name: 'Champions', j: 0xd9a521, s: 0x15171c, t: 0xffffff }, // from here on: unlocked (UNLOCKS['kit-<id>'])
+  { id: 'gilded', name: 'Gilded', j: 0xf6f3ea, s: 0x15171c, t: 0xd9a521 },
+  { id: 'volcano', name: 'Volcano', j: 0x1a1214, s: 0x0b0809, t: 0xff4a1a },
+  { id: 'cup', name: 'Cup winners', j: 0x0e3a8a, s: 0xf2f4f7, t: 0xd9a521 },
 ];
 const DEFAULT_TEAM = [{ name: 'KABOOM', kit: 'kaboom' }, { name: 'RIPTIDE', kit: 'royal' }];
 let TEAMSET = store.get('rallypoint-teams', null); // { teams: [{ name, kit, players: [{ name, num }] }, …] }
@@ -5614,7 +5740,8 @@ function addHat(inner, bones, sex, kind, hex, tpl) {
 } // skull centre above the Head bone, its radius, eyes below the centre
 // sport sunglasses for the beach: two curved, mirrored lenses that taper toward the temples, with a gap at the nose,
 // a thin brow bar and arms back to the ears, on the Head bone; shown only on the sand (courtVisibility)
-const SHADES_MATS = [0x2a5bd7, 0xff7a1a, 0x9aa3ad, 0x16a37c, 0x101214, 0xd4386c, 0xe0a823].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.08, metalness: 0.95, envMapIntensity: 1.6, side: THREE.DoubleSide })); // the last: gold, unlocked by wins
+const SHADES_MATS = [0x2a5bd7, 0xff7a1a, 0x9aa3ad, 0x16a37c, 0x101214, 0xd4386c, 0xe0a823, 0x8a4dff].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.08, metalness: 0.95, envMapIntensity: 1.6, side: THREE.DoubleSide })); // from 6 on: unlocked (UNLOCKS); generated players use % 6
+const LENS_NAMES = ['Blue', 'Fire', 'Silver', 'Green', 'Black', 'Rose', 'Gold mirror', 'Violet'];
 const SHADES_FRAME = new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.4 });
 const LENS_GEO = new Map();
 function lensGeo(R, side) { // one lens on a cylinder of radius R round the head, from beside the nose round to the temple
@@ -10460,7 +10587,44 @@ function showMenu() {
   placeTeams(true); startServe();
   $('#playBtn').focus({ preventScroll: true });
   if (ACCT && performance.now() - acctAt > 20000) acctLoad();
+  homeUnlocks(checkUnlocks());
 }
+// ---- telling players about unlocks: the end screen names what the match just earned (with Try it on); anything earned
+// away from a match (a medal at the club, a drill streak, Learn to play, a cup) waits as a card on the home screen
+// (`rallypoint-unlock-new`) until Try it on / Got it; under it, one line names the nearest unlock (#unlockNext).
+function showEndUnlocks(fresh) {
+  const box = $('#endUnlock'); box.hidden = !fresh.length; if (!fresh.length) return;
+  $('#endUnlockList').replaceChildren(...fresh.map((id) => Object.assign(document.createElement('li'), { textContent: UNLOCKS[id].name })));
+  $('#endTry').onclick = () => { showMenu(); tryOn(fresh[0]); };
+}
+function homeUnlocks(fresh) {
+  const pend = store.get('rallypoint-unlock-new', []).filter((id) => UNLOCKS[id] && owned(id));
+  const byClub = (id) => unlockMet({ any: UNLOCKS[id].any.filter(isClubWay) });
+  for (const id of fresh) if ((!UNLOCKS[id].old || byClub(id)) && !pend.includes(id)) pend.push(id); // (online wins say so on their own end screen)
+  store.set('rallypoint-unlock-new', pend);
+  const card = $('#unlockCard'); card.hidden = !pend.length;
+  if (pend.length) {
+    $('#unlockTitle').textContent = pend.every(byClub) ? '🏅 Your club medals unlocked' : '🔓 New in your locker';
+    const li = (t) => Object.assign(document.createElement('li'), { textContent: t });
+    $('#unlockList').replaceChildren(...pend.slice(0, 4).map((id) => li(UNLOCKS[id].name)), ...(pend.length > 4 ? [li(`and ${pend.length - 4} more (Locker room → Trophies)`)] : []));
+    $('#unlockTry').onclick = () => { store.set('rallypoint-unlock-new', []); card.hidden = true; tryOn(pend[0]); };
+  }
+  renderUnlockNext();
+}
+$('#unlockOk').addEventListener('click', () => { store.set('rallypoint-unlock-new', []); $('#unlockCard').hidden = true; renderUnlockNext(); });
+function renderUnlockNext() {
+  const btn = $('#unlockNext');
+  const clubLeft = Object.keys(UNLOCKS).filter((id) => !owned(id) && UNLOCKS[id].any.some(isClubWay) && !UNLOCKS[id].old);
+  const id = unlockNext(1)[0];
+  btn.replaceChildren();
+  if (!$('#unlockCard').hidden || (!id && !clubLeft.length)) { btn.hidden = true; return; }
+  if (clubLeft.length && (!id || Math.random() < 0.4)) { // the club's medals, often: they unlock the most
+    const c = clubLeft[0], b = document.createElement('b'); b.textContent = UNLOCKS[c].name;
+    btn.append('🏅 ', b, ` · ${unlockNeed(c)}`);
+  } else { const b = document.createElement('b'); b.textContent = UNLOCKS[id].name; btn.append('🔓 Next: ', b, ` · ${unlockNeed(id)}`); }
+  btn.hidden = false;
+}
+$('#unlockNext').addEventListener('click', () => { openLocker(); if (!LK.open) return; LK.tab = 'trophies'; renderLockerTabs(); $('.lk-panel').scrollTop = 0; });
 function newMatch() {
   celebClear();
   audioInit(); voxPrefetch(); // (names nobody recorded: asked for now, ready for the intro or the next match)
@@ -10531,6 +10695,11 @@ function endMatch() {
   $('#hud').hidden = true; $('#endMenu').hidden = false;
   $('#reelBtn').hidden = !reel.length; $('#mvBtn').hidden = !REELS.can || !reel.length || NET.on;
   $('#endAcct').hidden = true; if (NET.on) netReport(); // online: to your record
+  if (!demo && !NET.on && !TUT.on && won) { // wins against the computer (PROG, this device) count toward unlocks
+    PROG.cpu++; if ((TOUR.live ? TOUR.live.lvl : settings.diff) === 'hard') PROG.hard++; if (BEACH) PROG.beach++;
+    store.set('rallypoint-prog', PROG);
+  }
+  showEndUnlocks(demo || TUT.on ? [] : checkUnlocks());
   if (won) crowdCheer(1.4); else crowdVoice('aww', 0.9); cheer = won ? 1.2 : 0.4;
   hideSetCard();
   const mvp = !NET.on && !demo ? pickMvp(won) : null, mv = $('#endMvp');
@@ -10945,9 +11114,9 @@ function renderTeams() {
     const sh = document.createElement('span'); sh.className = 'shirt'; sh.setAttribute('aria-hidden', 'true');
     const tr = hexCss(k.t ?? k.s);
     sh.style.background = `linear-gradient(180deg, ${hexCss(k.j)} 0 64%, ${tr} 64% 72%, ${hexCss(k.s)} 72% 100%)`;
-    const open = !k.wins || acctWins() >= k.wins || d.kit === k.id;
+    const open = owned('kit-' + k.id) || d.kit === k.id;
     b.append(sh, open ? k.name : `🔒 ${k.name}`); b.disabled = !open;
-    if (!open) b.title = `Unlocks at ${k.wins} confirmed online wins (signed in to Fieldday)`;
+    if (!open) { b.title = unlockNeed('kit-' + k.id); b.append(Object.assign(document.createElement('small'), { className: 'kit-need', textContent: unlockNeed('kit-' + k.id) })); }
     b.addEventListener('click', () => { d.kit = k.id; renderTeams(); });
     grid.append(b);
   }
@@ -11077,7 +11246,7 @@ function nearestKit(hex) { // a Fieldday team colour → the closest jersey you 
   const n = parseInt(String(hex).slice(1), 16); if (!Number.isFinite(n)) return null;
   const rgb = (c) => [(c >> 16) & 255, (c >> 8) & 255, c & 255], [r, g, b] = rgb(n);
   let best = null, bd = Infinity;
-  for (const k of KITS) { if ((k.wins && acctWins() < k.wins) || FLAGS[k.id]) continue; /* (a country's kit would put its flag on them) */ const [r2, g2, b2] = rgb(k.j), d = (r - r2) ** 2 + (g - g2) ** 2 + (b - b2) ** 2; if (d < bd) { bd = d; best = k.id; } }
+  for (const k of KITS) { if (!owned('kit-' + k.id) || FLAGS[k.id]) continue; /* (a country's kit would put its flag on them) */ const [r2, g2, b2] = rgb(k.j), d = (r - r2) ** 2 + (g - g2) ** 2 + (b - b2) ** 2; if (d < bd) { bd = d; best = k.id; } }
   return best;
 }
 function fdToDraft(ft, t) { // your place (when your player is on) stays yours; teammates fill the other places in order
@@ -11327,22 +11496,35 @@ function lkChoices(box, label, items, get, set, swatch, off, icon, offName) {
   const row = document.createElement('div'); row.className = compact ? 'chips ico-row' : 'chips'; row.setAttribute('role', 'group'); row.setAttribute('aria-labelledby', lb.id);
   for (const it of mine) {
     const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', String(get() === it.v));
-    const locked = !owned(it), need = it.wins ? `${it.wins} online win${it.wins > 1 ? 's' : ''}` : '';
+    const locked = !owned(it), need = locked ? unlockNeed(it.id) : '';
     if (compact) {
-      b.className = 'ico'; b.setAttribute('aria-label', locked ? `${it.label} (locked${need ? `: ${need}` : ''})` : it.label);
-      b.title = locked && need ? `${it.label} · unlocks at ${it.wins} confirmed online win${it.wins > 1 ? 's' : ''}` : it.label;
+      b.className = 'ico'; b.setAttribute('aria-label', locked ? `${it.label} (locked: ${need})` : it.label);
+      b.title = locked ? `${it.label} · ${need}` : it.label;
       if (swatch) { const dot = document.createElement('span'); dot.className = 'sw'; dot.style.background = swatch(it); b.append(dot); }
       else { const pic = icon(it); if (pic) b.insertAdjacentHTML('beforeend', pic); else b.append(it.label); } // (our own drawings, never typed text)
       if (locked) b.append(Object.assign(document.createElement('span'), { className: 'lk-lock', textContent: '🔒' }));
     } else {
       b.append(locked ? `🔒 ${it.label}` : it.label);
-      if (locked && need) { b.append(Object.assign(document.createElement('small'), { textContent: need })); b.title = `Unlocks at ${it.wins} confirmed online win${it.wins > 1 ? 's' : ''} (signed in to Fieldday)`; }
+      if (locked) b.title = need;
     }
-    b.disabled = locked;
-    b.addEventListener('click', () => { set(off !== undefined && get() === it.v ? off : it.v); renderLockerTabs(); });
+    // a locked one can be tapped: it says how to earn it, under the row (it isn't worn)
+    if (locked) { b.classList.add('locked'); b.setAttribute('aria-disabled', 'true'); b.setAttribute('aria-pressed', String(LK.need === it.id)); }
+    b.addEventListener('click', () => {
+      if (locked) { LK.need = LK.need === it.id ? null : it.id; renderLockerTabs(); return; }
+      LK.need = null; set(off !== undefined && get() === it.v ? off : it.v); renderLockerTabs();
+    });
     row.append(b);
   }
-  opt.append(lb, row); box.append(opt);
+  opt.append(lb, row);
+  const nd = LK.need && mine.find((it) => it.id === LK.need && !owned(it));
+  if (nd) {
+    const p = document.createElement('p'); p.className = 'lk-need'; p.setAttribute('role', 'status');
+    const fr = unlockFrac(nd.id), b = document.createElement('b'); b.textContent = `🔒 ${UNLOCKS[nd.id]?.name || nd.label}`;
+    p.append(b, ' · ', unlockNeed(nd.id));
+    if (fr > 0 && fr < 1) { const bar = document.createElement('span'); bar.className = 'ach-bar'; const f = document.createElement('i'); f.style.width = `${Math.round(fr * 100)}%`; bar.append(f); p.append(bar); }
+    opt.append(p);
+  }
+  box.append(opt);
 }
 const cssHex = (team, hex) => '#' + teamCol(team, hex).toString(16).padStart(6, '0');
 function renderLockerTabs() {
@@ -11362,7 +11544,7 @@ function renderLockerTabs() {
   lkChoices(wb, 'Socks', WARDROBE.socks, () => w.socks, live((v) => { w.socks = v; }), null, 1, (it) => LKI.of(it.id));
   lkChoices(wb, 'Knee pads', WARDROBE.knee, () => w.knee, live((v) => { w.knee = v; }), null, 1, (it) => LKI.of(it.id));
   lkChoices(wb, 'Feet', WARDROBE.feet, () => w.feet, live((v) => { w.feet = v; }), null, 2, (it) => LKI.of(it.id));
-  lkChoices(wb, 'Shoes', SHOE_WAYS.map((c, i) => WI('shoe-' + i, ['White', 'Black', 'Team', 'Volt', 'Classic', 'Royal', 'Orange', 'Pink', 'Gold'][i], i, i === 8 ? { free: false, wins: UNLOCK_WINS.shoe } : {})), () => d.shoe,
+  lkChoices(wb, 'Shoes', SHOE_WAYS.map((c, i) => WI('shoe-' + i, SHOE_NAMES[i], i)), () => d.shoe,
     rebuild((v) => { d.shoe = v; }), (it) => cssHex(home, SHOE_WAYS[it.v][0]));
   lkChoices(wb, 'Shoe design', SHOE_DESIGNS.map(([id, label], i) => WI('shoed-' + id, label, i)), () => d.shoeDesign | 0, rebuild((v) => { d.shoeDesign = v; }), null, undefined, (it) => LKI.shoe(it.v));
   lkChoices(wb, 'Shoe size', SHOE_SIZES.map(([label], i) => WI('shoesz-' + i, label, i)), () => d.shoeSize ?? 2, rebuild((v) => { d.shoeSize = v; }));
@@ -11381,13 +11563,13 @@ function renderLockerTabs() {
   if (LK.tab === 'trophies') { renderAch(); dressMyLocker(); if (ACCT && ACCT.signedIn && (!LB.at || performance.now() - LB.at > 30000)) loadLeaderboard().then(() => { if (LK.tab === 'trophies') renderAch(); }); }
   const xb = $('#lkExtras'); xb.replaceChildren();
   if (LK.tab !== 'extras') return;
-  lkChoices(xb, 'Match ball', BALLS.map((b, i) => WI('ball-' + b.id, b.label, i, b.wins ? { free: false, wins: b.wins } : {})), () => d.ball | 0,
+  lkChoices(xb, 'Match ball', BALLS.map((b, i) => WI('ball-' + b.id, b.label, i)), () => d.ball | 0,
     (v) => { d.ball = v; setMatchBall(v); }, null, undefined, (it) => `<img class="ballpic" src="${ballTexOf(BALLS[it.v].id).thumb}" alt="">`);
   lkChoices(xb, 'Hat', WARDROBE.hat, () => x.hat, rebuild((v) => { x.hat = v; }), null, undefined, (it) => LKI.of(it.id));
-  if (x.hat) lkChoices(xb, 'Hat colour', HAT_COLS.map((c, i) => WI('hatc-' + i, ['White', 'Black', 'Team', 'Teal', 'Orange', 'Pink', 'Gold'][i], i, i === 6 ? { free: false, wins: UNLOCK_WINS.hat } : {})), () => x.hatCol, rebuild((v) => { x.hatCol = v; }), (it) => cssHex(home, HAT_COLS[it.v]));
+  if (x.hat) lkChoices(xb, 'Hat colour', HAT_COLS.map((c, i) => WI('hatc-' + i, HAT_NAMES[i], i)), () => x.hatCol, rebuild((v) => { x.hatCol = v; }), (it) => cssHex(home, HAT_COLS[it.v]));
   lkChoices(xb, 'Sunglasses', WARDROBE.shades, () => x.shades, rebuild((v) => { x.shades = v; }));
   if (x.shades) lkChoices(xb, 'Sunglasses style', SHADES_STYLES.map((label, i) => WI('shst-' + i, label, i)), () => x.shadesStyle, rebuild((v) => { x.shadesStyle = v; }), null, undefined, (it) => LKI.of(it.id));
-  if (x.shades) lkChoices(xb, 'Lenses', SHADES_MATS.map((m, i) => WI('lens-' + i, ['Blue', 'Fire', 'Silver', 'Green', 'Black', 'Rose', 'Gold mirror'][i], i, i === 6 ? { free: false, wins: UNLOCK_WINS.lens } : {})), () => x.shadesCol % SHADES_MATS.length, rebuild((v) => { x.shadesCol = v; }), (it) => '#' + SHADES_MATS[it.v].color.getHexString());
+  if (x.shades) lkChoices(xb, 'Lenses', SHADES_MATS.map((m, i) => WI('lens-' + i, LENS_NAMES[i], i)), () => x.shadesCol % SHADES_MATS.length, rebuild((v) => { x.shadesCol = v; }), (it) => '#' + SHADES_MATS[it.v].color.getHexString());
   lkChoices(xb, 'Tattoo', WARDROBE.tattoo, () => x.tattoo, live((v) => { x.tattoo = v; }), null, undefined, (it) => LKI.of(it.id));
   if (x.tattoo) lkChoices(xb, 'Tattoo side', WARDROBE.side, () => x.tattooSide, live((v) => { x.tattooSide = v; }));
   lkChoices(xb, 'Earrings', [WI('ears-0', 'None', 0), WI('ears-1', 'Earrings', 1)], () => x.ears, rebuild((v) => { x.ears = v; }));
@@ -11400,7 +11582,7 @@ function renderLockerTabs() {
   lkChoices(xb, 'Leg sleeve', WARDROBE.gearSide, () => x.legSleeve, live((v) => { x.legSleeve = v; }));
   lkChoices(xb, 'Knee brace', WARDROBE.gearSide, () => x.kneeBrace, live((v) => { x.kneeBrace = v; }), null, 0);
   lkChoices(xb, 'Knee tape', WARDROBE.gearSide, () => x.kneeTape, live((v) => { x.kneeTape = v; }), null, 0);
-  if (x.armSleeve || x.tape || x.fingers || x.legSleeve || x.kneeTape) lkChoices(xb, 'Sleeve & tape colour', ACC_COLS.map((c, i) => WI('acc-' + i, ['Black', 'White', 'Team', 'Blue', 'Pink', 'Tan', 'Gold'][i], i, i === 6 ? { free: false, wins: UNLOCK_WINS.acc } : {})), () => x.accCol, rebuild((v) => { x.accCol = v; }), (it) => cssHex(home, ACC_COLS[it.v]));
+  if (x.armSleeve || x.tape || x.fingers || x.legSleeve || x.kneeTape) lkChoices(xb, 'Sleeve & tape colour', ACC_COLS.map((c, i) => WI('acc-' + i, ACC_NAMES[i], i)), () => x.accCol, rebuild((v) => { x.accCol = v; }), (it) => cssHex(home, ACC_COLS[it.v]));
 }
 // ---- your locker: the one beside the turntable opens (tap it, or the Trophies tab) on your achievements — medals
 // earned from your confirmed online record (ACCT.record), bronze → silver → gold at each kind's three marks
@@ -11419,6 +11601,7 @@ const REAL_TIER = { gold: 3, silver: 2, bronze: 1, tier_champion: 3 };
 function renderAch() {
   const box = $('#lkAch'); box.replaceChildren();
   const p = (text, cls) => { const e = document.createElement('p'); e.className = cls || 'net-lead'; e.textContent = text; box.append(e); return e; };
+  renderUnlocks(box);
   if (!ACCT) { p('Achievements come from your online record, which needs the game at fielddayapp.ca/rally-point.'); return; }
   if (!ACCT.signedIn) {
     p('Sign in with your Fieldday account and every confirmed online match fills this locker: medals for wins, aces, kills, blocks and more.');
@@ -11461,8 +11644,58 @@ function renderAch() {
     }
     box.append(rl);
   }
-  const gold = Object.entries(UNLOCK_WINS).map(([k, w]) => `${{ shoe: 'Gold shoes', lens: 'Gold mirror lenses', hat: 'Gold hat', acc: 'Gold sleeves & tape', kit: 'Champions kit' }[k]}${(r.wins | 0) >= w ? ' ✓' : ` (${w} wins)`}`);
-  p(`Gold pieces: ${gold.join(' · ')}`, 'net-status');
+}
+// the Trophies tab's unlocks: the three the game is nearest to giving you, then every piece your club's medals unlock
+// (a gold medal opens the gold pieces too), each with how to earn it. Tapping one tries it on.
+function unlockRow(id) {
+  const got = owned(id), row = document.createElement(got ? 'button' : 'div'); row.className = 'unl-row';
+  if (got) { row.type = 'button'; row.style.cssText = 'background:none;border:0;padding:0;text-align:left;color:inherit;font:inherit;cursor:pointer'; row.addEventListener('click', () => tryOn(id)); }
+  const ic = document.createElement('span'); ic.className = 'unl-ic' + (got ? ' got' : ''); ic.textContent = got ? '🔓' : '🔒'; ic.setAttribute('aria-hidden', 'true');
+  const t = document.createElement('div'), b = document.createElement('b'), sm = document.createElement('small');
+  b.textContent = UNLOCKS[id].name; sm.textContent = got ? 'Yours · tap to try it on' : unlockNeed(id);
+  t.append(b, sm);
+  const fr = got ? 0 : unlockFrac(id);
+  if (fr > 0 && fr < 1) { const bar = document.createElement('div'); bar.className = 'ach-bar'; const f = document.createElement('i'); f.style.width = `${Math.round(fr * 100)}%`; bar.append(f); t.append(bar); }
+  row.append(ic, t); return row;
+}
+const unlockNext = (n) => Object.keys(UNLOCKS).filter((id) => !owned(id) && UNLOCKS[id].any.some((a) => !isClubWay(a) && a.k !== 'online'))
+  .sort((a, b) => unlockFrac(b) - unlockFrac(a)).slice(0, n);
+function renderUnlocks(box) {
+  const ids = Object.keys(UNLOCKS), have = ids.filter((id) => owned(id)).length;
+  const h = document.createElement('h3'); h.className = 'ach-real-title'; h.style.marginTop = '0'; h.textContent = `Unlocks · ${have} of ${ids.length}`; box.append(h);
+  const next = unlockNext(3);
+  if (next.length) {
+    const lb = document.createElement('div'); lb.className = 'lbl'; lb.textContent = 'Next up'; box.append(lb);
+    const l = document.createElement('div'); l.className = 'unl-list'; l.append(...next.map(unlockRow)); box.append(l);
+  }
+  const lb = document.createElement('div'); lb.className = 'lbl'; lb.style.marginTop = '12px'; lb.textContent = '🏅 From your club'; box.append(lb);
+  const note = document.createElement('p'); note.className = 'net-status'; note.style.margin = '2px 0 0';
+  note.textContent = ACCT?.signedIn ? 'Medals you win in Fieldday leagues unlock these. A gold medal opens every gold piece too.'
+    : 'Sign in with your Fieldday account: medals you win at your club unlock these, and a gold medal opens every gold piece.';
+  box.append(note);
+  const club = ids.filter((id) => UNLOCKS[id].any.some(isClubWay) && !UNLOCKS[id].old);
+  const l = document.createElement('div'); l.className = 'unl-list'; l.append(...club.map(unlockRow)); box.append(l);
+  const rest = ids.filter((id) => !next.includes(id) && !club.includes(id));
+  const more = document.createElement('details'); more.style.marginTop = '12px';
+  const sm = document.createElement('summary'); sm.className = 'lbl'; sm.style.cursor = 'pointer'; sm.textContent = 'Everything else'; more.append(sm);
+  const ml = document.createElement('div'); ml.className = 'unl-list'; ml.append(...rest.map(unlockRow)); more.append(ml); box.append(more);
+}
+// put an unlocked piece on: the Locker room on its tab with it worn (or the Teams screen for a kit). Nothing is saved
+// until Done, as with any other change there.
+function tryOn(id) {
+  if (id.startsWith('kit-')) {
+    if (LK.open) closeLocker(false);
+    openTeams(); teamTab = 0; teamDraft[0].kit = id.slice(4); renderTeams(); return;
+  }
+  if (!LK.open) openLocker();
+  if (!LK.open) return; // (the models aren't loaded yet)
+  const d = LK.draft, x = d.extras, v = +id.split('-').pop(), [kind] = id.split('-');
+  if (kind === 'shoe') { d.shoe = v; d.wear[LK.court].feet = 1; LK.tab = 'wear'; }
+  else if (kind === 'hatc') { if (!x.hat) x.hat = 1; x.hatCol = v; LK.tab = 'extras'; }
+  else if (kind === 'lens') { if (!x.shades) x.shades = 2; x.shadesCol = v; LK.tab = 'extras'; }
+  else if (kind === 'acc') { if (!(x.armSleeve || x.tape || x.fingers || x.legSleeve || x.kneeTape)) x.armSleeve = 1; x.accCol = v; LK.tab = 'extras'; }
+  else if (kind === 'ball') { const i = BALLS.findIndex((b) => 'ball-' + b.id === id); if (i >= 0) { d.ball = i; setMatchBall(i); } LK.tab = 'extras'; }
+  makeLockerPlayer(); renderLockerTabs(); $('.lk-panel').scrollTop = 0;
 }
 // the locker itself: a carcass with an inside, a door on a hinge, your name on the card and a medal per kind
 function buildMyLocker(s, x0, steelMat) {
@@ -16230,6 +16463,7 @@ async function acctLoad() {
   }
   renderAcct();
   statLaunch();
+  homeUnlocks(checkUnlocks()); // a medal at the club (or a confirmed online win) may have unlocked something
 }
 // your player and team from the account (a = GET /me): whichever copy was saved last wins — each save stamps `at`
 // (acctSave) — and the loser is sent up or replaced. On the first load a tie goes to the account (copies from before
@@ -16431,10 +16665,8 @@ async function sendReport(rep, quiet) {
     duplicate: 'Already saved.',
   }[j.result] || 'This match couldn’t be saved to your record.') + (unlocked.length ? ` Unlocked: ${unlocked.join(', ')} 🎉` : ''));
 }
-function unlocksBetween(a, b) { // the gold pieces and balls a new win total opens
-  const names = { shoe: 'Gold shoes', lens: 'Gold mirror lenses', hat: 'Gold hat', acc: 'Gold sleeves & tape', kit: 'the Champions kit' };
-  return [...Object.entries(UNLOCK_WINS).filter(([, w]) => a < w && b >= w).map(([k]) => names[k]),
-    ...BALLS.filter((x) => x.wins && a < x.wins && b >= x.wins).map((x) => `the ${x.label} ball`)];
+function unlocksBetween(a, b) { // the pieces a new online win total opens
+  return Object.keys(UNLOCKS).filter((id) => UNLOCKS[id].any.some((w) => w.k === 'online' && a < w.n && b >= w.n)).map((id) => UNLOCKS[id].name);
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ACCT && !NET.on && performance.now() - acctAt > 20000) acctLoad(); });
 // ---- chat in online matches: everyone types what they like (CHAT_MAX characters), friends and players from Find a match
@@ -16679,6 +16911,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [8, '2026-12-07', 'Unlocks: win medals at your club, beat the computer and finish drills to earn new shoes, hats, balls and kits (Locker room → Trophies).'],
   [7, '2026-12-07', 'Close camera is right in the play now, and balls out on the sand skid on instead of stopping dead.'],
   [6, '2026-12-07', 'What’s new: new features and fixes now show up here when you open the game.'],
   [5, '2026-12-06', 'Two more middle-hitter drills: the 31 and the A (Learn & practise → Hits).'],
