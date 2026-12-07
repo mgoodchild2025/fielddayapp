@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { sweepAbandonedShopOrders } from '@/lib/payments/shop-sessions'
+import { sendRallyNews } from '@/lib/rally-news-send'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getResend, FROM_EMAIL } from '@/lib/resend'
 import { sendSms } from '@/lib/twilio'
@@ -1807,6 +1808,13 @@ export async function GET(req: NextRequest) {
         results.push(`session reminder batch: ${sessionEmailBatch.length} email(s) dispatched`)
       }
     }
+  }
+
+  // ── KABOOM: a major new feature, once, to everyone signed in to the game ────
+  try {
+    results.push(...await sendRallyNews(supabase))
+  } catch (e) {
+    results.push(`rally news error: ${e instanceof Error ? e.message : e}`)
   }
 
   // ── Shop orders taken to Stripe and never paid ─────────────────────────────
