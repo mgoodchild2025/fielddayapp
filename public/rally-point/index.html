@@ -7952,7 +7952,7 @@ function endRally(winner, reason) {
   if (BEACH && landPos) ballMark(landPos, v);
   ball.dv.copy(v);
   if (ball.pos.y <= BALL_R) {
-    ball.pos.y = BALL_R; ball.dv.y = Math.abs(v.y) * (BEACH ? 0.12 : 0.55); ball.dv.x *= BEACH ? 0.3 : 0.7; ball.dv.z *= BEACH ? 0.3 : 0.7; sfxBounce(); rollSpin(BEACH ? 0.4 : 0.8); // sand: a thud and a little hop (floorBounce)
+    ball.pos.y = BALL_R; const kh = BEACH ? sandKeep(v) : 0.7; ball.dv.y = Math.abs(v.y) * (BEACH ? 0.12 : 0.55); ball.dv.x *= kh; ball.dv.z *= kh; sfxBounce(); rollSpin(BEACH ? 0.4 : 0.8); // sand: a thud and a little hop (floorBounce)
     if (lastAction?.shot === 'bounce' && reason === 'kill') { // the bounce, as in match footage: almost straight up to the
       // rafters (9–11.5 m, about three seconds in the air), drifting on a little the way it was hit, and back down near the net
       const dz = Math.sign(v.z || -teams[lastAction.team].side);
@@ -8090,11 +8090,19 @@ const bounceWatch = () => (bounceUp === deadT0 ? BOUNCE_WATCH : 0);
 const clipDelay = (c) => Math.max(teams.some((t) => t.huddle) ? 2.4 : 0.95, c.t1 - c.deadT + 0.08, bounceWatch());
 // the dead ball meets the floor: off a hardwood floor it bounces on (half its speed back up); sand swallows it —
 // barely a hop, and it digs in and stops within a few tens of centimetres instead of rolling away
+// Sand keeps more of a ball that comes in flat: a steep spike plugs, a low ball out wide skids on (it used to lose
+// ~90% of its speed whatever the angle, so a low ball past the corner stopped dead as if it hit a wall)
+function sandKeep(v) {
+  const vh = Math.hypot(v.x, v.z), vy = Math.abs(v.y), steep = vy / Math.max(0.01, Math.hypot(vh, vy)); // sin of the angle it comes in at
+  return lerp(SAND.flat, SAND.steep, clamp((steep - 0.25) / 0.55, 0, 1));
+}
+const SAND = { flat: 0.62, steep: 0.16, drag: 8 }; // speed kept by a flat / steep landing; m/s² of drag as it skids and rolls
 function floorBounce(dt) {
   ball.pos.y = BALL_R;
   if (BEACH) {
-    ball.dv.y = Math.abs(ball.dv.y) > 2.5 ? -ball.dv.y * 0.14 : 0; ball.dv.x *= 0.35; ball.dv.z *= 0.35;
-    if (ball.dv.y === 0) { const k = Math.exp(-9 * dt); ball.dv.x *= k; ball.dv.z *= k; } // ploughing through the sand
+    if (Math.abs(ball.dv.y) > 0.6) { const k = sandKeep(ball.dv); ball.dv.x *= k; ball.dv.z *= k; } // an impact
+    else { const vh = Math.hypot(ball.dv.x, ball.dv.z), k = vh > 1e-4 ? Math.max(0, vh - SAND.drag * dt) / vh : 0; ball.dv.x *= k; ball.dv.z *= k; } // skidding / rolling through the sand
+    ball.dv.y = Math.abs(ball.dv.y) > 2.5 ? -ball.dv.y * 0.14 : 0;
     rollSpin(0.5);
   } else { ball.dv.y = -ball.dv.y * 0.5; ball.dv.x *= 0.8; ball.dv.z *= 0.8; rollSpin(0.8); }
 }
@@ -12615,6 +12623,7 @@ addEventListener('resize', resize); applyGfx(...gfxStart());
 // the action during rallies, and a close reaction shot of whoever won the point
 const director = { shot: '', fov: 46 };
 let lastActor = null, reactActor = null;
+const CLOSE_NEAR = 3.2; // the Close view: the nearest it comes to the net (metres, on your side)
 const VIEWS = [['tv', 'Broadcast'], ['bird', "Bird's-eye"], ['side', 'Side'], ['close', 'Close']];
 function cycleView() { // V, or the 🎥 button: the next camera
   const i = VIEWS.findIndex(([v]) => v === (settings.view || 'tv')), [v, name] = VIEWS[(i + 1) % VIEWS.length];
@@ -12706,8 +12715,11 @@ function updateCamera(dt) {
   } else if (view === 'side') { // from the sideline (the scorer's side), your team on the left, the net in the middle
     // (in front of the stand, high enough to see over the benches; a narrow portrait screen follows the ball along the court)
     tp = new V3(S * lerp(10.2, 13, k), lerp(14, 8, k), F.z * lerp(0.7, 0.25, k)); tl = new V3(S * lerp(-2, 0, k), lerp(0, 1.1, k), F.z * lerp(0.75, 0.3, k)); fov = lerp(72, 52, k); rate = 2.5;
-  } else if (view === 'close') { // low and close behind your team, at about eye height over their heads
-    tp = new V3(fx * 0.55, lerp(9.5, 3.6, k), S * (lerp(12.5, 10.5, k) + fz * 0.1)); tl = new V3(fx * 0.5, lerp(0.5, 1.6, k), S * (lerp(-2, -3.5, k) + fz * 0.25)); fov = lerp(70, 56, k); rate = 3.2;
+  } else if (view === 'close') { // right in the play: just over head height a few metres behind the ball, following it up and
+    // down the court (never past the net, where your own blockers would be behind it, nor back into the stands)
+    const lz = fz * 0.85, d = lerp(8.2, 6.0, k);
+    tl = new V3(fx * 0.8, lerp(0.9, 1.3, k), S * lz);
+    tp = new V3(fx * 0.7, lerp(4.2, 3.0, k), S * clamp(lz + d, CLOSE_NEAR, BEACH ? 14 : 12.4)); fov = lerp(72, 58, k); rate = 3.0;
   } else { tp = mainPos; tl = mainLook; fov = baseFov - (F.z < -3 ? 4 : 0); rate = director.shot === 'serveNear' || director.shot === 'serveFar' ? 2.2 : 3; }
   const cut = shot !== director.shot && (shot === 'serveNear' || shot === 'reaction' || shot === 'break' || shot === 'fireworks' || shot === 'challenge' || shot === 'mvp' || shot === 'trophy' || shot === 'cubecam' || shot.startsWith('intro') || director.shot === 'reaction');
   director.shot = shot;
@@ -16667,6 +16679,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [7, '2026-12-07', 'Close camera is right in the play now, and balls out on the sand skid on instead of stopping dead.'],
   [6, '2026-12-07', 'What’s new: new features and fixes now show up here when you open the game.'],
   [5, '2026-12-06', 'Two more middle-hitter drills: the 31 and the A (Learn & practise → Hits).'],
   [4, '2026-12-06', 'Quick attack drill: play the middle and hit a fast 1 (Learn & practise → Hits).'],
