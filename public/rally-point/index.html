@@ -6415,6 +6415,9 @@ const SKILLS = {
     how: 'Drive the ball to the back line, where defenders have the least time. Meet the ball slightly in front and drive through it rather than straight down.' },
   cut: { title: 'Cut shot', short: 'Sharp angle', base: 'spike', feed: 'FL', aim: 'cut', text: () => AIM_CTRL('cut', 'short across the court'),
     how: 'A sharp angle inside the block: turn your wrist and hit the side of the ball so it goes across your body and lands short, inside the 3 m line near the far sideline.' },
+  quick: { title: 'Quick attack', short: 'Hit the 1', base: 'spike', quickHit: true,
+    text: () => `You're the middle: you run in and jump on your own, before the set. The ball comes fast and low, so ${HOLD().toLowerCase()} as you take off and let go the moment it reaches your hand.`,
+    how: 'First tempo: you jump before the setter touches the ball. Start the approach as the pass goes up, plant about an arm\'s length in front of the setter and go up early, hitting arm already back. The set comes fast and low to your hand at the top of the jump: a quick, short arm swing straight down, snapping your wrist. The timing is yours: the setter puts the ball where your hand will be.' },
   tip: { title: 'Tip', short: 'Soft over the block', text: () => `A soft push over the block into the open court. ${HOLD()} as your hitter goes up and let go ${TIP_HOW()}.`,
     how: 'Approach and swing like a full spike so the defence backs off, then soften: push the ball with your fingertips just over the block into the open short court.' },
   roll: { title: 'Roll shot', short: 'Topspin, deep', text: () => `Wrist over the top: a looping topspin ball deep past the block. ${HOLD()} and let go ${ROLL_HOW()}.`,
@@ -6426,7 +6429,7 @@ const SKILLS = {
   curve: { title: 'Curving serve', short: 'Sidespin', text: () => `A jump serve with sidespin bends in the air. ${CURVE_HOW()}, then let go in the orange.`,
     how: 'A jump serve hit off-centre: brush across the side of the ball as you snap your wrist so it spins sideways and bends away from the passers.' },
 };
-const SKILL_GROUPS = [['Basics', ['pass', 'dig', 'set', 'spike', 'serve', 'block']], ['Sets', ['setHigh', 'setQuick', 'setBack', 'setPipe']], ['Hits', ['line', 'cross', 'deep', 'cut']], ['Shots', ['tip', 'roll']], ['Serves', ['float', 'jump', 'curve']]];
+const SKILL_GROUPS = [['Basics', ['pass', 'dig', 'set', 'spike', 'serve', 'block']], ['Sets', ['setHigh', 'setQuick', 'setBack', 'setPipe']], ['Hits', ['line', 'cross', 'deep', 'cut', 'quick']], ['Shots', ['tip', 'roll']], ['Serves', ['float', 'jump', 'curve']]];
 const drill = () => (practising() ? SKILLS[TUT.skill] : null);
 const serveName = (t) => { const l = SERVES[t]?.label || 'serve'; return /serve/i.test(l) ? l.toLowerCase() : `${l.toLowerCase()} serve`; };
 const serveTypeWhy = (want) => `That was a ${serveName(lastServeType)} · pick ${SERVES[want].label}`;
@@ -6641,12 +6644,12 @@ function planApproach(team, a) {
 }
 // The middle's quick run: planned with the setter's touch, take-off just before it (see QUICK_LEAD).
 function planQuickRun(team, a) {
-  const qd = team === home && drill()?.setType === 'Quick';
+  const qd = team === home && (drill()?.setType === 'Quick' || drill()?.quickHit), qh = qd && drill()?.quickHit; // (qh: you're the middle)
   if (BEACH || TUT.on && !qd) return;
   const s = team.side, P = a.P;
   if (Math.abs(P.z) > 2.3 || Math.abs(P.x - SET_SPOT[0] * s) > 2.4) return; // a pass off the net: no first-tempo ball
   const mb = team.players.find((p) => roleOf(p) === 'MB' && isFront(p) && p !== a.player && !p.libero);
-  if (!mb || isHuman(mb) || mb.jumpT0 >= 0 || mb.dive || mb === lastActor || mb.decoy?.from || Math.random() > (qd ? 1 : QUICK_GO)) return;
+  if (!mb || isHuman(mb) && !qh || mb.jumpT0 >= 0 || mb.dive || mb === lastActor || mb.decoy?.from || Math.random() > (qd ? 1 : QUICK_GO)) return;
   const k31 = !qd && mb.pos.x * s < 1.0 && Math.random() < Q31.share; // (a middle over on the right side runs the 1)
   const kA = !qd && !k31 && Math.abs(P.z) < 1.5 && P.x * s < 3.0 && Math.random() < QA.share; // the A: room behind a setter at the net
   const off = Math.abs(P.x - SET_SPOT[0] * s) > 1.2 || Math.abs(P.z) > 1.5; // the pass pulled the setter off: a shorter 31
@@ -6942,7 +6945,7 @@ function hitSpot(team, a, humanAim) {
   const qRead = team.idx === 1 && !demo ? diff().skill : 0.6, qcom = teams[1 - team.idx].qCommit;
   const qFeed = !qo ? 0 : qcom && qcom.on === qo.pl ? lerp(QUICK_PICK, QREAD.feedCommit, qRead) : lerp(QUICK_PICK, QREAD.feedHome, qRead);
   const called = humanAim || callPick(team, opts); // your own set or a called ball: yours, not the read's
-  const qGo = qo && (called ? qo.pl === pick.pl : Math.random() < qFeed);
+  const qGo = qo && (dr?.quickHit || (called ? qo.pl === pick.pl : Math.random() < qFeed)); // (the quick-attack drill: always)
   if (qo) window.__rp?.log.push('feed' + (qcom && qcom.on === qo.pl ? 'C' : 'H') + (qGo ? 1 : 0));
   if (qGo) {
     const q = quickOf(qo.pl); q.real = true;
@@ -10766,6 +10769,13 @@ function tutTouch(team, a, q, human) {
     if (ok) tutHit(`${q === 'perfect' ? 'Perfect' : 'Good'} ${dr.title.toLowerCase()}!`); else tutMiss(why);
     return;
   }
+  if (dr?.quickHit && a.type === 'spike') { // the quick-attack drill: it has to be the quick, then timed
+    if (!quickOf(a.player)) { TUT.judged = true; TUT.cutAt = now + 0.3; return; } // (no quick this time: the pass was off · go again; lastSet is already cleared here)
+    if (a.early || a.late) { tutMiss(a.late ? 'Late: the ball got past your hand · let go a moment sooner' : 'Early: you swung before the ball got there · let go a moment later'); return; }
+    if (ball.shot === 'tip' || ball.shot === 'roll') { tutMiss('That was a soft shot · swing through the quick'); return; }
+    if (q === 'perfect' || q === 'good') tutHit(q === 'perfect' ? 'Perfect quick!' : 'Good quick!'); else tutMiss(timingWhy(a));
+    return;
+  }
   const want = practising() && { tip: 'tip', roll: 'roll' }[TUT.skill];
   if (want && a.type === 'spike' && !a.early && !a.late && ball.shot !== want) tutMiss(`That was a full swing · let go ${want === 'tip' ? TIP_HOW() : ROLL_HOW()}`);
   else if (want === 'roll' && a.early) tutMiss('Early: a pushed roll · let go as the ball reaches the hand');
@@ -13650,6 +13660,8 @@ function updateHumanSelection() {
   const lk = lockedPl(); if (lk) { humanPlayer = lk; return; }
   if (state === 'serve') { humanPlayer = servingTeam === 0 && !tutAutoServe() ? server : (humanPlayer && humanPlayer.team === home && humanPlayer !== server ? humanPlayer : playerAtSpot(home, 4)); return; }
   const a = home.active;
+  const qmb = drill()?.quickHit && home.players.find((p) => roleOf(p) === 'MB' && isFront(p) && !p.libero);
+  if (qmb && !(a && !a.done && a.player === qmb && !tutAuto(a))) { humanPlayer = qmb; return; } // the quick-attack drill: you're the middle
   if (a && !a.done && tutAuto(a)) { // a lesson: the computer plays this touch, so you're the next one who'll need it
     const nx = home.intendedHitter && home.intendedHitter !== a.player ? home.intendedHitter : home.players.find((p) => p !== a.player && p !== setterOf(home));
     if (humanPlayer === a.player || !humanPlayer) humanPlayer = nx;
