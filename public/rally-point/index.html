@@ -1575,7 +1575,10 @@ const LIGHTS = { on: 0, n: 0 };
 }
 function crowdFlashes(n) { FLASH.burst += n; } // a big point: a ripple of flashes round the stands over the next second
 // the crowd lives on layer 1: the main camera sees it, the floor reflection's camera doesn't (10k+ spectator triangles twice over)
-for (const o of [seats, crowdBody, crowdLegs, crowdShoes, crowdNeck, crowdHeads, ...crowdHair, crowdArmL, crowdArmR, crowdForeL, crowdForeR, signs]) o.layers.set(1);
+// never frustum-culled: three works out an instanced mesh's bounds once, at its first render, and the fans are only put
+// in their seats by updateCrowd after that, so the bounds stayed a 0.3 m ball at centre court. Any shot that didn't see
+// centre court (the serve camera at the far end, replays from the other side) skipped the whole crowd.
+for (const o of [seats, crowdBody, crowdLegs, crowdShoes, crowdNeck, crowdHeads, ...crowdHair, crowdArmL, crowdArmR, crowdForeL, crowdForeR, signs]) { o.layers.set(1); o.frustumCulled = false; }
 scene.add(seats, crowdBody, crowdLegs, crowdShoes, crowdNeck, crowdHeads, ...crowdHair, crowdArmL, crowdArmR, crowdForeL, crowdForeR, signs);
 let waveT0 = -99;
 const CROWD_MESHES = [crowdBody, crowdLegs, crowdShoes, crowdNeck, crowdHeads, ...crowdHair, crowdArmL, crowdArmR, crowdForeL, crowdForeR], PHOTOGS = [];
