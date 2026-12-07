@@ -11715,7 +11715,7 @@ for (const ev of ['pointerup', 'pointercancel']) renderer.domElement.addEventLis
 // A gym: everything goes through a short hall reverb and is placed left/right and near/far from the camera.
 // Contacts are shaped by what touched the ball (forearms thump, fingers pat, a spike cracks); shoes squeak on hard
 // plants and cuts; a crowd bed breathes with the rally and the fans ooh, aah, groan and cheer.
-let surfBed = null, surfRec = null, BUS = null, BUS_SEND = null;
+let surfBed = null, surfRec = null, crowdRec = null, BUS = null, BUS_SEND = null;
 // the sliders: the master level, and each channel (the DJ's voice is read when it speaks)
 function applyVolumes() {
   if (!actx || !master) return;
@@ -11790,12 +11790,12 @@ function audioSetup(ctx) {
   // iPhones park the context ("interrupted") whenever the device speaks (the DJ's announcements) and leave it there;
   // nudge it back as soon as it stops running, and keep nudging from audioTick while it stays down
   actx.onstatechange = () => { if (actx.state !== 'running') setTimeout(audioRevive, 250); };
-  surfRec = null; loadSounds(); loadVoices();
+  surfRec = null; crowdRec = null; loadSounds(); loadVoices();
 }
 // ---- the recordings: decoded once into buffers (short, so memory is small); a missing one leaves the synth in its place
 const SND = {};
 const SND_FILES = { hit: 'hit.wav', floor1: 'floor1.wav', floor2: 'floor2.wav', floor3: 'floor3.wav', sand: 'sand.wav', whistle: 'whistle.wav',
-  cheer1: 'cheer1.mp4', cheer2: 'cheer2.mp4', cheer3: 'cheer3.mp4', cheer4: 'cheer4.mp4', waves: 'waves.mp4',
+  cheer1: 'cheer1.mp4', cheer2: 'cheer2.mp4', cheer3: 'cheer3.mp4', cheer4: 'cheer4.mp4', waves: 'waves.mp4', murmur: 'crowd-murmur.mp4', excite: 'crowd-excite.mp4',
   squeak1: 'squeak1.wav', squeak2: 'squeak2.wav', squeak3: 'squeak3.wav', squeak4: 'squeak4.wav', squeak5: 'squeak5.wav' };
 function loadSounds() {
   for (const [k, f] of Object.entries(SND_FILES)) {
@@ -12541,8 +12541,24 @@ function audioTick(dt) {
   crowdEx += (target - crowdEx) * (1 - Math.exp(-dt * (target > crowdEx ? 1.4 : 0.5)));
   const t = actx.currentTime;
   const fans = on && !TUT.on; // the practice gym is empty
-  crowdBed.murmur.gain.setTargetAtTime(fans ? (state === 'serve' ? 0.028 : 0.05) : 0.0001, t, 0.3);
-  crowdBed.roar.gain.setTargetAtTime(fans ? 0.0001 + 0.16 * Math.pow(crowdEx, 1.4) : 0.0001, t, 0.15);
+  // The crowd bed is voices: two 24 s loops of layered Kokoro walla (sounds/crowd-murmur: people chatting;
+  // crowd-excite: the same crowd shouting at the play), rendered by scratchpad/vox/gen_bed.py (outside the repo).
+  // The excited loop rises with the rally (crowdEx) over the murmur. Filtered noise only until they're loaded.
+  if (SND.murmur && SND.excite && !crowdRec) {
+    const lp = (b) => { const s = actx.createBufferSource(); s.buffer = b; s.loop = true; // (a priming gap the decoder kept goes at the start: skip it)
+      s.loopStart = Math.max(0, b.duration - 24); s.loopEnd = b.duration; s.start(0, s.loopStart + Math.random() * 20); return s; };
+    const m = actx.createGain(), x = actx.createGain(), xs = actx.createGain(); m.gain.value = x.gain.value = 0.0001; xs.gain.value = 0.15;
+    lp(SND.murmur).connect(m).connect(BUS.crowd); lp(SND.excite).connect(x).connect(BUS.crowd); x.connect(xs).connect(BUS_SEND.crowd);
+    crowdRec = { m, x };
+  }
+  const rec = !!crowdRec, open = BEACH ? 0.7 : 1; // (a smaller crowd on the sand)
+  crowdBed.murmur.gain.setTargetAtTime(fans && !rec ? (state === 'serve' ? 0.028 : 0.05) : 0.0001, t, 0.3);
+  crowdBed.roar.gain.setTargetAtTime(fans && !rec ? 0.0001 + 0.16 * Math.pow(crowdEx, 1.4) : 0.0001, t, 0.15);
+  if (rec) { // the same loudness as the noise it replaces (RMS), the murmur dipping a little under the excitement
+    const ex = Math.pow(crowdEx, 1.4);
+    crowdRec.m.gain.setTargetAtTime(fans ? open * (state === 'serve' ? 0.021 : 0.035) * (1 - 0.4 * ex) : 0.0001, t, 0.3);
+    crowdRec.x.gain.setTargetAtTime(fans ? 0.0001 + open * 0.15 * ex : 0.0001, t, 0.15);
+  }
   if (SND.waves && !surfRec) { // the recorded surf, looped (its ends trimmed past the encoder's padding)
     const s = actx.createBufferSource(); s.buffer = SND.waves; s.loop = true; s.loopStart = 0.06; s.loopEnd = SND.waves.duration - 0.06;
     const g = actx.createGain(); g.gain.value = 0.0001; s.connect(g).connect(BUS.ocean); s.start(); surfRec = g;
