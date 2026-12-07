@@ -34,7 +34,7 @@ export async function OrgNav({ org, logoUrl }: OrgNavProps) {
 
   const [navLinksResult, sectionLayoutResult, featMediaGallery, featMerchandiseShop, featCustomNavLinks, medalsCountResult, liveStream, branding, ...userResults] = await Promise.all([
     db.from('org_nav_links')
-      .select('id, label, link_type, url, open_in_new_tab, sort_order')
+      .select('id, label, link_type, url, open_in_new_tab, sort_order, icon')
       .eq('organization_id', org.id)
       .order('sort_order', { ascending: true }),
     db.from('org_site_content')
