@@ -1,7 +1,9 @@
 'use client'
 
 import { useState, useTransition, useRef } from 'react'
-import { FileText, ExternalLink, GripVertical, ChevronUp, ChevronDown } from 'lucide-react'
+import { FileText, GripVertical, ChevronUp, ChevronDown } from 'lucide-react'
+import { NAV_LINK_ICONS, navLinkIconFor } from '@/lib/nav-link-icons'
+import { NAV_ICON_DRAWINGS, NavLinkIcon } from '@/components/layout/nav-link-icon'
 import {
   addUrlNavLink,
   addDocumentNavLink,
@@ -27,6 +29,8 @@ interface FormState {
   url: string
   openInNewTab: boolean
   file: File | null
+  /** A NAV_LINK_ICONS key; null = the type's default. */
+  icon: string | null
 }
 
 const EMPTY_FORM: FormState = {
@@ -35,6 +39,7 @@ const EMPTY_FORM: FormState = {
   url: '',
   openInNewTab: true,
   file: null,
+  icon: null,
 }
 
 interface NavLinkFormProps {
@@ -54,6 +59,7 @@ function NavLinkForm({ initial, onSave, onCancel, pending, error }: NavLinkFormP
           url: initial.link_type === 'url' ? initial.url : '',
           openInNewTab: initial.open_in_new_tab,
           file: null,
+          icon: initial.icon ?? null,
         }
       : EMPTY_FORM
   )
@@ -165,6 +171,12 @@ function NavLinkForm({ initial, onSave, onCancel, pending, error }: NavLinkFormP
         </div>
       )}
 
+      <IconPicker
+        value={state.icon}
+        linkType={state.linkType}
+        onChange={(icon) => set('icon', icon)}
+      />
+
       {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
 
       <div className="flex gap-2 pt-1">
@@ -185,6 +197,58 @@ function NavLinkForm({ initial, onSave, onCancel, pending, error }: NavLinkFormP
         </button>
       </div>
     </form>
+  )
+}
+
+// ── Icon picker ────────────────────────────────────────────────────────────────
+
+function IconPicker({ value, linkType, onChange }: {
+  value: string | null
+  linkType: 'url' | 'document'
+  onChange: (icon: string | null) => void
+}) {
+  const shown = navLinkIconFor({ icon: value, link_type: linkType })
+  const DefaultDrawing = NAV_ICON_DRAWINGS[navLinkIconFor({ icon: null, link_type: linkType })]
+  const shownLabel = value ? NAV_LINK_ICONS.find((i) => i.key === shown)?.label : 'Default'
+  const btn = (on: boolean) =>
+    `press inline-flex items-center justify-center w-10 h-10 rounded-lg border transition-colors ${
+      on ? 'border-brand-primary bg-brand-primary/10 text-brand-ink ring-1 ring-brand-primary' : 'border-gray-200 text-gray-600 hover:bg-gray-50'
+    }`
+  return (
+    <div>
+      <p id="nav-icon-label" className="block text-xs font-medium text-gray-600 mb-1">
+        Icon <span className="font-normal text-gray-500">· {shownLabel}</span>
+      </p>
+      <div role="group" aria-labelledby="nav-icon-label" className="flex flex-wrap gap-1.5">
+        <button
+          type="button"
+          onClick={() => onChange(null)}
+          aria-pressed={value === null}
+          aria-label={`Default (${linkType === 'document' ? 'document' : 'link'})`}
+          title="Default"
+          className={btn(value === null)}
+        >
+          <DefaultDrawing className="w-4 h-4" aria-hidden="true" />
+        </button>
+        {NAV_LINK_ICONS.map(({ key, label }) => {
+          const Drawing = NAV_ICON_DRAWINGS[key]
+          return (
+            <button
+              key={key}
+              type="button"
+              onClick={() => onChange(key)}
+              aria-pressed={value === key}
+              aria-label={label}
+              title={label}
+              className={btn(value === key)}
+            >
+              <Drawing className="w-4 h-4" aria-hidden="true" />
+            </button>
+          )
+        })}
+      </div>
+      <p className="mt-1 text-xs text-gray-500">Shown beside the link in your site&apos;s menu.</p>
+    </div>
   )
 }
 
@@ -217,9 +281,10 @@ export function NavLinkManager({ initialLinks }: Props) {
       const fd = new FormData()
       fd.append('label', state.label.trim())
       fd.append('file', state.file)
+      if (state.icon) fd.append('icon', state.icon)
       result = await addDocumentNavLink(fd)
     } else {
-      result = await addUrlNavLink(state.label.trim(), state.url.trim(), state.openInNewTab)
+      result = await addUrlNavLink(state.label.trim(), state.url.trim(), state.openInNewTab, state.icon)
     }
 
     setAddPending(false)
@@ -236,13 +301,14 @@ export function NavLinkManager({ initialLinks }: Props) {
     setEditPending(true)
     const result = await updateNavLink(id, {
       label: state.label,
+      icon: state.icon,
       ...(state.linkType === 'url' ? { url: state.url, open_in_new_tab: state.openInNewTab } : {}),
     })
     setEditPending(false)
     if (result.error) { setFormError(result.error); return }
     setLinks(prev => prev.map(l =>
       l.id === id
-        ? { ...l, label: state.label.trim(), ...(state.linkType === 'url' ? { url: state.url.trim(), open_in_new_tab: state.openInNewTab } : {}) }
+        ? { ...l, label: state.label.trim(), icon: state.icon, ...(state.linkType === 'url' ? { url: state.url.trim(), open_in_new_tab: state.openInNewTab } : {}) }
         : l
     ))
     setEditingId(null)
@@ -320,15 +386,14 @@ export function NavLinkManager({ initialLinks }: Props) {
               ) : (
                 <div className="flex items-center gap-3">
                   <GripVertical className="w-4 h-4 text-gray-300 shrink-0" />
+                  <span className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-gray-100 text-gray-700 shrink-0">
+                    <NavLinkIcon link={link} />
+                  </span>
 
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-semibold text-gray-900 truncate">{link.label}</p>
                     <div className="flex items-center gap-1.5 mt-0.5">
-                      {link.link_type === 'document'
-                        ? <FileText className="w-3.5 h-3.5 text-gray-400 shrink-0" />
-                        : <ExternalLink className="w-3.5 h-3.5 text-gray-400 shrink-0" />
-                      }
-                      <p className="text-xs text-gray-400 truncate">
+                      <p className="text-xs text-gray-500 truncate">
                         {link.link_type === 'document' ? 'PDF document' : link.url}
                       </p>
                     </div>

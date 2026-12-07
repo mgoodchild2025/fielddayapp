@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { NavLinkIcon } from '@/components/layout/nav-link-icon'
 import { Radio } from 'lucide-react'
 import Image from 'next/image'
 import { createServerClient } from '@/lib/supabase/server'
@@ -167,8 +168,9 @@ export async function OrgNav({ org, logoUrl }: OrgNavProps) {
                 href={link.url}
                 target={link.open_in_new_tab || link.link_type === 'document' ? '_blank' : undefined}
                 rel={link.open_in_new_tab || link.link_type === 'document' ? 'noopener noreferrer' : undefined}
-                className="opacity-80 hover:opacity-100 transition-opacity"
+                className="inline-flex items-center gap-1.5 opacity-80 hover:opacity-100 transition-opacity"
               >
+                <NavLinkIcon link={link} className="w-3.5 h-3.5 shrink-0" />
                 {link.label}
               </a>
             ))}

@@ -6,6 +6,7 @@ import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getCurrentOrg } from '@/lib/tenant'
 import { requireOrgMember } from '@/lib/auth'
 import { navLinkUrl, NAV_LINK_URL_ERROR } from '@/lib/nav-link-url'
+import { navLinkIconKey } from '@/lib/nav-link-icons'
 
 export type NavLink = {
   id: string
@@ -14,6 +15,8 @@ export type NavLink = {
   url: string
   open_in_new_tab: boolean
   sort_order: number
+  /** A key from NAV_LINK_ICONS; null = the type's default icon. */
+  icon: string | null
 }
 
 const MAX_LINKS = 5
@@ -31,7 +34,7 @@ export async function getNavLinks(orgId: string): Promise<NavLink[]> {
   const db = createServiceRoleClient() as any
   const { data } = await db
     .from('org_nav_links')
-    .select('id, label, link_type, url, open_in_new_tab, sort_order')
+    .select('id, label, link_type, url, open_in_new_tab, sort_order, icon')
     .eq('organization_id', orgId)
     .order('sort_order', { ascending: true })
     .order('created_at', { ascending: true })
@@ -64,6 +67,7 @@ export async function addUrlNavLink(
   label: string,
   url: string,
   openInNewTab: boolean,
+  icon: string | null = null,
 ): Promise<{ error: string | null }> {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
@@ -93,6 +97,7 @@ export async function addUrlNavLink(
     url: trimmedUrl,
     open_in_new_tab: openInNewTab,
     sort_order: sortOrder,
+    icon: navLinkIconKey(icon),
   })
 
   if (error) return { error: error.message }
@@ -155,6 +160,7 @@ export async function addDocumentNavLink(
     url,
     open_in_new_tab: true,
     sort_order: sortOrder,
+    icon: navLinkIconKey(formData.get('icon')),
   })
 
   if (error) return { error: error.message }
@@ -166,7 +172,7 @@ export async function addDocumentNavLink(
 
 export async function updateNavLink(
   id: string,
-  fields: { label?: string; url?: string; open_in_new_tab?: boolean },
+  fields: { label?: string; url?: string; open_in_new_tab?: boolean; icon?: string | null },
 ): Promise<{ error: string | null }> {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
@@ -184,7 +190,11 @@ export async function updateNavLink(
     update.url = url
   }
   if (fields.open_in_new_tab !== undefined) {
-    update.open_in_new_tab = fields.open_in_new_tab
+    update.open_in_new_tab = fields.open_in_new_tab === true
+  }
+  if (fields.icon !== undefined) {
+    // null (or anything unknown) = back to the type's default icon.
+    update.icon = navLinkIconKey(fields.icon)
   }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
