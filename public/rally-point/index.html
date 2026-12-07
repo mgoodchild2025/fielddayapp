@@ -318,6 +318,17 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
 .seg button { flex: 1; min-height: 40px; border: 0; border-radius: 7px; background: transparent; font-weight: 600; font-size: 15px; padding: 4px 6px; }
 .install-hint { margin: 10px 0 0; font-size: 14px; color: var(--muted); line-height: 1.45; }
 /* the home screen's install card (installCard): one line and a button, steps folded under it for iPhones and the Fieldday app */
+#newsCard { margin: 12px 0 0; padding: 12px 14px; border: 1px solid rgba(120,190,255,.35); border-radius: 14px; background: linear-gradient(135deg, rgba(90,160,255,.14), rgba(120,90,255,.08)); }
+#newsCard .nc-head { display: flex; align-items: baseline; gap: 8px; }
+#newsCard .nc-head b { font-size: 15px; color: var(--fg); }
+#newsCard .nc-head span { font-size: 13px; color: var(--muted); }
+#newsCard ul, .news-list { margin: 8px 0 0; padding-left: 20px; font-size: 14px; line-height: 1.45; color: var(--fg); }
+#newsCard li + li, .news-list li + li { margin-top: 5px; }
+.news-list { padding-left: 0; list-style: none; }
+.news-list time { display: block; font-size: 12px; color: var(--muted); letter-spacing: .03em; }
+#newsCard .nc-btns { display: flex; gap: 8px; margin-top: 10px; }
+#newsCard .ic-go { min-height: 40px; padding: 0 18px; border-radius: 10px; border: 0; background: var(--home); color: #1a1000; font: 700 15px var(--body); cursor: pointer; }
+#newsCard .nc-all { min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--fg); font: 600 14px var(--body); cursor: pointer; }
 #installCard { margin: 12px 0 0; padding: 12px 14px; border: 1px solid rgba(255,168,0,.35); border-radius: 14px; background: linear-gradient(135deg, rgba(255,168,0,.14), rgba(255,90,20,.08)); }
 #installCard .ic-row { display: flex; align-items: center; gap: 12px; }
 #installCard img { width: 44px; height: 44px; border-radius: 10px; flex: none; }
@@ -633,6 +644,11 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
       <button class="ghost" id="learnBtn">Learn &amp; practise<small>lessons · skill drills</small></button>
     </div>
     <p class="install-hint" id="netNote" hidden></p>
+    <div id="newsCard" hidden role="region" aria-labelledby="newsTitle">
+      <div class="nc-head"><b id="newsTitle">What's new</b><span id="newsCount"></span></div>
+      <ul id="newsNew"></ul>
+      <div class="nc-btns"><button class="ic-go" id="newsOk">Got it</button><button class="nc-all" id="newsAll">See all</button></div>
+    </div>
     <div id="hoCard" hidden role="region" aria-labelledby="hoTitle">
       <div class="ic-row">
         <div class="ic-txt"><b id="hoTitle">Continue as you?</b><span id="hoSub">You're signed in to Fieldday in the app you came from.</span></div>
@@ -685,6 +701,10 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
       <div class="acct" id="acct" hidden></div>
       <div class="actions"><button class="ghost" id="lockerBtn">Locker room</button><button class="ghost" id="teamsBtn">Teams</button><button class="ghost" id="lbBtn" hidden>Leaderboard</button><button class="ghost" id="clipsBtn" hidden>Clips</button></div>
     </section>
+    <details class="menu-more" id="newsMore">
+      <summary>What's new</summary>
+      <div class="menu-more-body"><ul class="news-list" id="newsList"></ul></div>
+    </details>
     <details class="menu-more">
       <summary>Settings</summary>
       <div class="menu-more-body">
@@ -16640,5 +16660,40 @@ showMenu();
 updateScorebug();
 requestAnimationFrame(frame);
 setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recorded before anyone presses Play
+
+// ---- What's new: one short line per feature or fix players would notice, NEWEST FIRST, each with its own id
+// (one higher than the last; never reuse or renumber). A returning player sees what's new since their last visit as a
+// card on the home screen (until Got it); the full list is under the menu's What's new. A first-time player starts
+// caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
+// with every player-facing change (CLAUDE.md says so).
+const WHATS_NEW = [
+  [6, '2026-12-07', 'What’s new: new features and fixes now show up here when you open the game.'],
+  [5, '2026-12-06', 'Two more middle-hitter drills: the 31 and the A (Learn & practise → Hits).'],
+  [4, '2026-12-06', 'Quick attack drill: play the middle and hit a fast 1 (Learn & practise → Hits).'],
+  [3, '2026-12-06', 'The crowd sounds like people now: chatter between rallies, shouts as a rally builds.'],
+  [2, '2026-12-06', 'Locker room on phones: your player’s head stays clear of the notch.'],
+  [1, '2026-12-06', 'Fixed: the crowd vanished when the other team served and in some replays.'],
+];
+(() => {
+  const top = WHATS_NEW[0]?.[0] || 0, seenKey = 'rallypoint-news';
+  let seen = store.get(seenKey, null);
+  if (seen == null) { // first time on this device: a player from before this list (settings saved) gets the latest few
+    seen = localStorage.getItem('rallypoint-settings') ? Math.max(0, top - 3) : top;
+    store.set(seenKey, seen);
+  }
+  const when = (d) => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  const li = (e, dated) => { const l = document.createElement('li'); if (dated) { const t = document.createElement('time'); t.dateTime = e[1]; t.textContent = when(e[1]); l.append(t); } l.append(e[2]); return l; };
+  $('#newsList').replaceChildren(...WHATS_NEW.slice(0, 30).map((e) => li(e, true)));
+  const fresh = WHATS_NEW.filter((e) => e[0] > seen);
+  const done = () => { store.set(seenKey, top); $('#newsCard').hidden = true; };
+  if (fresh.length) {
+    $('#newsNew').replaceChildren(...fresh.slice(0, 4).map((e) => li(e, false)));
+    $('#newsCount').textContent = fresh.length > 4 ? `${fresh.length} updates since you last played` : 'since you last played';
+    $('#newsCard').hidden = false;
+  }
+  $('#newsOk').addEventListener('click', done);
+  $('#newsAll').addEventListener('click', () => { done(); const d = $('#newsMore'); d.open = true; d.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' }); });
+  $('#newsMore').addEventListener('toggle', () => { if ($('#newsMore').open) done(); });
+})();
 </script>
 </html>
