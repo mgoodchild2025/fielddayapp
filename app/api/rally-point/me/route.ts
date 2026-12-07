@@ -3,16 +3,18 @@
  *   GET  → { signedIn: false } or { signedIn: true, name, num, look, team, record, unconfirmed, onLeaderboard, medals, tutorialDone, practice }
  *          num = the jersey number on your newest Fieldday player card; medals = the ones you've won in Fieldday leagues (with the team's colour and logo id,
  *          for the championship banners); { signedIn: false, mfaPending: true } while a two-factor code is still owed;
+ *          club = the rest of your club life for unlocks (lib/rally-club.ts: seasons, kudos, attendance streak, finished card, home club kit);
  *          signed out → { signedIn: false, why: 'none' | 'ended' } (no sign-in cookie at all, or one that's no longer accepted)
  *   PUT  { look?, team?, leaderboard?, tutorial?: true, practice? } → saves your Locker room player, Teams screen, leaderboard switch,
  *        that you finished Learn to play, and/or your Practice bests
  * The user comes from the session (two-factor gated, lib/supabase/server.ts); the tables are service-role only.
  */
 import { NextRequest, NextResponse } from 'next/server'
-import { cookies } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import { createServerClient, getUserBeforeMfa } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { createRateLimiter } from '@/lib/rate-limit'
+import { loadClubStats } from '@/lib/rally-club'
 import { cleanCups, cleanLook, cleanPractice, cleanTeamSet, cleanTour } from '@/lib/rally-point'
 
 /** `unconfirmed` counts your matches still waiting for the other team's score from the last WAITING_DAYS days only. */
@@ -38,13 +40,15 @@ export async function GET() {
     return NextResponse.json({ signedIn: false, why: hadCookie ? 'ended' : 'none' }, { headers: NO_STORE })
   }
   const db = createServiceRoleClient()
-  const [player, record, pending, profile, bio, medals] = await Promise.all([
+  const hostOrg = (await headers()).get('x-org-id') // (the proxy's own: set on org sites, stripped from what browsers send)
+  const [player, record, pending, profile, bio, medals, club] = await Promise.all([
     db.from('rally_point_players').select('look, team, hide_from_leaderboard, tutorial_done_at, practice, tour, cups').eq('user_id', user.id).maybeSingle(),
     db.from('rally_point_records').select('matches, wins, losses, aces, kills, blocks, perfects').eq('user_id', user.id).maybeSingle(),
     db.from('rally_point_reports').select('match_id', { count: 'exact', head: true }).eq('user_id', user.id).eq('credited', false).gte('created_at', new Date(Date.now() - WAITING_DAYS * 864e5).toISOString()), // recent ones only: an old one won't be confirmed now
     db.from('profiles').select('full_name').eq('id', user.id).maybeSingle(),
     db.from('player_bios').select('jersey_number').eq('user_id', user.id).not('jersey_number', 'is', null).order('updated_at', { ascending: false }).limit(1),
     loadRealMedals(db, user.id),
+    loadClubStats(db, user.id, hostOrg),
   ])
   return NextResponse.json({
     signedIn: true,
@@ -56,6 +60,7 @@ export async function GET() {
     unconfirmed: pending.count ?? 0,
     onLeaderboard: !player.data?.hide_from_leaderboard,
     medals,
+    club,
     tutorialDone: !!player.data?.tutorial_done_at,
     practice: cleanPractice(player.data?.practice) ?? {},
     tour: cleanTour(player.data?.tour),

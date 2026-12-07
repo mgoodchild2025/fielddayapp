@@ -1,6 +1,6 @@
 /**
  * Rally Point: a Fieldday team's logo as a 256px square PNG on a transparent background, served from our own site.
- *   GET /api/rally-point/logo/<teamId> → image/png, or 404
+ *   GET /api/rally-point/logo/<teamId> → image/png, or 404 (a club's id works too: its own logo, for the club kit)
  * The game paints it on jerseys, the scorebug and championship banners; a WebGL texture has to come from the page's own
  * origin, and logos may be WebP/SVG of any shape. Only files in our own Supabase storage are fetched (`isOurStorageUrl`),
  * never an arbitrary address. Team logos are already public files, so no sign-in is needed.
@@ -17,8 +17,9 @@ const notFound = () => new NextResponse(null, { status: 404, headers: { 'Cache-C
 export async function GET(_req: Request, { params }: { params: Promise<{ teamId: string }> }) {
   const { teamId } = await params
   if (!isUuid(teamId)) return notFound()
-  const { data: team } = await createServiceRoleClient().from('teams').select('logo_url').eq('id', teamId).maybeSingle()
-  const url = team?.logo_url
+  const db = createServiceRoleClient()
+  const { data: team } = await db.from('teams').select('logo_url').eq('id', teamId).maybeSingle()
+  const url = team ? team.logo_url : (await db.from('org_branding').select('logo_url').eq('organization_id', teamId).maybeSingle()).data?.logo_url
   if (!url || !isOurStorageUrl(url, process.env.NEXT_PUBLIC_SUPABASE_URL)) return notFound()
   try {
     const png = await cached(`rp-logo:${url}`, 6 * 60 * 60 * 1000, async () => {
