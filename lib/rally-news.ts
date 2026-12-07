@@ -10,7 +10,9 @@
 export type RallyNewsPush = { id: number; date: string; title: string; body: string }
 
 export const RALLY_NEWS_PUSHES: RallyNewsPush[] = [
-  // newest first, e.g.:
+  // newest first
+  { id: 6, date: '2026-12-07', title: 'New in KABOOM: What\u2019s new', body: 'New features and fixes now show on the home screen each time you open the game. Tap to see what\u2019s new.' },
+  // e.g.:
   // { id: 9, date: '2026-12-20', title: 'New in KABOOM: Career mode', body: 'Take a rookie all the way to the national team. Tap to play.' },
 ]
 
