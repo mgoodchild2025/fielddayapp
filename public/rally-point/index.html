@@ -2118,6 +2118,7 @@ const BALLS = [
   { id: 'gold', label: 'Gold', print: 'CHAMPIONS' },
   { id: 'podium', label: 'Podium', print: 'PODIUM' },
   { id: 'sunset', label: 'Sunset', print: 'SUNSET BEACH' },
+  { id: 'streak', label: 'Streak', print: 'HOT STREAK' },
 ]; // all but the classic are unlocked: UNLOCKS['ball-<id>']
 function makeBallTextures(kind = 'classic') {
   const W = 1024, H = 512;
@@ -2152,6 +2153,7 @@ function makeBallTextures(kind = 'classic') {
       } else if (kind === 'night') c = (strip === 1) === (face === 1) || (face === 2 && strip !== 1) ? [24, 26, 30] : [120, 255, 60];
       else if (kind === 'gold') c = (strip === 1) === (face === 1) || (face === 2 && strip !== 1) ? [238, 236, 228] : [214, 162, 38];
       else if (kind === 'podium') c = [[214, 162, 38], [206, 212, 220], [184, 115, 58]][(strip + face) % 3]; // gold, silver and bronze panels
+      else if (kind === 'streak') c = (strip === 1) === (face === 1) || (face === 2 && strip !== 1) ? [255, 210, 63] : [222, 46, 30];
       else if (kind === 'sunset') c = (strip === 1) === (face === 1) || (face === 2 && strip !== 1) ? [255, 122, 60] : [92, 40, 140];
       if (seamEdge < 0.018) c = seam;
       const o = (y * W + x) * 4;
@@ -2343,6 +2345,15 @@ const UNLOCKS = {
   'hatc-7': { name: 'Silver hat', any: [{ k: 'medal', t: 2 }] },
   'kit-gilded': { name: 'Gilded kit', any: [GOLD_MEDAL] },
   'acc-7': { name: 'Bronze sleeves & tape', any: [{ k: 'medals', n: 3 }] },
+  // the rest of your club life (ACCT.club, lib/rally-club.ts)
+  'kit-club': { name: 'Your club’s kit', any: [{ k: 'member' }] },
+  'hatc-10': { name: 'All-star hat', any: [{ k: 'card' }] },
+  'hatc-9': { name: 'Veteran hat', any: [{ k: 'seasons', n: 2 }] },
+  'kit-legend': { name: 'Legend kit', any: [{ k: 'seasons', n: 5 }] },
+  'acc-8': { name: 'Good sport sleeves & tape', any: [{ k: 'goodSport', n: 3 }] },
+  'lens-8': { name: 'Kudos lenses', any: [{ k: 'kudos', n: 10 }] },
+  'shoe-13': { name: 'Hot streak shoes', any: [{ k: 'streak', n: 4 }] },
+  'ball-streak': { name: 'Streak ball', any: [{ k: 'streak', n: 8 }] },
   // the gold pieces: a gold medal at your club, or confirmed online wins
   'shoe-8': { name: 'Gold shoes', old: true, any: [GOLD_MEDAL, { k: 'online', n: UNLOCK_WINS.shoe }] },
   'lens-6': { name: 'Gold mirror lenses', old: true, any: [GOLD_MEDAL, { k: 'online', n: UNLOCK_WINS.lens }] },
@@ -2365,12 +2376,16 @@ const UNLOCKS = {
 const UNLOCKED = new Set(store.get('rallypoint-unlocks', []));
 const PROG = Object.assign({ cpu: 0, hard: 0, beach: 0 }, store.get('rallypoint-prog', {})); // wins against the computer, this device
 const MEDAL_RANK = { bronze: 1, silver: 2, gold: 3, tier_champion: 3 };
+const clubOf = () => (typeof ACCT !== 'undefined' && ACCT?.signedIn && ACCT.club) || null;
 const medalsOf = () => (typeof ACCT !== 'undefined' && ACCT?.signedIn && Array.isArray(ACCT.medals) ? ACCT.medals : []);
 function unlockHave(a) { // [have, need] for one way in
   try {
     switch (a.k) {
       case 'medal': return [medalsOf().some((m) => (MEDAL_RANK[m.placement] || 0) >= a.t) ? 1 : 0, 1];
       case 'medals': return [medalsOf().length, a.n];
+      case 'seasons': case 'kudos': case 'goodSport': case 'streak': return [clubOf()?.[a.k] | 0, a.n];
+      case 'card': return [clubOf()?.cardDone ? 1 : 0, 1];
+      case 'member': return [clubOf()?.home ? 1 : 0, 1];
       case 'online': return [acctWins(), a.n];
       case 'cpu': case 'hard': case 'beach': return [PROG[a.k] | 0, a.n];
       case 'practice': return [Math.max(0, ...Object.values(PRACTICE).map((v) => v | 0)), a.n];
@@ -2382,11 +2397,18 @@ function unlockHave(a) { // [have, need] for one way in
 }
 const unlockMet = (u) => u.any.some((a) => { const [h, n] = unlockHave(a); return h >= n; });
 const owned = (it) => { const id = typeof it === 'string' ? it : it.id, u = UNLOCKS[id]; return !u || UNLOCKED.has(id) || unlockMet(u); };
-const isClubWay = (a) => a.k === 'medal' || a.k === 'medals';
+const CLUB_WAYS = new Set(['medal', 'medals', 'seasons', 'kudos', 'goodSport', 'streak', 'card', 'member']);
+const isClubWay = (a) => CLUB_WAYS.has(a.k);
 function wayText(a) {
   switch (a.k) {
     case 'medal': return ['', 'Win a medal in a Fieldday league', 'Win a silver or gold medal in a Fieldday league', 'Win a gold medal or a division title in a Fieldday league'][a.t];
     case 'medals': return `Win ${a.n} medals in Fieldday leagues`;
+    case 'seasons': return `Play ${a.n} seasons at your club`;
+    case 'kudos': return `Get ${a.n} kudos from other players at your club`;
+    case 'goodSport': return `Get ${a.n} “Good sport” kudos at your club`;
+    case 'streak': return `Play ${a.n} weeks in a row at your club`;
+    case 'card': return 'Finish your player card at your club (number, position and photo)';
+    case 'member': return 'Register for an event at your club';
     case 'online': return `Win ${a.n} online match${a.n > 1 ? 'es' : ''}`;
     case 'cpu': return a.n > 1 ? `Beat the computer ${a.n} times` : 'Beat the computer';
     case 'hard': return 'Beat the computer on Hard';
@@ -2436,15 +2458,15 @@ const WARDROBE = {
 // shoes (upper, sole, accent; null = the team's trim colour), hats, and the colour of sleeves and tape
 const SHOE_WAYS = [[0xf4f5f7, 0x1b1e26, null], [0x17181c, 0x0b0b0c, null], [null, 0x1b1e26, 0xf4f5f7], [0xd4f53c, 0x1b1e26, 0x17181c],
   [0xf4f5f7, 0x8a5a2b, 0xe63946], [0x2347c9, 0x111318, 0xf4f5f7], [0xff7a1a, 0x111318, 0xf4f5f7], [0xe8508a, 0xf4f5f7, 0x17181c], [0xd9a521, 0x17181c, 0xf4f5f7],
-  [0xb8733a, 0x2a1a10, 0xf4f5f7], [0xc9d0d8, 0x1b1e26, 0x17181c], [0x7fe0c4, 0x1b1e26, 0xf4f5f7], [0x17181c, 0x0b0b0c, 0xff4a1a]]; // from 8 on: unlocked (UNLOCKS)
-const SHOE_NAMES = ['White', 'Black', 'Team', 'Volt', 'Classic', 'Royal', 'Orange', 'Pink', 'Gold', 'Bronze', 'Silver', 'Mint', 'Lava'];
+  [0xb8733a, 0x2a1a10, 0xf4f5f7], [0xc9d0d8, 0x1b1e26, 0x17181c], [0x7fe0c4, 0x1b1e26, 0xf4f5f7], [0x17181c, 0x0b0b0c, 0xff4a1a], [0xff5a1f, 0x1b1e26, 0xffd23f]]; // from 8 on: unlocked (UNLOCKS)
+const SHOE_NAMES = ['White', 'Black', 'Team', 'Volt', 'Classic', 'Royal', 'Orange', 'Pink', 'Gold', 'Bronze', 'Silver', 'Mint', 'Lava', 'Hot streak'];
 // shoe designs (the upper's shape and graphics; the colourway is SHOE_WAYS) and sizes (length; width grows half as much)
 const SHOE_DESIGNS = [['classic', 'Classic'], ['knit', 'Knit runner'], ['block', 'Colour block'], ['mid', 'Mid-top'], ['high', 'High-top'], ['retro', 'Retro']];
 const SHOE_SIZES = [['XS', 0.9], ['S', 0.95], ['M', 1], ['L', 1.06], ['XL', 1.12]];
-const HAT_COLS = [0xf4f5f7, 0x15161b, null, 0x0f8a9a, 0xff7a1a, 0xe8508a, 0xd9a521, 0xc9d0d8, 0x6ec3ff];
-const HAT_NAMES = ['White', 'Black', 'Team', 'Teal', 'Orange', 'Pink', 'Gold', 'Silver', 'Sky'];
-const ACC_COLS = [0x111216, 0xf2f3f5, null, 0x2a5bd7, 0xe8508a, 0xd9b48f, 0xd9a521, 0xb8733a];
-const ACC_NAMES = ['Black', 'White', 'Team', 'Blue', 'Pink', 'Tan', 'Gold', 'Bronze'];
+const HAT_COLS = [0xf4f5f7, 0x15161b, null, 0x0f8a9a, 0xff7a1a, 0xe8508a, 0xd9a521, 0xc9d0d8, 0x6ec3ff, 0x8b1e2d, 0x1d4ed8];
+const HAT_NAMES = ['White', 'Black', 'Team', 'Teal', 'Orange', 'Pink', 'Gold', 'Silver', 'Sky', 'Veteran', 'All-star'];
+const ACC_COLS = [0x111216, 0xf2f3f5, null, 0x2a5bd7, 0xe8508a, 0xd9b48f, 0xd9a521, 0xb8733a, 0x2fbf71];
+const ACC_NAMES = ['Black', 'White', 'Team', 'Blue', 'Pink', 'Tan', 'Gold', 'Bronze', 'Good sport'];
 const teamCol = (team, hex) => hex ?? (team.kitTrim ?? team.color);
 // hair (any style on anyone: the pieces are skinned by bone name, so they follow either head), its colour (the hair texture
 // is dark, so each colour carries the lift it needs to read true), eyes and facial hair. null = shaved.
@@ -2749,7 +2771,17 @@ const KITS = [
   { id: 'gilded', name: 'Gilded', j: 0xf6f3ea, s: 0x15171c, t: 0xd9a521 },
   { id: 'volcano', name: 'Volcano', j: 0x1a1214, s: 0x0b0809, t: 0xff4a1a },
   { id: 'cup', name: 'Cup winners', j: 0x0e3a8a, s: 0xf2f4f7, t: 0xd9a521 },
+  { id: 'legend', name: 'Legend', j: 0x101114, s: 0x101114, t: 0xc9d0d8 },
 ];
+// your club's own kit (ACCT.club.home, the club's brand colours and logo): added when the account says you're registered
+// there, and kept on the device (`rallypoint-club`) so a saved team wearing it still has it before the account loads
+function setClubKit(h) {
+  const i = KITS.findIndex((k) => k.id === 'club'); if (i >= 0) KITS.splice(i, 1);
+  if (!h) return;
+  KITS.push({ id: 'club', name: h.short, j: parseInt(h.j.slice(1), 16), s: parseInt(h.s.slice(1), 16), t: parseInt(h.t.slice(1), 16), org: h.org, logo: h.logo });
+  UNLOCKS['kit-club'].name = `${h.short} kit`;
+}
+setClubKit(store.get('rallypoint-club', null));
 const DEFAULT_TEAM = [{ name: 'KABOOM', kit: 'kaboom' }, { name: 'RIPTIDE', kit: 'royal' }];
 let TEAMSET = store.get('rallypoint-teams', null); // { teams: [{ name, kit, players: [{ name, num }] }, …] }
 const teamSet = (t) => TEAMSET?.teams?.[t.idx ?? t];
@@ -5740,8 +5772,8 @@ function addHat(inner, bones, sex, kind, hex, tpl) {
 } // skull centre above the Head bone, its radius, eyes below the centre
 // sport sunglasses for the beach: two curved, mirrored lenses that taper toward the temples, with a gap at the nose,
 // a thin brow bar and arms back to the ears, on the Head bone; shown only on the sand (courtVisibility)
-const SHADES_MATS = [0x2a5bd7, 0xff7a1a, 0x9aa3ad, 0x16a37c, 0x101214, 0xd4386c, 0xe0a823, 0x8a4dff].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.08, metalness: 0.95, envMapIntensity: 1.6, side: THREE.DoubleSide })); // from 6 on: unlocked (UNLOCKS); generated players use % 6
-const LENS_NAMES = ['Blue', 'Fire', 'Silver', 'Green', 'Black', 'Rose', 'Gold mirror', 'Violet'];
+const SHADES_MATS = [0x2a5bd7, 0xff7a1a, 0x9aa3ad, 0x16a37c, 0x101214, 0xd4386c, 0xe0a823, 0x8a4dff, 0xff9f1c].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.08, metalness: 0.95, envMapIntensity: 1.6, side: THREE.DoubleSide })); // from 6 on: unlocked (UNLOCKS); generated players use % 6
+const LENS_NAMES = ['Blue', 'Fire', 'Silver', 'Green', 'Black', 'Rose', 'Gold mirror', 'Violet', 'Kudos'];
 const SHADES_FRAME = new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.4 });
 const LENS_GEO = new Map();
 function lensGeo(R, side) { // one lens on a cylinder of radius R round the head, from beside the nose round to the temple
@@ -10604,7 +10636,7 @@ function homeUnlocks(fresh) {
   store.set('rallypoint-unlock-new', pend);
   const card = $('#unlockCard'); card.hidden = !pend.length;
   if (pend.length) {
-    $('#unlockTitle').textContent = pend.every(byClub) ? '🏅 Your club medals unlocked' : '🔓 New in your locker';
+    $('#unlockTitle').textContent = pend.every(byClub) ? (pend.every((id) => UNLOCKS[id].any.some((a) => a.k === 'medal' || a.k === 'medals')) ? '🏅 Your club medals unlocked' : '🏅 Unlocked at your club') : '🔓 New in your locker';
     const li = (t) => Object.assign(document.createElement('li'), { textContent: t });
     $('#unlockList').replaceChildren(...pend.slice(0, 4).map((id) => li(UNLOCKS[id].name)), ...(pend.length > 4 ? [li(`and ${pend.length - 4} more (Locker room → Trophies)`)] : []));
     $('#unlockTry').onclick = () => { store.set('rallypoint-unlock-new', []); card.hidden = true; tryOn(pend[0]); };
@@ -11670,8 +11702,8 @@ function renderUnlocks(box) {
   }
   const lb = document.createElement('div'); lb.className = 'lbl'; lb.style.marginTop = '12px'; lb.textContent = '🏅 From your club'; box.append(lb);
   const note = document.createElement('p'); note.className = 'net-status'; note.style.margin = '2px 0 0';
-  note.textContent = ACCT?.signedIn ? 'Medals you win in Fieldday leagues unlock these. A gold medal opens every gold piece too.'
-    : 'Sign in with your Fieldday account: medals you win at your club unlock these, and a gold medal opens every gold piece.';
+  note.textContent = ACCT?.signedIn ? 'Medals, seasons, kudos and streaks at your club unlock these. A gold medal opens every gold piece too.'
+    : 'Sign in with your Fieldday account: what you do at your club (medals, seasons, kudos, streaks) unlocks these, and a gold medal opens every gold piece.';
   box.append(note);
   const club = ids.filter((id) => UNLOCKS[id].any.some(isClubWay) && !UNLOCKS[id].old);
   const l = document.createElement('div'); l.className = 'unl-list'; l.append(...club.map(unlockRow)); box.append(l);
@@ -11685,7 +11717,9 @@ function renderUnlocks(box) {
 function tryOn(id) {
   if (id.startsWith('kit-')) {
     if (LK.open) closeLocker(false);
-    openTeams(); teamTab = 0; teamDraft[0].kit = id.slice(4); renderTeams(); return;
+    openTeams(); teamTab = 0; teamDraft[0].kit = id.slice(4);
+    const ck = KITS.find((k) => k.id === 'club'); if (id === 'kit-club' && ck?.logo) teamDraft[0].logo = ck.org; // the club's crest on the chest
+    renderTeams(); return;
   }
   if (!LK.open) openLocker();
   if (!LK.open) return; // (the models aren't loaded yet)
@@ -16425,8 +16459,9 @@ async function acctLoad() {
   let a;
   try { const r = await fetch('/api/rally-point/me', { cache: 'no-store', credentials: 'same-origin' }); if (!r.ok) return; a = await r.json(); } catch { return; }
   ACCT = a && a.signedIn ? { signedIn: true, name: String(a.name || 'Player').slice(0, 40), record: a.record || {}, unconfirmed: a.unconfirmed | 0,
-    num: Number.isInteger(a.num) && a.num >= 0 && a.num <= 99 ? a.num : null, medals: cleanRealMedals(a.medals) } : { signedIn: false, mfaPending: a?.mfaPending === true, why: a?.why === 'ended' ? 'ended' : 'none' };
+    num: Number.isInteger(a.num) && a.num >= 0 && a.num <= 99 ? a.num : null, medals: cleanRealMedals(a.medals), club: cleanClub(a.club) } : { signedIn: false, mfaPending: a?.mfaPending === true, why: a?.why === 'ended' ? 'ended' : 'none' };
   hangChampionBanners(bannerList());
+  if (ACCT.signedIn) { const h = ACCT.club?.home || null; setClubKit(h); store.set('rallypoint-club', h); if (h && kitOf(0).id === 'club') applyTeamKits(); }
   setMatchBall(ME?.ball | 0); // (an unlocked ball comes with the record)
   if (ACCT.signedIn && acctAdopted && demo && !TOUR.live && !NET.on && $('#teamsMenu').hidden && !LK.open) { // back to the app, at the menu
     if (acctTake(a, false)) { applyTeamKits(); rebuildPlayers(); if (BEACH) updateNameSigns(); updateScorebug(); renderPlayAs(); voxPrefetch(); }
@@ -16499,6 +16534,15 @@ function fillFromAccount(m) {
   if (!m.name) { const nm = acctSurname(); if (nm) { m.name = nm; changed = true; } }
   if (!Number.isInteger(m.num) && ACCT.num != null) { m.num = ACCT.num; changed = true; }
   return changed;
+}
+// the rest of your club life (GET /me → club, lib/rally-club.ts), for unlocks: counts, and your home club's kit
+const HEX6 = /^#[0-9a-f]{6}$/i;
+function cleanClub(v) {
+  if (!v || typeof v !== 'object') return null;
+  const n = (x) => (Number.isFinite(x) ? Math.max(0, Math.min(9999, x | 0)) : 0), h = v.home;
+  const home = h && typeof h === 'object' && isTeamId(h.org) && HEX6.test(h.j) && HEX6.test(h.s) && HEX6.test(h.t) && typeof h.short === 'string'
+    ? { org: h.org, name: String(h.name || h.short).slice(0, 40), short: String(h.short).replace(/[^\p{L}\p{N} '&.-]/gu, '').trim().slice(0, 16) || 'Club', j: h.j, s: h.s, t: h.t, logo: h.logo === true } : null;
+  return { seasons: n(v.seasons), kudos: n(v.kudos), goodSport: n(v.goodSport), streak: n(v.streak), cardDone: v.cardDone === true, home };
 }
 // "The Real": medals from Fieldday leagues, as the server sends them (shown as text only)
 const REAL_PLACES = ['gold', 'silver', 'bronze', 'tier_champion'];
@@ -16911,6 +16955,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [9, '2026-12-07', 'Your club unlocks more: wear your club’s own kit, and earn gear for seasons played, kudos, playing weeks in a row and finishing your player card (Locker room → Trophies).'],
   [8, '2026-12-07', 'Unlocks: win medals at your club, beat the computer and finish drills to earn new shoes, hats, balls and kits (Locker room → Trophies).'],
   [7, '2026-12-07', 'Close camera is right in the play now, and balls out on the sand skid on instead of stopping dead.'],
   [6, '2026-12-07', 'What’s new: new features and fixes now show up here when you open the game.'],
