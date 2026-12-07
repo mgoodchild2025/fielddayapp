@@ -3723,6 +3723,7 @@ export type Database = {
       org_nav_links: {
         Row: {
           created_at: string
+          icon: string | null
           id: string
           label: string
           link_type: string
@@ -3733,6 +3734,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          icon?: string | null
           id?: string
           label: string
           link_type?: string
@@ -3743,6 +3745,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          icon?: string | null
           id?: string
           label?: string
           link_type?: string
