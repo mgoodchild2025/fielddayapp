@@ -763,7 +763,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
       <div class="menu-more-body">
     <dl class="howto">
       <dt>Bump / set</dt><dd>Press Action as the shrinking ring meets the ball's landing circle.</dd>
-      <dt>Set aim</dt><dd>You run a 5-1. When you set, steer toward any of your five hitters (or press 1–5): outside, quick, right side, pipe or a back-row attack. The gold tag gets the ball.</dd>
+      <dt>Set aim</dt><dd>You run a 5-1. When you set, steer toward any of your five hitters (or press 1–5): outside, quick, right side, pipe or a back-row attack. The gold tag gets the ball. While a set is coming the stick only aims: your setter gets under the ball by themselves (with Auto-move off, you steer them there until the last half second).</dd>
       <dt>Spike</dt><dd>Your hitter approaches and jumps on their own. Hold to load the swing (longer = harder; full power takes about half a second) and release as the ball reaches your hand. More power means tighter timing: release late and you drive it into the net, early and you can only push it. Steer with the stick: up for deep, down for a short shot.</dd>
       <dt>Block</dt><dd>At the net, press to jump with their hitter. Teammates join you for double and triple blocks against big hitters.</dd>
       <dt>Dig</dt><dd>Your player dives for balls just out of reach. You still have to press on time.</dd>
@@ -6554,7 +6554,7 @@ const PRESS = () => (touchUI() ? 'Tap' : 'Press Space');
 const HOLD = () => (touchUI() ? 'Hold the button' : 'Hold Space');
 const LESSONS = [
   { key: 'pass', title: 'Pass', need: 2, text: () => `Their serve is coming to you. ${PRESS()} as the gold ring meets the white circle.` },
-  { key: 'set', title: 'Set', need: 1, text: () => `Your passer puts it up to your setter. Steer toward a hitter${touchUI() ? '' : ' (or press 1–5)'}: the gold tag gets the ball. Then ${PRESS().toLowerCase()} as the ring closes.` },
+  { key: 'set', title: 'Set', need: 1, text: () => `Your passer puts it up to your setter. Steer toward a hitter${touchUI() ? '' : ' (or press 1–5)'}: the gold tag gets the ball, and your setter gets under it by themselves. Then ${PRESS().toLowerCase()} as the ring closes.` },
   { key: 'spike', title: 'Spike', need: 1, text: () => `Your hitter runs in and jumps on their own. ${HOLD()} to load the swing and let go as the ball reaches the hand.` },
   { key: 'serve', title: 'Serve', need: 1, text: () => `${HOLD()} and let go while the bar is in the orange. Gold is perfect.` },
   { key: 'block', title: 'Block', need: 1, text: () => `You serve, they attack. When their hitter takes off, ${PRESS().toLowerCase()} to go up with them at the net.` },
@@ -8967,6 +8967,7 @@ function aiTarget(team, pl) {
   }
   return sp;
 }
+const SET_AIM_LOCK = 0.5;
 function updatePlayers(dt) {
   const st = stick();
   const hasInput = Math.hypot(st.x, st.y) > 0.15;
@@ -8975,7 +8976,12 @@ function updatePlayers(dt) {
     const human = isHuman(pl);
     const engaged = human && ((team.active && team.active.player === pl && !team.active.done) || (team.blockPlan && team.blockPlan.blocker === pl));
     // whose stick moves this player: yours, or (on the host) your friend's; each from behind their own end (team.side)
-    const pst = remoteOf(pl)?.stick || st, pin = human && Math.hypot(pst.x, pst.y) > 0.15;
+    const pst = remoteOf(pl)?.stick || st;
+    // your set coming: the stick picks the hitter (currentPick), it doesn't run the setter off the ball. With Auto-move on
+    // the game takes them under it the whole time; with it off you steer them there, and the last SET_AIM_LOCK s only aim.
+    const ac0 = team.active, setting = human && ac0 && ac0.player === pl && !ac0.done && (ac0.type === 'set' || ac0.type === 'bumpset')
+      && (settings.assist || TUT.on || ac0.tc - now < SET_AIM_LOCK);
+    const pin = human && !setting && Math.hypot(pst.x, pst.y) > 0.15;
     if (state === 'intro') { // the introductions: stand on the spot, turning where the intro says (indoors: run out of the tunnel)
       if (pl.runOut) { runOutStep(pl, dt); pose(pl, dt, team); continue; }
       pl.vel.set(0, 0, 0); if (pl.introYaw != null) pl.yaw += angleDiff(pl.introYaw, pl.yaw) * (1 - Math.exp(-10 * dt));
@@ -16955,6 +16961,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [10, '2026-12-07', 'Setting is easier: while the ball comes to your setter, the stick only picks your hitter. Your setter gets under the ball on their own.'],
   [9, '2026-12-07', 'Your club unlocks more: wear your club’s own kit, and earn gear for seasons played, kudos, playing weeks in a row and finishing your player card (Locker room → Trophies).'],
   [8, '2026-12-07', 'Unlocks: win medals at your club, beat the computer and finish drills to earn new shoes, hats, balls and kits (Locker room → Trophies).'],
   [7, '2026-12-07', 'Close camera is right in the play now, and balls out on the sand skid on instead of stopping dead.'],
