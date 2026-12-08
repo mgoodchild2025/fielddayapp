@@ -130,6 +130,12 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 #stamBar[hidden] { display: flex; opacity: 0; }
 #stamBar i { display: block; width: 92px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.18); overflow: hidden; }
 #stamBar b { display: block; height: 100%; width: 100%; border-radius: 3px; background: #3ddc84; transition: background-color .3s; }
+/* RATINGS in the Locker room: name · bar · level */
+#lkRatings { display: flex; flex-direction: column; gap: 6px; }
+.rt-row { display: grid; grid-template-columns: 8.5em 1fr 3em; align-items: center; gap: 8px; font-size: 14px; }
+.rt-bar { display: block; height: 8px; border-radius: 4px; background: rgba(255,255,255,.14); overflow: hidden; }
+.rt-bar b { display: block; height: 100%; background: var(--gold); border-radius: 4px; }
+.rt-lvl { font-family: var(--display); font-weight: 800; text-align: right; }
 #chatBtn { position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); right: calc(60px + env(safe-area-inset-right, 0px)); pointer-events: auto; width: 40px; height: 40px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); font-size: 18px; }
 /* the chat lives in the bottom-left corner, see-through: the last messages always (touches go through them to the
    joystick), and with 💬 open one line to type in and a row of emojis under them. It stays open while you play */
@@ -875,6 +881,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
     <div class="opt"><span class="lbl" id="lkUseLbl">In matches</span><div class="seg" id="lkUse" role="group" aria-labelledby="lkUseLbl"><button type="button" data-v="1">On my team</button><button type="button" data-v="0">Not playing</button></div></div>
     <div class="opt"><span class="lbl" id="lkSexLbl">Player</span><div class="seg" id="lkSex" role="group" aria-labelledby="lkSexLbl"><button type="button" data-v="F">Woman</button><button type="button" data-v="M">Man</button></div></div>
     <div class="opt"><span class="lbl" id="lkPosLbl">Position · indoors</span><div class="chips" id="lkPos" role="group" aria-labelledby="lkPosLbl"></div></div>
+    <div class="opt"><span class="lbl">Your ratings · grow as you play</span><div id="lkRatings"></div><p class="hint">Against the computer, in tournaments and seasons. Online, everyone plays on the same ratings.</p></div>
     <div class="opt"><span class="lbl">Position · on the beach</span><p class="net-status">Set on the Teams screen, under Beach pair, with your partner.</p></div>
     </div>
     <div class="lk-tab" data-tab="body" hidden>
@@ -937,6 +944,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
     <div class="opt" id="endMvp" hidden></div>
     <div class="opt" id="endMine" hidden></div>
     <div class="opt" id="endUnlock" hidden><div class="lbl">🔓 Unlocked</div><ul id="endUnlockList"></ul><button class="ic-go" id="endTry" type="button">Try it on</button></div>
+    <div class="opt" id="endLevels" hidden><div class="lbl">📈 Level up</div><ul id="endLevelsList"></ul></div>
     <p class="net-status" id="endAcct" role="status" aria-live="polite" hidden></p>
     <div class="opt chat-slot" id="chatSlotEnd" hidden><span class="lbl">Chat</span></div>
     <div class="actions"><button class="play" id="againBtn">Rematch</button><button class="ghost" id="reelBtn" hidden>Watch highlights</button><button class="ghost" id="mvBtn" hidden>🎬 Save match video</button><button class="ghost" id="menuBtn">Menu</button></div>
@@ -6801,12 +6809,15 @@ const setFlight = (apex, from = H_SET) => Math.sqrt(2 * Math.max(0.05, apex - fr
 // pick a set call this hitter can actually get to; a scrambled ball off the net only allows the high, slow sets
 function pickSetType(team, pl, lane, from, scrambled) {
   const sd = team.side;
-  const ok = SET_TYPES[lane].filter((t) => {
+  const yours = team === home && ratingsOn() && !TUT.on && youTouch(team.active?.player); // RATINGS: your setter calls only what Set level allows
+  const pool = yours ? SET_TYPES[lane].filter((t) => setOk(t.name)) : SET_TYPES[lane];
+  if (!pool.length) return { name: 'High ball', hit: [...LANES[lane].hit], apex: 4.8, w: 1 }; // (a middle before the Quick: a high ball to them)
+  const ok = pool.filter((t) => {
     if (scrambled && t.apex < 4.5) return false;
     const T = setFlight(t.apex, from.y);
     return hdist(pl.pos, new V3(t.hit[0] * sd, 0, t.hit[1] * sd)) <= SPEED * Math.max(0, T - 0.3) + REACH;
   });
-  const list = ok.length ? ok : SET_TYPES[lane].slice(0, 1);
+  const list = ok.length ? ok : pool.slice(0, 1);
   let r = Math.random() * list.reduce((a, t) => a + t.w, 0);
   for (const t of list) { r -= t.w; if (r <= 0) return t; }
   return list[0];
@@ -7220,9 +7231,11 @@ function planQuickRun(team, a) {
   if (Math.abs(P.z) > 2.3 || Math.abs(P.x - SET_SPOT[0] * s) > 2.4) return; // a pass off the net: no first-tempo ball
   const mb = team.players.find((p) => roleOf(p) === 'MB' && isFront(p) && p !== a.player && !p.libero);
   if (!mb || isHuman(mb) && !qh || mb.jumpT0 >= 0 || mb.dive || mb === lastActor || mb.decoy?.from || Math.random() > (qd ? 1 : QUICK_GO)) return;
+  const youSet = team === home && !qd && ratingsOn() && youTouch(a.player); // RATINGS: the quick routes your Set level allows
+  if (youSet && !setOk('Quick')) return;
   const qk = qh && drill().qk; // the quick drills pick the route: the 1, the 31 or the A
-  const k31 = qk ? qk === '31' : !qd && mb.pos.x * s < 1.0 && Math.random() < Q31.share; // (a middle over on the right side runs the 1)
-  const kA = qk ? qk === 'A' : !qd && !k31 && Math.abs(P.z) < 1.5 && P.x * s < 3.0 && Math.random() < QA.share; // the A: room behind a setter at the net
+  const k31 = qk ? qk === '31' : !qd && mb.pos.x * s < 1.0 && Math.random() < Q31.share && !(youSet && !setOk('31')); // (a middle over on the right side runs the 1)
+  const kA = qk ? qk === 'A' : !qd && !k31 && Math.abs(P.z) < 1.5 && P.x * s < 3.0 && Math.random() < QA.share && !(youSet && !setOk('A quick')); // the A: room behind a setter at the net
   const off = Math.abs(P.x - SET_SPOT[0] * s) > 1.2 || Math.abs(P.z) > 1.5; // the pass pulled the setter off: a shorter 31
   if (kA) { // take off hip to hip with the setter; the float carries them into the A zone by contact
     const take = new V3(P.x, 0, P.z + s * QA.beside), t1 = a.tc - QA.lead, d = hdist(mb.pos, take), t0 = t1 - clamp(d / 3.2, 0.55, 1.0);
@@ -7274,6 +7287,7 @@ function planTwo(team, a) {
   if (BEACH || TUT.on) return;
   const s = team.side, P = a.P, rs = team.players.find((p) => laneOf(p) === 'FR' && roleOf(p) === 'OPP' && p !== a.player);
   if (!rs || isHuman(rs) || rs.jumpT0 >= 0 || rs.dive || rs.decoy || Math.abs(P.z) > 2.3 || Math.abs(P.x - SET_SPOT[0] * s) > 1.8) return;
+  if (team === home && ratingsOn() && youTouch(a.player) && !setOk('Two')) return; // RATINGS
   // from the net (serve receive, a block) they get to home base first — the transition — and shuffle from there
   const home = new V3(RS_HOME[0] * s, 0, RS_HOME[1] * s), off = hdist(rs.pos, home), via = off > 1.0 ? home : null;
   if (a.tc - now < (via ? off / 4.5 + 0.2 : 0) + 0.45 || Math.random() > TWO.share) return;
@@ -7471,12 +7485,88 @@ const STAM = { run: 0.0014, runFrom: 2.2, jump: { spike: 0.05, block: 0.03, jump
   from: 0.72, speed: 0.86, accel: 0.78, jumpK: 0.88, q: 0.16, slow: 0.06, walk: 2.6, coachRally: 7, coachTired: 0.42, coach: 0.55 };
 const stamOf = (pl) => pl.stam ?? 1;
 const tired = (pl) => clamp((STAM.from - stamOf(pl)) / STAM.from, 0, 1);
-const stamUse = (pl, x) => { if (!TUT.on && pl.team && pl.team.idx >= 0) pl.stam = Math.max(0, stamOf(pl) - x); };
-const fatSlow = (pl) => 1 + Math.min(FATIGUE.maxSlow, FATIGUE.slow * fatOver(pl)) + STAM.slow * tired(pl); // (tired legs swing softer too)
+const stamUse = (pl, x) => { if (!TUT.on && pl.team && pl.team.idx >= 0) pl.stam = Math.max(0, stamOf(pl) - x * (rated(pl, 'sta') ? 1 - RATE_FX.sta * (lvl('sta') - 1) : 1)); };
+// ---- RATINGS: your player gets better the more you play. Six ratings, level 1–10 from experience (XP, localStorage
+// `rallypoint-xp`, and in the account inside `practice` as "xp:<key>", where the higher number wins like a drill best):
+// Attack, Serve, Set, Pass & dig, Block, Stamina. XP comes from your own touches (xpTouch, from resolveContact: a good
+// touch 1, a perfect one 2), your kills/aces/stuff blocks (3, at the end of the rally), serves in (1), long rallies
+// (Stamina 2) and every match played (Stamina 3); practice drills earn half, online matches earn from your end-of-match
+// numbers (xpOnline). Level 1 plays exactly as before; each level above adds a little (RATE_FX) — but only against the
+// computer, in tournaments and seasons (ratingsOn: never online, where everyone plays on the same numbers). Set also
+// unlocks the advanced sets your setter may call (SET_LEVEL): high ball and back set at 1, up to the 31 at 7 and the A at
+// 9 — the computer setting for you plays everything as before. Players from before this start with XP from their career
+// on this device (seedXp, at most level 5).
+const RATINGS = [['atk', 'Attack', '💥'], ['srv', 'Serve', '🎯'], ['set', 'Set', '🙌'], ['def', 'Pass & dig', '🛡️'], ['blk', 'Block', '🧱'], ['sta', 'Stamina', '⚡']];
+const XP_AT = [0, 40, 100, 200, 340, 520, 760, 1060, 1440, 1900]; // XP to reach level 1..10
+const RATE_FX = { atk: 0.012, atkT: 0.012, srv: 0.006, srvT: 0.01, set: 0.012, def: 0.013, blk: 0.01, sta: 0.04 };
+const SET_LEVEL = { 'High ball': 1, 'Back set': 1, 'A': 1, 'D': 1, 'Pipe': 2, 'Go': 2, 'Red': 3, 'Quick': 3, 'Bic': 4, 'Two': 5, 'Slide': 6, '31': 7, 'Back quick': 8, 'A quick': 9 };
+function seedXp() {
+  const o = { atk: (PROG.kills | 0) * 3, srv: (PROG.aces | 0) * 3, set: (PROG.won | 0) * 6, def: (PROG.digs | 0), blk: (PROG.blocks | 0) * 3, sta: (PROG.played | 0) * 4 };
+  for (const k in o) o[k] = Math.min(XP_AT[4], o[k]);
+  return o;
+}
+const XP = Object.assign({ atk: 0, srv: 0, set: 0, def: 0, blk: 0, sta: 0 }, store.get('rallypoint-xp', null) || seedXp());
+store.set('rallypoint-xp', XP);
+const lvlOf = (xp) => { let l = 1; while (l < 10 && xp >= XP_AT[l]) l++; return l; };
+const lvl = (k) => lvlOf(XP[k] | 0);
+const ratingsOn = () => !demo && !NET.on;
+// your touch (isHuman) on your side, with the ratings on; Stamina also counts for the player(s) you play between touches
+const rated = (pl, k) => ratingsOn() && pl?.team === home && (k === 'sta' ? (lockedPl() ? pl === lockedPl() : true) : isHuman(pl));
+const rb = (pl, k) => (rated(pl, k) ? lvl(k) - 1 : 0); // levels above 1
+const youTouch = (pl) => !!pl && pl.team === home && !demo && (lockedPl() ? pl === lockedPl() : true); // (a touch that will be yours)
+const setOk = (name) => (SET_LEVEL[name] ?? 1) <= lvl('set');
+let xpSaveT = 0;
+function xpAdd(k, n) {
+  if (!n || demo || TUT.on && TUT.mode !== 'practice') return;
+  if (TUT.on) { n *= 0.5; if (n < 1 && Math.random() > n) return; n = Math.max(1, Math.round(n)); } // practice: half
+  XP[k] = Math.min(99999, (XP[k] | 0) + n);
+  clearTimeout(xpSaveT); xpSaveT = setTimeout(() => { store.set('rallypoint-xp', XP); if (ACCT?.signedIn) acctSave({ practice: practicePayload() }); }, 1500);
+}
+function xpTouch(a, q) { // from resolveContact, your touches only
+  if (NET.on || q === 'poor' || q === 'shank') return;
+  const n = q === 'perfect' ? 2 : 1;
+  if (a.type === 'spike' || a.type === 'tip') xpAdd('atk', n);
+  else if (a.type === 'set' || a.type === 'bumpset') xpAdd('set', n);
+  else if (a.type === 'pass' || a.type === 'free') xpAdd('def', n + ((a.inSpeed || 0) > 12 ? 1 : 0));
+}
+const practicePayload = () => Object.assign({}, PRACTICE, Object.fromEntries(RATINGS.map(([k]) => [`xp:${k}`, XP[k] | 0])));
+let xpAtStart = null; // the levels as the match began, for the end screen's "Attack ↑ 4"
+function levelsNow() { return Object.fromEntries(RATINGS.map(([k]) => [k, lvl(k)])); }
+function xpOnline() { // online: from your numbers at the end (yours in 2 v 2, your side's in 1 v 1)
+  const mine = [...plStats].filter(([k]) => { const [t, i] = k.split(':').map(Number); return t === 0 && (NET.seat == null || i === home.roster.indexOf(home.roster[NET.seat])); }).map(([, o]) => o);
+  const sum = (f) => mine.reduce((a, o) => a + (o[f] | 0), 0), go = (k, n) => { if (n) XP[k] = Math.min(99999, (XP[k] | 0) + n); };
+  go('atk', sum('kills') * 3); go('srv', sum('aces') * 3); go('blk', sum('blocks') * 3); go('def', sum('perfects')); go('set', Math.ceil(sum('perfects') / 2)); go('sta', 3);
+  store.set('rallypoint-xp', XP); if (ACCT?.signedIn) acctSave({ practice: practicePayload() });
+}
+function showEndLevels() {
+  const box = $('#endLevels'), was = xpAtStart, now_ = levelsNow(); xpAtStart = null;
+  const ups = was ? RATINGS.filter(([k]) => now_[k] > was[k]) : [];
+  box.hidden = !ups.length; if (!ups.length) return;
+  const newSets = Object.keys(SET_LEVEL).filter((n) => SET_LEVEL[n] > (was.set) && SET_LEVEL[n] <= now_.set).sort((a, b) => SET_LEVEL[a] - SET_LEVEL[b]);
+  $('#endLevelsList').replaceChildren(...ups.map(([k, name, ic]) => Object.assign(document.createElement('li'), { textContent: `${ic} ${name} ↑ ${now_[k]}` })),
+    ...(newSets.length ? [Object.assign(document.createElement('li'), { textContent: `New sets: ${newSets.join(', ')}` })] : []));
+}
+function renderRatings() { // Locker room → You
+  const box = $('#lkRatings'); if (!box) return; box.replaceChildren();
+  for (const [k, name, ic] of RATINGS) {
+    const l = lvl(k), x = XP[k] | 0, lo = XP_AT[l - 1], hi = XP_AT[l] ?? null, row = document.createElement('div'); row.className = 'rt-row';
+    const lab = Object.assign(document.createElement('span'), { className: 'rt-name', textContent: `${ic} ${name}` });
+    const bar = document.createElement('i'); bar.className = 'rt-bar'; const fill = document.createElement('b'); fill.style.width = `${hi == null ? 100 : Math.round(((x - lo) / (hi - lo)) * 100)}%`; bar.append(fill);
+    const lv = Object.assign(document.createElement('span'), { className: 'rt-lvl', textContent: l >= 10 ? 'MAX' : `Lv ${l}` });
+    row.title = hi == null ? `${name}: top level` : `${name}: ${x - lo} of ${hi - lo} to level ${l + 1}`;
+    row.append(lab, bar, lv); box.append(row);
+  }
+  const next = Object.entries(SET_LEVEL).filter(([, v]) => v > lvl('set')).sort((a, b) => a[1] - b[1])[0];
+  const unl = Object.keys(SET_LEVEL).filter((n) => setOk(n)).sort((a, b) => SET_LEVEL[a] - SET_LEVEL[b]);
+  box.append(Object.assign(document.createElement('p'), { className: 'net-status', textContent: `Sets you can call: ${unl.join(', ')}.` + (next ? ` Next: ${next[0]} at Set level ${next[1]}.` : '') }));
+}
+const fatSlow = (pl) => 1 + Math.min(FATIGUE.maxSlow, FATIGUE.slow * fatOver(pl)) + STAM.slow * tired(pl) - RATE_FX.atkT * rb(pl, 'atk'); // (tired legs swing softer too; Attack level hits harder)
 function quality(team, a) {
   if (TUT.on && lesson() !== 'point') return team === home ? 'perfect' : 'good'; // lessons: clean touches around the one you're learning
   const sk = team.idx === 1 && !demo ? diff().skill : 0.74;
   let r = Math.random() + STAM.q * tired(a.player);
+  r -= a.type === 'spike' || a.type === 'tip' ? RATE_FX.atk * rb(a.player, 'atk') : a.type === 'set' || a.type === 'bumpset' ? RATE_FX.set * rb(a.player, 'set')
+    : a.type === 'pass' || a.type === 'free' ? RATE_FX.def * rb(a.player, 'def') : 0; // RATINGS: a cleaner touch, level by level
   if (a.type === 'spike') { r += FATIGUE.perSpike * fatOver(a.player); if (team.passer === a.player && !BEACH) r += FATIGUE.passHit; }
   if (a.type === 'pass' && a.player.libero) r -= 0.12; // the specialist passer
   if (a.type === 'pass') {
@@ -7798,6 +7888,7 @@ function resolveContact(team, a, q) {
   touchNo++;
   if (human && q !== 'perfect' && q !== 'good') noteMiss(a.type === 'spike' && a.late ? 'Swung late · let go a moment sooner' : a.type === 'spike' && a.early ? 'Swung early · let go a moment later' : timingWhy(a));
   if (TUT.on) tutTouch(team, a, q, human);
+  if (human && team === home) xpTouch(a, q); // RATINGS
   if (human) {
     const call = (a.type === 'set' || a.type === 'bumpset') && team.lastSet ? ` · ${team.lastSet}`
       : a.type === 'spike' && SHOT_NAME[ball.shot] ? ` · ${SHOT_NAME[ball.shot]}` : '';
@@ -7917,7 +8008,7 @@ function processActive(team) {
 function startJump(pl, kind) {
   if (pl.jumpT0 >= 0) return;
   pl.jumpT0 = now;
-  pl.jumpK = 1 - (1 - STAM.jumpK) * tired(pl); stamUse(pl, STAM.jump[kind] ?? STAM.jump.block); // tired legs jump lower
+  pl.jumpK = (1 - (1 - STAM.jumpK) * tired(pl)) * (kind === 'block' ? 1 + RATE_FX.blk * rb(pl, 'blk') : 1); stamUse(pl, STAM.jump[kind] ?? STAM.jump.block); // tired legs jump lower; Block level higher
   const wasSlide = pl.appr?.slide, drift = pl.appr?.drift;
   pl.appr = null;
   if (kind === 'spike') pl.vel.multiplyScalar(0.25); // the plant converts run-up speed into height
@@ -8236,7 +8327,8 @@ function performServe(p, aimX, type = 'standing', from = null) {
   const team = teams[servingTeam], s = team.side;
   const d = (14 * p - 3.2) * CZ();
   const cfg = SERVES[type];
-  const perfect = p >= cfg.sweet[0] && p <= cfg.sweet[1];
+  const sb = youServe() && ratingsOn() ? lvl('srv') - 1 : 0, sw = RATE_FX.srv * sb; // RATINGS: Serve widens the sweet spot
+  const perfect = p >= cfg.sweet[0] - sw && p <= cfg.sweet[1] + sw;
   from = from || new V3(server.pos.x, 2.75, server.pos.z - s * 0.25);
   const to = new V3(aimX * CX(), BALL_R, -s * d);
   let v;
@@ -8247,7 +8339,7 @@ function performServe(p, aimX, type = 'standing', from = null) {
     const dir = new V3(to.x - from.x, 0, to.z - from.z).normalize(), lat = new V3(-dir.z, 0, dir.x);
     spinAcc = new V3(0, -(perfect ? 4.2 : 3.2), 0).addScaledVector(lat, curve * 3.6); // lat is the server's right
     lastServeCurve = curve;
-    let T = perfect ? 0.97 : 1.06;
+    let T = (perfect ? 0.97 : 1.06) * (1 - RATE_FX.srvT * sb); // (and a harder jump serve)
     v = launchSpin(from, to, T, spinAcc);
     if (p >= cfg.zone[0] && p <= cfg.zone[1]) for (let i = 0; i < 10 && !clearsNetSpin(from, v, spinAcc); i++) { T += 0.05; v = launchSpin(from, to, T, spinAcc); }
   } else if (type === 'sky') {
@@ -8535,6 +8627,12 @@ function endRally(winner, reason) {
   if (reason === 'ace') stats[winner].aces++;
   if (reason === 'kill' || reason === 'tooled' || reason === 'tip') stats[winner].kills++;
   if (reason === 'stuff') stats[winner].blocks++;
+  if (!NET.on && !demo) { // RATINGS: kills, aces and stuff blocks by your player(s); serves in; long rallies
+    const mineA = lastActor && lastActor.team === home && (lockedPl() ? lastActor === lockedPl() : true);
+    if (mineA && winner === 0) xpAdd(reason === 'ace' ? 'srv' : reason === 'stuff' ? 'blk' : 'atk', ['ace', 'stuff', 'kill', 'tooled', 'tip'].includes(reason) ? 3 : 0);
+    if (youServe() && !(winner === 1 && lastActor === server) && reason !== 'ace') xpAdd('srv', 1);
+    if (highlight.crossings >= 6) xpAdd('sta', 2);
+  }
   if (lastActor && lastActor.team.idx === winner) { const ps = plStat(lastActor); if (reason === 'ace') ps.aces++; else if (['kill', 'tooled', 'tip'].includes(reason)) ps.kills++; else if (reason === 'stuff') ps.blocks++; }
   if (['out', 'net', 'antenna', 'down'].includes(reason)) stats[1 - winner].errors++;
   const me = lockedPl();
@@ -11117,7 +11215,7 @@ $('#unlockNext').addEventListener('click', () => { openLocker(); if (!LK.open) r
 function newMatch() {
   celebClear();
   audioInit(); voxPrefetch(); // (names nobody recorded: asked for now, ready for the intro or the next match)
-  demo = false; paused = false; lostFirst = false;
+  demo = false; paused = false; lostFirst = false; xpAtStart = levelsNow();
   if (!TUT.on) { const dd = new Date().toDateString(); if (PROG.lastDay !== dd) { PROG.lastDay = dd; PROG.days = (PROG.days | 0) + 1; store.set('rallypoint-prog', PROG); } } // days played (the Retro ball)
   $('#menu').hidden = true; $('#endMenu').hidden = true; $('#pauseMenu').hidden = true; $('#hud').hidden = false;
   resetStats();
@@ -11197,7 +11295,9 @@ function endMatch() {
     if (!NET.on) { const mv = pickMvp(won); if (mv && mv.pl.team.idx === 0) PROG.mvp = (PROG.mvp | 0) + 1; }
     store.set('rallypoint-prog', PROG);
   }
+  if (!demo && !TUT.on) { if (NET.on) xpOnline(); else xpAdd('sta', 3); }
   showEndUnlocks(demo || TUT.on ? [] : checkUnlocks());
+  showEndLevels();
   if (won) crowdCheer(1.4); else crowdVoice('aww', 0.9); cheer = won ? 1.2 : 0.4;
   hideSetCard();
   const mvp = !NET.on && !demo ? pickMvp(won) : null, mv = $('#endMvp');
@@ -11386,7 +11486,7 @@ function tutHit(msg) {
   if (practising()) {
     TUT.judged = true; TUT.reps++; TUT.good++; TUT.streak++;
     const k = pracKey(), nb = TUT.streak > (PRACTICE[k] || 0);
-    if (nb) { PRACTICE[k] = TUT.streak; store.set('rallypoint-practice', PRACTICE); acctSave({ practice: PRACTICE }); }
+    if (nb) { PRACTICE[k] = TUT.streak; store.set('rallypoint-practice', PRACTICE); acctSave({ practice: practicePayload() }); }
     feedback(msg, 'c-gold'); crowdReact('ooh', 0.5);
     tutCard(nb && TUT.streak > 1 ? `${TUT.streak} in a row · a new best!` : TUT.streak > 1 ? `${TUT.streak} in a row` : msg, true);
     TUT.cutAt = now + 1.1;
@@ -12429,7 +12529,7 @@ function openLocker() {
   if (!LK.scene) buildLockerScene();
   LK.draft = copyMe(ME || ME_DEFAULT); LK.pose = 0; LK.poseT = 0; ME_EDIT = LK.draft; fillFromAccount(LK.draft);
   LK.open = true; $('#menu').hidden = true; $('#lockerMenu').hidden = false;
-  LK.tab = 'you'; LK.court = BEACH ? 'beach' : 'indoor';
+  LK.tab = 'you'; LK.court = BEACH ? 'beach' : 'indoor'; renderRatings();
   if (LK.pl && LK.plKey === lkKey(LK.draft)) { LK.pl.mesh.g.parent || LK.scene.add(LK.pl.mesh.g); lkLook(); } // the same player as last time: kept
   else makeLockerPlayer();
   renderLocker(); buildLockerSliders(); renderLockerTabs(); dressMyLocker(); lkIdFields();
@@ -17012,7 +17112,9 @@ async function acctLoad() {
       if (v > (PRACTICE[k] || 0)) PRACTICE[k] = v; else if ((PRACTICE[k] || 0) > v) mine = true;
     }
     store.set('rallypoint-practice', PRACTICE);
-    if (mine) acctSave({ practice: PRACTICE });
+    for (const [k] of RATINGS) { const v = Number.isInteger(ap[`xp:${k}`]) ? Math.min(99999, Math.max(0, ap[`xp:${k}`])) : 0; if (v > (XP[k] | 0)) XP[k] = v; else if ((XP[k] | 0) > v) mine = true; } // RATINGS: the higher XP wins
+    store.set('rallypoint-xp', XP);
+    if (mine) acctSave({ practice: practicePayload() });
     if (!$('#learnMenu').hidden) renderLearn();
     // the tournament: the newer copy wins (saved with `at`); cups from both, the account's first
     const at = (t) => (t && Number.isFinite(t.at) ? t.at : 0), here = TOUR.t ? at(TOUR.t) : TOUR.endAt || 0, theirs = at(a.tour);
@@ -17522,6 +17624,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [18, '2026-12-07', 'Your player now levels up as you play: Attack, Serve, Set, Pass & dig, Block and Stamina, with advanced sets unlocking as your Set level grows (Locker room → You).'],
   [17, '2026-12-07', 'Players now get tired in long rallies: slower, lower jumps and hands on knees between points. Your energy shows at the bottom of the screen.'],
   [16, '2026-12-07', 'Online chat now works in the room before a match and on the end screen afterwards, so you can say hi and gg.'],
   [15, '2026-12-07', 'Fixed a faint dashed box that showed round jersey numbers up close.'],

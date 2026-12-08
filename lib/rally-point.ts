@@ -73,6 +73,8 @@ export function jerseyNumber(v: string | null | undefined): number | null {
 
 export const PRACTICE_SKILLS = ['pass', 'dig', 'set', 'spike', 'serve', 'block', 'tip', 'roll', 'curve', 'setHigh', 'setQuick', 'setBack', 'setPipe', 'line', 'cross', 'deep', 'cut', 'quick', 'quick31', 'quickA', 'float', 'jump'] as const
 export const PRACTICE_LEVELS = ['easy', 'normal', 'hard'] as const
+/** KABOOM ratings (Attack, Serve, Set, Pass & dig, Block, Stamina): their XP rides in `practice` as "xp:<key>". */
+export const RATING_KEYS = ['atk', 'srv', 'set', 'def', 'blk', 'sta'] as const
 /** Practice bests: { "pass:normal": 12, … } — known skill:level keys only, whole numbers 0–9999. */
 export function cleanPractice(v: unknown): Record<string, number> | null {
   if (!isObj(v)) return null
@@ -80,6 +82,10 @@ export function cleanPractice(v: unknown): Record<string, number> | null {
   for (const s of PRACTICE_SKILLS) for (const l of PRACTICE_LEVELS) {
     const x = v[`${s}:${l}`]
     if (typeof x === 'number' && Number.isFinite(x) && x > 0) out[`${s}:${l}`] = int(x, 0, 9999)
+  }
+  for (const r of RATING_KEYS) { // the game's ratings XP (KABOOM levels), kept beside the drill bests: the higher number wins
+    const x = v[`xp:${r}`]
+    if (typeof x === 'number' && Number.isFinite(x) && x > 0) out[`xp:${r}`] = int(x, 0, 99999)
   }
   return out
 }
