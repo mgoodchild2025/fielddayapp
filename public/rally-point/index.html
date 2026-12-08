@@ -2143,6 +2143,8 @@ function drawLed(tour = null) {
 drawLed();
 const ledMat = new THREE.MeshStandardMaterial({ map: ledTex, emissive: 0xffffff, emissiveMap: ledTex, emissiveIntensity: 1.1, roughness: 0.4 });
 const ledFar = new THREE.Mesh(new THREE.BoxGeometry(18, 0.9, 0.1), ledMat); ledFar.position.set(0, 0.45, -12.8); scene.add(ledFar);
+// and behind the near end (your end at the start): the media boards there too, low enough that the cameras behind it see over
+const ledNear = new THREE.Mesh(new THREE.BoxGeometry(18, 0.9, 0.1), ledMat); ledNear.position.set(0, 0.45, 12.8); ledNear.rotation.y = Math.PI; scene.add(ledNear);
 for (const sx of [-1, 1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.9, 20), ledMat); b.position.set(sx * 9.4, 0.45, -1); scene.add(b); }
 // ceiling truss with lights (they glow under bloom)
 const trussMat = new THREE.MeshStandardMaterial({ color: 0x20242e, roughness: 0.6, metalness: 0.5 });
@@ -6431,7 +6433,9 @@ function liveBallOffset() {
   const u = 1 - (tc - now) / PRE;
   return _lo.copy(off).multiplyScalar(u * u * (3 - 2 * u));
 }
+let lastTouchT = -9; // (the floor photographers' bursts and flashes)
 function recContact(pl, kind, at) {
+  if (state !== 'replay') lastTouchT = now;
   if (modelsReady && pl && pl.mesh.rig && state !== 'replay') {
     const want = contactCentre(pl, kind, at);
     if (want) { liveTouch = { t: now, off: want.sub(at) }; if (liveTouch.off.length() > 1.4) liveTouch.off.setLength(1.4); }
@@ -8629,6 +8633,7 @@ function buildBallBoxes() {
       for (let r = 0; r < rows; r++) { const out = start + r * 0.85; across(axis, sign, out - 0.25, out + 0.6, 0.35 + r * 0.42 + 0.45, 0, len); }
   } else {
     low('boards', -9, 0, -12.85, 9, 0.9, -12.75);                                                         // LED boards behind the far end
+    low('boards', -9, 0, 12.75, 9, 0.9, 12.85);                                                           // and the near end
     for (const sx of [-1, 1]) low('boards', sx * 9.35, 0, -11, sx * 9.45, 0.9, 9);                       // and down both sides
     for (const sz of [-1, 1]) low('bench', BENCH_X - 0.24, 0, sz * 4.15 - 2.3, BENCH_X + 0.25, 0.9, sz * 4.15 + 2.3); // team benches
     low('table', SCORER_X - 0.32, 0, -1.3, SCORER_X + 0.31, 0.75, 1.3);                                  // scorer's table
@@ -9350,7 +9355,7 @@ let inFan = null, inStarters = [], inSpotI = -1;
 // court while the doors open, set off together as the drone comes through the doors, and each jogs from the mouth to
 // their own spot for the first serve (where startServe put them), easing in and turning to face the net.
 const IN_HOME_AT = 4.8; // the home team's call: a breath after the welcome (which ends ~3.6 s), as they run out
-const RUN_OUT = { t0: 3.6, v: 4.3, first: 15.6, gap: 1.3, lane: 0.42, mouth: 9.4 };
+const RUN_OUT = { t0: 3.6, v: 4.3, first: 15.6, gap: 1.3, lane: 0.42, mouth: 9.4, via: [[9.75, 12.6], [8.3, 11.3]] }; // (via: round the near LED board's end)
 const AWAY_OUT = { t0: 13.1, v: 4.6, first: 11.1, gap: 1.15, via: [[10.0, -15.2], [9.75, -12.6], [8.3, -11.3]] };
 function startIndoorIntro() {
   startServe(); // everyone in place, the server on the end line with the ball...
@@ -9371,7 +9376,7 @@ function startIndoorIntro() {
   const order = [...home.players].sort((a, b) => (a === server) - (b === server) || Math.abs(a.pos.z) - Math.abs(b.pos.z));
   order.forEach((pl, i) => {
     const start = new V3(RUN_OUT.first + i * RUN_OUT.gap, 0, TUNNEL.z + (i % 2 ? RUN_OUT.lane : -RUN_OUT.lane));
-    runOutSet(pl, [start, new V3(RUN_OUT.mouth, 0, TUNNEL.z), pl.pos.clone()], introT0 + RUN_OUT.t0, RUN_OUT.v); pl.pos.copy(start); pl.vel.set(0, 0, 0); pl.yaw = -Math.PI / 2; setAnim(pl, 'idle');
+    runOutSet(pl, [start, new V3(RUN_OUT.mouth, 0, TUNNEL.z), ...RUN_OUT.via.map(([x, z]) => new V3(x, 0, z)), pl.pos.clone()], introT0 + RUN_OUT.t0, RUN_OUT.v); pl.pos.copy(start); pl.vel.set(0, 0, 0); pl.yaw = -Math.PI / 2; setAnim(pl, 'idle');
   });
   // the visitors (AWAY_OUT) wait in the far TEAM ENTRANCE on the bench side and run out to boos as the PA calls them,
   // round the end of the LED boards at the corner and on to their spots
@@ -9419,9 +9424,18 @@ function inParam(k) { // time → the curve's parameter, segment by segment, so 
   return 1;
 }
 // where the serve shot (serveNear in updateCamera) will put the camera, so the drone ends exactly there
+// the serve camera behind the server stays in front of the seats. A jump server starts 3.3 m behind the line, so the
+// camera behind them was 16–17.5 m out: fine at the near end (that stand starts at 18.5), but at the far end, where
+// your team serves after switching ends, it sat in the front rows of the end stand (14 m), or on the sand behind the
+// fence among the people standing there (13.75 m) and the bleachers. Pulled in, it rises a little to keep the framing.
+const SERVE_CAM_MAX = { near: 17.5, far: 13.4, beachFar: 12.9 };
+const serveCamLim = (S) => (S > 0 ? SERVE_CAM_MAX.near : BEACH ? SERVE_CAM_MAX.beachFar : SERVE_CAM_MAX.far);
+const serveCamZ = (z, S) => S * Math.min(z * S, serveCamLim(S));
+const serveCamLift = (z, S) => 0.45 * Math.max(0, z * S - serveCamLim(S));
 function serveShotPose() {
   const k = clamp((camera.aspect - 0.55) / (1.35 - 0.55), 0, 1), sp = server.pos, S = server.team.side;
-  return { tp: new V3(sp.x + S * lerp(0.6, 1.0, k), lerp(3.0, 1.95, k), sp.z + S * lerp(5.2, 3.7, k)), tl: new V3(sp.x * 0.35, lerp(0.6, 1.55, k), sp.z - S * lerp(8, 9.5, k)), fov: lerp(62, 44, k) };
+  const cz = sp.z + S * lerp(5.2, 3.7, k);
+  return { tp: new V3(sp.x + S * lerp(0.6, 1.0, k), lerp(3.0, 1.95, k) + serveCamLift(cz, S), serveCamZ(cz, S)), tl: new V3(sp.x * 0.35, lerp(0.6, 1.55, k), sp.z - S * lerp(8, 9.5, k)), fov: lerp(62, 44, k) };
 }
 function standTop(x, z) { // the top of the seating under a point (so the spiral never dips into the stands)
   const ax = Math.abs(x); let t = 0;
@@ -13816,7 +13830,8 @@ function updateCamera(dt) {
   if (shot === 'serveNear') {
     // over the server's shoulder: the approach and the toss up close, the court ahead
     const sp = server.mesh.g.position;
-    tp = new V3(sp.x + S * lerp(0.6, 1.0, k), lerp(3.0, 1.95, k) + server.jumpY * 0.4, sp.z + S * lerp(5.2, 3.7, k));
+    const cz = sp.z + S * lerp(5.2, 3.7, k);
+    tp = new V3(sp.x + S * lerp(0.6, 1.0, k), lerp(3.0, 1.95, k) + server.jumpY * 0.4 + serveCamLift(cz, S), serveCamZ(cz, S));
     tl = new V3(sp.x * 0.35, lerp(0.6, 1.55, k) + server.jumpY * 0.5, sp.z - S * lerp(8, 9.5, k));
     fov = lerp(62, 44, k); rate = 5;
   } else if (shot === 'serveFar') {
@@ -14772,7 +14787,16 @@ const _v3a = new V3(), _alQ = new THREE.Quaternion(), _alS = new V3(), _alM = ne
 // camera from the shoulders (the body follows when it's too far round), switching every couple of seconds. They fire a
 // burst (a little kick of the camera) at a contact, and between points some lower the camera to check the back screen.
 // Reads the meshes, so replays move them too.
+const PHOTO_FLASH = [];
+function photoFlash(u) {
+  if (!u.cam) return;
+  let f = PHOTO_FLASH.find((q) => !q.sp.visible);
+  if (!f) { if (PHOTO_FLASH.length >= 6) return; const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: 0xffffff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false, fog: false })); sp.visible = false; scene.add(sp); f = { sp, until: 0 }; PHOTO_FLASH.push(f); }
+  u.cam.getWorldPosition(f.sp.position); f.sp.position.y += 0.1;
+  f.sp.scale.setScalar(0.7 + Math.random() * 0.3); f.sp.material.opacity = 1; f.sp.visible = true; f.until = now + 0.06;
+}
 function photogTick(dt) {
+  for (const f of PHOTO_FLASH) if (f.sp.visible && (now > f.until || now < f.until - 1)) f.sp.visible = false;
   if (!PHOTOGS.length || !PHOTOGS[0].visible) return;
   const live = state === 'rally' || state === 'serve' || state === 'replay', act = teams.map((t) => t.active).find((a) => a && !a.done);
   const actors = [...teams[0].players, ...teams[1].players];
@@ -14798,8 +14822,9 @@ function photogTick(dt) {
     const e = Math.min(1, dt * PHOTO_AIM.speed);
     u.ay += (wantY - u.ay) * e; u.ax += (wantX - u.ax) * e;
     // a burst at each contact: the camera kicks a little, a few frames a second
-    const lastC = rec.contacts.length ? rec.contacts[rec.contacts.length - 1].t : -9;
-    if (live && now - lastC < 0.05 && !u.chimp && Math.random() < 0.6) u.burst = now;
+    if (live && now - lastTouchT < 0.05 && now >= lastTouchT && !u.chimp && now - u.burst > 0.8 && Math.random() < 0.45) { u.burst = now; u.pops = Math.random() < 0.5 ? [0, 0.32] : [0]; }
+    // the flash on top of the camera goes with the shot (PHOTO_FLASH): one pop, sometimes a second as it recycles
+    if (u.pops && u.pops.length && now - u.burst >= u.pops[0]) { u.pops.shift(); photoFlash(u); }
     const b = now - u.burst < 0.7 ? 0.012 * Math.max(0, Math.sin((now - u.burst) * 55)) : 0;
     aim.rotation.set(u.ax - b, u.ay, 0, 'YXZ');
     if (u.cam) u.cam.rotation.x = u.chimp ? 0.6 : 0; // the back screen turned up to look at
@@ -17993,6 +18018,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [29, '2026-12-08', 'The courtside photographers\' flashes go off as they shoot, your end of the court has its own LED media boards, and after the teams switch ends the serve camera no longer ends up behind the fans at the far end.'],
   [28, '2026-12-08', 'The photographers on the floor follow the play now: they turn to the hitter, the server or whoever has caught their eye, fire off bursts at each touch, and check their shots between points.'],
   [27, '2026-12-08', 'Spectacular saves get their own slow-motion replay: dive over the bench, the boards or the scorer\'s table for a ball (or lay out for a hard spike) and the replay shows it, even if the rally went on. The subs on the bench now scramble out of the way too.'],
   [26, '2026-12-07', 'Setter dumps catch defences out more often, the crowd gasps when one goes over and roars when it wins the point, and a bounced spike now carries further forward after it hits the floor.'],
