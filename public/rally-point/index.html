@@ -1103,6 +1103,8 @@ let BEACH = false; // settings.court === 'beach', applied between rallies by app
 let INDOOR_ONLY = [], COURT_EDGE = [], beachVenue = null, indoorEnv = null, beachEnv = null; // filled once the arena is built
 // the beach's sea breeze: a clock in seconds for the palm sway (SWAY_GLSL) and the way it blows (off the sea, far end)
 const WIND = { value: 0 }, WIND_DIR = { value: new THREE.Vector3(0.35, 0, 1).normalize() };
+const HL = /* highlights on the big screen: see hlCapture */ { W: 320, H: 180, fps: 8, keep: 6, maxF: 140, max: 3, clipMax: 4.6, min: 12, clips: [], cur: null, next: null, show: null };
+let FAN_LOOK = null; // a point the crowd looks at instead of the ball
 let BEACH_SEATS = [[], []], BM = null, NAME_SIGNS = [], BEACH_TAPE_MAT = null, CLOUDS = [], BIG_SCREEN = null, WHEEL = null, SKY_LIFE = null, FIREWORKS = null, DUSK = false, NIGHT = false, DUSK_SET = null, SAND_MAT = null; // the beach's time of day (settings.tod): DUSK = the lights are on (sunset or night) // the chairs players sit in between sets; the ball's mark in the sand
 const DJ_SPOT = { x: 4.2, z: -12.35 }; // where the beach DJ stands, behind the far end line
 // aSway = (how much of the tree's lean this vertex takes, how far along a frond it is, the tree's phase, the frond's)
@@ -1724,12 +1726,12 @@ function updateCrowd(t, cheer) {
     dummy.scale.setScalar(s.scale); dummy.updateMatrix();
     crowdBody.setMatrixAt(k, dummy.matrix); crowdLegs.setMatrixAt(k, dummy.matrix); crowdShoes.setMatrixAt(k, dummy.matrix); crowdNeck.setMatrixAt(k, dummy.matrix);
     // heads follow the ball (each fan a touch late), turning about the neck
-    const bx2 = ballMesh.position.x - s.p.x, bz2 = ballMesh.position.z - s.p.z;
+    const LK_ = FAN_LOOK || ballMesh.position, bx2 = LK_.x - s.p.x, bz2 = LK_.z - s.p.z; // (FAN_LOOK: the big screen's highlights)
     const want = Math.atan2(bx2, bz2) - (s.yaw + Math.sin(t * 0.4 + s.ph) * 0.12);
     const hy = clamp(Math.atan2(Math.sin(want), Math.cos(want)) * s.look, -1.1, 1.1) + Math.sin(t * 0.7 + s.ph * 3) * 0.06;
     // a sip or a handful: how far into it (0..1..0), on the fan's own clock
     const sn = s.prop === 'beer' ? snackAmt(t, s.snackPh, 22, 1.7) : s.prop === 'popcorn' ? snackAmt(t, s.snackPh, 7, 1.1) : 0;
-    const hp = clamp(-Math.atan2(ballMesh.position.y - (s.p.y + 1.4), Math.hypot(bx2, bz2)) * 0.6, -0.5, 0.35) * (1 - sn) - (s.prop === 'beer' ? 0.45 * sn : 0.1 * sn);
+    const hp = clamp(-Math.atan2(LK_.y - (s.p.y + 1.4), Math.hypot(bx2, bz2)) * 0.6, -0.5, 0.35) * (1 - sn) - (s.prop === 'beer' ? 0.45 * sn : 0.1 * sn);
     _arm.position.set(0, 1.25, 0); _arm.rotation.set(hp, hy, 0, 'YXZ'); _arm.scale.setScalar(1); _arm.updateMatrix();
     _m4.multiplyMatrices(dummy.matrix, _arm.matrix).multiply(_unNeck);
     crowdHeads.setMatrixAt(k, _m4);
@@ -1995,7 +1997,7 @@ function bcTick(t, cheer) {
   if (state === 'serve' && t > BC.shoutAt) { BC.shoutAt = t + 9 + Math.random() * 14; if (Math.random() < 0.45) fanSay(Math.random() < 0.5 ? 'go' : 'come', 0.75); }
   const wv = t - BC.waveT0, waving = wv > 0 && wv < 9;
   const W = BC.win && t - BC.win.t < 2.8 ? BC.win : null, wk = W ? (t - W.t) / 2.8 : 1;
-  const bx = ballMesh.position.x, by = ballMesh.position.y, bz = ballMesh.position.z;
+  const LK_ = FAN_LOOK || ballMesh.position, bx = LK_.x, by = LK_.y, bz = LK_.z; // (FAN_LOOK: the big screen's highlights)
   const inBreak = state === 'break';
   if (inBreak && !BC.inBreak) BC.breakT0 = now; BC.inBreak = inBreak;
   for (const s of BC.fans) {
@@ -9160,6 +9162,7 @@ function startBreak(kind = 'set') {
   if (kind === 'set') setEnds(true); // the set is over: they come back out at the other end
   if (!TUT.on) refWhistle(kind === 'set' ? 0.2 : 0.1, kind === 'set', kind === 'set' ? 'r1' : 'r2'); // a timeout's tweet from the second referee; the set's long blast
   if (!BEACH && !TUT.on) { if (kind === 'set') cubeCamStart(); else if (kind === 'timeout') teeStart(); }
+  if (kind === 'set') hlBreak(setNo - 1); // on the sand: the set's best play on the big screen
   for (const t of teams) { t.active = null; t.blockPlan = null; t.huddle = null; t.formation = serveFormation(t); const huddle = kind === 'timeout' && !BEACH ? huddleSpots(t) : null; t.players.forEach((pl, j) => { pl.rest = huddle ? huddle[j] : BEACH_SEATS[t.idx][j]; pl.decoy = null; if (pl.jumpT0 < 0 && pl.anim.type !== 'dive') setAnim(pl, 'idle'); }); }
   if (kind === 'tto') { callout('Technical timeout', 'c-gold', `${home.score}–${away.score} · tap to skip`); djSay('Technical timeout! Grab some water.', true, ['tto']); }
   else if (kind === 'timeout') { callout(`Timeout · ${teamName(teams[timeoutTeam])}`, timeoutTeam === 0 ? 'c-home' : 'c-away', `${home.score}–${away.score} · tap to skip`); paSay(`Timeout, ${teamCall(teams[timeoutTeam])}.`, true, ['timeout', voxTeam('pa', teams[timeoutTeam])]); booth('timeout', 1.6); }
@@ -9175,6 +9178,7 @@ function callTimeout() {
 }
 $('#toBtn').addEventListener('click', (e) => { e.currentTarget.blur(); callTimeout(); });
 function endBreak(skip) {
+  hlStop();
   for (const t of teams) for (const pl of t.players) { if (pl.anim.type === 'sit' || pl.anim.type === 'tout') setAnim(pl, 'idle'); if (pl.bottle) pl.bottle.visible = false; if (pl.towel) pl.towel.visible = false; pl.rest = null; }
   placeTeams(!!skip || teams.some((t) => t.players.some((pl) => pl.pos.z * t.side < 0.2))); // anyone still walking round is put on their end
   startServe();
@@ -10723,6 +10727,7 @@ function stick() {
 function actionDown() {
   audioInit(); actionHeld = true;
   if (state === 'replay') { endReplay(); return; }
+  if (state === 'over' && hlBusy() && !paused) { hlStop(true); return; } // skip the highlights
   if (demo || paused) return;
   if (state === 'break') { endBreak(true); return; } // skip the rest
   if (state === 'intro') { if (BEACH) endIntro(); else endIndoorIntro(); return; }     // skip the introductions
@@ -11528,7 +11533,7 @@ $('#clipsBtn').addEventListener('click', openClips);
 $('#clipsBack').addEventListener('click', () => { for (const u of REELS.urls) URL.revokeObjectURL(u); REELS.urls = []; $('#clipsList').replaceChildren(); $('#clipsMenu').hidden = true; $('#menu').hidden = false; $('#clipsBtn').focus({ preventScroll: true }); });
 if (REELS.can) { $('#clipsBtn').hidden = false; }
 function showMenu() {
-  celebClear(); hideSetCard(); mvpShot = null; raiseFinish(); tourLeave(); $('#tourMenu').hidden = true; $('#seasonMenu').hidden = true; syncTourSum(); syncSeasonSum(); hangChampionBanners(bannerList());
+  celebClear(); hideSetCard(); mvpShot = null; hlStop(); raiseFinish(); tourLeave(); $('#tourMenu').hidden = true; $('#seasonMenu').hidden = true; syncTourSum(); syncSeasonSum(); hangChampionBanners(bannerList());
   tutExit(); $('#tutOffer').hidden = true; $('#learnMenu').hidden = true; $('#drillHow').hidden = true;
   if (REELS.mv) mvStop(true);
   if (replay) { replay = null; $('#replayBadge').hidden = true; $('#clipSave').hidden = true; if (REELS.rec) clipStop(REELS.rec, true); bokeh.enabled = false; gradePass.uniforms.uBars.value = 0; }
@@ -11584,7 +11589,7 @@ function newMatch() {
   if (!TUT.on) { const dd = new Date().toDateString(); if (PROG.lastDay !== dd) { PROG.lastDay = dd; PROG.days = (PROG.days | 0) + 1; store.set('rallypoint-prog', PROG); } } // days played (the Retro ball)
   $('#menu').hidden = true; $('#endMenu').hidden = true; $('#pauseMenu').hidden = true; $('#hud').hidden = false;
   resetStats();
-  reel.length = 0; rec.frames.length = 0; rec.contacts.length = 0; pendingClip = null;
+  reel.length = 0; rec.frames.length = 0; rec.contacts.length = 0; pendingClip = null; hlStop(); HL.clips = []; HL.cur = null;
   for (const t of teams) { t.score = 0; t.sets = 0; t.spot = [0, 1, 2, 3, 4, 5]; }
   setNo = 1; firstServer = 0; servingTeam = 0;
   for (const k in tipSeen) if (settings.diff === 'easy') tipSeen[k] = Math.min(tipSeen[k], 1);
@@ -11668,9 +11673,10 @@ function endMatch() {
   const mvp = !NET.on && !demo ? pickMvp(won) : null, mv = $('#endMvp');
   mv.hidden = !mvp; mvpShot = null;
   const hold = () => (mvp ? MVP.show : 0) + (fin ? CELEB.len : 0); // (after celebStart, which sets CELEB.len)
+  const hl = hlFinalPlan(), queueHl = () => { if (hl) HL.next = { ...hl, at: now + hold() + 0.3 }; }; // then the top plays on the big screen (HL), which shows the end screen when it's done
   if (fin && !mvp) { // a final: the champions' celebration (CELEB) before the end screen
-    celebStart(won ? home : away, 0.3); $('#endMenu').hidden = true; $('#hud').hidden = false;
-    setTimeout(() => { if (state === 'over' && CELEB.on) { $('#hud').hidden = true; $('#endMenu').hidden = false; $('#againBtn').focus({ preventScroll: true }); } }, hold() * 1000);
+    celebStart(won ? home : away, 0.3); $('#endMenu').hidden = true; $('#hud').hidden = false; queueHl();
+    setTimeout(() => { if (state === 'over' && CELEB.on && !hlBusy()) { $('#hud').hidden = true; $('#endMenu').hidden = false; $('#againBtn').focus({ preventScroll: true }); } }, hold() * 1000);
     return;
   }
   if (mvp) {
@@ -11681,9 +11687,11 @@ function endMatch() {
     paSay(`Your most valuable player: ${paWho(pl)}!`, true, ['mvp', ...voxWho('pa', pl)]);
     $('#endMenu').hidden = true; $('#hud').hidden = false;
     if (fin) celebStart(won ? home : away, MVP.show);
-    const shot = mvpShot; setTimeout(() => { if (state === 'over' && mvpShot === shot) { $('#hud').hidden = true; $('#endMenu').hidden = false; $('#againBtn').focus({ preventScroll: true }); } }, hold() * 1000);
+    queueHl();
+    const shot = mvpShot; setTimeout(() => { if (state === 'over' && mvpShot === shot && !hlBusy()) { $('#hud').hidden = true; $('#endMenu').hidden = false; $('#againBtn').focus({ preventScroll: true }); } }, hold() * 1000);
     return;
   }
+  if (hl) { queueHl(); $('#endMenu').hidden = true; $('#hud').hidden = false; return; }
   $('#againBtn').focus({ preventScroll: true });
 }
 function pause(on) {
@@ -13705,7 +13713,7 @@ function arenaStep(i, t, s16) {
 const VOX = {}, VOX_MAP = {};
 // bump with every re-rendered sprite (and in rally-point-sw.js): a sprite's map and its audio must never come from two
 // different renders, and the sounds are cached for a day
-const VOX_VER = '10';
+const VOX_VER = '11';
 const VOX_GAP = { dj: 0.15 }; // the breath between a line's pieces ("Today, it's" · team · "against" · team)
 const DJ_PA_GAIN = 0.57; // the loudspeaker chain's level, matched to the dry DJ
 let VOX_SLAP = null, DJ_PA = null, voxBusy = 0, voxGen = 0, voxSrcs = [];
@@ -13978,6 +13986,7 @@ function updateCamera(dt) {
   else if (state === 'dead' && bounceWatch() && now - deadT0 < BOUNCE_WATCH && !reduceMotion) shot = 'sky'; // ride the bounce up and back down
   else if (state === 'dead' && reactActor && now - deadT0 > 0.25 && now - deadT0 < 1.9 && !reduceMotion) shot = 'reaction';
   else if (state === 'rally' && now - skyBall < 6 && ball.pos.y > (director.shot === 'sky' ? 3.6 : 5)) shot = 'sky';
+  else if ((state === 'over' || state === 'break') && HL.show && !NET.on) shot = 'screen'; // the highlights on the big screen
   else if (state === 'over' && CELEB.on && now >= CELEB.t0 && !NET.on) shot = 'trophy'; // the champions with the cup
   else if (state === 'over' && mvpShot && now - mvpShot.t0 < MVP.show + 0.5 && !NET.on) shot = 'mvp'; // the MVP close-up
   else if ((state === 'break' || state === 'over') && FIREWORKS && FIREWORKS.watch() && !NET.on) shot = 'fireworks';
@@ -14043,6 +14052,7 @@ function updateCamera(dt) {
     } else { const c = introCam(introList[introPhase], clamp((now - introT0 - introFly() - introPhase * INTRO_EACH) / INTRO_EACH, 0, 1)); tp = c.tp; tl = c.tl; fov = c.fov; }
     rate = 12;
   } else if (shot === 'trophy') { const c = celebCam(); tp = c.tp; tl = c.tl; fov = c.fov; rate = 5;
+  } else if (shot === 'screen') { const c = hlCam(k); tp = c.tp; tl = c.tl; fov = c.fov; rate = 6;
   } else if (shot === 'mvp') { const c = introCam(mvpShot.pl, clamp((now - mvpShot.t0) / MVP.show, 0, 1)); tp = c.tp; tl = c.tl; fov = c.fov; rate = 8;
   } else if (shot === 'fireworks') { // a set or the match won at night: low on the court, looking past the stands at the show over the pier
     tp = new V3(-5, 2.2, 9); tl = FIREWORKS.at; fov = lerp(64, 48, k); rate = 1.2;
@@ -14062,7 +14072,7 @@ function updateCamera(dt) {
     tl = new V3(fx * 0.8, lerp(0.9, 1.3, k), S * lz);
     tp = new V3(fx * 0.7, lerp(4.2, 3.0, k), S * clamp(lz + d, CLOSE_NEAR, BEACH ? 14 : 12.4)); fov = lerp(72, 58, k); rate = 3.0;
   } else { tp = mainPos; tl = mainLook; fov = baseFov - (F.z < -3 ? 4 : 0); rate = director.shot === 'serveNear' || director.shot === 'serveFar' ? 2.2 : 3; }
-  const cut = shot !== director.shot && (shot === 'serveNear' || shot === 'reaction' || shot === 'break' || shot === 'fireworks' || shot === 'challenge' || shot === 'mvp' || shot === 'trophy' || shot === 'cubecam' || shot.startsWith('intro') || director.shot === 'reaction');
+  const cut = shot !== director.shot && (shot === 'serveNear' || shot === 'reaction' || shot === 'break' || shot === 'fireworks' || shot === 'challenge' || shot === 'mvp' || shot === 'trophy' || shot === 'cubecam' || shot === 'screen' || shot.startsWith('intro') || director.shot === 'reaction');
   director.shot = shot;
   if (cut) { camPos.copy(tp); camLook.copy(tl); director.fov = fov; }
   else { const s = 1 - Math.exp(-rate * dt); camPos.lerp(tp, s); camLook.lerp(tl, s); director.fov += (fov - director.fov) * s; }
@@ -14245,6 +14255,146 @@ function cubeCamStep() {
   CUBECAM.k = now - CUBECAM.t0;
   if (state !== 'break' || BEACH || TUT.on || CUBECAM.k > CUBECAM.len) { cubeCamStop(); return; }
   if (!CUBECAM.cheered && CUBECAM.k > (CUBECAM.kind === 'kiss' ? 4.0 : 2.4)) { CUBECAM.cheered = true; crowdCheer(CUBECAM.kind === 'kiss' ? 0.9 : 0.6); cheer = Math.max(cheer, 0.5); }
+}
+// ---- highlights on the big screen (HL): every replay shown in a match is kept as small JPEG frames (hlCapture, after
+// composer.render()), and after the match (after the MVP and the trophy) the best few play on the beach's big screen /
+// the indoor video cube with title cards, the camera on the screen ('screen' shot), the crowd turned to it (FAN_LOOK)
+// and the DJ / PA calling it. On the sand a set break shows that set's best play. Not online, in lessons or the demo.
+const hlBusy = () => !!(HL.show || HL.next);
+function hlCapture() {
+  if (state !== 'replay' || !replay || replay.fromReel || NET.on || demo || TUT.on) { HL.cur = null; return; }
+  const c = replay.clip, tt = performance.now() / 1000;
+  let r = HL.cur;
+  if (!r || r.clip !== c) {
+    if (HL.clips.some((x) => x.clip === c)) return;
+    r = HL.cur = { clip: c, title: c.title || 'Replay', score: c.score || 0, set: setNo, frames: [], t0: tt, last: -9 };
+    HL.clips.push(r);
+    if (HL.clips.length > HL.keep) { const lo = HL.clips.filter((x) => x !== r).sort((a, b) => a.score - b.score)[0]; HL.clips.splice(HL.clips.indexOf(lo), 1); }
+  }
+  if (tt - r.last < 1 / HL.fps - 0.004 || r.frames.length >= HL.maxF) return;
+  r.last = tt;
+  try {
+    if (!HL.cv) { HL.cv = document.createElement('canvas'); HL.cv.width = HL.W; HL.cv.height = HL.H; HL.cx = HL.cv.getContext('2d'); }
+    const src = renderer.domElement, sw = src.width, sh = src.height, a = HL.W / HL.H;
+    let cw = sw, ch = sw / a; if (ch > sh) { ch = sh; cw = sh * a; }
+    HL.cx.drawImage(src, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, HL.W, HL.H);
+    const f = { t: tt - r.t0, b: null }; r.frames.push(f);
+    HL.cv.toBlob((b) => { f.b = b; }, 'image/jpeg', 0.66);
+  } catch { r.frames.length = HL.maxF; }
+}
+const hlReady = (r) => r.frames.filter((f) => f.b).length >= HL.min;
+function hlPick(list, n) { return list.filter(hlReady).sort((a, b) => b.score - a.score).slice(0, n).sort((a, b) => a.clip.t0 - b.clip.t0); }
+function hlClipSeg(r, n, N) { r.frames = r.frames.filter((f) => f.b); const D = r.frames.at(-1).t, rate = Math.max(1, D / HL.clipMax); return { kind: 'clip', r, n, N, rate, len: D / rate + 0.2 }; }
+const hlSum = (segs) => segs.reduce((a, g) => a + g.len, 0);
+function hlFinalPlan() {
+  if (NET.on || demo || TUT.on || REELS.mv || !(BEACH ? BIG_SCREEN : venue.cube)) return null;
+  const list = hlPick(HL.clips, HL.max); if (!list.length) return null;
+  const segs = [{ kind: 'intro', len: 2.0 }];
+  list.forEach((r, n) => segs.push({ kind: 'card', r, n, N: list.length, len: 1.0 }, hlClipSeg(r, n, list.length)));
+  segs.push({ kind: 'outro', len: 2.6 });
+  return { kind: 'final', segs, len: hlSum(segs) };
+}
+function hlBreak(set) { // a beach set break: that set's best play, while the players walk to their chairs
+  if (!BEACH || !BIG_SCREEN || NET.on || demo || TUT.on || HL.show) return;
+  const list = hlPick(HL.clips.filter((r) => r.set === set), 1); if (!list.length) return;
+  const segs = [{ kind: 'card', r: list[0], n: 0, N: 1, len: 1.1, label: `Best of set ${set}` }, hlClipSeg(list[0], 0, 1)];
+  HL.next = { kind: 'break', segs, len: hlSum(segs), at: now + 2.6 };
+}
+function hlDecode(f) {
+  if (f.bm || f.p || !f.b) return;
+  if (window.createImageBitmap) f.p = createImageBitmap(f.b).then((b) => { f.bm = b; }, () => {});
+  else { const u = URL.createObjectURL(f.b), im = new Image(); f.p = 1; im.onload = () => { f.bm = im; URL.revokeObjectURL(u); }; im.src = u; }
+}
+function hlFree(f) { if (f.bm?.close) f.bm.close(); f.bm = null; f.p = null; }
+function hlBegin(q) {
+  HL.show = { ...q, t0: now, si: -1, fi: 0, drawn: -1, cheered: false };
+  if (BEACH) HL.g = { cv: BIG_SCREEN.cv, tex: BIG_SCREEN.tex };
+  else {
+    if (!HL.cubeCv) { HL.cubeCv = document.createElement('canvas'); HL.cubeCv.width = 512; HL.cubeCv.height = 256; HL.cubeTex = new THREE.CanvasTexture(HL.cubeCv); HL.cubeTex.colorSpace = THREE.SRGBColorSpace; }
+    HL.g = { cv: HL.cubeCv, tex: HL.cubeTex };
+    if (CUBECAM.on) cubeCamStop();
+    venue.screenMat.map = HL.cubeTex; venue.screenMat.needsUpdate = true; for (const o of venue.camOver) o.visible = false;
+  }
+  FAN_LOOK = BEACH ? new V3(0, 5.6, 19.6) : new V3(0, 15.5, 0);
+  if (q.kind === 'final') {
+    callout('Top plays', 'c-gold', 'On the big screen · tap to skip');
+    if (BEACH) djSay("Check out the big screen! Here are today's top plays!", true, ['hl.1']);
+    else { const k = Math.random() < 0.5 ? 'hl.0' : 'hl.1'; paSay(k === 'hl.0' ? "Let's take a look back at tonight's best plays!" : "Here are tonight's top plays, on the big screen!", true, [k]); }
+  } else djSay("Let's see that again, on the big screen!", true, ['hl.0']);
+  window.__rp?.log.push('hl:' + q.kind + ':' + q.segs.length);
+}
+function hlStop(reveal = false) {
+  const s = HL.show; HL.next = null;
+  if (!s) return;
+  HL.show = null; FAN_LOOK = null;
+  for (const g of s.segs) if (g.r) for (const f of g.r.frames) hlFree(f);
+  if (BEACH && BIG_SCREEN?.restore) BIG_SCREEN.restore();
+  if (venue.screenMat && venue.screenMat.map === HL.cubeTex) { venue.screenMat.map = venue.cubeTex; venue.screenMat.needsUpdate = true; }
+  if (s.kind === 'final' && reveal && state === 'over') { $('#hud').hidden = true; $('#endMenu').hidden = false; $('#againBtn').focus({ preventScroll: true }); }
+}
+function hlTick() {
+  if (HL.next && now >= HL.next.at) { const q = HL.next; HL.next = null; hlBegin(q); }
+  const s = HL.show; if (!s) return;
+  if (s.kind === 'break' ? state !== 'break' : state !== 'over') { hlStop(); return; }
+  let t = now - s.t0, i = 0; while (i < s.segs.length && t >= s.segs[i].len) { t -= s.segs[i].len; i++; }
+  if (i >= s.segs.length) { if (s.kind === 'final') crowdCheer(1.1); hlStop(true); return; }
+  const g = s.segs[i];
+  if (i !== s.si) { // a new segment
+    if (s.si >= 0 && s.segs[s.si].r && s.segs[s.si].r !== g.r) for (const f of s.segs[s.si].r.frames) hlFree(f);
+    s.si = i; s.fi = 0; s.drawn = -1; s.cheered = false;
+    if (g.kind === 'outro') { cheer = Math.max(cheer, 0.9); if (BEACH) djSay('What a match! Give it up for both teams!', true, ['hl.end']); else paSay('What a match! Thank you for coming out tonight!', true, ['hl.end']); }
+    if (g.kind === 'card') for (let k = 0; k < 6 && k < g.r.frames.length; k++) hlDecode(g.r.frames[k]); // ready for the play
+  }
+  if (g.kind !== 'clip') { if (s.drawn !== -2) { s.drawn = -2; hlDraw(g); } return; }
+  const fr = g.r.frames, tt = t * g.rate;
+  while (s.fi < fr.length - 1 && fr[s.fi + 1].t <= tt) s.fi++;
+  for (let k = s.fi; k < Math.min(fr.length, s.fi + 6); k++) hlDecode(fr[k]);
+  if (!s.cheered && t > g.len * 0.55) { s.cheered = true; crowdCheer(0.75 + 0.1 * g.n); cheer = Math.max(cheer, 0.85); }
+  if (s.drawn !== s.fi && fr[s.fi].bm) { for (let k = 0; k < s.fi; k++) if (fr[k].bm) hlFree(fr[k]); s.drawn = s.fi; hlDraw(g, fr[s.fi].bm); }
+}
+function hlFit(g, txt, max, w, wt = 900) { let fs = max; g.font = `${wt} ${fs}px "Montserrat", "Arial Black", sans-serif`; while (g.measureText(txt).width > w && fs > 10) { fs -= 2; g.font = `${wt} ${fs}px "Montserrat", "Arial Black", sans-serif`; } }
+function hlDraw(seg, bm) {
+  const { cv, tex } = HL.g, g = cv.getContext('2d'), w = cv.width, h = cv.height, u = h / 360, s = HL.show;
+  const hex = (n) => '#' + n.toString(16).padStart(6, '0'), m = MATCH[settings.match];
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  const bg = () => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#0c1830'); gr.addColorStop(1, '#05080f'); g.fillStyle = gr; g.fillRect(0, 0, w, h); };
+  const band = (txt) => { g.fillStyle = '#ffcf3a'; g.fillRect(0, 0, w, 46 * u); g.fillStyle = '#111318'; hlFit(g, txt, 28 * u, w - 30 * u); g.fillText(txt, w / 2, 24 * u); };
+  const scoreLine = (y, big) => {
+    for (const [t, x] of [[home, w * 0.27], [away, w * 0.73]]) {
+      g.fillStyle = hex(kitOf(t).j); g.fillRect(x - 90 * u, y - (big ? 92 : 52) * u, 180 * u, 10 * u);
+      g.fillStyle = '#ffffff'; g.font = `900 ${34 * u}px "Montserrat", "Arial Black", sans-serif`; g.fillText(boardCode(t), x, y - (big ? 56 : 24) * u);
+      g.font = `900 ${(big ? 96 : 60) * u}px "Montserrat", "Arial Black", sans-serif`; g.fillText(String(m.sets > 1 ? t.sets : t.score), x, y + (big ? 26 : 22) * u);
+    }
+    g.fillStyle = 'rgba(255,255,255,0.45)'; g.fillRect(w / 2 - 1, y - 60 * u, 2, 110 * u);
+  };
+  if (seg.kind === 'intro') {
+    bg(); band(BEACH ? 'KABOOM BEACH OPEN' : 'KABOOM ARENA');
+    g.fillStyle = '#ffcf3a'; g.font = `800 ${24 * u}px "Montserrat", Arial, sans-serif`; g.fillText(BEACH ? "TODAY'S" : "TONIGHT'S", w / 2, 92 * u);
+    g.fillStyle = '#ffffff'; hlFit(g, 'TOP PLAYS', 92 * u, w - 40 * u); g.fillText('TOP PLAYS', w / 2, 160 * u);
+    scoreLine(282 * u, false);
+  } else if (seg.kind === 'card') {
+    bg(); band(seg.label ? seg.label.toUpperCase() : `PLAY ${seg.n + 1} OF ${seg.N}`);
+    g.fillStyle = '#ffffff'; const ttl = String(seg.r.title).toUpperCase(); hlFit(g, ttl, 64 * u, w - 60 * u); g.fillText(ttl, w / 2, 190 * u);
+    g.fillStyle = '#9fb3cc'; g.font = `700 ${22 * u}px "Montserrat", Arial, sans-serif`; g.fillText(m.sets > 1 ? `SET ${seg.r.set}` : 'REPLAY', w / 2, 270 * u);
+  } else if (seg.kind === 'outro') {
+    bg(); band('FINAL');
+    scoreLine(196 * u, true);
+    g.fillStyle = '#9fb3cc'; g.font = `700 ${22 * u}px "Montserrat", Arial, sans-serif`; g.fillText(BEACH ? 'THANKS FOR COMING OUT' : 'THANKS FOR COMING OUT TONIGHT', w / 2, 334 * u);
+  } else if (bm) {
+    const sw = bm.width, sh = bm.height, a = w / h; let cw = sw, ch = sw / a; if (ch > sh) { ch = sh; cw = sh * a; }
+    g.drawImage(bm, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, w, h);
+    g.fillStyle = '#ffcf3a'; g.fillRect(14 * u, 14 * u, 118 * u, 34 * u); g.fillStyle = '#111318'; g.font = `900 ${20 * u}px "Montserrat", "Arial Black", sans-serif`; g.fillText('REPLAY', 73 * u, 32 * u);
+    if (seg.N > 1) { g.fillStyle = 'rgba(5,8,15,0.7)'; g.fillRect(w - 80 * u, 14 * u, 66 * u, 34 * u); g.fillStyle = '#ffffff'; g.fillText(`${seg.n + 1}/${seg.N}`, w - 47 * u, 32 * u); }
+    g.fillStyle = 'rgba(5,8,15,0.78)'; g.fillRect(0, h - 64 * u, w, 64 * u); g.fillStyle = '#ffcf3a'; g.fillRect(0, h - 64 * u, 8 * u, 64 * u);
+    g.fillStyle = '#ffffff'; g.textAlign = 'left'; const ttl = String(seg.r.title).toUpperCase(); hlFit(g, ttl, 30 * u, w - 60 * u, 800); g.fillText(ttl, 26 * u, h - 32 * u); g.textAlign = 'center';
+  }
+  tex.needsUpdate = true;
+}
+function hlCam(k) { // the camera on the screen: beach from the court looking at the big screen; indoors up at the cube
+  const t = now - HL.show.t0;
+  if (BEACH) return { tp: new V3(-3.2 + 0.06 * t, lerp(2.6, 2.9, k), 4.2 + 0.1 * t), tl: new V3(0, lerp(4.9, 5.2, k), 19.6), fov: lerp(74, 40, k) };
+  const a = 0.25 + 0.012 * t; // (from the near end, nearly level with the cube: lower, you only see its underside)
+  return { tp: new V3(Math.sin(a) * 13, 10.6, Math.cos(a) * 13), tl: new V3(0, 14.2, 0), fov: lerp(44, 32, k) };
 }
 // vendors: one up and down an aisle on each side stand (and the far end on high graphics), a tray of drinks in front,
 // stopping at a row while someone near the aisle waves them over
@@ -15463,7 +15613,9 @@ function frame(t) {
   if (NET.want) netTick();
   if (NET_TAGS.length || NET.on) updateNetTags();
   if (CUBECAM.on || SHOW.cam) cubeCamRender();
+  if (HL.next || HL.show) { try { hlTick(); } catch (e) { console.warn(e); hlStop(true); } } // highlights on the big screen
   composer.render();
+  hlCapture(); // (a replay on screen: kept small for the big screen)
   if (REELS.mv) mvDraw(); // the match video copies the frame the moment it's drawn (no preserveDrawingBuffer needed)
 }
 // One draw call per material for the arena's static furniture: light housings, benches, posts, carts, tables...
@@ -15869,8 +16021,9 @@ freezeStatics();
       const screen = add(new THREE.Mesh(new THREE.PlaneGeometry(9.4, 5.3), new THREE.MeshBasicMaterial({ map: sTex, toneMapped: false, color: 0xd8d8d8 })), false, false);
       screen.rotation.y = Math.PI; screen.position.set(0, 5.6, 19.6 - 0.09);
       const hex = (n) => '#' + n.toString(16).padStart(6, '0');
-      let last = '';
+      let last = '', lastLabel = '';
       BIG_SCREEN = (label) => {
+        lastLabel = label; if (HL.show) return; // (the highlights have the screen)
         const key = [home.score, away.score, home.sets, away.sets, label, boardCode(home), boardCode(away), kitOf(home).j, kitOf(away).j].join('|');
         if (key === last) return; last = key;
         const g = scr.getContext('2d'), w = 640, h = 360;
@@ -15887,6 +16040,7 @@ freezeStatics();
         g.fillStyle = '#9fb3cc'; g.font = '700 22px "Montserrat", Arial, sans-serif'; g.fillText(label.toUpperCase(), w / 2, 342);
         sTex.needsUpdate = true;
       };
+      BIG_SCREEN.cv = scr; BIG_SCREEN.tex = sTex; BIG_SCREEN.restore = () => { last = ''; if (lastLabel) BIG_SCREEN(lastLabel); };
     }
     // picnic tables under umbrellas in front of the food row
     for (const [x, z] of [[-6.6, 23.4], [-2.3, 24.6], [2.3, 23.2], [6.6, 24.4], [-8.4, 26.4], [8.6, 26.6]]) {
@@ -18759,6 +18913,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [39, '2026-12-08', 'After a match the best plays come up on the big screen (the video cube indoors) with the crowd watching, and on the beach each set break shows that set’s best play. Tap to skip.'],
   [38, '2026-12-08', 'At night on the beach the water is empty: no sailboats, jet ski, kitesurfer, paddleboarder, surfer or swimmers. The night clouds are back to their dim blue too.'],
   [37, '2026-12-08', 'The sand rakers on the beach now wait with their rakes stood up beside them, a hand on the handle.'],
   [36, '2026-12-08', 'In the arena intro the visitors now run out of a far entrance you can see, and the floor moppers no longer stand on the court during replays.'],
