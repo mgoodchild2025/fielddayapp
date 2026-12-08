@@ -342,7 +342,8 @@ body.touch #keysHint { display: none; }
 #actionBtn::before, #actionBtn::after { position: absolute; white-space: nowrap; padding: 3px 8px; border-radius: 10px; background: rgba(9,13,30,.82); color: #fff; font-size: 12px; letter-spacing: .08em; opacity: 0; transition: opacity .15s; pointer-events: none; }
 #actionBtn::before { content: "← TIP"; right: calc(100% + 8px); top: 50%; translate: 0 -50%; }
 #actionBtn::after { content: "↑ ROLL"; bottom: calc(100% + 8px); left: 50%; translate: -50% 0; }
-#actionBtn.spiking::before, #actionBtn.spiking::after { opacity: .9; }
+#actionBtn.spiking::before, #actionBtn.spiking::after, #actionBtn.two::before, #actionBtn.two::after { opacity: .9; }
+#actionBtn.two::before { content: "← DUMP"; } #actionBtn.two::after { content: "↑ ON TWO"; }
 #actionBtn[data-shot="tip"]::before, #actionBtn[data-shot="roll"]::after { background: var(--gold); color: #15120a; opacity: 1; }
 
 .overlay {
@@ -6816,6 +6817,50 @@ const RS_HOME = [4.2, 3.45];
 // step as the setter releases. TWO: share of passes it's called on, the shuffle's end (team frame), how often the AI
 // setter then gives it.
 const TWO = { share: 0.22, to: [2.5, 3.2], feed: 0.65 };
+// The setter on two (SET2): a front-row setter jump-setting a tight pass above the net may dump it over with one hand
+// (soft, into the open short court) or swing at it (a down ball deep into the open court) instead of setting. You: the
+// tip / roll controls on the set (Shift or swipe left = dump, E or swipe up = on two). The computer: `aiDump` / `aiSwing`
+// of its chances, times `watched` when the other side's middle is watching the setter, `unwatched` when not. The middle
+// watches (`setterWatch`: jumps with the setter, blocks a dump or a swing) by `watch` [base, + block skill] + `seen` for
+// each dump/swing that side's setter has already done this set — so dumping every time stops working.
+const SET2 = { z: 1.3, over: 0.25, aiDump: 0.1, aiSwing: 0.06, watched: 0.3, unwatched: 1.5, watch: [0.12, 0.22], seen: 0.08 };
+const set2Seen = [{ set: 0, n: 0 }, { set: 0, n: 0 }];
+const set2Count = (t) => { const c = set2Seen[t.idx]; if (c.set !== setNo + matchNo * 100) { c.set = setNo + matchNo * 100; c.n = 0; } return c; };
+// may this set be dumped or hit instead?
+function twoOk(a) {
+  if (!a || a.type !== 'set' || !a.jumpSet || BEACH || a.n !== 2 || !a.player || a.player.libero) return false;
+  if (!isFront(a.player) && !(practising() && drill()?.two)) return false; // (a back-row setter can't attack above the net; the drills let you)
+  return Math.abs(a.P.z) < SET2.z && a.P.y > NET_H + SET2.over;
+}
+// what the setter does with it: null = set it, 'dump' or 'swing'
+function setTwoPick(team, a, q, human) {
+  if (!twoOk(a) || q === 'shank' || NET.applyingRemote) return null;
+  if (human) return a.two || { tip: 'dump', roll: 'swing' }[shotHeld()] || null;
+  if (q === 'poor' || TUT.on) return null;
+  const k = teams[1 - team.idx].blockPlan?.read === 'setter' ? SET2.watched : SET2.unwatched, r = Math.random();
+  return r < SET2.aiDump * k ? 'dump' : r < (SET2.aiDump + SET2.aiSwing) * k ? 'swing' : null;
+}
+// the other side's middle reads the setter: jumps with them (a single block on the setter)
+function setterWatch(team, a) {
+  const def = teams[1 - team.idx];
+  if (def.blockPlan || TUT.on || (def === home && !demo)) return; // (your own block is yours to call)
+  const mb = def.players.find((p) => isFront(p) && roleOf(p) === 'MB' && !p.libero);
+  if (!mb || isHuman(mb) || mb.jumpT0 >= 0) return;
+  const sk = def.idx === 1 && !demo ? diff().block : 0.55;
+  if (Math.random() >= SET2.watch[0] + SET2.watch[1] * sk + SET2.seen * Math.min(3, set2Count(team).n)) return;
+  def.blockPlan = { blocker: mb, blockers: [{ pl: mb, x: clamp(a.P.x, -4.3, 4.3), jumpAt: a.tc + 0.04 - JUMP_T, attempt: true }], n: 1, x: a.P.x, tc: a.tc, offset: 0, read: 'setter' };
+  window.__rp?.log.push('watchSetter');
+}
+// the open spot on the other side, `near`..`far` m past the net: the farthest of a few tries from their players
+function emptySpot(team, near, far) {
+  const s = team.side, foe = teams[1 - team.idx]; let best = null, bd = -1;
+  for (let i = 0; i < 9; i++) {
+    const p = new V3(rand(-3.6, 3.6), BALL_R, -s * rand(near, far));
+    const d = Math.min(...foe.players.map((q) => hdist(q.pos, p)));
+    if (d > bd) { bd = d; best = p; }
+  }
+  return best;
+}
 const LANES = {
   BS: { approach: [2.3, 4.0], hit: [2.0, 1.0], apex: 4.6, name: 'Hitter' }, // beach: the one attacker
   FL: { approach: [-5.0, 3.9], hit: [-3.0, 1.0], apex: 4.9, name: 'Outside' },
@@ -7030,6 +7075,10 @@ const SKILLS = {
   quickA: { title: 'The A', short: 'Behind the setter', base: 'spike', quickHit: true, qk: 'A', word: 'A',
     text: () => `You're the middle: you run at the setter as if for a 1, take off on one foot beside them and float behind them. ${HOLD()} as you take off and let go the moment the back set reaches your hand.`,
     how: 'A back quick (back 1). Start toward the 1 in front of the setter so the blockers follow you, then plant hip to hip with the setter and take off on one foot as they touch the ball, drifting along the net to meet it just behind their head. The set is short and fast; swing early and keep the hand on top.' },
+  dump: { title: 'Setter dump', short: 'Tip it on two', base: 'set', two: 'dump', text: () => `You're the setter and the pass is tight. Instead of setting, push it over: ${PRESS()} on the ring ${DUMP_HOW()}.`,
+    how: 'Show the same hands as a set so the blockers wait for it, then at the last moment push the ball over with one hand (the left, nearer the net) into the open short court, just behind their front row. Use it when the middle isn\'t watching you.' },
+  onTwo: { title: 'Attack on two', short: 'Hit the second ball', base: 'set', two: 'swing', text: () => `You're the setter and the pass is tight and high. Swing at it instead: ${PRESS()} on the ring ${ONTWO_HOW()}.`,
+    how: 'When the pass is above the net and close, jump as if to set, then hit it down into the open deep court. It works because the block is looking at your hitters; if their middle jumps with you, set instead.' },
   tip: { title: 'Tip', short: 'Soft over the block', text: () => `A soft push over the block into the open court. ${HOLD()} as your hitter goes up and let go ${TIP_HOW()}.`,
     how: 'Approach and swing like a full spike so the defence backs off, then soften: push the ball with your fingertips just over the block into the open short court.' },
   roll: { title: 'Roll shot', short: 'Topspin, deep', text: () => `Wrist over the top: a looping topspin ball deep past the block. ${HOLD()} and let go ${ROLL_HOW()}.`,
@@ -7041,10 +7090,12 @@ const SKILLS = {
   curve: { title: 'Curving serve', short: 'Sidespin', text: () => `A jump serve with sidespin bends in the air. ${CURVE_HOW()}, then let go in the orange.`,
     how: 'A jump serve hit off-centre: brush across the side of the ball as you snap your wrist so it spins sideways and bends away from the passers.' },
 };
-const SKILL_GROUPS = [['Basics', ['pass', 'dig', 'set', 'spike', 'serve', 'block']], ['Sets', ['setHigh', 'setQuick', 'setBack', 'setPipe']], ['Hits', ['line', 'cross', 'deep', 'cut', 'quick', 'quick31', 'quickA']], ['Shots', ['tip', 'roll']], ['Serves', ['float', 'jump', 'curve']]];
+const SKILL_GROUPS = [['Basics', ['pass', 'dig', 'set', 'spike', 'serve', 'block']], ['Sets', ['setHigh', 'setQuick', 'setBack', 'setPipe', 'dump', 'onTwo']], ['Hits', ['line', 'cross', 'deep', 'cut', 'quick', 'quick31', 'quickA']], ['Shots', ['tip', 'roll']], ['Serves', ['float', 'jump', 'curve']]];
 const drill = () => (practising() ? SKILLS[TUT.skill] : null);
 const serveName = (t) => { const l = SERVES[t]?.label || 'serve'; return /serve/i.test(l) ? l.toLowerCase() : `${l.toLowerCase()} serve`; };
 const serveTypeWhy = (want) => `That was a ${serveName(lastServeType)} · pick ${SERVES[want].label}`;
+const DUMP_HOW = () => (touchUI() ? 'with a swipe to the left' : 'with Shift held (pad: X)');
+const ONTWO_HOW = () => (touchUI() ? 'with a swipe up' : 'with E held (pad: Y)');
 const TIP_HOW = () => (touchUI() ? 'with a swipe to the left' : 'with Shift held (pad: X)');
 const ROLL_HOW = () => (touchUI() ? 'with a swipe up' : 'with E held (pad: Y)');
 const CURVE_HOW = () => (touchUI() ? 'Hold the button, and push the stick left or right as you run in' : 'Hold Space, and hold A or D (left/right) as you run in');
@@ -7218,7 +7269,7 @@ function plan() {
   }
   team.active = a;
   if (team === home && (a.type === 'set' || a.type === 'bumpset')) pickKey = 0;
-  if (a.type === 'set') { planQuickRun(team, a); planTwo(team, a); }
+  if (a.type === 'set') { planQuickRun(team, a); planTwo(team, a); if (twoOk(a)) setterWatch(team, a); }
   if (a.type === 'spike') { if (quickOf(a.player)?.real) quickAttack(a); else planApproach(team, a); planDecoys(team, a); planShow(team, a); }
   if (a.type === 'spike') planBlock(teams[1 - team.idx], a);
 }
@@ -7441,7 +7492,7 @@ function buildPlan(sideIdx, deadline) {
   }
   else if (n === 2) {
     // a good pass near the net lets the setter jump and set it higher and sooner
-    if (apex > H_SET + 1.05 && jumpSetRoll < 0.55) cands.push(['set', H_SET + JUMP_SET_H, true]);
+    if (apex > H_SET + 1.05 && (jumpSetRoll < 0.55 || drill()?.two)) cands.push(['set', H_SET + JUMP_SET_H, true]);
     if (apex > H_SET + 0.2) cands.push(['set', H_SET]);
     cands.push(['bumpset', H_PASS]);
   }
@@ -7788,11 +7839,22 @@ function resolveContact(team, a, q) {
     }
     setAnim(pl, 'pass'); strength = 0.5;
     if (a.freeBall) pl.anim.free = 1; // a free ball: pushed up with a long follow-through (the 'pass' anim)
-  } else if (a.type === 'set' && !human && isFront(pl) && q !== 'poor' && Math.abs(from.z) < 1.5 && from.y > 2.3 && Math.random() < 0.12) {
-    // setter dump: a front-row setter tips the second ball over into the open court
-    const to = new V3(rand(-3.4, 3.4), BALL_R, -s * rand(1.0, 3.0));
-    v = launchApex(from, to, from.y + 0.45);
-    setAnim(pl, 'set'); strength = 0.3; team.lastSet = 'Dump'; pl.dumpT = now; // (setReach: one hand pushes it over)
+  } else if (a.type === 'set' && (a.twoDone = setTwoPick(team, a, q, human))) {
+    // the setter on two (SET2): a dump tipped over with one hand into the open short court, or a swing at it
+    set2Count(team).n++;
+    if (a.twoDone === 'dump') {
+      const to = emptySpot(team, 1.0, 3.0); to.x += gauss() * err * 0.5;
+      v = launchApex(from, to, from.y + 0.45);
+      setAnim(pl, 'set'); strength = 0.3; team.lastSet = 'Dump'; pl.dumpT = now; // (setReach: one hand pushes it over)
+    } else {
+      const to = emptySpot(team, 4.2, 7.6); to.x += gauss() * err * 0.5; to.z -= s * gauss() * err * 0.4;
+      let T = { perfect: 0.54, good: 0.62, poor: 0.76 }[q] || 0.66; v = launchTime(from, to, T);
+      for (let i = 0; i < 14 && !clearsNet(from, v); i++) { T += 0.04; v = launchTime(from, to, T); }
+      if (q === 'poor' && Math.random() < 0.5) v = launchTime(from, new V3(from.x + gauss() * 0.3, BALL_R, -s * rand(0.4, 1.0)), 0.3); // mistimed: into the tape
+      setAnim(pl, 'swing'); pl.hitP = from.clone(); strength = 0.85; shake = 0.22; team.lastSet = 'On two';
+      crowdEx = Math.min(1, crowdEx + 0.2);
+    }
+    window.__rp?.log.push('two:' + a.twoDone);
   } else if (a.type === 'set') {
     const hs = hitSpot(team, a, human);
     if (hs.T) { v = launchTime(from, scatter(hs.to, err * 0.8, true), hs.T); team.quickSet = { at: NET.contactAt ?? now, t: (NET.contactAt ?? now) + hs.T }; }
@@ -7903,6 +7965,10 @@ function resolveContact(team, a, q) {
     if (dig && q === 'perfect' && ball.v0.length() > 11) booth('dig', 0.15, 0.35, pl); // the booth over a great dig, mid-rally
   }
   lastAction = { team: team.idx, type: a.type === 'spike' && ball.shot === 'tip' ? 'tip' : a.type, q, tool: a.type === 'spike' && ball.shot === 'tool', shot: a.type === 'spike' ? ball.shot : null };
+  if (a.twoDone) { // the other side plays it like a tip (a dump) or a spike (on two)
+    lastAction.type = a.twoDone === 'dump' ? 'tip' : 'spike'; lastAction.shot = a.twoDone;
+    if (a.twoDone === 'dump') for (const p of teams[1 - team.idx].players) p.tipFrom = p.pos.clone(); // quality: TIP_DIG
+  }
   if (a.type !== 'set' && a.type !== 'bumpset') team.oos = a.type === 'pass' && (q === 'poor' || q === 'shank'); // out of system: OOS
   if (a.n === 1) team.passer = pl;                       // FATIGUE: who took the first touch of this possession
   if (a.type === 'spike') pl.load = (pl.load || 0) + 1;  // FATIGUE: attacks this set
@@ -10415,6 +10481,7 @@ function actionDown() {
     const until = a.tc - now, w = W();
     if (a.press == null && until <= LEAD[a.type] + 0.32 * w) {
       a.press = now;
+      if (twoOk(a) && !a.two) a.two = { tip: 'dump', roll: 'swing' }[shotHeld()] || null; // SET2: Shift = dump, E = on two
       if (until < 0) judgeHuman(home, a);
     }
     return;
@@ -10492,10 +10559,12 @@ const abtn = $('#actionBtn');
 let abDown = null;
 abtn.addEventListener('pointerdown', (e) => { e.preventDefault(); abtn.setPointerCapture(e.pointerId); abDown = { x: e.clientX, y: e.clientY }; actionDown(); });
 abtn.addEventListener('pointermove', (e) => { // a spike: swipe left to tip, up to roll (the chips beside the button light up)
-  if (!abDown || !abtn.classList.contains('spiking')) return;
+  const two = abtn.classList.contains('two');
+  if (!abDown || !(two || abtn.classList.contains('spiking'))) return;
   const dx = e.clientX - abDown.x, dy = e.clientY - abDown.y;
   heldShot = dx < -30 && -dx > -dy ? 'tip' : dy < -30 ? 'roll' : null;
   abtn.dataset.shot = heldShot || '';
+  if (two && home.active && twoOk(home.active)) home.active.two = { tip: 'dump', roll: 'swing' }[heldShot] || null; // SET2: on the set, swipe left = dump, up = on two
 });
 const abUp = () => { actionUp(); heldShot = null; abDown = null; abtn.dataset.shot = ''; };
 abtn.addEventListener('pointerup', abUp); abtn.addEventListener('pointercancel', abUp);
@@ -10594,6 +10663,7 @@ function updateHud() {
   $('#actionLabel').textContent = label;
   abtn.classList.toggle('idle', idle);
   abtn.classList.toggle('spiking', !!(a && !a.done && a.type === 'spike' && a.player === humanPlayer && a.hold != null && a.press == null && state === 'rally'));
+  abtn.classList.toggle('two', !!(a && !a.done && a.player === humanPlayer && state === 'rally' && twoOk(a))); // SET2: a set you could dump
   const tipEl = $('#tip');
   if (tip && !TUT.on && settings.hints !== false && tipSeen[tip] < 2 && (settings.diff !== 'hard' || tip === 'serve') && hintOk(tip, `${tip}:${touchNo}`)) {
     tipEl.textContent = TIPS[tip](); tipEl.hidden = false;
@@ -11592,6 +11662,13 @@ function tutTouch(team, a, q, human) {
   if (!human) return;
   if (!({ pass: ['pass'], dig: ['pass'], set: ['set', 'bumpset'], spike: ['spike'] }[k] || []).includes(a.type)) return;
   const dr = drill();
+  if (dr?.two && a.type === 'set') { // the setter dump / attack on two drills: it has to be that, then timed
+    if (!a.twoDone) { if (!twoOk(a)) { TUT.judged = true; TUT.cutAt = now + 0.3; return; } tutMiss(`That was a set · ${PRESS().toLowerCase()} ${dr.two === 'dump' ? DUMP_HOW() : ONTWO_HOW()}`); return; }
+    if (a.twoDone !== dr.two) tutMiss(dr.two === 'dump' ? `That was a swing · dump it ${DUMP_HOW()}` : `That was a dump · swing ${ONTWO_HOW()}`);
+    else if (q === 'perfect' || q === 'good') tutHit(dr.two === 'dump' ? (q === 'perfect' ? 'Perfect dump!' : 'Dumped it!') : (q === 'perfect' ? 'Perfect · hit on two!' : 'Hit it on two!'));
+    else tutMiss(timingWhy(a));
+    return;
+  }
   if (dr?.lane) { // a set drill: the right hitter, then the timing
     const got = team.intendedHitter && laneOf(team.intendedHitter);
     if (got && !drillLanes(dr).includes(got)) tutMiss(`That went to ${LANE_NAME[got] || 'someone else'} · keep the gold tag on ${LANE_NAME[dr.lane]}`);
@@ -17790,6 +17867,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [21, '2026-12-07', 'Your setter can now dump the ball or hit it on two from a tight pass: Shift or swipe left to dump, E or swipe up to hit. Practise both under Learn & practise → Sets.'],
   [20, '2026-12-07', 'Online, the room now shows everyone who joined as a card with their player, and a versus card shows both sides before the first serve.'],
   [19, '2026-12-07', 'Players grunt on jump serves and big spikes, and you can hear tired players breathing hard between points.'],
   [18, '2026-12-07', 'Your player now levels up as you play: Attack, Serve, Set, Pass & dig, Block and Stamina, with advanced sets unlocking as your Set level grows (Locker room → You).'],
