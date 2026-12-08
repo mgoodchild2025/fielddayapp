@@ -18380,11 +18380,35 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
     for (let j = 0; j < 2; j++) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 4 + j * 2, 5), roofM); m.position.set(Math.sin(a + (j - 0.5) * 0.4) * 7.2, Y + 29.1 + 2 + j, Math.cos(a + (j - 0.5) * 0.4) * 7.2); tower.add(m); } }
   lathe([[4.2, 0], [3.4, 443 - Y - 29.1]], conc, Y + 29.1); // the shaft on up
   const skyMat = std({ color: 0xe9ecee, roughness: 0.4, emissive: 0x9fe4ff, emissiveIntensity: 0 });
-  lathe([[3.4, 0], [6.6, 1.8], [6.8, 4], [6.8, 8], [6, 9.5], [3.2, 11]], skyMat, 443); // the SkyPod
-  const antM = std({ color: 0xdedfdc, roughness: 0.5, emissive: 0xffffff, emissiveIntensity: 0 }), antD = std({ color: 0x8a8e93, roughness: 0.5, emissive: 0xffffff, emissiveIntensity: 0 });
-  for (let k = 0; k < 10; k++) { const r0 = 2.3 - k * 0.17, m = new THREE.Mesh(new THREE.CylinderGeometry(r0 - 0.17, r0, 10.2, 10), k >= 8 ? antD : antM); m.position.y = 454 + k * 10.1 + 5.1; tower.add(m); }
-  for (const y of [460, 476, 492]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(2.7 - (y - 454) * 0.017, 2.7 - (y - 454) * 0.017, 1.2, 10), antD); m.position.y = y; tower.add(m); } // service rings
-  const tip = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: 0xff3030, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); tip.scale.setScalar(9); tip.position.y = 556; tower.add(tip);
+  // the SkyPod and the antenna (pass 19): the SkyPod as a small pod of its own — a white underside, silver ribbed bands
+  // either side of its window band (ice blue at night), a sloped upper glass and a white cap — the concrete carrying on
+  // up to the antenna's base platform, then the antenna in tapering ribbed sections with a ladder up one side, three
+  // service platforms (railings, small dishes and arms, red lights at night), and a slim whip to the top light at 558 m
+  const S2 = 443, skyGlass = std({ map: mullT, color: 0x3c4a58, roughness: 0.3, metalness: 0.35, emissive: 0x9fe4ff, emissiveIntensity: 0 });
+  lathe([[3.4, 0], [5.6, 0.9], [6.6, 1.8]], skyMat, S2); // its underside
+  lathe([[6.6, 1.8], [6.85, 2.0], [6.85, 3.0], [6.8, 3.1]], silverH, S2);
+  lathe([[6.8, 3.1], [6.8, 5.7]], skyGlass, S2); // the window band
+  lathe([[6.8, 5.7], [6.95, 5.85], [6.95, 7.2], [6.8, 7.35]], silverH, S2);
+  lathe([[6.8, 7.35], [6.45, 8.7]], glass, S2); // the upper glass, sloping in
+  lathe([[6.45, 8.7], [5.8, 9.6], [3.6, 10.8], [3.2, 11]], skyMat, S2); // the cap
+  lathe([[3.2, 0], [2.9, 6]], conc, S2 + 11); // the concrete on up
+  const antM = std({ map: ribV, color: 0xeeefec, roughness: 0.5, emissive: 0xffffff, emissiveIntensity: 0 }), antD = std({ map: ribV, color: 0x9a9ea3, roughness: 0.5, emissive: 0xffffff, emissiveIntensity: 0 });
+  const A0 = S2 + 17, A1 = 552, NS = 9, rAt = (y) => lerp(2.25, 0.6, (y - A0) / (A1 - A0)); // the antenna, base to top
+  lathe([[0, 0], [3.9, 0], [3.9, 0.7], [2.9, 0.7]], roofM, A0 - 0.7); lathe([[3.8, 0.7], [3.8, 1.8]], railM, A0 - 0.7); // its base platform
+  for (let k = 0; k < NS; k++) { const y0 = A0 + ((A1 - A0) * k) / NS, y1 = A0 + ((A1 - A0) * (k + 1)) / NS, m = new THREE.Mesh(new THREE.CylinderGeometry(rAt(y1), rAt(y0), y1 - y0, 14, 1, true), k >= NS - 2 ? antD : antM);
+    m.position.y = (y0 + y1) / 2; tower.add(m);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(rAt(y1) + 0.12, rAt(y1) + 0.12, 0.6, 14), antD); band.position.y = y1; tower.add(band); } // a joint between sections
+  const lad = new THREE.Mesh(new THREE.BoxGeometry(0.5, A1 - A0, 0.12), roofM); lad.position.set(0, (A0 + A1) / 2, 0); lad.rotation.x = -Math.atan2(2.25 - 0.6, A1 - A0); lad.position.z = (2.25 + 0.6) / 2 + 0.1; tower.add(lad); // the ladder up the south face
+  const redLM = new THREE.SpriteMaterial({ map: flashTex, color: 0xff2a2a, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+  const antLights = new THREE.Group(); antLights.visible = false; tower.add(antLights);
+  for (const [y, n] of [[476, 3], [500, 4], [526, 3]]) { const r = rAt(y);
+    lathe([[r, 0], [r + 1.3, 0], [r + 1.3, 0.3], [r, 0.3]], roofM, y); lathe([[r + 1.25, 0.3], [r + 1.25, 1.3]], railM, y); // a service platform
+    for (let j = 0; j < n; j++) { const a = (j / n) * Math.PI * 2 + y * 0.1;
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 2.6), antD); arm.position.set(Math.sin(a) * (r + 1.2), y + 2.2 + j * 0.4, Math.cos(a) * (r + 1.2)); arm.rotation.y = a; tower.add(arm); // an arm out
+      const dish = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.2, 0.4, 12), antM); dish.rotation.x = Math.PI / 2; const dp = new THREE.Object3D(); dp.position.set(Math.sin(a + 0.6) * (r + 0.55), y + 1.2, Math.cos(a + 0.6) * (r + 0.55)); dp.rotation.y = a + 0.6; dp.add(dish); tower.add(dp); // a small dish
+      const l = new THREE.Sprite(redLM); l.scale.setScalar(2); l.position.set(Math.sin(a) * (r + 1.4), y + 0.6, Math.cos(a) * (r + 1.4)); antLights.add(l); } }
+  const whip = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.3, 6, 6), antD); whip.position.y = A1 + 3; tower.add(whip);
+  const tip = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: 0xff3030, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); tip.scale.setScalar(9); tip.position.y = 558.5; tower.add(tip);
   const baseTop = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.strokeStyle = '#3da0ff'; g.lineWidth = 5; g.shadowColor = '#7fc4ff'; g.shadowBlur = 10;
     for (const [x0, y0] of [[40, 30], [150, 60], [80, 160]]) { g.beginPath(); g.moveTo(x0, y0); let x = x0, y = y0; for (let i = 0; i < 6; i++) { x += (Math.random() - 0.3) * 40; y += 14 + Math.random() * 18; g.lineTo(x, y); } g.stroke(); } }, [1, 1]);
   const baseTopM = std({ color: 0x8f8a82, emissive: 0xffffff, emissiveMap: baseTop, emissiveIntensity: 0 }), baseM = std({ color: 0xc9c2b4 });
@@ -18747,7 +18771,7 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
       for (const [mt, c] of outMats) mt.color.copy(c).multiplyScalar(on ? 0.22 : dusk ? 0.8 : 1); for (const m of cityMats) m.emissiveIntensity = on ? 1.15 : dusk ? 0.3 : 0; ground.material.emissiveIntensity = on ? 0.9 : dusk ? 0.25 : 0; if (trainMat) trainMat.emissiveIntensity = on ? 1 : dusk ? 0.3 : 0;
       nightOnly.visible = on || dusk; for (const l of boatLights) l.visible = on || dusk; podRing.visible = stars.visible = avLights.visible = on || dusk;
       glass.emissive = new THREE.Color(on ? 0xffc98a : 0x000000); glass.emissiveIntensity = on ? 0.9 : 0;
-      const lit = on ? 1 : dusk ? 0.35 : 0; mainGlass.emissiveIntensity = 1.3 * lit; skyMat.emissiveIntensity = 0.9 * lit; antM.emissiveIntensity = antD.emissiveIntensity = 0.1 * lit; baseTopM.emissiveIntensity = 1.4 * lit;
+      const lit = on ? 1 : dusk ? 0.35 : 0; mainGlass.emissiveIntensity = 1.3 * lit; skyMat.emissiveIntensity = 0.9 * lit; skyGlass.emissiveIntensity = 1.4 * lit; antLights.visible = on || dusk; antM.emissiveIntensity = antD.emissiveIntensity = 0.1 * lit; baseTopM.emissiveIntensity = 1.4 * lit;
       if (!on) { conc.emissive.setHex(0x000000); lobeM.emissive.setHex(0x000000); podMat.emissive.setHex(0x000000); stripM.emissive.setHex(0x000000); } },
     tick(t) {
       const dt = clamp(t - lastT, 0, 0.1); lastT = t; if (venue.screenMat && SAR_SCR.material !== venue.screenMat) { SAR_SCR.material = venue.screenMat; for (const tv of concTVs) tv.material = venue.screenMat; } if (SARIN && concTick) concTick(dt, t); moveAll(dt, t); wfTick(dt, t); if (nightOnly.visible) nightTick(); for (const c of cranes) c.jib.rotation.y = c.a0 + 0.9 * Math.sin(t * c.v + c.ph); avMat.opacity = t % 1.6 < 0.8 ? 1 : 0.12; // the aviation lights blink
@@ -20516,6 +20540,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [67, '2026-12-08', "The CN Tower's SkyPod and antenna have more detail: the SkyPod's window bands (lit ice blue at night), and an antenna in tapering sections with a ladder, service platforms, small dishes and red lights after dark."],
   [66, '2026-12-08', "The CN Tower's main pod is rebuilt from photos: the white donut underneath, the sloping observation glass, silver bands, the EdgeWalk ledge and railing, the maroon stripe and the ribbed drum on top."],
   [65, '2026-12-08', "The outside of the Sar Centre has more detail: a band of blue glass round the bottom, twelve more gates with canopies and signs, tall pylons with banners, a paved plaza with lamps, and after dark the doors glow and the roof is lit blue."],
   [64, '2026-12-08', "At the Sar Centre the announcer now calls your starting six, and the drone flies in for a close-up of each player before settling behind the server."],
