@@ -1692,6 +1692,7 @@ for (const o of [seats, crowdBody, crowdLegs, crowdShoes, crowdNeck, crowdHeads,
 scene.add(seats, crowdBody, crowdLegs, crowdShoes, crowdNeck, crowdHeads, ...crowdHair, crowdArmL, crowdArmR, crowdForeL, crowdForeR, signs);
 let waveT0 = -99;
 const CROWD_MESHES = [crowdBody, crowdLegs, crowdShoes, crowdNeck, crowdHeads, ...crowdHair, crowdArmL, crowdArmR, crowdForeL, crowdForeR], PHOTOGS = [];
+const PHOTO_AIM = { pivot: 1.1, turn: 0.55, body: 1.2, speed: 7, hold: [1.4, 3.6], ball: 0.3, onPlay: 0.7, chimp: 0.35 }; // (photogTick)
 let crowdTick = 0;
 const _hand = new V3(), _pq = new THREE.Quaternion(), _pe = new THREE.Euler(), _ps = new V3(1, 1, 1), _pm = new THREE.Matrix4();
 function updateCrowd(t, cheer) {
@@ -5977,14 +5978,17 @@ const venue = {};
     const g = new THREE.Group();
     const sm = new THREE.MeshStandardMaterial({ color: shirt, roughness: 0.85 }), km = new THREE.MeshStandardMaterial({ color: skin, roughness: 0.65 });
     g.add(new THREE.Mesh(spectatorBody(), sm), new THREE.Mesh(spectatorLegs(), new THREE.MeshStandardMaterial({ color: 0x23262e, roughness: 0.9 })));
-    const head = new THREE.Mesh(headGeo, new THREE.MeshStandardMaterial({ color: skin, roughness: 0.6, map: faceTex })); g.add(head);
-    g.add(new THREE.Mesh(hairShort, new THREE.MeshStandardMaterial({ color: 0x1c1712, roughness: 0.8 })));
-    g.add(new THREE.Mesh(neckGeoC, km));
+    // head, neck, arms and camera turn together from the shoulders (PHOTO_AIM: following players and plays)
+    const aim = new THREE.Group(); aim.position.y = PHOTO_AIM.pivot; g.add(aim); g.userData.aim = aim;
+    const into = (m) => { m.position.y -= PHOTO_AIM.pivot; aim.add(m); return m; };
+    into(new THREE.Mesh(headGeo, new THREE.MeshStandardMaterial({ color: skin, roughness: 0.6, map: faceTex })));
+    into(new THREE.Mesh(hairShort, new THREE.MeshStandardMaterial({ color: 0x1c1712, roughness: 0.8 })));
+    into(new THREE.Mesh(neckGeoC, km));
     for (const sx of [-1, 1]) { // arms up holding the camera to the eye
       const up = new THREE.Mesh(sleeveGeo, sm), fo = new THREE.Mesh(foreGeo, km);
       const arm = new THREE.Group(); arm.position.set(sx * 0.2, 1.12, 0); arm.rotation.set(-1.25, 0, -sx * 0.35); arm.add(up);
       const elb = new THREE.Group(); elb.position.y = -0.22; elb.rotation.x = -1.4; arm.add(elb); fo.position.y = 0.22; elb.add(fo);
-      g.add(arm);
+      into(arm);
     }
     return g;
   };
@@ -6000,7 +6004,8 @@ const venue = {};
     xs.forEach((x, k) => {
       const ph = person([0x1b1d24, 0x2d3442, 0x3b3f4a][k % 3], [0xd8a47f, 0x8a5a3b, 0xf1c9a5, 0xb27650][k % 4]);
       ph.position.set(x, -0.43, z); ph.rotation.y = yaw + (Math.random() - 0.5) * 0.4; scene.add(ph); PHOTOGS.push(ph);
-      const cm = camBody(k % 2 ? 0.42 : 0.2); cm.position.set(0, 1.37, 0.16); ph.add(cm);
+      const cm = camBody(k % 2 ? 0.42 : 0.2); cm.position.set(0, 1.37 - PHOTO_AIM.pivot, 0.16); ph.userData.aim.add(cm);
+      Object.assign(ph.userData, { yaw0: ph.rotation.y, cam: cm, tele: k % 2 === 1, tgt: null, until: 0, ay: 0, ax: 0, by: 0, burst: 0, chimp: 0, k });
     });
   }
   // broadcast cameras on tripods at the corners, aimed at the court
@@ -14762,9 +14767,47 @@ function arenaLights(dt, intro, k) {
   }
 }
 const _v3a = new V3(), _alQ = new THREE.Quaternion(), _alS = new V3(), _alM = new THREE.Matrix4();
+// Floor photographers (PHOTO_AIM, photogTick from arenaLife): each follows someone — the player about to touch the ball
+// (most of all a hitter about to swing or a server), the ball, or a player of their own choosing — turning head, arms and
+// camera from the shoulders (the body follows when it's too far round), switching every couple of seconds. They fire a
+// burst (a little kick of the camera) at a contact, and between points some lower the camera to check the back screen.
+// Reads the meshes, so replays move them too.
+function photogTick(dt) {
+  if (!PHOTOGS.length || !PHOTOGS[0].visible) return;
+  const live = state === 'rally' || state === 'serve' || state === 'replay', act = teams.map((t) => t.active).find((a) => a && !a.done);
+  const actors = [...teams[0].players, ...teams[1].players];
+  for (const ph of PHOTOGS) {
+    const u = ph.userData, aim = u.aim; if (!aim) continue;
+    // who to shoot: the play when there is one, else someone of their own (and the odd look at the back screen between points)
+    if (now >= u.until || now < u.until - 9) {
+      u.chimp = !live && Math.random() < PHOTO_AIM.chimp ? 1 : 0;
+      u.tgt = Math.random() < PHOTO_AIM.ball ? 'ball' : actors[Math.floor(Math.random() * actors.length)];
+      u.until = now + rand(...PHOTO_AIM.hold);
+    }
+    let tgt = u.tgt;
+    if (live && act && act.player && (act.type === 'spike' || act.type === 'set') && Math.random() < PHOTO_AIM.onPlay * dt * 6) { tgt = u.tgt = act.player; u.chimp = 0; u.until = now + rand(1.2, 2.4); }
+    if (state === 'serve' && server && server.mesh && u.k % 2 === 0) tgt = server; // half of them on the server
+    const p = tgt === 'ball' || !tgt ? ballMesh.position : tgt.mesh.g.position, ty = tgt === 'ball' || !tgt ? p.y : 1.15 + Math.max(0, p.y);
+    const hx = ph.position.x, hz = ph.position.z, hy = ph.position.y + PHOTO_AIM.pivot + 0.27;
+    const dx = p.x - hx, dz = p.z - hz, dist = Math.hypot(dx, dz) || 1;
+    let rel = angleDiff(Math.atan2(dx, dz), u.yaw0);
+    // past what the shoulders can turn, the whole body shuffles round
+    const bodyWant = clamp(rel - clamp(rel, -PHOTO_AIM.turn, PHOTO_AIM.turn), -PHOTO_AIM.body, PHOTO_AIM.body);
+    u.by += (bodyWant - u.by) * Math.min(1, dt * 2.5); ph.rotation.y = u.yaw0 + u.by;
+    const wantY = clamp(rel - u.by, -PHOTO_AIM.turn, PHOTO_AIM.turn), wantX = u.chimp ? 0.75 : clamp(Math.atan2(hy - ty, dist), -0.5, 0.45);
+    const e = Math.min(1, dt * PHOTO_AIM.speed);
+    u.ay += (wantY - u.ay) * e; u.ax += (wantX - u.ax) * e;
+    // a burst at each contact: the camera kicks a little, a few frames a second
+    const lastC = rec.contacts.length ? rec.contacts[rec.contacts.length - 1].t : -9;
+    if (live && now - lastC < 0.05 && !u.chimp && Math.random() < 0.6) u.burst = now;
+    const b = now - u.burst < 0.7 ? 0.012 * Math.max(0, Math.sin((now - u.burst) * 55)) : 0;
+    aim.rotation.set(u.ax - b, u.ay, 0, 'YXZ');
+    if (u.cam) u.cam.rotation.x = u.chimp ? 0.6 : 0; // the back screen turned up to look at
+  }
+}
 function arenaLife(dt) {
   if (BEACH) { if (TEE.on) TEE.on = false; if (CUBECAM.on) cubeCamStop(); if (PYRO.fire) pyroStep(dt); if (AL.mesh) arenaLights(dt, false, 0); return; }
-  teeStep(dt); cubeCamStep(); pyroStep(dt);
+  teeStep(dt); cubeCamStep(); pyroStep(dt); photogTick(dt);
   if (!VEND.built && benchPeople.length && !TUT.on) vendorsBuild();
   if (VEND.list.length && !TUT.on && (vendTick++ % 2 === 0 || HIGH)) for (const v of VEND.list) vendorStep(v, HIGH ? dt : dt * 2);
   // the house lights: down as the home team runs out of the tunnel, phone lights up all round, back up for the spiral's end
@@ -17950,6 +17993,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [28, '2026-12-08', 'The photographers on the floor follow the play now: they turn to the hitter, the server or whoever has caught their eye, fire off bursts at each touch, and check their shots between points.'],
   [27, '2026-12-08', 'Spectacular saves get their own slow-motion replay: dive over the bench, the boards or the scorer\'s table for a ball (or lay out for a hard spike) and the replay shows it, even if the rally went on. The subs on the bench now scramble out of the way too.'],
   [26, '2026-12-07', 'Setter dumps catch defences out more often, the crowd gasps when one goes over and roars when it wins the point, and a bounced spike now carries further forward after it hits the floor.'],
   [25, '2026-12-07', 'Women players now have five different recorded grunts, so each sounds like herself.'],
