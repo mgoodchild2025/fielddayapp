@@ -7557,9 +7557,17 @@ function buildPlan(sideIdx, deadline) {
     if (tc == null || tc < now + 0.05 || tc > deadline) continue;
     // a ball going out over a bench, a board or into the seats: play it (diving if need be) just before it gets there
     let chase = false;
-    if (type !== 'spike' && type !== 'set' && n >= 2 && !NET.on) {
+    // (CHASE_PLAY) also a ball off the block (a block touch, or a hitter's wipe off the hands — 'tooled') flying out on the
+    // blockers' side, the classic chase over the bench; and a ball still too high where it meets
+    // something (a shank sailing over the bench into the seats) is played at the last moment it's in reach before that
+    if (type !== 'spike' && type !== 'set' && (n >= 2 || lastAction.type === 'blocktouch' || lastAction.type === 'tooled') && !NET.on) {
       const tb = boxTimeOnPath(now + 0.05, tc);
-      if (tb != null) { const t2 = tb - 0.04, y2 = posAt(t2).y; if (t2 < now + 0.15 || y2 < 0.3 || y2 > 2.4) continue; tc = t2; h = y2; chase = true; }
+      if (tb != null) {
+        let t2 = tb - 0.04, y2 = posAt(t2).y;
+        if (y2 < 0.3 || y2 > 2.4) { t2 = null; for (let t = tb - 0.04; t >= now + 0.15; t -= 0.02) { const q = posAt(t); if (q.y >= CHASE_PLAY.lo && q.y <= CHASE_PLAY.hi && Math.abs(q.x) < CHASE_X() - 0.3 && Math.abs(q.z) < HALF_L + CHASE_Z() - 0.3) { t2 = t; y2 = q.y; break; } } }
+        if (t2 == null || t2 < now + 0.15) continue;
+        tc = t2; h = y2; chase = true;
+      }
     }
     const P = posAt(tc);
     if (Math.sign(P.z) !== team.side) continue;
@@ -8218,6 +8226,7 @@ function vaultY(pl, dt) {
   return pl.vault;
 }
 // the first moment from t0 to t1 the ball's flight meets a board, a bench or the stands (null: nothing in the way)
+const CHASE_PLAY = { lo: 0.45, hi: 2.4 };
 function boxTimeOnPath(t0, t1) {
   if (!BALL_BOXES.length) return null;
   const p = new V3();
@@ -8247,6 +8256,10 @@ function startDive(pl, a) {
     speed = clamp((last + 0.4) / 0.47, 2.2, 4.4);
   }
   pl.dive = { t0: now, dir, speed, pancake: !!a.pancake };
+  if (!BEACH && !TUT.on && !NET.on && state === 'rally') { // where they'll slide to a stop: a wet patch for the moppers (CREW)
+    const end = pl.pos.clone().addScaledVector(dir, Math.min(1.3, speed * 0.47)).setY(0);
+    if (Math.abs(end.x) < HALF_W + 2.5 && Math.abs(end.z) < HALF_L + 2.5 && !CREW.spots.some((q) => hdist(q, end) < 1.2)) CREW.spots.push(end);
+  }
   pl.yaw = Math.atan2(dir.x, dir.z);
   setAnim(pl, 'dive');
 }
@@ -14787,6 +14800,7 @@ const _v3a = new V3(), _alQ = new THREE.Quaternion(), _alS = new V3(), _alM = ne
 // camera from the shoulders (the body follows when it's too far round), switching every couple of seconds. They fire a
 // burst (a little kick of the camera) at a contact, and between points some lower the camera to check the back screen.
 // Reads the meshes, so replays move them too.
+const PHOTO_DUCK = { r: 2.3, h: 2.6, hold: 0.9, lean: 0.42, head: 0.95 };
 const PHOTO_FLASH = [], PHOTO_FLASH_ODDS = 0.2, PHOTO_FLASH_GAP = 4; // (not every burst flashes: a fifth of them, at most one every 4 s each)
 function photoFlash(u) {
   if (!u.cam) return;
@@ -14826,11 +14840,136 @@ function photogTick(dt) {
     // the flash on top of the camera goes with the shot (PHOTO_FLASH): one pop, sometimes a second as it recycles
     if (u.pops && u.pops.length && now - u.burst >= u.pops[0]) { u.pops.shift(); photoFlash(u); }
     const b = now - u.burst < 0.7 ? 0.012 * Math.max(0, Math.sin((now - u.burst) * 55)) : 0;
-    aim.rotation.set(u.ax - b, u.ay, 0, 'YXZ');
+    // a ball coming their way: lean back, head down behind the camera, held a moment (PHOTO_DUCK)
+    const bp = ballMesh.position, near = Math.hypot(bp.x - hx, bp.z - hz);
+    if ((state === 'rally' || state === 'dead') && near < PHOTO_DUCK.r && bp.y < PHOTO_DUCK.h) u.duckT = now;
+    const dw = u.duckT != null && now - u.duckT >= 0 && now - u.duckT < PHOTO_DUCK.hold ? 1 : 0;
+    u.duck = (u.duck || 0) + (dw - (u.duck || 0)) * Math.min(1, dt * (dw ? 18 : 3));
+    ph.rotation.order = 'YXZ'; ph.rotation.x = -PHOTO_DUCK.lean * u.duck;
+    aim.rotation.set(lerp(u.ax - b, PHOTO_DUCK.head, u.duck), u.ay * (1 - u.duck), 0, 'YXZ');
     if (u.cam) u.cam.rotation.x = u.chimp ? 0.6 : 0; // the back screen turned up to look at
   }
 }
+// The court crew (CREW, crewTick from arenaLife): ball kids crouched at the corners (two at each end; one on low
+// graphics) and two moppers by the far sideline, both in the crew's blue. In every dead ball the kid at the serving end
+// nearest the serving spot rolls a ball along the floor to it (bending down and bowling it), just before the next serve
+// (the server picks the real one up there). Indoors, every dive leaves a wet patch where the diver slid to a stop
+// (startDive → CREW.spots); in the dead ball the mopper on that half runs out with a wide dust mop, wipes it, and runs
+// back — the computer's serve waits until they're off the court. All built lazily (makeOfficial), hidden in the
+// practice gym; moppers indoors only.
+const CREW = { built: false, kids: [], mops: [], spots: [], ball: null, roll: null, deadT: -1 };
+const CREW_KID = { x: 3.4, z: 1.0, scale: 0.8, at: 0.85, wind: 0.32, T: 1.0 }, CREW_MOP = { x: 3.1, z: 4.6, run: 6.0, wipe: 1.0, reach: 0.82 };
+function crewBuild() {
+  CREW.built = true;
+  const blue = 0x1f6fd1, hairs = [['hair_buzzed'], ['hair_buns'], ['hair_simpleparted'], ['hair_long']];
+  const corners = HIGH ? [[-1, -1], [1, -1], [-1, 1], [1, 1]] : [[-1, -1], [-1, 1]];
+  corners.forEach(([sx, e], k) => {
+    const o = makeOfficial({ role: 'kid', sex: k % 2 ? 'F' : 'M', top: blue, bottom: 0x16181f, hair: hairs[k % 4], x: sx * 7, z: e * 10, yaw: 0 }, 40 + k);
+    o.mesh.g.scale.setScalar(CREW_KID.scale); const c = { ...STAND }; setHand(c, 'relaxed');
+    CREW.kids.push({ o, c, sx, e });
+  });
+  for (const e of [-1, 1]) {
+    const o = makeOfficial({ role: 'kid', sex: e > 0 ? 'M' : 'F', top: blue, bottom: 0x16181f, hair: hairs[e > 0 ? 2 : 3], x: -7.6, z: e * 4.6, yaw: 0 }, 50 + e);
+    const mop = new THREE.Group(), dark = new THREE.MeshStandardMaterial({ color: 0x2b2f38, roughness: 0.5, metalness: 0.4 });
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.05, 0.16), new THREE.MeshStandardMaterial({ color: 0xd9dde3, roughness: 0.95 })); pad.position.set(0, 0.03, CREW_MOP.reach); mop.add(pad);
+    const A = new V3(0, 0.05, CREW_MOP.reach), B = new V3(0, 0.98, 0.3), d = B.clone().sub(A);
+    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, d.length(), 6), dark); stick.position.copy(A).add(B).multiplyScalar(0.5); stick.rotation.x = Math.atan2(d.z, d.y); mop.add(stick);
+    o.mesh.g.add(mop); const c = { ...STAND }; setHand(c, 'fist');
+    CREW.mops.push({ o, c, e, mode: 'home', pos: new V3(), task: null });
+  }
+  const bm = new THREE.Mesh(ballMesh.geometry, ballMesh.material); bm.visible = false; scene.add(bm); CREW.ball = bm;
+}
+const kidSpot = (k) => new V3(k.sx * (HALF_W + CREW_KID.x), 0, k.e * (HALF_L + CREW_KID.z));
+const mopHome = (m) => new V3(-(HALF_W + CREW_MOP.x), 0, m.e * CREW_MOP.z);
+const onCourt = (p) => Math.abs(p.x) < HALF_W + 0.6 && Math.abs(p.z) < HALF_L + 0.6;
+function crewPose(o, c, T, yaw, pos, drop) {
+  const g = o.mesh.g; g.position.copy(pos); g.rotation.set(0, yaw, 0);
+  for (const k in T) c[k] = c[k] == null ? T[k] : c[k] + (T[k] - c[k]) * 0.25;
+  c.py = L_THIGH + L_SHIN + HIP_DROP + FOOT; applyRig(o.mesh, c, false, true); applyHands(o.mesh, c, 1);
+  o.mesh.rig.inner.position.y = -(drop || 0);
+}
+const crewLook = (pos, yaw) => clamp(angleDiff(Math.atan2(ballMesh.position.x - pos.x, ballMesh.position.z - pos.z), yaw), -1.1, 1.1) * 0.8;
+function crewTick(dt) {
+  if (!CREW.built) { if (!benchPeople.length || !modelsReady) return; crewBuild(); }
+  const show = !TUT.on && !(state === 'intro' && !BEACH);
+  for (const k of CREW.kids) k.o.mesh.g.visible = show;
+  for (const m of CREW.mops) m.o.mesh.g.visible = show && !BEACH;
+  if (!show) { CREW.ball.visible = false; return; }
+  const replaying = state === 'replay';
+  // the dead ball: roll the next one out to the serving spot
+  if (state === 'dead' && !afterDead && !TUT.on && CREW.deadT !== deadT0 && now - deadT0 > CREW_KID.at - CREW_KID.wind) {
+    CREW.deadT = deadT0;
+    const e = teams[servingTeam].side, to = new V3(2.6 * e, BALL_R, e * (HALF_L + 0.9));
+    const kid = CREW.kids.filter((k) => k.e === e).sort((a, b) => hdist(kidSpot(a), to) - hdist(kidSpot(b), to))[0];
+    if (kid) CREW.roll = { kid, t0: now, from: kidSpot(kid), to };
+  }
+  const R = CREW.roll;
+  if (R && (state === 'rally' || now - R.t0 > CREW_KID.wind + CREW_KID.T + 2.5 || now < R.t0)) CREW.roll = null;
+  CREW.ball.visible = false;
+  if (CREW.roll && !replaying) {
+    const u = (now - R.t0 - CREW_KID.wind) / CREW_KID.T;
+    if (u >= 0) {
+      const k = 1 - (1 - Math.min(1, u)) * (1 - Math.min(1, u)), dir = R.to.clone().sub(R.from).setY(0), L = dir.length(); dir.normalize();
+      const start = R.from.clone().addScaledVector(dir, 0.55);
+      CREW.ball.position.copy(start).lerp(R.to, k).setY(BALL_R);
+      CREW.ball.rotation.set(0, 0, 0); CREW.ball.rotateOnWorldAxis(new V3(dir.z, 0, -dir.x), k * (L - 0.55) / BALL_R);
+      CREW.ball.visible = state === 'dead'; // once the serve is on, the server has it
+    }
+  }
+  // the kids: crouched, hands on knees, eyes on the ball; the roller bends and bowls
+  for (const k of CREW.kids) {
+    const pos = kidSpot(k); let yaw = Math.atan2(-pos.x * 0.6, -pos.z);
+    const T = { ...STAND, lean: 0.42, hipL: -0.62, hipR: -0.62, kneeL: 0.8, kneeR: 0.8, shL: -0.55, shR: -0.55, shLz: 0.12, shRz: -0.12, elL: -0.25, elR: -0.25, headX: -0.3 };
+    let drop = 0.09;
+    if (CREW.roll && CREW.roll.kid === k && !replaying) {
+      const w = now - CREW.roll.t0, d = CREW.roll.to.clone().sub(pos); yaw = Math.atan2(d.x, d.z);
+      const back = clamp(w / CREW_KID.wind, 0, 1), through = clamp((w - CREW_KID.wind) / 0.25, 0, 1), up = clamp((w - CREW_KID.wind - 0.4) / 0.4, 0, 1);
+      Object.assign(T, { lean: 0.42 + 0.35 * back * (1 - up), kneeL: 1.0, kneeR: 0.5, hipL: -0.85, hipR: -0.35, shR: lerp(lerp(-0.4, 0.75, back), -1.2, through), elR: -0.1, headX: -0.1 });
+      drop = 0.16 * (1 - up) + 0.09 * up;
+    }
+    T.headY = crewLook(pos, yaw) * (CREW.roll && CREW.roll.kid === k ? 0.2 : 1);
+    crewPose(k.o, k.c, T, yaw, pos, drop);
+  }
+  // the moppers
+  if (BEACH) return;
+  if ((state === 'rally' && CREW.prev === 'serve') || state === 'intro') CREW.spots.length = 0; // a new rally: the floor's been done (or never will be)
+  CREW.prev = state;
+  for (const m of CREW.mops) {
+    const home_ = mopHome(m); if (!m.mode || m.pos.lengthSq() === 0) { m.pos.copy(home_); m.mode = 'home'; }
+    if (!replaying) {
+      if (m.mode === 'home' && state === 'dead' && now - deadT0 > 0.45) {
+        const i = CREW.spots.findIndex((q) => Math.sign(q.z) === m.e); if (i >= 0) { m.task = CREW.spots.splice(i, 1)[0]; m.mode = 'go'; }
+      }
+      const abort = state === 'rally';
+      if (abort && m.mode !== 'home') m.mode = 'back';
+      if (m.mode === 'go') { // stand back from the patch so the mop's pad lands on it
+        const d = m.task.clone().sub(m.pos).setY(0), want = d.length() - CREW_MOP.reach;
+        if (want <= 0.05) { m.mode = 'wipe'; m.t0 = now; m.face = Math.atan2(d.x, d.z); }
+        else m.pos.addScaledVector(d.normalize(), Math.min(want, CREW_MOP.run * dt));
+      } else if (m.mode === 'wipe') {
+        if (now - m.t0 > CREW_MOP.wipe) {
+          const i = CREW.spots.findIndex((q) => Math.sign(q.z) === m.e);
+          if (i >= 0 && state === 'dead') { m.task = CREW.spots.splice(i, 1)[0]; m.mode = 'go'; } else m.mode = 'back';
+        }
+      } else if (m.mode === 'back') {
+        const d = home_.clone().sub(m.pos).setY(0), L = d.length();
+        if (L < 0.05) { m.mode = 'home'; m.pos.copy(home_); } else m.pos.addScaledVector(d.normalize(), Math.min(L, CREW_MOP.run * 1.1 * dt));
+      } else m.pos.copy(home_);
+    }
+    // the computer's serve waits for the floor to be clear
+    if (state === 'serve' && onCourt(m.pos)) aiServeAt = Math.max(aiServeAt, now + 0.4);
+    const moving = m.mode === 'go' || m.mode === 'back';
+    let yaw = m.mode === 'wipe' ? m.face : moving ? Math.atan2((m.mode === 'go' ? m.task.x : home_.x) - m.pos.x, (m.mode === 'go' ? m.task.z : home_.z) - m.pos.z) : Math.PI / 2;
+    const T = { ...STAND, shL: -0.95, shR: -0.95, shLz: 0.1, shRz: -0.1, elL: -0.55, elR: -0.55, supL: 0.6, supR: 0.6 };
+    let pos = m.pos.clone(), drop = 0;
+    if (moving) { const ph = now * 11 + m.e, sw = Math.sin(ph); Object.assign(T, { lean: 0.28, hipL: -0.55 * sw - 0.1, hipR: 0.55 * sw - 0.1, kneeL: 0.25 + 0.9 * Math.max(0, -Math.cos(ph)), kneeR: 0.25 + 0.9 * Math.max(0, Math.cos(ph)) }); drop = 0.04 + 0.03 * Math.abs(Math.cos(ph)); }
+    else if (m.mode === 'wipe') { const w = Math.sin((now - m.t0) * 9.5); pos.add(new V3(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(0.28 * w)); Object.assign(T, { lean: 0.55, hipL: -0.55, hipR: -0.35, kneeL: 0.45, kneeR: 0.3, elL: -0.25 - 0.2 * w, elR: -0.25 - 0.2 * w }); drop = 0.08; }
+    else { T.lean = 0.08; T.headY = crewLook(pos, yaw); }
+    crewPose(m.o, m.c, T, yaw, pos, drop);
+  }
+}
 function arenaLife(dt) {
+  try { crewTick(dt); } catch (e) { if (!crewTick.warned) { crewTick.warned = true; console.warn(e); } }
   if (BEACH) { if (TEE.on) TEE.on = false; if (CUBECAM.on) cubeCamStop(); if (PYRO.fire) pyroStep(dt); if (AL.mesh) arenaLights(dt, false, 0); return; }
   teeStep(dt); cubeCamStep(); pyroStep(dt); photogTick(dt);
   if (!VEND.built && benchPeople.length && !TUT.on) vendorsBuild();
@@ -18018,6 +18157,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [31, '2026-12-08', 'A court crew: ball kids at the corners roll the next ball out to the server, moppers run on to wipe the floor after a dive, photographers duck when a ball flies at them, and players chase balls flying off the block toward the bench far more often.'],
   [30, '2026-12-08', 'The courtside photographers use their flashes less often.'],
   [29, '2026-12-08', 'The courtside photographers\' flashes go off as they shoot, your end of the court has its own LED media boards, and after the teams switch ends the serve camera no longer ends up behind the fans at the far end.'],
   [28, '2026-12-08', 'The photographers on the floor follow the play now: they turn to the hitter, the server or whoever has caught their eye, fire off bursts at each touch, and check their shots between points.'],
