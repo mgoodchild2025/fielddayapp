@@ -16206,6 +16206,15 @@ freezeStatics();
       plane.add(new THREE.Mesh(mergeAll(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15 })));
       const prop = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.16, 0.05), new THREE.MeshBasicMaterial({ color: 0x2b2f36, transparent: true, opacity: 0.45 }));
       prop.position.z = 3.52; plane.add(prop); plane.userData.prop = prop;
+      // lights for after dark (PLANE_LIGHTS): red on the left wingtip, green on the right, a white tail light, a red
+      // beacon top and bottom that pulses, a white strobe double-flashing on each wingtip, and a landing light on the nose
+      const lamp = (hex, x, y, z, s) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: hex, transparent: true,
+        depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false })); sp.position.set(x, y, z); sp.scale.setScalar(s); sp.userData.s = s; plane.add(sp); return sp; };
+      plane.userData.lights = {
+        steady: [lamp(0xff2a1a, 5.25, 0.62, 0.6, 2.2), lamp(0x22ff55, -5.25, 0.62, 0.6, 2.2), lamp(0xffffff, 0, 1.3, -3.4, 1.6), lamp(0xfff4dc, 0, -0.1, 3.5, 2.6)],
+        beacon: [lamp(0xff2010, 0, 0.75, -0.6, 2.6), lamp(0xff2010, 0, -0.6, 0, 2.6)],
+        strobe: [lamp(0xffffff, 5.3, 0.62, 0.45, 4.2), lamp(0xffffff, -5.3, 0.62, 0.45, 4.2)],
+      };
     }
     const BW = 18, BH = 3, BSEG = 18;
     const bannerTexA = canvasTex(1024, 170, (g, w, h) => {
@@ -16218,7 +16227,7 @@ freezeStatics();
     // two faces so the words read the right way round from either side
     const bannerGeo = new THREE.PlaneGeometry(BW, BH, BSEG, 1), bannerBack = bannerGeo.clone();
     bannerBack.rotateY(Math.PI);
-    const bannerMat2 = new THREE.MeshStandardMaterial({ map: bannerTexA, roughness: 0.8 });
+    const bannerMat2 = new THREE.MeshStandardMaterial({ map: bannerTexA, roughness: 0.8, emissive: 0xffffff, emissiveMap: bannerTexA, emissiveIntensity: 0 }); // lit from inside after dark
     const bnr = new THREE.Group(); bnr.add(new THREE.Mesh(bannerGeo, bannerMat2), new THREE.Mesh(bannerBack, bannerMat2)); B.add(bnr);
     const rope = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new V3(), new V3()]), new THREE.LineBasicMaterial({ color: 0x333333 })); B.add(rope);
     const flatA = bannerGeo.attributes.position.array.slice(), flatB = bannerBack.attributes.position.array.slice();
@@ -16261,6 +16270,16 @@ freezeStatics();
       const P = onPath(pth), ahead = onPath(pth + 0.01);
       plane.position.copy(P); plane.lookAt(ahead); plane.rotateZ(-0.32); // lookAt points +z at the target: nose forward
       plane.userData.prop.rotation.z += dt * 60;
+      { // its lights after dark (sunset too, dimmer), and the banner lit up so it reads against the night sky
+        const L = plane.userData.lights, on = DUSK, k = NIGHT ? 1 : 0.6;
+        for (const sp of L.steady) { sp.visible = on; sp.material.opacity = k; }
+        const bp = (skyT % 1.1) / 1.1, beam = Math.max(0, 1 - Math.abs(bp - 0.15) / 0.15); // a red pulse once a second or so
+        for (const sp of L.beacon) { sp.visible = on && beam > 0.02; sp.material.opacity = beam * k; sp.scale.setScalar(sp.userData.s * (0.7 + 0.3 * beam)); }
+        const sp2 = skyT % 1.6, flash = sp2 < 0.06 || (sp2 > 0.16 && sp2 < 0.22); // the strobes' double flash
+        for (const sp of L.strobe) sp.visible = on && flash;
+        bannerMat2.emissiveIntensity = NIGHT ? 0.85 : DUSK ? 0.3 : 0;
+        if (bannerMat2.fog === NIGHT) { bannerMat2.fog = !NIGHT; bannerMat2.needsUpdate = true; } // the night fog (near 28 m) would swallow it
+      }
       const dA = 20 / Math.hypot(Math.sin(pth) * PRX, Math.cos(pth) * PRZ); // 20 m of rope, then the banner behind it
       const front = onPath(pth - dA), back = onPath(pth - dA - BW / Math.hypot(Math.sin(pth) * PRX, Math.cos(pth) * PRZ));
       front.y -= 4; back.y -= 4.5;
@@ -18913,6 +18932,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [40, '2026-12-08', 'At night on the beach the banner plane flies with its lights on, and the banner it tows is lit up.'],
   [39, '2026-12-08', 'After a match the best plays come up on the big screen (the video cube indoors) with the crowd watching, and on the beach each set break shows that set’s best play. Tap to skip.'],
   [38, '2026-12-08', 'At night on the beach the water is empty: no sailboats, jet ski, kitesurfer, paddleboarder, surfer or swimmers. The night clouds are back to their dim blue too.'],
   [37, '2026-12-08', 'The sand rakers on the beach now wait with their rakes stood up beside them, a hand on the handle.'],
