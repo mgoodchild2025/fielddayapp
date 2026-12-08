@@ -18342,15 +18342,43 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
   const rainbowTex = canvasTex(512, 32, (g, w, h) => { for (let x = 0; x < w; x++) { g.fillStyle = `hsl(${(x / w) * 720},90%,55%)`; g.fillRect(x, 0, 1, h); } g.fillStyle = 'rgba(0,0,0,.55)'; for (let x = 0; x < w; x += 16) g.fillRect(x, 0, 2, h); g.fillRect(0, 0, w, 3); g.fillRect(0, h - 3, w, 3); }, [1, 1]);
   const mainGlass = std({ color: 0x3c4a58, roughness: 0.3, metalness: 0.35, emissive: 0xffffff, emissiveMap: rainbowTex, emissiveIntensity: 0 });
   const lathe = (pts, mat, y) => { const m = new THREE.Mesh(new THREE.LatheGeometry(pts.map(([r, h]) => new THREE.Vector2(r, h)), 48), mat); m.position.y = y; tower.add(m); return m; };
-  // (a disc, wider than tall: 23 m high, 42 across)
-  lathe([[5, 0], [13, 1.8], [18, 4.2], [19.8, 6.6]], podMat, 330); // the main pod's pale underside
-  lathe([[19.8, 6.6], [20.3, 7.2], [20.3, 9.4]], glass, 330); // the lower window band
-  lathe([[20.3, 9.4], [21.3, 9.9], [21.3, 11.2], [20.7, 11.6]], podMat, 330); // a white ring
-  lathe([[20.7, 11.6], [21, 12.2], [21, 15]], mainGlass, 330); // the main window band (a rainbow at night)
-  lathe([[21, 15], [21.9, 15.5], [21.9, 16.8], [20.7, 17.3]], podMat, 330); // a white ring
-  lathe([[20.7, 17.3], [19.4, 18.2], [18.8, 20]], glass, 330); // the restaurant's sloped glass
-  lathe([[18.8, 20], [15, 21.4], [9, 22.6], [5.2, 23.2], [4.2, 23.6]], capMat, 330); // the cap
-  lathe([[4.2, 0], [3.4, 90]], conc, 353); // the shaft on up
+  // the main pod (pass 18, from close-up photos), bottom to top: a dark ribbed dish under it; the big white "donut", smooth
+  // with vertical seams; the lower observation level's glass, sloping out as it rises, with struts; a silver band; the
+  // main window band (the rainbow at night); a silver band; the 360 restaurant's glass; the EdgeWalk ledge with its
+  // railing; set back above it a maroon stripe and the ribbed silver drum, its flat roof, and the antenna rooms on top
+  const seamT = canvasTex(256, 64, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#f4f3ef'); gr.addColorStop(1, '#dedcd6'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    for (let x = 0; x < w; x += 16) { g.fillStyle = 'rgba(120,118,110,.35)'; g.fillRect(x, 0, 1, h); g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(x + 1, 0, 1, h); } }, [14, 1]);
+  seamT.wrapS = THREE.RepeatWrapping; podMat.map = seamT;
+  const ribH = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#c9cdd1'; g.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 8) { g.fillStyle = '#a7acb2'; g.fillRect(0, y, w, 2); g.fillStyle = '#e6e9ec'; g.fillRect(0, y + 2, w, 1); } }, [60, 1]);
+  const ribV = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#c4c8cc'; g.fillRect(0, 0, w, h); for (let x = 0; x < w; x += 8) { g.fillStyle = '#9da2a8'; g.fillRect(x, 0, 2, h); g.fillStyle = '#e8ebee'; g.fillRect(x + 2, 0, 1, h); } }, [70, 1]);
+  for (const t of [ribH, ribV]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  const silverH = std({ map: ribH, metalness: 0.55, roughness: 0.35 }), silverV = std({ map: ribV, metalness: 0.55, roughness: 0.38 });
+  const strutT = canvasTex(256, 64, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#4b5866'); gr.addColorStop(1, '#232a32'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(0, 8, w, 6); g.fillStyle = '#e0e2e4'; for (let x = 0; x < w; x += 32) { g.beginPath(); g.moveTo(x, h); g.lineTo(x + 4, h); g.lineTo(x + 16, 0); g.lineTo(x + 12, 0); g.fill(); } }, [24, 1]);
+  strutT.wrapS = THREE.RepeatWrapping; const slopeGlass = std({ map: strutT, roughness: 0.3, metalness: 0.3 });
+  const mullT = canvasTex(128, 32, (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.fillStyle = '#6a7480'; for (let x = 0; x < w; x += 32) g.fillRect(x, 0, 2, h); }, [40, 1]);
+  mullT.wrapS = THREE.RepeatWrapping; glass.map = mullT; mainGlass.map = mullT;
+  const railT = canvasTex(256, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = '#5c636b'; g.fillRect(0, 0, w, 7); g.fillRect(0, h * 0.5, w, 3); for (let x = 0; x < w; x += 16) g.fillRect(x, 0, 3, h); }, [90, 1]);
+  railT.wrapS = THREE.RepeatWrapping; const railM = std({ map: railT, alphaTest: 0.5, transparent: false, side: THREE.DoubleSide, metalness: 0.4, roughness: 0.5 });
+  const dishM = std({ color: 0x45403b, roughness: 0.8 }), redM = std({ color: 0x8c2a38, roughness: 0.55 }), roofM = std({ color: 0x8d9094, roughness: 0.8 });
+  const Y = 330;
+  lathe([[4.6, 0], [10, 0.5], [16.5, 1.3], [17.4, 1.6]], dishM, Y); // the dish underneath
+  lathe([[17.4, 1.6], [19.6, 2.1], [21.3, 3.2], [22.2, 4.8], [22.4, 6.2], [22.1, 7.6], [21.2, 8.7], [19.8, 9.3], [18.6, 9.5]], podMat, Y); // the donut
+  lathe([[18.6, 9.5], [21, 12.4]], slopeGlass, Y); // the lower observation glass, sloping out
+  lathe([[21, 12.4], [21.25, 12.6], [21.25, 14.6], [21.05, 14.8]], silverH, Y);
+  lathe([[21.05, 14.8], [21.05, 17.4]], mainGlass, Y); // the main window band (a rainbow at night)
+  lathe([[21.05, 17.4], [21.25, 17.6], [21.25, 19.2], [21.05, 19.4]], silverH, Y);
+  lathe([[21.05, 19.4], [21.35, 21.6]], glass, Y); // the 360 restaurant
+  lathe([[21.35, 21.6], [22.9, 21.7], [22.9, 22.1], [17.8, 22.1]], roofM, Y); // the EdgeWalk ledge
+  lathe([[22.75, 22.1], [22.75, 23.4]], railM, Y); // its railing
+  lathe([[17.8, 22.1], [17.8, 23.0]], glass, Y);
+  lathe([[17.8, 23.0], [17.85, 23.1], [17.85, 24.0], [17.8, 24.1]], redM, Y); // the maroon stripe
+  lathe([[17.8, 24.1], [17.8, 28.6], [17.4, 28.9]], silverV, Y); // the drum
+  lathe([[17.4, 28.9], [4.2, 29.1]], roofM, Y); // its roof
+  for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2 + 0.3, w = k % 2 ? 4 : 5.5, h = k % 2 ? 6 : 9; // the antenna rooms round the shaft, masts on top
+    const bx = new THREE.Mesh(new THREE.BoxGeometry(w, h, 3.2), k % 2 ? silverH : conc); bx.position.set(Math.sin(a) * 5.6, Y + 29.1 + h / 2, Math.cos(a) * 5.6); bx.rotation.y = a; tower.add(bx);
+    for (let j = 0; j < 2; j++) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 4 + j * 2, 5), roofM); m.position.set(Math.sin(a + (j - 0.5) * 0.4) * 7.2, Y + 29.1 + 2 + j, Math.cos(a + (j - 0.5) * 0.4) * 7.2); tower.add(m); } }
+  lathe([[4.2, 0], [3.4, 443 - Y - 29.1]], conc, Y + 29.1); // the shaft on up
   const skyMat = std({ color: 0xe9ecee, roughness: 0.4, emissive: 0x9fe4ff, emissiveIntensity: 0 });
   lathe([[3.4, 0], [6.6, 1.8], [6.8, 4], [6.8, 8], [6, 9.5], [3.2, 11]], skyMat, 443); // the SkyPod
   const antM = std({ color: 0xdedfdc, roughness: 0.5, emissive: 0xffffff, emissiveIntensity: 0 }), antD = std({ color: 0x8a8e93, roughness: 0.5, emissive: 0xffffff, emissiveIntensity: 0 });
@@ -18639,7 +18667,7 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
   for (const p of roofTops) { const sp = new THREE.Sprite(avMat); sp.scale.setScalar(5); sp.position.copy(p); avLights.add(sp); }
   const ringMat = new THREE.SpriteMaterial({ map: flashTex, color: 0xffffff, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false });
   const podRing = new THREE.Group(); podRing.visible = false; tower.add(podRing);
-  for (let k = 0; k < 64; k++) { const a = (k / 64) * Math.PI * 2, sp = new THREE.Sprite(ringMat); sp.scale.setScalar(2.4); sp.position.set(Math.sin(a) * 19, 330 + 20.2, Math.cos(a) * 19); podRing.add(sp); } // the crown of lights on the pod's top edge
+  for (let k = 0; k < 64; k++) { const a = (k / 64) * Math.PI * 2, sp = new THREE.Sprite(ringMat); sp.scale.setScalar(2.4); sp.position.set(Math.sin(a) * 22.8, 330 + 23.5, Math.cos(a) * 22.8); podRing.add(sp); } // the crown of lights along the EdgeWalk railing
   for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2, sp = new THREE.Sprite(ringMat); sp.scale.setScalar(3.4); sp.position.set(Math.sin(a) * 7, 443 + 9.5, Math.cos(a) * 7); podRing.add(sp); }
   const stars = (() => { const n = 700, pos = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, e = 0.12 + Math.pow(Math.random(), 0.7) * 1.4, r = 1500; pos.set([Math.cos(e) * Math.sin(a) * r, Math.sin(e) * r, Math.cos(e) * Math.cos(a) * r], i * 3); }
@@ -20488,6 +20516,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [66, '2026-12-08', "The CN Tower's main pod is rebuilt from photos: the white donut underneath, the sloping observation glass, silver bands, the EdgeWalk ledge and railing, the maroon stripe and the ribbed drum on top."],
   [65, '2026-12-08', "The outside of the Sar Centre has more detail: a band of blue glass round the bottom, twelve more gates with canopies and signs, tall pylons with banners, a paved plaza with lamps, and after dark the doors glow and the roof is lit blue."],
   [64, '2026-12-08', "At the Sar Centre the announcer now calls your starting six, and the drone flies in for a close-up of each player before settling behind the server."],
   [63, '2026-12-08', "At the Sar Centre the announcer now speaks in one smooth run, finishing just as the camera settles behind the server (with the roof closed he starts once you're inside)."],
