@@ -17590,6 +17590,7 @@ function buildSar() {
   const C = SAR_C, R_FIELD = 71, R_OUT = 102, RIM_Y = 52, CROWN = 86;
   const add = (m) => { G.add(m); return m; };
   const std = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.85, metalness: 0.05 }, o));
+  const colGeo = (geo, hex) => { const c = new THREE.Color(hex), n = geo.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); return geo; };
   // ---- the field: striped turf, the warning track, the padded blue wall
   const turfTex = canvasTex(512, 512, (g, w, h) => {
     for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#3f8f3a' : '#4a9c42'; g.fillRect(0, (i * h) / 8, w, h / 8); }
@@ -17601,8 +17602,7 @@ function buildSar() {
   track.rotation.x = -Math.PI / 2; track.position.set(C.x, -0.025, C.z);
   const ring = (r, y0, y1, mat, segs = 120, phi0 = 0, phiL = Math.PI * 2) => { // an upright band (a wall, a fascia) round the bowl
     const m = add(new THREE.Mesh(new THREE.CylinderGeometry(r, r, y1 - y0, segs, 1, true, phi0, phiL), mat)); m.position.set(C.x, (y0 + y1) / 2, C.z); return m; };
-  const wallPad = std({ color: 0x1d3f8f, roughness: 0.7, side: THREE.DoubleSide });
-  ring(R_FIELD, 0, 2.6, wallPad);
+  ring(R_FIELD, 0, 2.6, std({ color: 0x1d3f8f, roughness: 0.7, side: THREE.DoubleSide }));
   // ---- the bowl: three decks of blue seats (painted with people), boxes between them, LED bands on the fronts
   const seatTex = canvasTex(512, 256, (g, w, h) => {
     g.fillStyle = '#16264f'; g.fillRect(0, 0, w, h);
@@ -17610,8 +17610,8 @@ function buildSar() {
     for (let r = 0; r < rows; r++) {
       g.fillStyle = '#0c1734'; g.fillRect(0, r * rh + rh * 0.72, w, rh * 0.28); // the step behind each row
       for (let c = 0; c < cols; c++) {
-        if (Math.random() < 0.72) { // a fan: a shirt and a head
-          g.fillStyle = ['#e9edf5', '#1f5fd6', '#c43d58', '#111318', '#ffcf3a', '#5b6684', '#2c8a5e', '#7a2a2a'][(Math.random() * 8) | 0];
+        if (Math.random() < 0.72) { // a fan: a shirt and a head (blue and white mostly, as the place dresses)
+          g.fillStyle = ['#e9edf5', '#1f5fd6', '#e9edf5', '#1f5fd6', '#c43d58', '#111318', '#5b6684', '#0d2a6e'][(Math.random() * 8) | 0];
           g.fillRect(c * cw + cw * 0.15, r * rh + rh * 0.25, cw * 0.7, rh * 0.5);
           g.fillStyle = ['#f1c9a5', '#d8a47f', '#8a5a3b', '#5e3b25'][(Math.random() * 4) | 0]; g.fillRect(c * cw + cw * 0.3, r * rh + rh * 0.05, cw * 0.4, rh * 0.25);
         } else { g.fillStyle = '#2a4a9a'; g.fillRect(c * cw + cw * 0.12, r * rh + rh * 0.3, cw * 0.76, rh * 0.42); } // an empty blue seat
@@ -17633,109 +17633,182 @@ function buildSar() {
     g.fillStyle = '#0b0e14'; g.fillRect(0, 0, w, h);
     for (let x = 0; x < w; x += 16) { g.fillStyle = Math.random() < 0.55 ? '#c8b98a' : '#1a2232'; g.fillRect(x + 2, 14, 12, 34); g.fillStyle = '#2b2f36'; g.fillRect(x, 0, 2, h); }
   }, [40, 1]);
-  ring(85, 12.5, 17, std({ map: boxTex, emissive: 0xffffff, emissiveMap: boxTex, emissiveIntensity: 0.35, side: THREE.DoubleSide }), 120, up0, upL);
-  const ledTex = canvasTex(512, 32, (g, w, h) => { // an LED ribbon: blue with white KABOOM-style panels (made-up, like the arena's)
-    g.fillStyle = '#0a2a6e'; g.fillRect(0, 0, w, h); g.fillStyle = '#1f6fe0'; g.fillRect(0, 4, w, h - 8);
-    g.fillStyle = '#ffffff'; g.font = 'bold 20px sans-serif'; g.textBaseline = 'middle'; for (let x = 8; x < w; x += 128) g.fillText(['SAR CENTRE', 'ORVEX', 'KABOOM', 'VANTRA'][(x / 128) | 0], x, h / 2 + 1);
+  const boxMat = std({ map: boxTex, emissive: 0xffffff, emissiveMap: boxTex, emissiveIntensity: 0.35, side: THREE.DoubleSide });
+  ring(85, 12.5, 17, boxMat, 120, up0, upL);
+  const ledTex = canvasTex(512, 32, (g, w, h) => { // an LED ribbon: red, white and blue panels with made-up names (like the arena's)
+    const P = [['#0a2a6e', '#1f6fe0', 'SAR CENTRE'], ['#7a0f18', '#c8202e', 'ORVEX'], ['#0a2a6e', '#1f6fe0', 'KABOOM'], ['#ececec', '#ffffff', 'VANTRA']];
+    for (let k = 0; k < 4; k++) { const [a, b, t] = P[k]; g.fillStyle = a; g.fillRect(k * 128, 0, 128, h); g.fillStyle = b; g.fillRect(k * 128, 4, 128, h - 8);
+      g.fillStyle = k === 3 ? '#0a2a6e' : '#ffffff'; g.font = 'bold 19px sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillText(t, k * 128 + 64, h / 2 + 1); }
   }, [30, 1]);
   const led = std({ color: 0x000000, emissive: 0xffffff, emissiveMap: ledTex, emissiveIntensity: 1.2, side: THREE.DoubleSide });
   ring(80, 15.2, 17, led, 120, up0, upL);
   flat(80, 90, 15.2, soffit, up0, upL); // under the 200 level
   deck(80, 17, 90, 25, up0, upL); // the 200 level, over the back of the 100s
-  ring(90, 25, 29, std({ map: boxTex, emissive: 0xffffff, emissiveMap: boxTex, emissiveIntensity: 0.35, side: THREE.DoubleSide }), 120, up0, upL);
+  ring(90, 25, 29, boxMat, 120, up0, upL);
   ring(82, 28.2, 30, led, 120, up0, upL);
   flat(82, 92, 28.2, soffit, up0, upL); // under the 500 level
   deck(82, 30, 100.5, RIM_Y - 2, up0, upL); // the 500 level, steep, up to the rim
   ring(100.5, RIM_Y - 2, RIM_Y + 1.5, std({ color: 0x3a3f48, roughness: 0.6, metalness: 0.4, side: THREE.DoubleSide })); // the roof's track along the rim
-  // ---- centre field: the video board (the live score: the arena cube's picture) and the hotel's windows above it, flags on top
+  // ---- centre field: the wide video board (the live score: the arena cube's picture) flanked by two smaller screens, three
+  // floors of hotel rooms over it, a row of flags on top, and the wall beside it up to the rim
   const bz = C.z - 84, board = add(new THREE.Group()); board.position.set(0, 0, bz);
-  const scr = new THREE.Mesh(new THREE.PlaneGeometry(30, 13.5), new THREE.MeshBasicMaterial({ map: venue.cubeTex, toneMapped: false })); scr.position.set(0, 21, 0.4); board.add(scr);
-  const frame = new THREE.Mesh(new THREE.BoxGeometry(32, 15.5, 1.2), std({ color: 0x14171d })); frame.position.set(0, 21, -0.4); board.add(frame);
-  const hotelTex = canvasTex(512, 128, (g, w, h) => { // three floors of hotel rooms: pale concrete, big windows, some lit
-    g.fillStyle = '#d9d6cf'; g.fillRect(0, 0, w, h);
-    for (let f = 0; f < 3; f++) for (let x = 6; x < w; x += 24) { g.fillStyle = Math.random() < 0.4 ? '#e8d9a8' : '#2c3542'; g.fillRect(x, 8 + f * 40, 18, 28); }
-  }, [3, 1]);
-  const hotelW = 2 * 86 * Math.sin(CF) + 2;
-  const hotel = new THREE.Mesh(new THREE.PlaneGeometry(hotelW, 16), std({ map: hotelTex, emissive: 0xffffff, emissiveMap: hotelTex, emissiveIntensity: 0.25 })); hotel.position.set(0, 37, -2); board.add(hotel);
-  const wing = new THREE.Mesh(new THREE.BoxGeometry(hotelW, RIM_Y - 29, 6), std({ color: 0xcfcac0 })); wing.position.set(0, (RIM_Y + 29) / 2 + 0.5, -5.5); board.add(wing);
-  const under = new THREE.Mesh(new THREE.BoxGeometry(hotelW, 14, 4), std({ color: 0x1c2029 })); under.position.set(0, 21, -2.6); board.add(under);
-  for (const [x, c] of [[-3, '#d52b1e'], [3, '#1f5fd6']]) { // two flags on poles over the hotel (a red maple-leaf-style flag and a blue one: plain shapes)
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 8, 6), std({ color: 0xdddddd, metalness: 0.6 })); pole.position.set(x * 3, 49, -1); board.add(pole);
-    const fl = new THREE.Mesh(new THREE.PlaneGeometry(4, 2.2), new THREE.MeshStandardMaterial({ color: new THREE.Color(c), side: THREE.DoubleSide, roughness: 0.8 })); fl.position.set(x * 3 + 2, 51.6, -1); board.add(fl);
-  }
-  // ---- the roof: closed, a shallow dome on the rim (white outside, a dark steel lattice from below); open, its panels
-  // stacked as nested arches over centre field. A ring of floodlights along the rim either way.
-  const latTex = canvasTex(256, 256, (g, w, h) => {
-    g.fillStyle = '#2c3038'; g.fillRect(0, 0, w, h); g.strokeStyle = '#6a717c'; g.lineWidth = 3;
-    for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(0, (i * h) / 4); g.lineTo(w, (i * h) / 4); g.stroke(); g.beginPath(); g.moveTo((i * w) / 4, 0); g.lineTo((i * w) / 4, h); g.stroke(); }
-    g.lineWidth = 1.5; for (let i = 0; i < 4; i++) { g.beginPath(); g.moveTo((i * w) / 4, 0); g.lineTo(((i + 1) * w) / 4, h / 4); g.stroke(); }
-  }, [64, 12]);
-  const RS = (R_OUT * R_OUT + (CROWN - RIM_Y) ** 2) / (2 * (CROWN - RIM_Y)), capT = Math.asin(R_OUT / RS);
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(33.6, 13.4), new THREE.MeshBasicMaterial({ map: venue.cubeTex, toneMapped: false })); scr.position.set(0, 22, 0.4); board.add(scr);
+  const sideTex = canvasTex(256, 128, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#1f6fe0'); gr.addColorStop(1, '#0a2a6e'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#ffffff'; g.font = 'bold 34px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('SAR CENTRE', w / 2, h / 2 - 14); g.font = '22px sans-serif'; g.fillText('VOLLEYBALL NIGHT', w / 2, h / 2 + 22); });
+  for (const sx of [-1, 1]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(14, 7), new THREE.MeshBasicMaterial({ map: sideTex, toneMapped: false })); p.position.set(sx * 25.5, 21, 0.3); board.add(p); }
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(68, 16, 1.2), std({ color: 0x14171d })); frame.position.set(0, 22, -0.5); board.add(frame);
+  const hotelTex = canvasTex(512, 128, (g, w, h) => { // three floors of hotel rooms: white frames, big windows, some lit
+    g.fillStyle = '#e6e4de'; g.fillRect(0, 0, w, h);
+    for (let f = 0; f < 3; f++) for (let x = 4; x < w; x += 20) { g.fillStyle = Math.random() < 0.35 ? '#efe1b4' : '#26303c'; g.fillRect(x, 6 + f * 41, 15, 32); }
+  }, [4, 1]);
+  const hotelW = 2 * 86 * Math.sin(CF) + 6;
+  const hotel = new THREE.Mesh(new THREE.PlaneGeometry(hotelW, 15), std({ map: hotelTex, emissive: 0xffffff, emissiveMap: hotelTex, emissiveIntensity: 0.25 })); hotel.position.set(0, 37.5, -1.5); board.add(hotel);
+  const wing = new THREE.Mesh(new THREE.BoxGeometry(hotelW, RIM_Y - 29, 6), std({ color: 0xd4d0c7 })); wing.position.set(0, (RIM_Y + 29) / 2 + 0.5, -5); board.add(wing);
+  const parapet = new THREE.Mesh(new THREE.BoxGeometry(hotelW, 1.2, 2), std({ color: 0xf2f1ec })); parapet.position.set(0, 45.6, -1.2); board.add(parapet);
+  const flagTex = (draw) => canvasTex(192, 96, draw);
+  const canada = flagTex((g, w, h) => { g.fillStyle = '#d52b1e'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffffff'; g.fillRect(w / 4, 0, w / 2, h); g.fillStyle = '#d52b1e';
+    g.beginPath(); const cx = w / 2, cy = h / 2; for (let i = 0; i < 11; i++) { const a = -Math.PI / 2 + (i / 11) * Math.PI * 2, r = i % 2 ? 14 : 30; g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.95); } g.closePath(); g.fill(); g.fillRect(cx - 2, cy + 12, 4, 18); });
+  const usa = flagTex((g, w, h) => { for (let i = 0; i < 13; i++) { g.fillStyle = i % 2 ? '#ffffff' : '#b22234'; g.fillRect(0, (i * h) / 13, w, h / 13 + 1); } g.fillStyle = '#3c3b6e'; g.fillRect(0, 0, w * 0.4, (h * 7) / 13);
+    g.fillStyle = '#ffffff'; for (let r = 0; r < 5; r++) for (let c = 0; c < 6; c++) g.fillRect(6 + c * 12, 5 + r * 9, 3, 3); });
+  const kab = flagTex((g, w, h) => { g.fillStyle = '#141518'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffa800'; g.font = 'bold 34px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('KABOOM', w / 2, h / 2); });
+  const flags = [kab, canada, usa, canada, kab];
+  flags.forEach((tx, k) => {
+    const x = (k - 2) * 7;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 8, 6), std({ color: 0xdddddd, metalness: 0.6 })); pole.position.set(x, 50, -1.2); board.add(pole);
+    const fl = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 2.1, 8, 1), new THREE.MeshStandardMaterial({ map: tx, side: THREE.DoubleSide, roughness: 0.8 })); fl.position.set(x + 2.2, 52.8, -1.2); board.add(fl);
+  });
+  // ---- the roof (four panels, as built): a fixed quarter-dome over centre field (north), two barrel vaults across the
+  // middle that slide north on rails, and a south quarter-dome that swings round the rim. Closed they make a low dome
+  // (white outside with seam ridges; underneath a dark steel lattice with white leading edges); open they nest as
+  // stepped white-rimmed shells over centre field and about three quarters of the sky is open. Floodlights round the rim.
+  const latTex = canvasTex(256, 256, (g, w, h) => { // a triangulated space frame with heavier ribs
+    g.fillStyle = '#2c3038'; g.fillRect(0, 0, w, h); g.strokeStyle = '#5d646f'; g.lineWidth = 1.6;
+    for (let i = 0; i <= 8; i++) { g.beginPath(); g.moveTo(0, (i * h) / 8); g.lineTo(w, (i * h) / 8); g.stroke(); }
+    for (let i = -8; i <= 8; i++) { g.beginPath(); g.moveTo((i * w) / 8, 0); g.lineTo(((i + 8) * w) / 8, h); g.stroke(); g.beginPath(); g.moveTo(((i + 8) * w) / 8, 0); g.lineTo((i * w) / 8, h); g.stroke(); }
+    g.strokeStyle = '#7a818c'; g.lineWidth = 5; g.beginPath(); g.moveTo(0, 2); g.lineTo(w, 2); g.stroke(); g.beginPath(); g.moveTo(2, 0); g.lineTo(2, h); g.stroke();
+  }, [40, 8]);
+  const shellOut = std({ color: 0xf3f4f2, roughness: 0.55 }), shellIn = std({ map: latTex, side: THREE.BackSide, roughness: 0.9, emissive: 0xffffff, emissiveMap: latTex, emissiveIntensity: 0.22 });
+  const edgeMat = std({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.18 });
+  const SPAN = 100, BH = 34; // the arches span the bowl east–west, rising from the rim to the crown
+  const arcR = (top) => (SPAN * SPAN + (top - RIM_Y) ** 2) / (2 * (top - RIM_Y)); // an arch's radius for its crown height
+  const barrel = (grp, z0, z1, top) => { // a barrel vault from z0 to z1 (z0 < z1), crown `top`; its south edge gets a white rim
+    const rr = arcR(top), a = Math.asin(SPAN / rr), geo = new THREE.CylinderGeometry(rr, rr, z1 - z0, 96, 1, true, -a, a * 2).rotateX(-Math.PI / 2);
+    for (const m of [shellOut, shellIn]) { const o = new THREE.Mesh(geo, m); o.position.set(C.x, top - rr, (z0 + z1) / 2); grp.add(o); }
+    for (const [z, k] of [[z1, 0.9], [z0, 0.6]]) { const e = new THREE.Mesh(new THREE.TorusGeometry(rr - 0.4, k, 6, 96, a * 2), edgeMat); e.rotation.z = Math.PI / 2 - a; e.position.set(C.x, top - rr, z); grp.add(e); }
+  };
+  const quarter = (grp, z, north, top, reach) => { // a quarter-dome from the line z out to the rim, north or south
+    const rr = arcR(top), a = Math.asin(SPAN / rr), geo = new THREE.SphereGeometry(rr, 96, 20, north ? Math.PI : 0, Math.PI, 0, a);
+    for (const m of [shellOut, shellIn]) { const o = new THREE.Mesh(geo, m); o.position.set(C.x, top - rr, z); o.scale.z = reach / SPAN; grp.add(o); }
+    const e = new THREE.Mesh(new THREE.TorusGeometry(rr - 0.4, 0.9, 6, 96, a * 2), edgeMat); e.rotation.z = Math.PI / 2 - a; e.position.set(C.x, top - rr, z); grp.add(e);
+  };
+  const ridge = (grp, z, top) => { const rr = arcR(top), a = Math.asin(SPAN / rr), r = new THREE.Mesh(new THREE.TorusGeometry(rr + 0.3, 0.8, 6, 96, a * 2), std({ color: 0xdedfdb, roughness: 0.6 })); r.rotation.z = Math.PI / 2 - a; r.position.set(C.x, top - rr, z); grp.add(r); };
+  const zN = C.z - 34, zS = C.z + 34, reach = R_OUT - 34; // where the quarter-domes meet the barrels
   const dome = new THREE.Group(); add(dome);
-  const capGeo = new THREE.SphereGeometry(RS, 128, 28, 0, Math.PI * 2, 0, capT);
-  const domeOut = new THREE.Mesh(capGeo, std({ color: 0xf2f3f1, roughness: 0.6 })); domeOut.position.set(C.x, CROWN - RS, C.z); dome.add(domeOut);
-  const domeIn = new THREE.Mesh(capGeo, std({ map: latTex, side: THREE.BackSide, roughness: 0.9, emissive: 0xffffff, emissiveMap: latTex, emissiveIntensity: 0.22 })); domeIn.position.copy(domeOut.position); dome.add(domeIn);
-  for (let k = 0; k < 4; k++) { // the seams between the panels: ridges across the dome
-    const z = C.z - R_OUT + 32 + k * 48, half = Math.sqrt(Math.max(0, R_OUT * R_OUT - (z - C.z) ** 2));
-    const yTop = CROWN - RS + Math.sqrt(RS * RS - 0) - ((z - C.z) ** 2) / (2 * RS);
-    if (half < 10) continue;
-    const rr = (half * half + (yTop - RIM_Y) ** 2) / (2 * Math.max(1, yTop - RIM_Y)), a = Math.asin(Math.min(1, half / rr));
-    const seam = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.7, 6, 64, a * 2), std({ color: 0xdedfdb }));
-    seam.rotation.z = Math.PI / 2 - a; seam.position.set(0, yTop - rr, z); dome.add(seam);
-  }
-  const stack = new THREE.Group(); add(stack); // open: nested arches over centre field
-  for (let k = 0; k < 4; k++) {
-    const zc = C.z - 62 - k * 9.5, half = Math.sqrt(R_OUT * R_OUT - (zc - C.z) ** 2) + 2, top = CROWN - 3 + k * 1.2;
-    const rr = (half * half + (top - RIM_Y) ** 2) / (2 * (top - RIM_Y)), a = Math.asin(Math.min(1, half / rr));
-    const geo = new THREE.CylinderGeometry(rr, rr, 22, 96, 1, true, -a, a * 2).rotateX(-Math.PI / 2);
-    const o = new THREE.Mesh(geo, std({ color: 0xf2f3f1, roughness: 0.6 })); o.position.set(0, top - rr, zc); stack.add(o);
-    const i = new THREE.Mesh(geo, std({ map: latTex, side: THREE.BackSide, roughness: 0.9, emissive: 0xffffff, emissiveMap: latTex, emissiveIntensity: 0.22 })); i.position.copy(o.position); stack.add(i);
-    const edge = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.55, 6, 96, a * 2), std({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.15 }));
-    edge.rotation.z = Math.PI / 2 - a; edge.position.set(0, top - rr, zc + 11); stack.add(edge);
-  }
+  quarter(dome, zN, true, CROWN, reach); quarter(dome, zS, false, CROWN, reach);
+  barrel(dome, zN, C.z, CROWN); barrel(dome, C.z, zS, CROWN);
+  ridge(dome, zN, CROWN); ridge(dome, C.z, CROWN); ridge(dome, zS, CROWN);
+  const stack = new THREE.Group(); add(stack);
+  quarter(stack, zN, true, CROWN, reach); // fixed
+  quarter(stack, zN - 4, true, CROWN - 1.5, reach - 6); // the south quarter-dome, swung round and nested under it
+  barrel(stack, zN - 18, zN + 16, CROWN + 2.2); // the two barrels, slid north over it: stepped rims, the outermost highest
+  barrel(stack, zN - 26, zN + 8, CROWN + 4.2);
   const lampMatS = new THREE.SpriteMaterial({ map: flashTex, color: 0xfff6e0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false });
-  for (let k = 0; k < 56; k++) { const a = (k / 56) * Math.PI * 2, sp = new THREE.Sprite(lampMatS); sp.scale.setScalar(4.5); sp.position.set(C.x + Math.sin(a) * 99, RIM_Y - 0.5, C.z + Math.cos(a) * 99); add(sp); }
-  // ---- outside: the building's ribbed concrete wall, the CN Tower east of it, the city round it, the lake to the south
+  for (let k = 0; k < 60; k++) { const a = (k / 60) * Math.PI * 2; for (const dy of [0, 1.4]) { const sp = new THREE.Sprite(lampMatS); sp.scale.setScalar(3.4); sp.position.set(C.x + Math.sin(a) * 99, RIM_Y - 0.5 + dy, C.z + Math.cos(a) * 99); add(sp); } }
+  // ---- outside: the drum (ribbed concrete, a tall dark glazing band at the concourse, small windows higher up, the name
+  // in red letters at the top), the CN Tower to the east, the rail corridor north, the elevated expressway, the roundhouse
+  // and condos south, the lake and the islands
   const extTex = canvasTex(512, 256, (g, w, h) => {
-    g.fillStyle = '#cfc9bd'; g.fillRect(0, 0, w, h);
-    for (let x = 0; x < w; x += 32) { g.fillStyle = '#bdb6a8'; g.fillRect(x, 0, 6, h); }
-    for (const y of [0.3, 0.55, 0.8]) { g.fillStyle = '#3b4350'; g.fillRect(0, h * y, w, h * 0.06); }
-  }, [24, 1]);
+    g.fillStyle = '#d3cdc1'; g.fillRect(0, 0, w, h);
+    for (let x = 0; x < w; x += 32) { g.fillStyle = '#c1baac'; g.fillRect(x, 0, 7, h); g.fillStyle = '#e2ddd3'; g.fillRect(x + 7, 0, 2, h); }
+    g.fillStyle = '#2f3742'; g.fillRect(0, h * 0.82, w, h * 0.13); // the concourse glazing
+    for (let x = 4; x < w; x += 16) { g.fillStyle = '#3b4350'; g.fillRect(x, h * 0.45, 9, h * 0.05); g.fillRect(x, h * 0.3, 9, h * 0.04); }
+  }, [26, 1]);
   ring(R_OUT, 0, RIM_Y, std({ map: extTex, roughness: 0.9 }));
-  const conc = std({ color: 0xd8d0c2, roughness: 0.85 }), TX = 175, TZ = -45; // the tower
-  const tower = new THREE.Group(); tower.position.set(TX, 0, TZ); add(tower);
-  { const shaft = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 9, 335, 24), conc); shaft.position.y = 167.5; tower.add(shaft); }
-  for (let k = 0; k < 3; k++) { // the three ribs up the shaft and the three legs flaring at its foot (the Y-shaped plan)
-    const a = (k / 3) * Math.PI * 2;
-    const rib = new THREE.Mesh(new THREE.BoxGeometry(2.2, 300, 5).translate(0, 150, 0), conc); rib.position.set(Math.sin(a) * 6, 0, Math.cos(a) * 6); rib.rotation.y = a; tower.add(rib);
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(2.6, 120, 14).translate(0, 60, 0), conc); leg.position.set(Math.sin(a) * 9, 0, Math.cos(a) * 9); leg.rotation.y = a; tower.add(leg);
+  { // the name, in red letters high on the wall, four times round
+    const nameTex = canvasTex(1024, 128, (g, w, h) => { g.fillStyle = '#c8202e'; g.font = 'bold 96px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('SAR CENTRE', w / 2, h / 2 + 4); });
+    const nm = new THREE.MeshBasicMaterial({ map: nameTex, transparent: true, toneMapped: true });
+    for (const a of [0.25, 0.25 + Math.PI / 2, 0.25 + Math.PI, 0.25 + Math.PI * 1.5]) { const n = new THREE.Mesh(new THREE.CylinderGeometry(R_OUT + 0.25, R_OUT + 0.25, 4.2, 24, 1, true, a - 0.2, 0.4), nm); n.position.set(C.x, 46, C.z); add(n); }
   }
-  const pod = new THREE.Mesh(new THREE.CylinderGeometry(18, 15, 30, 32), std({ color: 0xe4e1da, roughness: 0.5 })); pod.position.y = 350; tower.add(pod);
-  const podBand = new THREE.Mesh(new THREE.CylinderGeometry(18.3, 18.3, 6, 32, 1, true), std({ color: 0x2c3542, roughness: 0.2, metalness: 0.6 })); podBand.position.y = 354; tower.add(podBand);
-  const sky = new THREE.Mesh(new THREE.CylinderGeometry(5, 5, 10, 16), std({ color: 0xe4e1da })); sky.position.y = 447; tower.add(sky);
-  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 2.2, 104, 10), std({ color: 0xcfcac2 })); mast.position.y = 500; tower.add(mast);
-  const tip = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: 0xff3030, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); tip.scale.setScalar(8); tip.position.y = 553; tower.add(tip);
-  { // the city: glass and concrete towers, thickest to the north and east (downtown), condos to the west, the lake south
-    const geos = [], winT = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(30,45,65,0.55)'; for (let y = 4; y < h; y += 16) g.fillRect(0, y, w, 9); });
-    winT.wrapS = winT.wrapT = THREE.RepeatWrapping;
-    const cols = [0x9fb3c7, 0x7f95ab, 0xb9c3cc, 0x8aa0b0, 0xc9c3b6, 0x6e8296, 0xa9b8c2];
-    for (let k = 0; k < 260; k++) {
-      const a = Math.random() * Math.PI * 2, d = 150 + Math.pow(Math.random(), 0.7) * 650, x = C.x + Math.sin(a) * d, z = C.z + Math.cos(a) * d;
-      if (z > 170) continue; // the lake
-      if (Math.hypot(x - TX, z - TZ) < 40) continue;
-      const north = clamp((-z + 100) / 500, 0, 1), east = clamp((x + 100) / 500, 0, 1), h = 25 + Math.random() * (60 + 220 * north * east + 60 * north), w = 18 + Math.random() * 22, dd = 18 + Math.random() * 22;
-      const b = new THREE.BoxGeometry(w, h, dd), uv = b.attributes.uv;
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.round(w / 4), uv.getY(i) * Math.round(h / 3.5));
-      b.translate(x, h / 2, z); b.rotateY(0); const c = new THREE.Color(cols[k % cols.length]), n = b.attributes.position.count, ca = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) ca.set([c.r, c.g, c.b], i * 3); b.setAttribute('color', new THREE.BufferAttribute(ca, 3)); geos.push(b);
-    }
-    const city = add(new THREE.Mesh(mergeGeos(geos), std({ map: winT, vertexColors: true, roughness: 0.5, metalness: 0.2 }))); city.frustumCulled = false;
-    const ground = add(new THREE.Mesh(new THREE.PlaneGeometry(2400, 1400), std({ color: 0x777d80, roughness: 1 }))); ground.rotation.x = -Math.PI / 2; ground.position.set(0, -0.08, -500);
-    const lake = add(new THREE.Mesh(new THREE.PlaneGeometry(2400, 1200), std({ color: 0x2d6f8f, roughness: 0.15, metalness: 0.1 }))); lake.rotation.x = -Math.PI / 2; lake.position.set(0, -0.3, 800);
-    const shore = add(new THREE.Mesh(new THREE.PlaneGeometry(2400, 50), std({ color: 0x8c8f8a, roughness: 1 }))); shore.rotation.x = -Math.PI / 2; shore.position.set(0, -0.06, 180);
+  // the CN Tower: a Y-shaped concrete shaft (three lobes round a hexagonal core) tapering to the main pod, a slimmer shaft
+  // to the SkyPod, a red-and-white mast to 553 m; a red light on top
+  const TX = 190, TZ = 0, tower = new THREE.Group(); tower.position.set(TX, 0, TZ); add(tower);
+  const conc = std({ color: 0xd9d1c2, roughness: 0.85 });
+  { const core = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 8.5, 335, 6), conc); core.position.y = 167.5; tower.add(core); }
+  for (let k = 0; k < 3; k++) { // the three lobes: wide at the base, closing on the core as they rise
+    const a = (k / 3) * Math.PI * 2, shape = new THREE.Shape(); shape.moveTo(0, 0); shape.lineTo(22, 0); shape.bezierCurveTo(13, 70, 7, 180, 5, 335); shape.lineTo(0, 335); shape.closePath();
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: 6, bevelEnabled: false }).translate(0, 0, -3);
+    const lobe = new THREE.Mesh(geo, conc); lobe.rotation.y = a + Math.PI / 2; tower.add(lobe);
   }
+  const podMat = std({ color: 0xe8e6e0, roughness: 0.45 }), glass = std({ color: 0x1f2a36, roughness: 0.15, metalness: 0.7 });
+  const lathe = (pts, mat, y) => { const m = new THREE.Mesh(new THREE.LatheGeometry(pts.map(([r, h]) => new THREE.Vector2(r, h)), 40), mat); m.position.y = y; tower.add(m); return m; };
+  lathe([[5, 0], [14, 4], [19, 12], [19.5, 16]], podMat, 330); // the main pod's underside
+  lathe([[19.5, 16], [20, 18], [20, 24]], glass, 330); // its window band
+  lathe([[20, 24], [21, 25], [21, 27]], podMat, 330); // a white ring
+  lathe([[21, 27], [19, 30], [16, 34], [6, 37], [4.2, 38]], podMat, 330); // the top
+  lathe([[4.2, 0], [3.4, 75]], conc, 368); // the shaft on up
+  lathe([[3.4, 0], [6.5, 2], [6.5, 9], [3.2, 11]], podMat, 443); // the SkyPod
+  for (let k = 0; k < 10; k++) { const r0 = 2.3 - k * 0.17, m = new THREE.Mesh(new THREE.CylinderGeometry(r0 - 0.17, r0, 10.2, 10), std({ color: k % 2 ? 0xf0eee8 : 0xc22a2a })); m.position.y = 454 + k * 10.1 + 5.1; tower.add(m); }
+  const tip = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: 0xff3030, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); tip.scale.setScalar(9); tip.position.y = 556; tower.add(tip);
+  const base = new THREE.Mesh(new THREE.BoxGeometry(70, 10, 46), std({ color: 0xc9c2b4 })); base.position.set(-18, 5, 18); tower.add(base);
+  // the city
+  const wins = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(25,38,55,0.55)'; for (let y = 3; y < h; y += 16) g.fillRect(0, y, w, 10); g.fillStyle = 'rgba(255,255,255,0.35)'; for (let x = 0; x < w; x += 16) g.fillRect(x, 0, 1, h); });
+  wins.wrapS = wins.wrapT = THREE.RepeatWrapping;
+  const GL = [0x6f98a8, 0x5d8696, 0x7fa9b5, 0x86a3b3, 0x4f7484], DARK = [0x4a5868, 0x56667a, 0x3f4e5e], CONC = [0xcac2b2, 0xb8b2a6, 0xd6d0c4];
+  const bGeos = [], flatGeos = [];
+  const tileUV = (geo, w, h) => { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.max(1, Math.round(w / 4)), uv.getY(i) * Math.max(1, Math.round(h / 3.4))); return geo; };
+  const bldg = (x, z, w, d, h, hex, round) => {
+    const geo = round ? new THREE.CylinderGeometry(w / 2, w / 2, h, 16) : new THREE.BoxGeometry(w, h, d);
+    tileUV(geo, round ? w * 3 : w, h); geo.rotateY(round ? 0 : (Math.random() - 0.5) * 0.3); geo.translate(x, h / 2, z); bGeos.push(colGeo(geo, hex));
+    if (!round && h > 80 && Math.random() < 0.5) { const t = new THREE.BoxGeometry(w * 0.6, h * 0.15, d * 0.6); tileUV(t, w * 0.6, h * 0.15); t.translate(x, h + h * 0.075, z); bGeos.push(colGeo(t, hex)); } // a setback crown
+  };
+  const free = (x, z, r) => {
+    if (Math.hypot(x - C.x, z - C.z) < R_OUT + 30 + r) return false; // the stadium and its plaza
+    if (Math.hypot(x - TX, z - TZ) < 45 + r) return false; // the tower
+    if (z < -175 && z > -235 && x > -500) return false; // the rail corridor
+    if (z > 110 && z < 150) return false; // the expressway
+    if (Math.hypot(x - 170, z - 100) < 62 + r) return false; // the roundhouse and its park
+    if (z > 245) return false; // the lake
+    return true;
+  };
+  for (let k = 0, n = 0; k < 2200 && n < 360; k++) {
+    const x = -900 + Math.random() * 1900, z = -900 + Math.random() * 1150, w = 18 + Math.random() * 22, r = w * 0.7;
+    if (!free(x, z, r)) continue;
+    const ne = clamp((x + 50) / 600, 0, 1) * clamp((-z + 50) / 600, 0, 1), d = Math.hypot(x - C.x, z - C.z);
+    if (Math.random() > 0.35 + 0.65 * clamp(1.2 - d / 900, 0, 1)) continue; // thinner far out
+    const fin = ne > 0.35 && Math.random() < 0.5, south = z > 150;
+    const h = south ? 40 + Math.random() * 90 : fin ? 120 + Math.random() * 180 : 35 + Math.random() * (90 + 140 * ne);
+    const hex = fin ? DARK[n % 3] : south || Math.random() < 0.7 ? GL[n % 5] : CONC[n % 3];
+    bldg(x, z, w, 16 + Math.random() * 22, h, hex, !fin && Math.random() < 0.12); n++;
+  }
+  // the rail corridor: ballast, tracks, and the long train shed roof east toward the station
+  const ground = add(new THREE.Mesh(new THREE.PlaneGeometry(2600, 1500), std({ color: 0x80878b, roughness: 1 }))); ground.rotation.x = -Math.PI / 2; ground.position.set(0, -0.08, -500);
+  const railTex = canvasTex(64, 256, (g, w, h) => { g.fillStyle = '#5a534c'; g.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 8) { g.fillStyle = '#3f3a35'; g.fillRect(0, y, w, 3); } g.fillStyle = '#9aa0a6'; g.fillRect(14, 0, 4, h); g.fillRect(46, 0, 4, h); }, [1, 60]);
+  railTex.wrapS = railTex.wrapT = THREE.RepeatWrapping;
+  for (let k = 0; k < 9; k++) { const t = add(new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1400), std({ map: railTex, roughness: 1 }))); t.rotation.x = -Math.PI / 2; t.rotation.z = Math.PI / 2; t.position.set(250, -0.05, -182 - k * 5.8); }
+  flatGeos.push(colGeo(new THREE.BoxGeometry(320, 9, 46).translate(330, 4.5, -205), 0xd8d2c4)); // the train shed
+  // the expressway on its columns, Lake Shore under it
+  { const roadTex = canvasTex(64, 256, (g, w, h) => { g.fillStyle = '#55595e'; g.fillRect(0, 0, w, h); g.fillStyle = '#e8e6df'; for (let y = 0; y < h; y += 32) { g.fillRect(20, y, 2, 14); g.fillRect(42, y, 2, 14); } }, [1, 80]);
+    roadTex.wrapS = roadTex.wrapT = THREE.RepeatWrapping;
+    const deckM = add(new THREE.Mesh(new THREE.BoxGeometry(2000, 1.4, 26), [std({ color: 0x8e9196 }), std({ color: 0x8e9196 }), std({ map: roadTex }), std({ color: 0x6d7075 }), std({ color: 0xa3a6aa }), std({ color: 0xa3a6aa })]));
+    roadTex.rotation = Math.PI / 2; deckM.position.set(0, 13, 130);
+    for (let x = -980; x <= 980; x += 32) flatGeos.push(colGeo(new THREE.BoxGeometry(3, 13, 3).translate(x, 6.5, 130), 0x9a9da1));
+    const ls = add(new THREE.Mesh(new THREE.PlaneGeometry(2000, 22), std({ color: 0x5c6065 }))); ls.rotation.x = -Math.PI / 2; ls.position.set(0, -0.04, 158); }
+  { // the roundhouse: a brick half-ring of engine bays round a turntable, a park round it
+    const park = add(new THREE.Mesh(new THREE.CircleGeometry(62, 48), std({ color: 0x6f8e52, roughness: 1 }))); park.rotation.x = -Math.PI / 2; park.position.set(170, -0.06, 100);
+    const rh = new THREE.Mesh(new THREE.CylinderGeometry(52, 52, 9, 40, 1, true, Math.PI * 0.6, Math.PI * 1.1), std({ color: 0x8a4a32, side: THREE.DoubleSide })); rh.position.set(170, 4.5, 100); add(rh);
+    const rh2 = new THREE.Mesh(new THREE.CylinderGeometry(30, 30, 7, 40, 1, true, Math.PI * 0.6, Math.PI * 1.1), std({ color: 0x9c5a3e, side: THREE.DoubleSide })); rh2.position.set(170, 3.5, 100); add(rh2);
+    const roof = new THREE.Mesh(new THREE.RingGeometry(30, 52, 40, 1, Math.PI * 0.6, Math.PI * 1.1), std({ color: 0x3b3f45, side: THREE.DoubleSide })); roof.rotation.x = -Math.PI / 2; roof.position.set(170, 9, 100); add(roof);
+  }
+  // the lake, the shore, and the islands low on the horizon with the island airport
+  const lake = add(new THREE.Mesh(new THREE.PlaneGeometry(3000, 1600), std({ color: 0x2f6f8c, roughness: 0.15, metalness: 0.1 }))); lake.rotation.x = -Math.PI / 2; lake.position.set(0, -0.3, 1050);
+  const shore = add(new THREE.Mesh(new THREE.PlaneGeometry(2600, 24), std({ color: 0x9b9d97, roughness: 1 }))); shore.rotation.x = -Math.PI / 2; shore.position.set(0, -0.06, 255);
+  for (const [x, z, sx, sz, hex] of [[-420, 620, 260, 70, 0x6c8a55], [-120, 700, 180, 60, 0x5f7f4c], [180, 760, 220, 55, 0x6c8a55], [-440, 600, 150, 18, 0xa9aba6]]) {
+    const isl = add(new THREE.Mesh(new THREE.CircleGeometry(1, 32), std({ color: hex, roughness: 1 }))); isl.rotation.x = -Math.PI / 2; isl.scale.set(sx, sz, 1); isl.position.set(x, -0.2, z);
+  }
+  const city = add(new THREE.Mesh(mergeGeos(bGeos), std({ map: wins, vertexColors: true, roughness: 0.35, metalness: 0.35 }))); city.frustumCulled = false;
+  if (flatGeos.length) add(new THREE.Mesh(mergeGeos(flatGeos), std({ vertexColors: true, roughness: 0.9 })));
   for (const o of G.children) { o.castShadow = false; o.receiveShadow = o === turf; }
-  SAR = { G, dome, stack, roofOpen(open) { dome.visible = !open; stack.visible = open; } };
+  SAR = { G, dome, stack, tower, roofOpen(open) { dome.visible = !open; stack.visible = open; } };
 }
 // what's showing indoors: the arena's building or the Sar Centre (settings.venue), and the Sar Centre's roof
 function applyVenue() {
@@ -19336,7 +19409,7 @@ function applyLight() {
   renderer.toneMappingExposure = expoBase = pick(1.0, 1.0, 0.95, 0.92);
   if (!BEACH && VENUE === 'sar') { // the Sar Centre: the stadium's far walls need a long fog; open, a day sky over the field
     const op = settings.roof === 'open';
-    scene.background.setHex(op ? 0x9cc3e6 : 0x0b0d12); scene.fog.color.setHex(op ? 0xc3d8ea : 0x0b0d12); scene.fog.near = op ? 260 : 140; scene.fog.far = op ? 1500 : 700;
+    scene.background.setHex(op ? 0x9cc3e6 : 0x0b0d12); scene.fog.color.setHex(op ? 0xc3d8ea : 0x0b0d12); scene.fog.near = op ? 380 : 140; scene.fog.far = op ? 2600 : 700;
     if (hemi) { hemi.color.setHex(op ? 0xcfe4ff : 0xdfe8ff); hemi.groundColor.setHex(op ? 0x5d7a45 : 0x3a2414); hemi.intensity = op ? 0.85 : 0.45; }
     if (op) { sun.color.setHex(0xfff2dc); sun.intensity = 3.0; sun.position.set(-8, 28, 12); }
     renderer.toneMappingExposure = expoBase = op ? 0.95 : 0.92;
@@ -19469,6 +19542,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [48, '2026-12-08', 'The Sar Centre gets a closer look: the roof now slides open in stacked panels over centre field, the CN Tower is its real shape with the pod and SkyPod, and the city round it has the rail lines, the expressway, the roundhouse and the lake. Open the roof under Match → Roof to see the tower from the court.'],
   [47, '2026-12-08', 'A new indoor venue: the Sar Centre, Toronto’s domed stadium, with the CN Tower outside and a roof you can open. Pick it under Match → Venue (first look: more detail is on the way).'],
   [46, '2026-12-08', 'The beach now runs on past the venue: palm groves, umbrellas by the water and more of the town along the shore, with a green headland and a lighthouse at the ends of the bay. And the rain now blows the same way as the flags and palms.'],
   [45, '2026-12-08', 'Rain on the beach soaks everyone now: skin, kits and hair go dark and shiny, the ball throws spray, players wipe their faces between points, and a wet ball is harder to pass and set cleanly.'],
