@@ -27,7 +27,8 @@ describe('rally point sign-in handoff', () => {
     const [v, payload, sig] = code.split('.')
     const forged = Buffer.from(JSON.stringify({ u: uid, h: host, e: t0 + 10 * HANDOFF_TTL_MS, n: 'abcdefghijkl' })).toString('base64url')
     expect(readHandoff(`${v}.${forged}.${sig}`, host, secret, t0)).toBeNull()
-    expect(readHandoff(`${v}.${payload}.${sig.slice(0, -1)}A`, host, secret, t0)).toBeNull()
+    // (the first character: the last one of a base64url HMAC has unused bits, and setting it to a fixed letter was a no-op 1 time in 64)
+    expect(readHandoff(`${v}.${payload}.${sig[0] === 'A' ? 'B' : 'A'}${sig.slice(1)}`, host, secret, t0)).toBeNull()
   })
 
   it('refuses junk', () => {

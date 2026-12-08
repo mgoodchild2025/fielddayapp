@@ -2355,7 +2355,7 @@ const ME_DEFAULT = { on: true, name: '', num: null, ball: 0, sex: 'F', slot: 1, 
   extras: { hat: 0, hatCol: 0, shades: 1, shadesCol: 0, tattoo: 0, tattooSide: 1, ears: 0, nose: 0, navel: 0, metal: 0,
     armSleeve: 0, tape: 0, fingers: 0, legSleeve: 0, accCol: 0, kneeBrace: 0, kneeTape: 0, shadesStyle: 0, bands: 0, armband: 0, chain: 0, whistle: 0 },
   face: { eyes: 0.5, nose: 0.5, lips: 0.5, smile: 0.5, cheeks: 0.5, jaw: 0.5, chin: 0.5 }, eyeCol: 0, facial: 0,
-  tat: { la: 0, ra: 0, ll: 0, rl: 0, ch: 0, bk: 0, nk: 0 }, cel: 0, trail: 0 };
+  tat: { la: 0, ra: 0, ll: 0, rl: 0, ch: 0, bk: 0, nk: 0 }, cel: 0, trail: 0, song: 0 };
 // ---- tattoos: seven places, each with its own design. ME.tat[place] = design + 32 × position (0 = none). Designs are
 // drawings in one atlas (TAT_DESIGNS, makeTatAtlas: 4 × 4 cells, design d in cell d − 1), wrapped round a limb or laid flat
 // on the chest, back or neck by the kit shader (TAT_GLSL); only bare skin shows them. 14–16 (your number, your name, your
@@ -2488,6 +2488,7 @@ const UNLOCKS = {
   'cel-4': { name: 'The Wall celebration', any: [{ k: 'blocks', n: 25 }] },
   'cel-5': { name: 'Comeback celebration', any: [{ k: 'comeback', n: 1 }] },
   'trail-1': { name: 'Fire trail', any: [{ k: 'kills', n: 50 }] },
+  'song-3': { name: 'Chiptune walk-out song', any: [{ k: 'days', n: 3 }] },
 };
 const UNLOCKED = new Set(store.get('rallypoint-unlocks', []));
 // this device's own record: wins against the computer (cpu, hard, beach), your side's most aces in one match (aceMatch), digs,
@@ -12001,6 +12002,7 @@ function renderLockerTabs() {
     (v) => { d.ball = v; setMatchBall(v); }, null, undefined, (it) => `<img class="ballpic" src="${ballTexOf(BALLS[it.v].id).thumb}" alt="">`);
   lkChoices(xb, 'Celebration', CELEBS.map(([, label], i) => WI('cel-' + i, label, i)), () => d.cel | 0, (v) => { d.cel = v; }); // (when you win the point)
   lkChoices(xb, 'Spike trail', TRAILS.map((label, i) => WI('trail-' + i, label, i)), () => d.trail | 0, (v) => { d.trail = v; });
+  lkChoices(xb, 'Walk-out song', WALKOUTS.map((w, i) => WI('song-' + i, w.name, i)), () => d.song | 0, (v) => { d.song = v; }); // (indoors, as your team runs out)
   lkChoices(xb, 'Hat', WARDROBE.hat, () => x.hat, rebuild((v) => { x.hat = v; }), null, undefined, (it) => LKI.of(it.id));
   if (x.hat) lkChoices(xb, 'Hat colour', HAT_COLS.map((c, i) => WI('hatc-' + i, HAT_NAMES[i], i)), () => x.hatCol, rebuild((v) => { x.hatCol = v; }), (it) => cssHex(home, HAT_COLS[it.v]));
   lkChoices(xb, 'Sunglasses', WARDROBE.shades, () => x.shades, rebuild((v) => { x.shades = v; }));
@@ -12970,6 +12972,14 @@ function musicStep(i, t, s16) {
 // when the intro ends or is skipped. Synthesised on the step grid like the beach loop, from intro time (`ARENA.t0`).
 const ARENA_BPM = 128, ARENA_DROP = 24 * 60 / ARENA_BPM; // the drop: bar 7, 11.25 s in (IN_SHOW.drop)
 const ARENA_CH = [[41, 44, 48], [37, 41, 44], [44, 48, 51], [39, 43, 46]]; // Fm Db Ab Eb
+// your walk-out song (ME.song, Locker room → Extras): the same beat and timing, its own chords and stab sounds
+const WALKOUTS = [
+  { name: 'Anthem', ch: ARENA_CH, stab: ['square', 'sawtooth'] },
+  { name: 'Dark', ch: [[38, 41, 45], [34, 38, 41], [31, 34, 38], [33, 37, 40]], stab: ['sawtooth', 'sawtooth'] }, // Dm Bb Gm A
+  { name: 'Sunny', ch: [[43, 47, 50], [40, 43, 47], [36, 40, 43], [38, 42, 45]], stab: ['triangle', 'square'] }, // G Em C D
+  { name: 'Chiptune', ch: [[45, 48, 52], [41, 45, 48], [36, 40, 43], [43, 47, 50]], stab: ['square', 'square'] }, // Am F C G
+];
+const walkout = () => { const i = (ME?.on && ME.song) | 0; return WALKOUTS[i] && owned('song-' + i) ? WALKOUTS[i] : WALKOUTS[0]; };
 let ARENA = null;
 function arenaMusicStart() {
   if (!actx || !audible()) return;
@@ -13003,7 +13013,7 @@ function arenaMusicTick() {
   while (a.t0 + a.step * s16 < t + 0.15 && !a.off) { arenaStep(a.step, a.t0 + a.step * s16, s16); a.step++; }
 }
 function arenaStep(i, t, s16) {
-  const a = ARENA, b = a.bus, d = a.duck, s = i % 16, bar = (i / 16) | 0, ch = ARENA_CH[bar % 4], built = bar >= 6;
+  const W = walkout(), a = ARENA, b = a.bus, d = a.duck, s = i % 16, bar = (i / 16) | 0, ch = W.ch[bar % 4], built = bar >= 6;
   const roll = bar === 5; // the bar before the drop: the kick drops out for its second half, a snare roll climbs
   const brk = bar === 7;  // the visitors come out (AWAY_OUT): the beat stops for a bar under three menacing stabs
   if (i === 64) tone(b, t, { type: 'sawtooth', f0: mtof(53), f1: mtof(77), glide: 3.6, peak: 0.035, a: 3.4, d: 0.35 }); // the riser under the lights
@@ -13038,8 +13048,8 @@ function arenaStep(i, t, s16) {
     for (const h of hits) burst(b, t + h * s16, { type: 'bandpass', f: 1200 + s * 90, q: 0.8, peak: 0.05 + s * 0.008, d: 0.07 });
   }
   if (built && [0, 3, 6, 10].includes(s)) for (const n of ch) { // chord stabs, an octave up, on the pump
-    tone(d, t, { type: 'square', f0: mtof(n + 12), peak: 0.022, a: 0.002, d: s16 * 1.3 });
-    tone(d, t, { type: 'sawtooth', f0: mtof(n + 24), peak: 0.014, a: 0.002, d: s16 * 1.1 });
+    tone(d, t, { type: W.stab[0], f0: mtof(n + 12), peak: 0.022, a: 0.002, d: s16 * 1.3 });
+    tone(d, t, { type: W.stab[1], f0: mtof(n + 24), peak: 0.014, a: 0.002, d: s16 * 1.1 });
   }
   if (!built && s === 0 && bar % 2 === 0) musicPad(d, t, ch.map((n) => n + 12), s16 * 32); // the build sits on a pad
 }
@@ -15931,7 +15941,7 @@ function cleanMe(m) {
   for (const c of ['indoor', 'beach']) for (const k in o.wear[c]) o.wear[c][k] = int(m.wear?.[c]?.[k], -1, 12, 0);
   for (const k in o.extras) o.extras[k] = int(m.extras?.[k], -1, 10, o.extras[k]);
   o.tat = cleanTat(m.tat, m.extras?.tattoo, m.extras?.tattooSide);
-  o.cel = int(m.cel, 0, CELEBS.length - 1, 0); o.trail = int(m.trail, 0, TRAILS.length - 1, 0);
+  o.cel = int(m.cel, 0, CELEBS.length - 1, 0); o.trail = int(m.trail, 0, TRAILS.length - 1, 0); o.song = int(m.song, 0, 9, 0);
   if (typeof m.at === 'number' && m.at > 0 && Number.isFinite(m.at)) o.at = m.at; // when it was last saved (the newer copy wins)
   return o;
 }
@@ -17401,6 +17411,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [14, '2026-12-07', 'Choose your walk-out song for the indoor intro: Anthem, Dark, Sunny or Chiptune (Locker room → Extras).'],
   [13, '2026-12-07', 'Pick your own celebration for the points you win (Lightning bolt, Double flex, Airplane, The Wall, Comeback) and earn a fire trail for your spikes (Locker room → Extras).'],
   [12, '2026-12-07', 'Ten new balls (Galaxy, Lava, Pixel, Rainbow and more), sweatbands, a captain’s armband, a gold chain, sport goggles and neon hair, plus your career numbers on the Trophies tab. Earn them by playing and at your club.'],
   [11, '2026-12-07', 'Tattoos everywhere: ink both arms, both legs, your chest, back and neck, with 16 designs including your number, your name and your club’s crest. Some you earn by playing (Locker room → Extras).'],
