@@ -5185,7 +5185,16 @@ function benchPose(bp, t) {
   const groan = t - benchGroan[bp.team.idx] < 1.9 && t >= benchGroan[bp.team.idx], protest = bp.kind === 'head' && t - coachProtest[bp.team.idx] < 2.2 && t >= coachProtest[bp.team.idx];
   const cheering = t - benchCheer[bp.team.idx] < 1.7 && active;
   const ck = t - benchClap[bp.team.idx], clapWho = !cheering && active && ck >= 0 && ck < 2.1 ? clapperOf(bp, benchClap[bp.team.idx]) : '';
-  const standClap = clapWho === 'stand', up = cheering || standClap;
+  const standClap = clapWho === 'stand';
+  // a player flying at the bench after a ball (BENCH_DODGE): the subs in the way jump up and scramble aside, leaning back,
+  // hands up (from where the players' bodies are, so replays show it too); held a moment after they've gone by
+  let dodge = 0, dodgeZ = bp.dodgeZ || 0;
+  if (active && !bp.walk && state !== 'intro') for (const tm of teams) for (const p of tm.players) {
+    const g = p.mesh.g.position, ex = Math.abs(g.x - bp.x), ez = g.z - bp.z;
+    if (ex < BENCH_DODGE.x && Math.abs(ez) < BENCH_DODGE.z) { const k = 1 - Math.max(ex / BENCH_DODGE.x, Math.abs(ez) / BENCH_DODGE.z); if (k > dodge) { dodge = k; dodgeZ = ez >= 0 ? -1 : 1; } }
+  }
+  if (dodge > 0.05) { bp.dodgeT = t; bp.dodgeZ = dodgeZ; } else if (bp.dodgeT != null && t - bp.dodgeT >= 0 && t - bp.dodgeT < BENCH_DODGE.hold) dodge = 0.6; else bp.dodgeT = null;
+  const up = cheering || standClap || dodge > 0;
   const T = {};
   let sip = 0, held = false, look = null;
   bp.busy = false;
@@ -5250,6 +5259,8 @@ function benchPose(bp, t) {
     }
   }
   // a video challenge: the coach throws his arms out at the call; a bench that loses one has its hands on its head
+  if (dodge > 0) { Object.assign(T, STAND, { lean: -0.18, spine: -0.1, kneeL: 0.3, kneeR: 0.3, hipL: -0.25, hipR: -0.25, headX: 0.1,
+    shL: -1.5, shLz: 0.35, elL: -1.5, shR: -1.5, shRz: -0.35, elR: -1.5, supL: 1.1, supR: 1.1 }); sip = 0; held = false; bp.busy = true; }
   if (protest) { const w = Math.sin((t - coachProtest[bp.team.idx]) * 6); Object.assign(T, { lean: 0.12, shL: -0.55 - 0.15 * w, shLz: -1.05, elL: -0.35, shR: -0.55 + 0.15 * w, shRz: 1.05, elR: -0.35, supL: 1.4, supR: 1.4, headX: -0.1 }); bp.busy = true; }
   else if (groan && (active || bp.kind === 'head')) { Object.assign(T, { lean: (T.lean || 0) - 0.12, headX: -0.25, shL: -2.55, shLz: -0.55, elL: -2.25, shR: -2.55, shRz: 0.55, elR: -2.25, supL: 0.3, supR: 0.3 }); sip = 0; held = false; bp.busy = true; }
   if (held) Object.assign(T, { wfR: 0.1, cuR: 1.15, spR: 0, thR: 0.9, supR: 0.2 }); // the hand round the bottle
@@ -5259,7 +5270,8 @@ function benchPose(bp, t) {
   const dt = clamp(t - (bp.lastT ?? t), 0, 0.2), e = dt > 0 ? 1 - Math.exp(-dt * (clapWho || bp.walk ? 30 : 7)) : 0.3; bp.lastT = t;
   for (const k in T) c[k] = c[k] == null ? T[k] : c[k] + (T[k] - c[k]) * e;
   // stand up in front of the bench, sit back down on it
-  if (active) { const tx = up ? BENCH_X - 0.5 : BENCH_X - 0.05; m.g.position.x += (tx - m.g.position.x) * Math.min(1, e * 1.2); }
+  if (active) { const tx = dodge > 0 ? BENCH_X + 0.2 : up ? BENCH_X - 0.5 : BENCH_X - 0.05, tz = bp.z + (dodge > 0 ? bp.dodgeZ * BENCH_DODGE.step : 0), q = dodge > 0 ? Math.min(1, dt * 14) : Math.min(1, e * 1.2);
+    m.g.position.x += (tx - m.g.position.x) * q; m.g.position.z += (tz - m.g.position.z) * q; }
   // eyes on the ball (or on a neighbour, or the bottle)
   const bx = ballMesh.position.x - m.g.position.x, bz = ballMesh.position.z - m.g.position.z;
   const want = look != null ? look : clamp(angleDiff(Math.atan2(bx, bz), bp.yaw), -1.0, 1.0) * (bp.kind === 'scorer' ? 0.4 : 0.85);
@@ -5273,6 +5285,7 @@ function benchPose(bp, t) {
   if (r.bottle) { r.bottle.visible = held; if (held) aimBottle(BENCH_SIP.set(sip), m, r); }
   bp.busy = bp.busy || !!clapWho || held;
 }
+const BENCH_DODGE = { x: 1.5, z: 1.0, hold: 1.4, step: 0.85 };
 const CLAP_IN = 0.56; // how far each arm swings in for the hands to meet (palms ~5 cm apart, measured)
 const BENCH_SIP = { anim: { type: 'sit' }, sipAmt: 0, set(s) { this.sipAmt = s; return this; } };
 function buildBenches() {
@@ -6448,6 +6461,12 @@ function contactCentre(a, kind, ballP) {
   return pt.add(dir.normalize().multiplyScalar(BALL_R + 0.015));
 }
 const allActors = () => [...home.players, ...away.players, ...officials];
+// Spectacular saves (SAVE): a dig that sends the digger flying over a bench, the boards or the scorer's table, or a laid-out
+// dig of a hard ball well outside the court, is replayed in slow motion even when the rally went on and the point came
+// later (a dive dig of a hard ball inside the court too, ranked lower): from inside the court looking out at the diver
+// (style 'save'), titled by what they went over.
+const SAVE = { out: 0.6, hard: 16, score: [0, 4, 5, 9], after: 2.4,
+  title: { bench: 'Over the bench!', boards: 'Over the boards!', table: "Over the scorer's table!", cart: 'Over the ball cart!', fence: 'Over the fence!', chairs: 'Into the chairs!', dj: 'Over the DJ table!' } };
 const highlight = {
   ev: [], crossings: 0,
   mark(type, pt, actor, extra) { if (type && pt) this.ev.push({ type, t: now, pt: pt.clone(), actor, extra: extra || {} }); },
@@ -6532,23 +6551,29 @@ function clipFor(winner, reason, landPos) {
   if (!key && digs) { key = last('dig'); title = 'What a dig'; }
   const pc = last('pancake');
   if (pc && (!key || score < 5)) { key = pc; title = 'Pancake!'; score = Math.max(score, 4); }
+  // a spectacular save beats an ordinary finish (SAVE.score): replayed around the dive even if the point ended later,
+  // as long as the recording still reaches back to it
+  const sv = last('save');
+  const svs = SAVE.score[sv?.extra.over ? 3 : sv?.extra.tier] || 0; // over a bench or the boards 9 (always shown), well out of the court 5, a laid-out dig of a hard ball 4
+  if (sv && (!key || score <= svs) && rec.frames.length && rec.frames[0][0] <= sv.t - 1.6) { key = sv; title = SAVE.title[sv.extra.over] || (sv.extra.tier === 1 ? 'What a dig!' : 'What a save!'); score = Math.max(score, svs); }
   if (!key || score < 3) return null;
   if (digs && title === 'Kill') title = 'Kill after a dig';
   const kp = key.pt.clone();
   // now and then the replay ends on the official making the call, then the players' reaction
   // a call worth seeing (REF_END: touched, out, net, or a ball landing near a line) always ends on the first referee's signal
   const touchedCall = reason === 'tooled' || (reason === 'out' && lastAction.type === 'blocktouch');
-  const endOnRef = !(key.type === 'pancake' && now - key.t > 1.5) && (touchedCall || ['out', 'antenna', 'net'].includes(reason) || (landPos && Math.abs(lineCall(landPos).margin) < REF_END.near));
-  const refShot = endOnRef || (Math.random() < 0.35 && !(key.type === 'pancake' && now - key.t > 1.5));
+  const late = (key.type === 'pancake' || key.type === 'save') && now - key.t > 1.5; // the save came earlier in the rally: the clip is about it alone
+  const endOnRef = !late && (touchedCall || ['out', 'antenna', 'net'].includes(reason) || (landPos && Math.abs(lineCall(landPos).margin) < REF_END.near));
+  const refShot = endOnRef || (Math.random() < 0.35 && !late);
   const callByLine = !endOnRef && landPos && (reason === 'out' || reason === 'tooled');
-  const dirZ = key.type === 'dig' || key.type === 'pancake' ? -Math.sign(kp.z || 1) : key.type === 'block' ? -Math.sign(key.actor ? key.actor.pos.z : kp.z || 1) : Math.sign(kp.z || 1);
+  const dirZ = key.type === 'dig' || key.type === 'pancake' || key.type === 'save' ? -Math.sign(kp.z || 1) : key.type === 'block' ? -Math.sign(key.actor ? key.actor.pos.z : kp.z || 1) : Math.sign(kp.z || 1);
   const side = Math.random() < 0.5 ? -1 : 1;
   const lp = landPos ? landPos.clone() : kp.clone();
-  return { kind: key.type, title, score, keyT: key.t, deadT: now, t0: key.t - (key.type === 'serve' ? 1.0 : 1.7), t1: key.type === 'pancake' && now - key.t > 1.5 ? key.t + 2.2 : now + (endOnRef ? REF_END.t1 : refShot ? 1.75 : 0.85), kp, dirZ, side,
+  return { kind: key.type, title, score, keyT: key.t, deadT: now, t0: key.t - (key.type === 'serve' ? 1.0 : 1.7), t1: late ? key.t + (key.type === 'save' ? SAVE.after : 2.2) : now + (endOnRef ? REF_END.t1 : refShot ? 1.75 : 0.85), kp, dirZ, side,
     refShot, endOnRef, refIdx: callByLine ? officialIdx('lj', landPos) : officialIdx('r1'), refFrom: now + (endOnRef ? REF_END.from : callByLine ? 0.12 : 0.3), reactIdx,
     actor: key.actor ? actors.indexOf(key.actor) : -1, ang0: dirZ > 0 ? side * 0.95 : Math.PI - side * 0.95,
     // the slow-motion angle: an orbit for everything; spikes and blocks may instead get the net-line view or the reverse from behind the block
-    style: key.type === 'pancake' ? 'pancake' : key.type === 'spike' || key.type === 'block' ? ['net', 'net', 'orbit', 'reverse'][Math.floor(Math.random() * 4)] : 'orbit',
+    style: key.type === 'pancake' ? 'pancake' : key.type === 'save' ? 'save' : key.type === 'spike' || key.type === 'block' ? ['net', 'net', 'orbit', 'reverse'][Math.floor(Math.random() * 4)] : 'orbit',
     landCam: new V3(lp.x + side * 4.2, 0.9, lp.z + (lp.z > 0 ? -3.9 : 3.9)), landPos: lp, frames: null };
 }
 function sampleFrame(frames, t) {
@@ -6635,6 +6660,7 @@ function updateReplay(rdt) {
   let speed = dk < -0.4 ? 0.6 : dk < 0.6 ? 0.2 : 0.45;
   if (c.kind === 'line') speed = dk < -0.35 ? 0.55 : dk < 0.22 ? 0.1 : dk < 0.95 ? 0.4 : 0.8;
   if (c.kind === 'pancake') speed = dk < -0.45 ? 0.6 : dk < 0.35 ? 0.11 : 0.5;
+  if (c.kind === 'save') speed = dk < -0.35 ? 0.6 : dk < 0.45 ? 0.16 : 0.45; // the layout and the flight over the bench in slow motion
   if (c.refShot && replay.pt >= c.refFrom) speed = 0.75; // the call and the reaction play close to real time
   lineMark.visible = c.kind === 'line' && dk >= 0;
   if (lineMark.visible) lineMark.userData.pulse(dk);
@@ -6648,7 +6674,7 @@ function replayCamera() {
   const c = replay.clip, dk = replay.pt - c.keyT, kp = c.kp;
   const actors = allActors(), ref = c.refIdx >= 0 ? actors[c.refIdx] : null, react = c.reactIdx >= 0 ? actors[c.reactIdx] : null;
   const callEnd = c.refFrom + (c.kind === 'line' ? 0.55 : 0.85);
-  let shot = dk < -0.4 ? 0 : dk < 0.6 ? 1 : 2;
+  let shot = dk < -0.4 ? 0 : dk < (c.style === 'save' ? 1.5 : 0.6) ? 1 : 2;
   if (c.kind === 'line') shot = dk < -0.3 ? 'lineIn' : dk < 0.95 ? 'lineLow' : 'lineMark';
   if (c.refShot && ref && replay.pt >= c.refFrom) shot = replay.pt < callEnd || !react || c.endOnRef ? 'ref' : 'react';
   let pos, look, fov;
@@ -6704,6 +6730,14 @@ function replayCamera() {
     }
     pos = kp.clone().setY(0).addScaledVector(sd, 2.1 * c.pcSide).addScaledVector(f, 0.35).setY(0.38);
     look = kp.clone().setY(0.14).addScaledVector(f, -0.35); fov = 38;
+  } else if (shot === 1 && c.style === 'save') {
+    // from inside the court and above head height, looking out and down at the diver: the layout, the touch and the flight
+    // over whatever is there (lower, the players and the subs scrambling clear stood in the way)
+    const who = c.actor >= 0 ? allActors()[c.actor] : null, body = who ? who.mesh.g.position.clone().setY(0.7) : kp.clone();
+    const out = new V3(kp.x, 0, kp.z); if (Math.abs(kp.x) - HALF_W > Math.abs(kp.z) - HALF_L) out.set(Math.sign(kp.x), 0, 0); else out.set(0, 0, Math.sign(kp.z));
+    const sd = new V3(out.z, 0, -out.x), drift = (dk + 0.4) * 0.3;
+    pos = kp.clone().setY(3.5).addScaledVector(out, -3.9).addScaledVector(sd, c.side * (2.0 + drift));
+    look = body.lerp(kp, 0.3).lerp(ballMesh.position, 0.2); fov = 42;
   } else if (shot === 1 && c.style === 'net') {
     // along the net from beside the post, a little on the attacking side: hitter, ball and block in profile
     const sx = Math.sign(kp.x || 1), drift = (dk + 0.4) * 0.35;
@@ -8132,6 +8166,11 @@ function processActive(team) {
     if (a.type === 'set') a.type = 'bumpset';
     highlight.mark('dig', a.P, pl);
     if (a.pancake) highlight.mark('pancake', a.P, pl);
+    // a spectacular save, for the replay (SAVE): flying over a bench / board / table after it, or a laid-out dig of a
+    // hard ball well outside the court
+    const outBy = Math.max(Math.abs(a.P.x) - HALF_W, Math.abs(a.P.z) - HALF_L);
+    const tier = a.over || a.chase ? 3 : outBy > SAVE.out ? 2 : a.inSpeed > SAVE.hard ? 1 : 0;
+    if (q !== 'shank' && !a.pancake && tier) { const ex = { over: a.over || null, q, tier }; highlight.mark('save', a.P, pl, ex); if (pl.dive) pl.dive.save = ex; } // (vaultY names what the dive then goes over)
   } else if (dist > REACH + (a.type === 'spike' ? 0.35 : 0)) {
     if (dist <= DIVE_REACH && a.type !== 'spike') { q = downgrade(q); if (a.inSpeed > 13) q = downgrade(q); startDive(pl, a); if (a.type === 'set') a.type = 'bumpset'; }
     else return;
@@ -8164,7 +8203,7 @@ function vaultY(pl, dt) {
   // only while a ball is being chased (a rally, and the landing after it): in a break, walking to their own chairs (inside
   // the chairs' box) lifted beach players 1.3 m, so they sat on air above the chairs, level with the stands
   // and only players: the DJ stands inside the DJ table's box (a line judge by the fence), and was lifted into the air
-  if ((state === 'rally' || state === 'dead') && pl.team && pl.team.idx >= 0) for (const b of LOW_BOXES) if (pl.pos.x > b[0] - 0.22 && pl.pos.x < b[3] + 0.22 && pl.pos.z > b[2] - 0.22 && pl.pos.z < b[5] + 0.22) top = Math.max(top, b[4] + 0.08);
+  if ((state === 'rally' || state === 'dead') && pl.team && pl.team.idx >= 0) for (const b of LOW_BOXES) if (pl.pos.x > b[0] - 0.22 && pl.pos.x < b[3] + 0.22 && pl.pos.z > b[2] - 0.22 && pl.pos.z < b[5] + 0.22) { top = Math.max(top, b[4] + 0.08); if (pl.dive?.save && !pl.dive.save.over) pl.dive.save.over = b.name; }
   const v = pl.vault || 0;
   pl.vault = top > v ? Math.min(top, v + 9 * dt) : Math.max(top, v - 5 * dt);
   return pl.vault;
@@ -8194,8 +8233,8 @@ function startDive(pl, a) {
     const side = Math.abs(a.P.x) - HALF_W > Math.abs(a.P.z) - HALF_L;
     dir.multiplyScalar(0.35).add(side ? new V3(Math.sign(a.P.x), 0, 0) : new V3(0, 0, Math.sign(a.P.z))).normalize();
     // land just past the last thing it crosses (a dive slides about 0.47 s worth of its speed), not on the next one
-    const over = (x, z) => LOW_BOXES.some((b) => x > b[0] - 0.22 && x < b[3] + 0.22 && z > b[2] - 0.22 && z < b[5] + 0.22);
-    let last = 0; for (let u = 0.1; u <= 1.8; u += 0.05) { if (over(pl.pos.x + dir.x * u, pl.pos.z + dir.z * u)) last = u; else if (last && u - last >= 0.55) break; } // (room to land between two: stop there)
+    const over = (x, z) => LOW_BOXES.find((b) => x > b[0] - 0.22 && x < b[3] + 0.22 && z > b[2] - 0.22 && z < b[5] + 0.22);
+    let last = 0; for (let u = 0.1; u <= 1.8; u += 0.05) { const b = over(pl.pos.x + dir.x * u, pl.pos.z + dir.z * u); if (b) { last = u; a.over = a.over || b.name; } else if (last && u - last >= 0.55) break; } // (room to land between two: stop there)
     speed = clamp((last + 0.4) / 0.47, 2.2, 4.4);
   }
   pl.dive = { t0: now, dir, speed, pancake: !!a.pancake };
@@ -8569,26 +8608,26 @@ function serveAim(type) {
 let BALL_BOXES = [], LOW_BOXES = [];
 function buildBallBoxes() {
   const B = [], L = [], box = (x0, y0, z0, x1, y1, z1) => { const b = [Math.min(x0, x1), y0, Math.min(z0, z1), Math.max(x0, x1), y1, Math.max(z0, z1)]; B.push(b); return b; };
-  const low = (...a) => L.push(box(...a));
+  const low = (name, ...a) => { const b = box(...a); b.name = name; L.push(b); }; // (named: a save over one is called by it in the replay)
   const across = (axis, sign, a0, a1, y1, c0, len) => axis === 'x' ? box(sign * a0, 0, c0 - len / 2, sign * a1, y1, c0 + len / 2) : box(c0 - len / 2, 0, sign * a0, c0 + len / 2, y1, sign * a1);
   for (const sx of [-1, 1]) box(sx * 5.33, 0, -0.17, sx * 5.67, 2.7, 0.17);                    // net posts and their pads
   box(REF_STAND.x - 0.4, 0, -0.4, REF_STAND.x + 0.4, 1.5, 0.4);                               // the first referee's stand
   if (BEACH) {
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) low(sx * 9.15, 0.1, sz * 0.05, sx * 9.25, 1.0, sz * 9);   // sponsor fence down the sides
-    low(-9, 0.1, -13.35, 9, 1.0, -13.25);                                                       // and behind the far end
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) low('fence', sx * 9.15, 0.1, sz * 0.05, sx * 9.25, 1.0, sz * 9);   // sponsor fence down the sides
+    low('fence', -9, 0.1, -13.35, 9, 1.0, -13.25);                                                       // and behind the far end
     for (const s of [1, -1]) {
-      low(6.85, 0, 3.2 * s - 0.8, 7.8, 1.25, 3.2 * s + 0.8);                                    // the pair's chairs, cooler and name boards
+      low('chairs', 6.85, 0, 3.2 * s - 0.8, 7.8, 1.25, 3.2 * s + 0.8);                                    // the pair's chairs, cooler and name boards
       box(5.7, 2.35, 3.2 * s - 1.4, 8.7, 2.7, 3.2 * s + 1.4);                                   // the umbrella over them
     }
-    low(DJ_SPOT.x - 1.0, 0, DJ_SPOT.z + 0.2, DJ_SPOT.x + 1.0, 1.0, DJ_SPOT.z + 0.8);            // the DJ's table
+    low('dj', DJ_SPOT.x - 1.0, 0, DJ_SPOT.z + 0.2, DJ_SPOT.x + 1.0, 1.0, DJ_SPOT.z + 0.8);            // the DJ's table
     for (const [axis, sign, start, len, rows] of [['x', -1, 10.5, 22, 7], ['x', 1, 10.5, 22, 7], ['z', -1, 14.5, 18, 6]])
       for (let r = 0; r < rows; r++) { const out = start + r * 0.85; across(axis, sign, out - 0.25, out + 0.6, 0.35 + r * 0.42 + 0.45, 0, len); }
   } else {
-    low(-9, 0, -12.85, 9, 0.9, -12.75);                                                         // LED boards behind the far end
-    for (const sx of [-1, 1]) low(sx * 9.35, 0, -11, sx * 9.45, 0.9, 9);                       // and down both sides
-    for (const sz of [-1, 1]) low(BENCH_X - 0.24, 0, sz * 4.15 - 2.3, BENCH_X + 0.25, 0.9, sz * 4.15 + 2.3); // team benches
-    low(SCORER_X - 0.32, 0, -1.3, SCORER_X + 0.31, 0.75, 1.3);                                  // scorer's table
-    for (const sz of [-1, 1]) low(BENCH_X - 0.55, 0, sz * 7.1 - 0.35, BENCH_X + 0.15, 1.0, sz * 7.1 + 0.35); // ball carts
+    low('boards', -9, 0, -12.85, 9, 0.9, -12.75);                                                         // LED boards behind the far end
+    for (const sx of [-1, 1]) low('boards', sx * 9.35, 0, -11, sx * 9.45, 0.9, 9);                       // and down both sides
+    for (const sz of [-1, 1]) low('bench', BENCH_X - 0.24, 0, sz * 4.15 - 2.3, BENCH_X + 0.25, 0.9, sz * 4.15 + 2.3); // team benches
+    low('table', SCORER_X - 0.32, 0, -1.3, SCORER_X + 0.31, 0.75, 1.3);                                  // scorer's table
+    for (const sz of [-1, 1]) low('cart', BENCH_X - 0.55, 0, sz * 7.1 - 0.35, BENCH_X + 0.15, 1.0, sz * 7.1 + 0.35); // ball carts
     for (const [x, z] of [[-8.6, -11.7], [8.6, -11.7], [-8.6, 11.7]]) box(x - 0.3, 1.3, z - 0.3, x + 0.3, 1.72, z + 0.3); // TV cameras: the head only (the tripod's legs are thin; a box to the floor was an invisible wall in the corners)
     for (const sp of STAND_SPECS) for (let r = 0; r < sp.rows; r++) { const out = sp.start + r * 0.95; across(sp.axis, sp.sign, out - 0.475, out + 0.475, 0.6 + r * 0.42, sp.c0, sp.len); }
   }
@@ -17911,6 +17950,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [27, '2026-12-08', 'Spectacular saves get their own slow-motion replay: dive over the bench, the boards or the scorer\'s table for a ball (or lay out for a hard spike) and the replay shows it, even if the rally went on. The subs on the bench now scramble out of the way too.'],
   [26, '2026-12-07', 'Setter dumps catch defences out more often, the crowd gasps when one goes over and roars when it wins the point, and a bounced spike now carries further forward after it hits the floor.'],
   [25, '2026-12-07', 'Women players now have five different recorded grunts, so each sounds like herself.'],
   [24, '2026-12-07', 'Your libero now sets overhand from in front of the 3 m line too. As in the rules, that ball can\'t be attacked above the net, so it goes over as a free ball.'],
