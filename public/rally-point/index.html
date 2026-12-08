@@ -220,6 +220,7 @@ body.net-on #keysHint { display: none; } /* (the chat has its corner) */
   pointer-events: auto; width: 40px; height: 40px; border-radius: 8px; border: 1px solid var(--line);
   background: var(--panel); font-family: var(--display); font-weight: 800; font-size: 16px; letter-spacing: .05em;
 }
+#holdNote { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30; padding: 5px 12px; border-radius: 999px; background: rgba(0,0,0,.45); color: rgba(255,255,255,.85); font: 600 12px/1.2 system-ui, sans-serif; pointer-events: none; }
 #hlSkip { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30; padding: 5px 12px; border-radius: 999px; background: rgba(0,0,0,.45); color: rgba(255,255,255,.85); font: 600 12px/1.2 system-ui, sans-serif; pointer-events: none; }
 #hlSkip[hidden] { display: none; }
 #callout {
@@ -447,6 +448,7 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
 .vtile { display: flex; flex-direction: column; gap: 6px; padding: 6px 6px 10px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.05); color: inherit; text-align: left; font: inherit; }
 .vtile .vart { width: 100%; height: 72px; }
 .vtile b { font-size: 15px; padding-inline: 4px; } .vtile small { font-size: 12px; color: var(--muted); padding-inline: 4px; line-height: 1.3; }
+.vtile.busy b::after { content: ' · Loading…'; font-weight: 500; font-size: 12px; color: var(--muted); }
 .vtile[aria-pressed="true"] { border-color: var(--home); box-shadow: 0 0 0 2px var(--home) inset; background: rgba(255,255,255,.1); }
 .vnone { margin: 0; color: var(--muted); font-size: 14px; }
 .menu-sec { display: flex; flex-direction: column; gap: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
@@ -686,6 +688,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
 <div id="loading">LOADING ARENA…</div>
 
 <div id="hlSkip" hidden>Tap to skip</div>
+<div id="holdNote" role="status" hidden>Getting the announcer ready…</div>
 <div id="hud" hidden>
   <div id="scorebug" aria-label="Score">
     <div class="sb-row home"><span class="sb-chev"></span><span class="sb-flag"></span><span class="sb-code">You</span><span class="sb-serve" id="homeServe"></span><span class="sb-sets" id="homeSets">0</span><span class="sb-pts" id="homePts">0</span></div>
@@ -9645,7 +9648,8 @@ function introVoicesReady(v) {
 // called first thing each intro frame: true while holding (the intro's clock, and the runners' starts, move with now)
 function introHolding(v, onGo) {
   if (!introHold) return false;
-  if (introVoicesReady(v) || now - introHold > INTRO_HOLD.max) { holdH = now - introHold; holdRel = now; introHold = 0; onGo?.(); return false; }
+  if (introVoicesReady(v) || now - introHold > INTRO_HOLD.max) { holdH = now - introHold; holdRel = now; introHold = 0; $('#holdNote').hidden = true; onGo?.(); return false; }
+  if (now - introHold > 1.2) $('#holdNote').hidden = false; // a wait worth explaining (the drone keeps drifting meanwhile)
   const d = now - introT0; introT0 = now;
   for (const t of teams) for (const pl of t.players) if (pl.runOut) pl.runOut.t0 += d;
   return true;
@@ -9664,7 +9668,7 @@ function startIntro() {
   ball.inPlay = false; ball.pos.set(0, -2, 0); ball.dv.set(0, 0, 0);
 }
 function endIntro() {
-  introHold = 0; holdRel = -99; raiseFinish();
+  introHold = 0; holdRel = -99; $("#holdNote").hidden = true; raiseFinish();
   for (const t of teams) for (const pl of t.players) { pl.introYaw = null; if (pl.anim.type === 'introPose' || pl.anim.type === 'celebrate') setAnim(pl, 'idle'); }
   placeTeams(true);
   callout('Game on', 'c-gold', `First to ${MATCH[settings.match].points}`);
@@ -9802,7 +9806,7 @@ function runLook() { // the middle of the home team, for the drone's look as it 
   return c.lerp(a, 0.55 * smooth01((now - introT0 - AWAY_OUT.t0) / 1.4) * (1 - smooth01((now - introT0 - AWAY_OUT.t0 - 3.2) / 1.5)));
 }
 function endIndoorIntro() {
-  introHold = 0; holdRel = -99; raiseFinish();
+  introHold = 0; holdRel = -99; $("#holdNote").hidden = true; raiseFinish();
   for (const t of teams) for (const pl of t.players) if (pl.runOut) { pl.pos.copy(pl.runOut.spot); pl.yaw = pl.runOut.yaw; pl.vel.set(0, 0, 0); pl.runOut = null; }
   if (inSaid && now - introT0 < inEnd() - 0.1 && 'speechSynthesis' in window) try { speechSynthesis.cancel(); } catch {} // skipped: the PA stops too
   tunnelDoor(0); LIGHTS.on = 0; renderer.toneMappingExposure = expoBase; arenaMusicStop(); noiseBoard(false); introShowOff();
@@ -9842,6 +9846,7 @@ function sarDrone(k) {
   if (k < I.water) { // low over the lake toward the city, climbing to the orbit
     const e = smooth01(k / I.water), start = new V3(360, 55, 1500), end = sarOrbitAt(I.a0, I.h);
     const tp = start.clone().lerp(end, e); tp.y = lerp(55, I.h, Math.pow(e, 1.4));
+    const [dh, dk] = holdDrift(); tp.z -= 9 * dh * dk; tp.y += 1.2 * dh * dk; // waiting for the voices: keep gliding in over the lake
     return { tp, tl: sarFrame(0.3).lerp(new V3(190, 200, 0), 1 - e), fov: lerp(52, 62, e) };
   }
   if (k < I.orbit) { // round the tower's south side, far out: the whole tower and the stadium beside it
@@ -9929,7 +9934,7 @@ function updateSarIntro() {
   if (k >= sarEnd()) endSarIntro();
 }
 function endSarIntro() {
-  introHold = 0; holdRel = -99; SARIN = false; if (SAR_OUT) { SAR_OUT = false; applyLight(); }
+  introHold = 0; holdRel = -99; $("#holdNote").hidden = true; SARIN = false; if (SAR_OUT) { SAR_OUT = false; applyLight(); }
   callout('Game on', 'c-gold', `First to ${MATCH[settings.match].points}`);
   startServe();
 }
@@ -11418,12 +11423,31 @@ function renderVenueCard() {
   $('#venueNone').hidden = v.conds.length > 0;
   document.querySelectorAll('.vtile').forEach((t) => t.setAttribute('aria-pressed', String(t.dataset.venue === v.id)));
 }
+// The tap answers at once: the tile is marked (and says "Loading…" while a venue is built) and the work runs on the
+// next frame, so the choice paints first. Building the Sar Centre and drawing it the first time took ~170 ms on a
+// desktop, several times that on a phone, all inside the tap. Its shaders then compile in the background
+// (`compileAsync`). The work reads the settings, not the tap, so quick taps in a row end on the last one;
+// `venueFlush` runs it at once if a match starts first.
+let venuePending = null, venueGen = 0;
+function venueWork() {
+  if (BEACH !== (settings.court === 'beach')) { applyCourt(); if (demo && state !== 'replay') { placeTeams(true); startServe(); } }
+  const want = settings.court === 'beach' ? 'arena' : settings.venue === 'sar' ? 'sar' : 'arena';
+  if (VENUE !== want || (want === 'sar' && !SAR)) { applyVenue(); applyLight(); }
+}
+function venueFlush() { if (venuePending) { const f = venuePending; venuePending = null; f(); } }
 function pickVenue(v) {
-  const oldCourt = settings.court, oldVenue = settings.venue;
   settings.court = v.court; if (v.venue) settings.venue = v.venue;
   store.set('rallypoint-settings', settings); syncControls();
-  if (settings.court !== oldCourt) { applyCourt(); if (demo && state !== 'replay') { placeTeams(true); startServe(); } }
-  if (v.venue && v.venue !== oldVenue) { applyVenue(); applyLight(); }
+  const gen = ++venueGen, tile = document.querySelector(`.vtile[data-venue="${v.id}"]`);
+  const heavy = (v.venue === 'sar' && !SAR) || BEACH !== (settings.court === 'beach');
+  if (heavy && tile) { tile.classList.add('busy'); tile.setAttribute('aria-busy', 'true'); }
+  const done = () => { if (gen !== venueGen) return; document.querySelectorAll('.vtile.busy').forEach((t) => { t.classList.remove('busy'); t.removeAttribute('aria-busy'); }); };
+  venuePending = () => {
+    venueWork();
+    if (renderer.compileAsync) renderer.compileAsync(scene, camera).catch(() => {}).finally(done); else done();
+  };
+  const go = () => { if (gen === venueGen) venueFlush(); };
+  requestAnimationFrame(() => setTimeout(go, 0)); setTimeout(go, 150); // (after the next paint; the timer covers a page that isn't drawing)
 }
 { const box = $('#venueGroups'), groups = [...new Set(VENUES.map((v) => v.group))];
   for (const g of groups) { const sec = document.createElement('div'); sec.className = 'vgroup'; const l = document.createElement('span'); l.className = 'lbl'; l.textContent = g; sec.append(l);
@@ -11991,6 +12015,7 @@ $('#clipsBtn').addEventListener('click', openClips);
 $('#clipsBack').addEventListener('click', () => { for (const u of REELS.urls) URL.revokeObjectURL(u); REELS.urls = []; $('#clipsList').replaceChildren(); $('#clipsMenu').hidden = true; $('#menu').hidden = false; $('#clipsBtn').focus({ preventScroll: true }); });
 if (REELS.can) { $('#clipsBtn').hidden = false; }
 function showMenu() {
+  $("#holdNote").hidden = true; introHold = 0;
   dayPassReset();
   if (SARIN || SAR_OUT) { SARIN = SAR_OUT = false; applyLight(); } // left mid-intro at the Sar Centre: under its roof again
   celebClear(); hideSetCard(); mvpShot = null; hlStop(); raiseFinish(); tourLeave(); $('#tourMenu').hidden = true; $('#seasonMenu').hidden = true; syncTourSum(); syncSeasonSum(); hangChampionBanners(bannerList());
@@ -12043,6 +12068,7 @@ function renderUnlockNext() {
 }
 $('#unlockNext').addEventListener('click', () => { openLocker(); if (!LK.open) return; LK.tab = 'trophies'; renderLockerTabs(); $('.lk-panel').scrollTop = 0; });
 function newMatch() {
+  venueFlush(); // a venue picked a moment ago is built before the match uses it
   dayPassReset(); // a new match starts in the afternoon again
   celebClear();
   audioInit(); voxPrefetch(); // (names nobody recorded: asked for now, ready for the intro or the next match)
@@ -14232,7 +14258,7 @@ function voxDecoder() {
 // both forms: older Safari has only the callbacks, and some browsers reject the promise without calling back
 const decodeBuf = (ctx, b) => new Promise((res, rej) => { const p = ctx.decodeAudioData(b, res, rej); if (p && p.then) p.then(res, rej); });
 async function loadVoices() {
-  if (voxLoading || !actx) return;
+  if (voxLoading || (!actx && !(window.OfflineAudioContext || window.webkitOfflineAudioContext))) return; // (an offline context needs no tap: they can load before it)
   voxLoading = true; voxStatus();
   const order = BEACH ? ['dj', ...VOX_ORDER.filter((v) => v !== 'dj')] : VOX_ORDER; // the voice the intro needs first
   for (const v of order) {
@@ -14264,7 +14290,7 @@ function voxStatus() {
   const el = document.getElementById('voxSt'); if (!el) return;
   const txt = el.querySelector('span'), btn = el.querySelector('button'), bad = VOX_ORDER.filter((v) => VOX_FAIL[v] && !VOX[v]);
   let t;
-  if (!actx) t = 'Announcer voices load when the sound starts.';
+  if (!actx && !voxLoading && VOX_ORDER.some((v) => !VOX[v])) t = 'Announcer voices load when the sound starts.';
   else if (bad.length) t = `Couldn't load the ${bad.map((v) => VOX_LABEL[v]).join(', ')} (${VOX_ERR[bad[0]] || 'error'}).` + (voxLoading ? ' Trying again…' : '');
   else if (voxLoading || VOX_ORDER.some((v) => !VOX[v])) t = 'Announcer voices loading…';
   else t = 'Announcer voices ready.';
@@ -20349,6 +20375,7 @@ showMenu();
 updateScorebug();
 requestAnimationFrame(frame);
 setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recorded before anyone presses Play
+setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers load before Play, so an intro rarely waits for them
 
 // ---- What's new: one short line per feature or fix players would notice, NEWEST FIRST, each with its own id
 // (one higher than the last; never reuse or renumber). A returning player sees what's new since their last visit as a
@@ -20356,6 +20383,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [62, '2026-12-08', "Picking a venue answers straight away on phones (the Sar Centre shows Loading… while it's built), the announcers load before you press Play, and if an intro still has to wait for them the drone keeps flying and says so."],
   [61, '2026-12-08', "The announcers load more reliably on iPhones, including from the home-screen icon, and a voice that fails to load is tried again. Settings → Sound now says whether the announcer voices are ready, with a Try again button if they aren't."],
   [60, '2026-12-08', "At the Sar Centre the announcer now tells you the weather in Toronto and why the roof is open or closed: clear skies and a warm breeze, or a cold wind off the lake and rain in the forecast."],
   [59, '2026-12-08', "The Sar Centre's lakefront is busier: a stone promenade with lamps, trees and benches, a marina full of sailboats and motorboats behind a breakwater with a lighthouse, wooden piers with a tall ship and a tour boat, and the ferry terminal, all lit up at night. The side screens on the scoreboard now show SAR CENTRE in full."],
