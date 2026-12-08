@@ -9819,7 +9819,8 @@ function sarDrone(k) {
   }
   if (k < I.fly) { // over to the stadium, turning to the field
     const u = (k - I.orbit) / (I.fly - I.orbit), e = smooth01(u);
-    return { tp: sarCurve.getPoint(e), tl: sarFrame(0.55).lerp(mid, smooth01(u * 1.3)), fov: lerp(62, 58, e) };
+    const tp = sarCurve.getPoint(e); if (SAR?.clearY) tp.y = Math.max(tp.y, SAR.clearY(tp.x, tp.z)); // never through a building
+    return { tp, tl: sarFrame(0.55).lerp(mid, smooth01(u * 1.3)), fov: lerp(62, 58, e) };
   }
   // inside: high over the infield, circling down, then easing into exactly the serve shot
   const u = clamp((k - I.fly) / (I.end - I.fly), 0, 1), e = smooth01(u), sv = serveShotPose(), open = settings.roof === 'open';
@@ -17916,7 +17917,7 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
   const bGeos = [[], [], []], flatGeos = [], roofTops = [];
   const tileUV = (geo, w, h) => { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.max(1, Math.round(w / 4)), uv.getY(i) * Math.max(1, Math.round(h / 3.4))); return geo; };
   const box = (w, h, d, x, y, z, rot, hex) => flatGeos.push(colGeo(new THREE.BoxGeometry(w, h, d).rotateY(rot).translate(x, y, z), hex));
-  const taken = [];
+  const taken = [], tops = [], crownGeos = [], CROWN_COL = [0xffffff, 0x9fc4ff, 0xd8a0ff, 0xffc070];
   const bldg = (x, z, w, d, h, hex, round, fac = 0, crown = true) => {
     const rot = round ? 0 : (Math.random() - 0.5) * 0.3, y0 = !round && h > 90 && w > 22 ? 12 : 0; // a podium under the tall ones
     if (y0) { const pg = new THREE.BoxGeometry(w * 1.45, y0, d * 1.45); tileUV(pg, w * 1.45, y0); pg.rotateY(rot).translate(x, y0 / 2, z); bGeos[2].push(colGeo(pg, CONC[(x | 0) & 1])); box(w * 1.45, 0.4, d * 1.45, x, y0 + 0.2, z, rot, 0x55595e); }
@@ -17936,8 +17937,15 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
     if (h > 60 && Math.random() < 0.45) box(w * 0.18, 3, w * 0.18, x - w * 0.22, top + 1.5, z + d * 0.18, rot, 0x6c7076); // a water tank
     if (h > 110 && Math.random() < 0.4) { const m = 14 + Math.random() * 30; flatGeos.push(colGeo(new THREE.CylinderGeometry(0.35, 0.8, m, 6).translate(x, top + m / 2, z), 0xb9bcc0)); top += m; } // a mast
     if (top > 140) roofTops.push(new V3(x, top + 1, z));
+    if (!round && h > 100 && Math.random() < 0.55) crownGeos.push(colGeo(new THREE.BoxGeometry(w * 1.004, 1.6, d * 1.004).rotateY(rot).translate(x, y0 + h - 1.4, z), CROWN_COL[(x * 7 | 0) & 3])); // a lit band at the top (night)
+    if (!round && h < 60 && !y0 && Math.random() < 0.22) box(w * 0.7, 0.5, d * 0.6, x - w * 0.08, y0 + h + 0.85, z, rot, 0x5f8a45); // a roof garden
+    tops.push([x, z, Math.hypot(w, d) * (y0 ? 0.73 : 0.5), top]);
     taken.push([x, z, Math.max(w, d) * (y0 ? 0.8 : 0.6)]);
   };
+  // the intro's flight in from the lake (both roof paths, sarCurve): how far a point is from it on the ground
+  const CORR = [[[-344, 378], [-240, 300], [-120, 220], [-45, 172]], [[-344, 378], [-210, 230], [-70, 95], [4, 26]]];
+  const corridor = (x, z) => { let best = 1e9; for (const P of CORR) for (let i = 1; i < P.length; i++) { const [ax, az] = P[i - 1], [bx, bz] = P[i], dx = bx - ax, dz = bz - az;
+    const u = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1); best = Math.min(best, Math.hypot(x - ax - u * dx, z - az - u * dz)); } return best; };
   const free = (x, z, r) => {
     if (Math.hypot(x - C.x, z - C.z) < R_OUT + 30 + r) return false; // the stadium and its plaza
     if (Math.hypot(x - TX, z - TZ) < 45 + r) return false; // the tower
@@ -17960,7 +17968,8 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
     const ne = clamp((x + 50) / 600, 0, 1) * clamp((-z + 50) / 600, 0, 1), d = Math.hypot(x - C.x, z - C.z);
     if (Math.random() > 0.35 + 0.65 * clamp(1.2 - d / 900, 0, 1)) continue; // thinner far out
     const fin = ne > 0.35 && Math.random() < 0.5, south = z > 150;
-    const h = south ? 40 + Math.random() * 90 : fin ? 120 + Math.random() * 180 : 35 + Math.random() * (90 + 140 * ne);
+    let h = south ? 40 + Math.random() * 90 : fin ? 120 + Math.random() * 180 : 35 + Math.random() * (90 + 140 * ne);
+    if (corridor(x, z) < 70 + r) h = Math.min(h, 32 + Math.random() * 18); // the intro drone's way in stays low-rise (pass 9)
     const conc = !fin && !south && Math.random() < 0.3, hex = fin ? DARK[n % 3] : conc ? CONC[n % 3] : GL[n % 5];
     const fac = fin ? 1 : conc ? 2 : south || Math.random() < 0.6 ? 0 : 1;
     bldg(x, z, w, 16 + Math.random() * 22, h, hex, !fin && Math.random() < 0.12, fac); n++;
@@ -17977,6 +17986,33 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
       if (z > 245 || (z > 110 && z < 150) || (z < -175 && z > -235)) continue; let ok = true; for (const [tx, tz, tr] of taken) if (Math.hypot(x - tx, z - tz) < tr + 3) { ok = false; break; } if (ok) pts.push([x, z, 0.7 + Math.random() * 0.7]); }
     const trees = new THREE.InstancedMesh(tg, tm, pts.length), mm = new THREE.Matrix4();
     pts.forEach(([x, z, k], i) => trees.setMatrixAt(i, mm.compose(new V3(x, 3.6 * k, z), new THREE.Quaternion(), new V3(k, k * 1.25, k)))); trees.frustumCulled = false; add(trees); }
+  // pass 9: small parks in the gaps (grass, paths, a few trees) and tower cranes over building sites — a yellow lattice
+  // mast, the jib and its counter-jib turning slowly (SAR.tick), a red light on top of the mast at night (roofTops)
+  const cranes = [];
+  { const pk = [], tg = new THREE.IcosahedronGeometry(2.8, 0);
+    for (let k = 0, n = 0; k < 1500 && n < 12; k++) { const a = Math.random() * Math.PI * 2, rr = 170 + Math.random() * 500, x = C.x + Math.sin(a) * rr, z = C.z + Math.cos(a) * rr, w = 40 + Math.random() * 40, d = 30 + Math.random() * 30;
+      if (!free(x, z, Math.max(w, d) * 0.55)) continue; taken.push([x, z, Math.max(w, d) * 0.55]); n++;
+      box(w, 0.12, d, x, 0.02, z, 0, 0x6e9550); box(w * 0.9, 0.14, 2.4, x, 0.04, z, 0.5, 0xc9c2ae); box(2.4, 0.14, d * 0.9, x, 0.04, z, 0.4, 0xc9c2ae);
+      for (let j = 0; j < 7; j++) pk.push([x + (Math.random() - 0.5) * w * 0.8, z + (Math.random() - 0.5) * d * 0.8, 0.8 + Math.random() * 0.6]); }
+    const pt = new THREE.InstancedMesh(tg, std({ color: 0x4f7a3a, roughness: 1, flatShading: true }), pk.length), mm = new THREE.Matrix4();
+    pk.forEach(([x, z, k], i) => pt.setMatrixAt(i, mm.compose(new V3(x, 3.4 * k, z), new THREE.Quaternion(), new V3(k, k * 1.3, k)))); pt.frustumCulled = false; add(pt);
+    const lat = canvasTex(32, 32, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = '#fff'; g.lineWidth = 3; g.strokeRect(1.5, 1.5, w - 3, h - 3); g.beginPath(); g.moveTo(0, 0); g.lineTo(w, h); g.stroke(); });
+    lat.wrapS = lat.wrapT = THREE.RepeatWrapping;
+    const latM = (rx, ry) => { const t = lat.clone(); t.needsUpdate = true; t.repeat.set(rx, ry); return std({ map: t, color: 0xf0bd2a, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.7 }); };
+    for (let k = 0, n = 0; k < 1500 && n < 9; k++) { const a = Math.random() * Math.PI * 2, rr = 200 + Math.random() * 520, x = C.x + Math.sin(a) * rr, z = C.z + Math.cos(a) * rr;
+      if (!free(x, z, 12)) continue; taken.push([x, z, 12]); n++;
+      const H = 60 + Math.random() * 60, L = 40 + Math.random() * 25, cr = new THREE.Group(); cr.position.set(x, 0, z); add(cr);
+      const mast = new THREE.Mesh(new THREE.BoxGeometry(2.2, H, 2.2), latM(1, H / 2.2)); mast.position.y = H / 2; cr.add(mast);
+      box(8, 1.2, 8, x, 0.6, z, 0, 0x8d9096); // the base
+      const jib = new THREE.Group(); jib.position.y = H; cr.add(jib);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.8, L), latM(1, L / 1.8)); arm.position.set(0, 0.9, L / 2 - 2); jib.add(arm);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.4, 16), latM(1, 16 / 1.4)); back.position.set(0, 0.7, -9); jib.add(back);
+      const cw = new THREE.Mesh(new THREE.BoxGeometry(3, 2.6, 4), std({ color: 0x9a9da0 })); cw.position.set(0, -0.6, -15); jib.add(cw);
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.2, 2.6), std({ color: 0xf3f1ea })); cab.position.set(1.8, -0.6, 1.2); jib.add(cab);
+      const peak = new THREE.Mesh(new THREE.ConeGeometry(1.3, 8, 4), latM(1, 3)); peak.position.y = 4 + 1.8; jib.add(peak);
+      const hook = new THREE.Mesh(new THREE.BoxGeometry(0.15, H * 0.45, 0.15), std({ color: 0x2b2e33 })); hook.position.set(0, -H * 0.225, L * 0.6); jib.add(hook);
+      jib.rotation.y = Math.random() * 6.28; cranes.push({ jib, a0: jib.rotation.y, ph: Math.random() * 6.28, v: 0.04 + Math.random() * 0.05 });
+      roofTops.push(new V3(x, H + 10, z)); tops.push([x, z, L, H + 12]); } }
   // the rail corridor: ballast, tracks, and the long train shed roof east toward the station
   // the ground: a street grid (one tile = a 100 m block: roads, sidewalks, the block between)
   const streetTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#7d8286'; g.fillRect(0, 0, w, h); g.fillStyle = '#a7aaa8'; g.fillRect(20, 20, w - 40, h - 40);
@@ -18006,7 +18042,7 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
   const movers = [];
   { const cg = new THREE.BoxGeometry(4.4, 1.5, 1.9), cars = new THREE.InstancedMesh(cg, std({ roughness: 0.4, metalness: 0.3 }), 220), CC = [0xe8e8e8, 0x1b1d22, 0x8c9096, 0xb22a2a, 0x2d4f8a, 0xd8d2c0, 0x3a3f46, 0xf0f0f0];
     const lanes = [[124.6, 14.45, 1], [127.8, 14.45, 1], [132.2, 14.45, -1], [135.4, 14.45, -1], [153, 0.75, 1], [156.4, 0.75, 1], [160, 0.75, -1], [163.4, 0.75, -1]];
-    for (let i = 0; i < 220; i++) { const [z, y, dir] = lanes[i % 8]; movers.push({ m: cars, i, x: -1000 + Math.random() * 2000, y, z, dir, v: (y > 5 ? 24 : 15) + Math.random() * 6, L: 1000 }); cars.setColorAt(i, new THREE.Color(CC[i % 8])); }
+    for (let i = 0; i < 220; i++) { const [z, y, dir] = lanes[i % 8]; movers.push({ car: true, m: cars, i, x: -1000 + Math.random() * 2000, y, z, dir, v: (y > 5 ? 24 : 15) + Math.random() * 6, L: 1000 }); cars.setColorAt(i, new THREE.Color(CC[i % 8])); }
     cars.frustumCulled = false; add(cars);
     const trainTex = canvasTex(256, 32, (g, w, h) => { g.fillStyle = '#eef0ec'; g.fillRect(0, 0, w, h); g.fillStyle = '#2e7d4f'; g.fillRect(0, 20, w, 8); g.fillStyle = '#2b3440'; for (let x = 6; x < w; x += 22) { g.fillRect(x, 5, 14, 6); g.fillRect(x, 13, 14, 5); } });
     const tg = new THREE.BoxGeometry(25, 4.6, 3.2), trains = new THREE.InstancedMesh(tg, std({ map: trainTex, roughness: 0.5 }), 20);
@@ -18072,6 +18108,33 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
   let lastT = 0, nextFlash = 0;
   const _hue = new THREE.Color(), outMats = new Map(); // the outside's materials and their day colours
   for (const o of G.children.slice(outFrom)) o.traverse((m) => { if (!m.isMesh) return; for (const mt of [].concat(m.material)) if (mt.color && !outMats.has(mt)) outMats.set(mt, mt.color.clone()); });
+  // pass 9 — the city after dark (added after outMats, so the night dimming leaves it alone): sodium-lit streets (an
+  // emissive map lined up with streetTex), car headlights and taillights, lamps along the expressway and Lake Shore,
+  // lit bands round the tops of some towers, the trains' windows, the ferry's and the sailboats' lights
+  const nightOnly = new THREE.Group(); nightOnly.visible = false; add(nightOnly);
+  const glowPts = (n, size, parent = nightOnly) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+    const p = new THREE.Points(g, new THREE.PointsMaterial({ map: flashTex, size, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false })); p.frustumCulled = false; parent.add(p); return p; };
+  const streetNight = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(255,150,60,0.35)'; g.fillRect(0, 0, w, 18); g.fillRect(0, 0, 18, h);
+    g.fillStyle = '#ffb562'; for (let x = 4; x < w; x += 32) { g.fillRect(x, 17, 4, 4); g.fillRect(17, x, 4, 4); } g.fillStyle = '#ffe2b0'; g.fillRect(0, 0, 24, 24); }, [26, 15]);
+  streetNight.wrapS = streetNight.wrapT = THREE.RepeatWrapping;
+  ground.material.emissive = new THREE.Color(0xffffff); ground.material.emissiveMap = streetNight; ground.material.emissiveIntensity = 0;
+  const carMovers = movers.filter((o) => o.car), carPts = glowPts(carMovers.length * 2, 13);
+  { const c = carPts.geometry.attributes.color; carMovers.forEach((o, i) => { c.setXYZ(i * 2, 1, 0.93, 0.78); c.setXYZ(i * 2 + 1, 1, 0.08, 0.04); }); }
+  const lampSpots = []; for (let x = -1000; x <= 1000; x += 34) { lampSpots.push([x, 21, 121.8], [x + 17, 21, 138.2], [x, 8.5, 150.2], [x + 17, 8.5, 166.2]); }
+  { const lp = glowPts(lampSpots.length, 16), P = lp.geometry.attributes.position, c = lp.geometry.attributes.color; lampSpots.forEach(([x, y, z], i) => { P.setXYZ(i, x, y, z); c.setXYZ(i, 1, 0.6, 0.26); }); }
+  if (crownGeos.length) nightOnly.add(new THREE.Mesh(mergeGeos(crownGeos), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })));
+  const trainMat = movers.find((o) => !o.car)?.m.material, trainNight = canvasTex(256, 32, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffe3a8'; for (let x = 6; x < w; x += 22) { g.fillRect(x, 5, 14, 6); g.fillRect(x, 13, 14, 5); } });
+  if (trainMat) { trainMat.emissive = new THREE.Color(0xffffff); trainMat.emissiveMap = trainNight; trainMat.emissiveIntensity = 0; }
+  const boatLights = boats.map((b) => { const ferry = b.kind === 'ferry', pts = ferry ? [[0, 6.2, 13], [0, 6.2, -13], [-4, 3.5, 0], [4, 3.5, 0], [0, 8, 2]] : [[0, 12.4, -0.8], [0, 1.4, 3.6]];
+    const lp = glowPts(pts.length, ferry ? 8 : 6, b.g); lp.visible = false; const P = lp.geometry.attributes.position, c = lp.geometry.attributes.color;
+    pts.forEach(([x, y, z], i) => { P.setXYZ(i, x, y, z); const red = ferry && x < 0 && i === 2, grn = ferry && x > 0 && i === 3; c.setXYZ(i, red ? 1 : grn ? 0.2 : 1, red ? 0.15 : grn ? 1 : 0.92, red ? 0.1 : grn ? 0.35 : 0.75); }); return lp; });
+  // the city's lights on the lake: warm vertical streaks off the shore, broken up by ripples (additive, night/dusk only)
+  { const rt = canvasTex(1024, 256, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
+      for (let k = 0; k < 900; k++) { const x = Math.random() * w, len = h * (0.25 + Math.random() * 0.75), c = Math.random() < 0.8 ? [255, 205, 140] : Math.random() < 0.5 ? [180, 205, 255] : [255, 90, 60];
+        for (let y = 0; y < len; y += 2 + Math.random() * 3) { g.fillStyle = `rgba(${c},${0.9 * (1 - y / len) * (0.4 + 0.6 * Math.random())})`; g.fillRect(x + (Math.random() - 0.5) * 3, y, 1 + Math.random() * 2, 1.5); } } });
+    const refl = new THREE.Mesh(new THREE.PlaneGeometry(1900, 190), new THREE.MeshBasicMaterial({ map: rt, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, opacity: 0.9 }));
+    refl.rotation.x = -Math.PI / 2; refl.position.set(-50, -0.22, 255 + 12 + 95); nightOnly.add(refl); }
+  const nightTick = () => { const P = carPts.geometry.attributes.position; carMovers.forEach((o, i) => { P.setXYZ(i * 2, o.x + o.dir * 2.3, o.y + 0.1, o.z); P.setXYZ(i * 2 + 1, o.x - o.dir * 2.3, o.y + 0.2, o.z); }); P.needsUpdate = true; };
   // the sky: a dome of vertex colours drawn first, like a background (depthTest off, renderOrder −10), recoloured by
   // SAR.time — day blue, a sunset burning low in the west (−x) over the city, night with a faint glow over the city — and
   // the sun itself at sunset, a sprite low in the west
@@ -18097,13 +18160,17 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
     skyGeo.attributes.color.needsUpdate = true; sunSp.visible = mode === 'sunset';
   };
   SAR = { G, dome, stack, tower, isNight: false, mode: '',
+    // how high the intro drone must be here to clear every building (pass 9): each building's top + 28 m, tapering off
+    // 0.55 m per metre away from it, so the drone rises over a tower before it gets there instead of flying through it
+    clearY(x, z) { let y = -1e9; for (const [bx, bz, r, t] of tops) { const v = t + 28 - Math.max(0, Math.hypot(x - bx, z - bz) - r) * 0.55; if (v > y) y = v; } return y; },
     roofOpen(open) { dome.visible = !open; stack.visible = open; },
     time(mode) { if (mode === this.mode) return; this.mode = mode; paintSky(mode); const on = mode === 'night', dusk = mode === 'sunset'; this.isNight = on;
-      for (const [mt, c] of outMats) mt.color.copy(c).multiplyScalar(on ? 0.22 : dusk ? 0.8 : 1); for (const m of cityMats) m.emissiveIntensity = on ? 1.15 : dusk ? 0.3 : 0; podRing.visible = stars.visible = avLights.visible = on || dusk;
+      for (const [mt, c] of outMats) mt.color.copy(c).multiplyScalar(on ? 0.22 : dusk ? 0.8 : 1); for (const m of cityMats) m.emissiveIntensity = on ? 1.15 : dusk ? 0.3 : 0; ground.material.emissiveIntensity = on ? 0.9 : dusk ? 0.25 : 0; if (trainMat) trainMat.emissiveIntensity = on ? 1 : dusk ? 0.3 : 0;
+      nightOnly.visible = on || dusk; for (const l of boatLights) l.visible = on || dusk; podRing.visible = stars.visible = avLights.visible = on || dusk;
       glass.emissive = new THREE.Color(on ? 0xffc98a : 0x000000); glass.emissiveIntensity = on ? 0.9 : 0;
       if (!on) { conc.emissive.setHex(0x000000); podMat.emissive.setHex(0x000000); } },
     tick(t) {
-      const dt = clamp(t - lastT, 0, 0.1); lastT = t; moveAll(dt, t); avMat.opacity = t % 1.6 < 0.8 ? 1 : 0.12; // the aviation lights blink
+      const dt = clamp(t - lastT, 0, 0.1); lastT = t; moveAll(dt, t); if (nightOnly.visible) nightTick(); for (const c of cranes) c.jib.rotation.y = c.a0 + 0.9 * Math.sin(t * c.v + c.ph); avMat.opacity = t % 1.6 < 0.8 ? 1 : 0.12; // the aviation lights blink
       // the painted crowd: cheering (eased), and the wave — after a long rally, in a set break, now and then after a point
       BOWL.t.value = t; BOWL.cheer.value += (clamp((cheer - 0.35) / 0.6, 0, 1) - BOWL.cheer.value) * (1 - Math.exp(-4 * dt));
       if (state === 'rally' && highlight.crossings >= 7 && BOWL.waveRally !== serveSeq && t - BOWL.waveT0 > 20) { BOWL.waveRally = serveSeq; BOWL.waveT0 = t; }
@@ -19868,6 +19935,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [55, '2026-12-08', "Toronto at night at the Sar Centre: lit streets, car headlights and taillights, lamps along the expressway, lit tower tops, lit trains and boats, and the city's lights on the lake. By day there are parks, roof gardens and tower cranes, and the intro drone now flies over the buildings instead of through them."],
   [54, '2026-12-08', 'The Sar Centre scoreboard stands out now: one black board with a blue light trim and the SAR CENTRE sign above it, the hotel set back over that, and the stands no longer cut off its corners. Around the stadium, towers get stepped, pointed and slanted tops, and there are cars on the expressway, trains on the rail lines and boats on the lake.'],
   [53, '2026-12-08', 'The Sar Centre intro now comes in over the lake and swings wide round the CN Tower with the stadium in view, the PA welcomes you to the Sar Centre, and Toronto has far more detail: glass, concrete and condo towers in their real colours, rooftops, landmark towers downtown, streets, trees and blinking lights on the tall ones at night.'],
   [52, '2026-12-08', 'The Sar Centre crowd has its own chants: before a home serve the organ calls and the stands answer “Let’s go, KA-BOOM!”, and a run of home points gets an “Olé, olé”.'],
