@@ -7,7 +7,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { createRateLimiter, getClientIp } from '@/lib/rate-limit'
-import { readStatEvent } from '@/lib/rally-stats'
+import { readStatEvent, statsDay } from '@/lib/rally-stats'
 
 export const dynamic = 'force-dynamic'
 const perIp = createRateLimiter({ windowMs: 60_000, max: 30 })
@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- migration 221's function isn't in the generated types yet
     const db = createServiceRoleClient() as any
     const { error } = await db.rpc('rally_point_log', {
-      p_device: ev.device, p_day: new Date().toISOString().slice(0, 10), p_platform: ev.platform,
+      p_device: ev.device, p_day: statsDay(), p_platform: ev.platform,
       p_standalone: ev.standalone, p_signed_in: ev.signedIn, p_event: ev.event, p_beach: ev.beach,
     })
     if (error) console.warn('[rally-point stat] log failed:', error.message)

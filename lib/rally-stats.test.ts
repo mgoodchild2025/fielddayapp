@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayBefore, lookAlertDue, LOOK_ALERT_GAP_MS, readStatEvent, rollupPlays, type PlayRow } from './rally-stats'
+import { dayBefore, lookAlertDue, statsDay, LOOK_ALERT_GAP_MS, readStatEvent, rollupPlays, type PlayRow } from './rally-stats'
 
 const D = 'abcdef0123456789abcdef01'
 
@@ -40,5 +40,16 @@ describe('rollupPlays', () => {
     expect([r.today, r.week, r.month, r.returning, r.signedIn, r.installed]).toEqual([2, 2, 3, 1, 1, 1])
     expect(r.platforms).toEqual({ ios: 1, android: 1, desktop: 1 })
     expect(r.totals).toEqual({ launches: 4, matches: 2, online: 1, practice: 1, beach: 1 })
+  })
+})
+
+describe('statsDay', () => {
+  it('files a Toronto evening under that evening, not tomorrow', () => {
+    expect(statsDay(new Date('2026-12-08T02:00:00Z'))).toBe('2026-12-07') // 9 pm EST
+    expect(statsDay(new Date('2026-07-15T03:30:00Z'))).toBe('2026-07-14') // 11:30 pm EDT
+  })
+  it('moves to the new day at Toronto midnight', () => {
+    expect(statsDay(new Date('2026-12-08T05:00:00Z'))).toBe('2026-12-08')
+    expect(statsDay(new Date('2026-12-08T04:59:00Z'))).toBe('2026-12-07')
   })
 })
