@@ -2322,10 +2322,51 @@ const ME_DEFAULT = { on: true, name: '', num: null, ball: 0, sex: 'F', slot: 1, 
   wear: { indoor: { ...WEAR_DEFAULT }, beach: { ...WEAR_DEFAULT } }, shoe: 0, shoeDesign: 0, shoeSize: 2, brows: 0, browCol: -1,
   extras: { hat: 0, hatCol: 0, shades: 1, shadesCol: 0, tattoo: 0, tattooSide: 1, ears: 0, nose: 0, navel: 0, metal: 0,
     armSleeve: 0, tape: 0, fingers: 0, legSleeve: 0, accCol: 0, kneeBrace: 0, kneeTape: 0, shadesStyle: 0 },
-  face: { eyes: 0.5, nose: 0.5, lips: 0.5, smile: 0.5, cheeks: 0.5, jaw: 0.5, chin: 0.5 }, eyeCol: 0, facial: 0 };
+  face: { eyes: 0.5, nose: 0.5, lips: 0.5, smile: 0.5, cheeks: 0.5, jaw: 0.5, chin: 0.5 }, eyeCol: 0, facial: 0,
+  tat: { la: 0, ra: 0, ll: 0, rl: 0, ch: 0, bk: 0, nk: 0 } };
+// ---- tattoos: seven places, each with its own design. ME.tat[place] = design + 32 × position (0 = none). Designs are
+// drawings in one atlas (TAT_DESIGNS, makeTatAtlas: 4 × 4 cells, design d in cell d − 1), wrapped round a limb or laid flat
+// on the chest, back or neck by the kit shader (TAT_GLSL); only bare skin shows them. 14–16 (your number, your name, your
+// club's crest) are drawn per player (meTatTex). New designs go on the end (saved by number).
+const TAT_PLACES = [['la', 'Left arm', 'arm'], ['ra', 'Right arm', 'arm'], ['ll', 'Left leg', 'leg'], ['rl', 'Right leg', 'leg'], ['ch', 'Chest', 'flat'], ['bk', 'Back', 'flat'], ['nk', 'Neck', 'neck']];
+const TAT_POS = { arm: ['Upper arm', 'Forearm', 'Full sleeve', 'Wrist'], leg: ['Calf', 'Thigh', 'Ankle'], neck: ['Side', 'Back of neck'], flat: [] };
+const TAT_DESIGNS = ['None', 'Tribal', 'Rose', 'Compass', 'Lightning', 'Wave', 'Anchor', 'Mandala', 'Volleyball', 'Maple leaf', 'Stars', 'KABOOM script', 'Wings', 'Dragon', 'Your number', 'Your name', 'Club crest'];
+const TAT_WRAP = [1, 10, 13]; // designs that tile sideways, so they can wrap a limb
+const tatD = (v) => (v | 0) % 32, tatP = (v) => ((v | 0) / 32) | 0;
+// the old single tattoo (extras.tattoo 1 armband, 2 upper-arm sleeve, 3 calf piece, 4 wrist script, 5 chest; tattooSide
+// 1 left, −1 right, 2 both) as places — your saved one and the computer players' (playerGear)
+// a computer player's ink: about half have some, a few have two or three pieces; never the personal ones (14–16)
+function genTat(i, ti) {
+  const h = (i * 7 + ti * 13 + 3) % 16, t = { la: 0, ra: 0, ll: 0, rl: 0, ch: 0, bk: 0, nk: 0 };
+  const arm = (i + ti) % 2 ? 'la' : 'ra', leg = (i + ti) % 2 ? 'rl' : 'll';
+  const pick = [[arm, 1], [arm, 13 + 64], [leg, 2], [arm, 11 + 96], [arm, 3], [leg, 10 + 32], [arm, 6 + 32], ['ch', 7], [arm, 5], ['bk', 12], [leg, 8], ['nk', 10]];
+  if (h < pick.length) { const [k, v] = pick[h]; t[k] = v; }
+  if (h === 1 || h === 6) t[leg] = 4;              // a second piece
+  if (h === 7) t[arm] = 1;
+  return t;
+}
+function oldTat(kind, side) {
+  const t = { la: 0, ra: 0, ll: 0, rl: 0, ch: 0, bk: 0, nk: 0 }, L = side === 1 || side === 2, R = side === -1 || side === 2;
+  const set = (a, b, v) => { if (L) t[a] = v; if (R) t[b] = v; };
+  if (kind === 1) set('la', 'ra', 1);                 // armband → tribal on the upper arm
+  else if (kind === 2) set('la', 'ra', 13);           // upper-arm sleeve → the dragon's scales
+  else if (kind === 3) set('ll', 'rl', 2);            // calf piece → a rose on the calf
+  else if (kind === 4) set('la', 'ra', 11 + 32 * 3);  // wrist script
+  else if (kind === 5) t.ch = 7;                      // chest piece → mandala
+  return t;
+}
+function cleanTat(v, oldKind, oldSide) {
+  if (!v || typeof v !== 'object') return oldKind ? oldTat(oldKind, oldSide) : { ...ME_DEFAULT.tat };
+  const out = {};
+  for (const [k, , kind] of TAT_PLACES) {
+    const x = Number.isInteger(v[k]) ? v[k] : 0, d = tatD(x), p = tatP(x);
+    out[k] = d >= 1 && d < TAT_DESIGNS.length && p < Math.max(1, TAT_POS[kind].length) ? x : 0;
+  }
+  return out;
+}
 let ME = store.get('rallypoint-me', null);
 if (ME) ME = { ...ME_DEFAULT, ...ME, body: { ...ME_DEFAULT.body, ...ME.body }, extras: { ...ME_DEFAULT.extras, ...ME.extras }, face: { ...ME_DEFAULT.face, ...ME.face }, // older saves pick up new choices
-  wear: { indoor: { ...WEAR_DEFAULT, ...ME.wear?.indoor }, beach: { ...WEAR_DEFAULT, ...ME.wear?.beach } } };
+  wear: { indoor: { ...WEAR_DEFAULT, ...ME.wear?.indoor }, beach: { ...WEAR_DEFAULT, ...ME.wear?.beach } }, tat: cleanTat(ME.tat, ME.extras?.tattoo, ME.extras?.tattooSide) };
 // ---- unlocks: every locked piece and what earns it, in ONE place (UNLOCKS, keyed by the item's id: 'shoe-9', 'ball-podium',
 // 'kit-gilded'…). Each has one or more ways in (`any`), and owned() is the one check everywhere (Locker room, Teams, the
 // ball in play). Ways in: 'medal' (a Fieldday medal, t = 1 any / 2 silver or better / 3 gold or a division title — the
@@ -2372,9 +2413,22 @@ const UNLOCKS = {
   'kit-volcano': { name: 'Volcano kit', any: [{ k: 'cpu', n: 10 }] },
   'shoe-12': { name: 'Lava shoes', any: [{ k: 'hard', n: 1 }] },
   'kit-cup': { name: 'Cup winners kit', any: [{ k: 'cup' }] },
+  // tattoos (TAT_DESIGNS: 'ink-<design>')
+  'ink-4': { name: 'Lightning tattoo', any: [{ k: 'aceMatch', n: 3 }] },
+  'ink-5': { name: 'Wave tattoo', any: [{ k: 'digs', n: 100 }] },
+  'ink-6': { name: 'Anchor tattoo', any: [{ k: 'joust', n: 5 }] },
+  'ink-2': { name: 'Rose tattoo', any: [{ k: 'rose', n: 1 }] },
+  'ink-7': { name: 'Mandala tattoo', any: [{ k: 'drills', n: 8 }] },
+  'ink-12': { name: 'Wings tattoo', any: [{ k: 'fcup' }] },
+  'ink-13': { name: 'Dragon tattoo', any: [{ k: 'cupHard' }] },
+  'ink-16': { name: 'Club crest tattoo', any: [{ k: 'member' }] },
+  'ink-10': { name: 'Stars tattoo', any: [{ k: 'teamGames', n: 25 }] },
+  'ink-3': { name: 'Compass tattoo', any: [{ k: 'teamGames', n: 50 }] },
 };
 const UNLOCKED = new Set(store.get('rallypoint-unlocks', []));
-const PROG = Object.assign({ cpu: 0, hard: 0, beach: 0 }, store.get('rallypoint-prog', {})); // wins against the computer, this device
+// this device's own record: wins against the computer (cpu, hard, beach), your side's most aces in one match (aceMatch), digs,
+// jousts won, sets won by 10 or more (rose), a Friends Cup won (fcup), a tournament or league won with the opponent on Hard (cupHard)
+const PROG = Object.assign({ cpu: 0, hard: 0, beach: 0, aceMatch: 0, digs: 0, joust: 0, rose: 0, fcup: 0, cupHard: 0 }, store.get('rallypoint-prog', {}));
 const MEDAL_RANK = { bronze: 1, silver: 2, gold: 3, tier_champion: 3 };
 const clubOf = () => (typeof ACCT !== 'undefined' && ACCT?.signedIn && ACCT.club) || null;
 const medalsOf = () => (typeof ACCT !== 'undefined' && ACCT?.signedIn && Array.isArray(ACCT.medals) ? ACCT.medals : []);
@@ -2387,7 +2441,10 @@ function unlockHave(a) { // [have, need] for one way in
       case 'card': return [clubOf()?.cardDone ? 1 : 0, 1];
       case 'member': return [clubOf()?.home ? 1 : 0, 1];
       case 'online': return [acctWins(), a.n];
-      case 'cpu': case 'hard': case 'beach': return [PROG[a.k] | 0, a.n];
+      case 'cpu': case 'hard': case 'beach': case 'aceMatch': case 'digs': case 'joust': case 'rose': return [PROG[a.k] | 0, a.n];
+      case 'fcup': case 'cupHard': return [PROG[a.k] ? 1 : 0, 1];
+      case 'drills': return [new Set(Object.entries(PRACTICE).filter(([, v]) => (v | 0) >= 10).map(([k]) => k.split(':')[0])).size, a.n];
+      case 'teamGames': return [clubOf()?.teamGames | 0, a.n];
       case 'practice': return [Math.max(0, ...Object.values(PRACTICE).map((v) => v | 0)), a.n];
       case 'learn': return [store.get('rallypoint-tut', null) ? 1 : 0, 1];
       case 'cup': return [CUPS.length ? 1 : 0, 1];
@@ -2397,7 +2454,7 @@ function unlockHave(a) { // [have, need] for one way in
 }
 const unlockMet = (u) => u.any.some((a) => { const [h, n] = unlockHave(a); return h >= n; });
 const owned = (it) => { const id = typeof it === 'string' ? it : it.id, u = UNLOCKS[id]; return !u || UNLOCKED.has(id) || unlockMet(u); };
-const CLUB_WAYS = new Set(['medal', 'medals', 'seasons', 'kudos', 'goodSport', 'streak', 'card', 'member']);
+const CLUB_WAYS = new Set(['medal', 'medals', 'seasons', 'kudos', 'goodSport', 'streak', 'card', 'member', 'teamGames']);
 const isClubWay = (a) => CLUB_WAYS.has(a.k);
 function wayText(a) {
   switch (a.k) {
@@ -2416,6 +2473,14 @@ function wayText(a) {
     case 'practice': return `Get a streak of ${a.n} in any drill`;
     case 'learn': return 'Finish Learn to play';
     case 'cup': return 'Win a tournament, the KABOOM League or a Friends Cup';
+    case 'aceMatch': return `Serve ${a.n} aces in one match`;
+    case 'digs': return `Dig ${a.n} attacks`;
+    case 'joust': return `Win ${a.n} jousts at the net`;
+    case 'rose': return 'Win a set by 10 points or more';
+    case 'drills': return `Get a streak of 10 in ${a.n} different drills`;
+    case 'fcup': return 'Win a Friends Cup';
+    case 'cupHard': return 'Win a tournament or the KABOOM League with the opponent on Hard';
+    case 'teamGames': return `Play ${a.n} games with your team at your club`;
   }
   return '';
 }
@@ -3101,8 +3166,27 @@ vec3 faceShape(vec3 p) {
   d.y -= uFaceS2.y * 0.004 * bell(fy, -0.05, 0.012) * bell(ax, 0.0, 0.022) * front;
   return d;
 }`;
+// the tattoo atlas lookup: design d (1-based, cell d − 1 of the 4 × 4 sheet) at (u, v) in that cell; a design that wraps
+// (tribal, stars, the dragon) repeats sideways, others are one motif (nothing outside the cell)
+const TAT_HEAD = `uniform sampler2D uTatTex;
+uniform vec4 uTat;
+uniform vec4 uTat2;
+uniform vec4 uTatA;
+uniform vec4 uTatL;
+uniform vec4 uTatL2;
+float tatLod = 0.0;
+float tatArc(float a) { return mod(a + 3.14159265, 6.2831853) - 3.14159265; }
+bool tatWrap(float d) { return abs(d - ${TAT_WRAP[0]}.0) < 0.5 || abs(d - ${TAT_WRAP[1]}.0) < 0.5 || abs(d - ${TAT_WRAP[2]}.0) < 0.5; }
+vec4 tatInk(float d, float u, float v, bool wrap) {
+  if (wrap) u = fract(u); else if (u < 0.0 || u > 1.0) return vec4(0.0);
+  if (v < 0.0 || v > 1.0) return vec4(0.0);
+  float i = d - 1.0, col = mod(i, 4.0), row = floor(i / 4.0 + 0.001);
+  return textureLod(uTatTex, vec2((col + clamp(u, 0.004, 0.996)) / 4.0, (3.0 - row + clamp(v, 0.004, 0.996)) / 4.0), tatLod);
+}
+`;
 const KIT_GLSL = `
   float y = vBind.y, ax = abs(vBind.x);
+  tatLod = max(0.0, log2(length(fwidth(vBind)) * 1300.0)); // the tattoo atlas's mip level (worked out here, where every pixel runs it)
   // what's worn: the team's standard kit for the court, or your own player's choices (uStyle/uStyle2, the Locker room).
   // uStyle: top, bottom, socks; uStyle2: (unused), knee pads, feet. 0 = team standard; -1 top or bottoms = taken off
   // (underwear: a bra and bikini briefs for the women, briefs for the men).
@@ -3245,41 +3329,55 @@ const KIT_GLSL = `
     float f = ax - wristX - (fem ? 0.088 : 0.128);
     if ((f > 0.006 && f < 0.03) || (f > 0.044 && f < 0.06)) { kc = vec3(0.93, 0.93, 0.9); on = 1.0; }
   }
-  // tattoos, on bare skin only (uGear2.y: 1 armband, 2 upper-arm sleeve, 3 calf piece, 4 wrist script, 5 chest piece (men); uGear2.z: the side).
-  // The bind pose holds the arms out along x, so a distance out along the arm (ax) rings it all the way round.
-  if (on < 0.5 && uGear2.y > 0.5 && sideOn(uGear2.z, vBind.x)) {
-    float ink = 0.0, tk = uGear2.y, a = ax - shX;
-    if (tk < 1.5) {
-      if ((a > 0.112 && a < 0.121) || (a > 0.158 && a < 0.165)) ink = 1.0;
-      else if (a > 0.121 && a < 0.158) { float zz = fract((vBind.y + vBind.z) * 26.0); ink = step(abs(zz - (a - 0.121) / 0.037), 0.14); }
-    } else if (tk < 2.5) {
-      if (a > 0.035 && a < 0.25) {
-        float f = sin(ax * 95.0 + 2.5 * sin(vBind.y * 70.0 + vBind.z * 40.0)) * sin(vBind.y * 55.0 - vBind.z * 65.0 + 3.0 * sin(ax * 40.0));
-        ink = smoothstep(0.3, 0.4, f); if (a < 0.045 || a > 0.24) ink = 1.0;
-      }
-    } else if (tk < 3.5) {
-      if (ax < 0.35 && y > footY + 0.2 && y < kneeY - 0.11 && vBind.z < zMid + 0.02) {
-        float f = sin(y * 85.0 + 3.0 * sin(vBind.x * 90.0)) * sin(vBind.z * 110.0 + 2.0 * sin(y * 40.0));
-        ink = smoothstep(0.28, 0.4, f);
-      }
-    } else if (tk < 4.5) {
-      float w = wristX - ax;
-      if (w > 0.055 && w < 0.09) { // a line of script round the wrist: strokes broken into letters
-        float line = step(abs(fract((vBind.y - vBind.z) * 34.0) - 0.5), 0.1);
-        ink = line * step(0.1, sin(ax * 420.0) * sin(ax * 133.0 + 1.3) + 0.3);
-      }
-    } else {
-      // a chest piece across the pec (5): flowing tribal curves (the arm sleeve's style) in a wide, soft-edged shape that
-      // sweeps up toward the shoulder
-      float cyy = mix(sp2Y, neckY, 0.6) + (ax - 0.07) * 0.35, ex = (ax - 0.075) / 0.075, ey = (y - cyy) / 0.048;
-      float r = length(vec2(ex, ey));
-      if (vBind.z > zMid + 0.03 && r < 1.0) {
-        // a swirl: curved arms spiralling out from the middle of the pec, thinning toward their tips
-        float th = atan(ey, ex), sw = sin(r * 15.0 - th * 3.0);
-        ink = smoothstep(0.35 + 0.4 * r, 0.5 + 0.4 * r, sw) * (1.0 - smoothstep(0.8, 1.0, r)) * step(0.12, r);
+  // tattoos, on bare skin only: seven places (uTat: left arm, right arm, left leg, right leg; uTat2: chest, back, neck),
+  // each a design + 32 × position, drawn from the tattoo atlas (uTatTex, tatInk). Limbs: a ring round the limb's own axis
+  // (shoulder → hand, hip → knee → ankle), so a motif wraps the arm or leg; u runs round it so the drawing reads the right
+  // way from outside on both sides (checked by rendering), v along it (the drawing's top toward the shoulder / hip).
+  // The model's left is +x.
+  if (on < 0.5 && dot(uTat, vec4(1.0)) + dot(uTat2, vec4(1.0)) > 0.5) {
+    vec4 ink = vec4(0.0); float sx = vBind.x > 0.0 ? 1.0 : -1.0;
+    float armV = sx > 0.0 ? uTat.x : uTat.y, legV = sx > 0.0 ? uTat.z : uTat.w, a = ax - shX, L = wristX - shX;
+    if (armV > 0.5 && a > 0.0 && a < L) {
+      float d = mod(armV, 32.0), p = floor(armV / 32.0 + 0.001), t = a / L;
+      vec2 q = vec2(y - mix(uTatA.x, uTatA.y, t), vBind.z - mix(shZ, uTatA.z, t));
+      float r = length(q), ang = atan(q.y, q.x); // 0 = the top of the arm (the outside once it hangs), + toward the front
+      float a0 = p < 0.5 ? 0.03 : p < 1.5 ? 0.27 : p < 2.5 ? 0.03 : L - 0.1, a1 = p < 0.5 ? 0.24 : p < 2.5 ? L - 0.07 : L - 0.05;
+      if (a > a0 && a < a1) {
+        float S = p > 2.5 ? a1 - a0 : p > 1.5 ? (a1 - a0) * 0.5 : min(a1 - a0, 0.15), mid = (a0 + a1) * 0.5;
+        float v = (p > 1.5 && p < 2.5) ? 1.0 - fract((a - a0) / S) : 0.5 - (a - mid) / S;
+        ink = tatInk(d, 0.5 - sx * tatArc(ang - 0.3) * r / S, v, tatWrap(d) || p > 2.5);
       }
     }
-    if (ink > 0.0) { kc = vec3(0.05, 0.07, 0.11); on = ink * 0.82; }
+    if (legV > 0.5 && y < thighY && ax > 0.03) {
+      float d = mod(legV, 32.0), p = floor(legV / 32.0 + 0.001);
+      vec2 c = y > kneeY ? mix(vec2(uTatL.y, uTatL2.y), vec2(uTatL.x, uTatL2.x), clamp((y - kneeY) / max(thighY - kneeY, 0.01), 0.0, 1.0))
+                         : mix(vec2(uTatL.z, uTatL2.z), vec2(uTatL.y, uTatL2.y), clamp((y - footY) / max(kneeY - footY, 0.01), 0.0, 1.0));
+      vec2 q = vec2(vBind.x - sx * c.x, vBind.z - c.y);
+      float r = length(q), ang = atan(q.x, q.y); // 0 = the front of the leg, + toward +x
+      float y0 = p < 0.5 ? footY + 0.17 : p < 1.5 ? kneeY + 0.08 : footY + 0.07, y1 = p < 0.5 ? kneeY - 0.07 : p < 1.5 ? thighY - 0.08 : footY + 0.13;
+      float cen = p < 0.5 ? 2.6 : p < 1.5 ? 0.5 : 0.0; // calf: the back, a little outside; thigh: the front, a little outside
+      if (y > y0 && y < y1) {
+        float S = p > 1.5 ? y1 - y0 : min(y1 - y0, p < 0.5 ? 0.16 : 0.18), mid = (y0 + y1) * 0.5;
+        vec4 k = tatInk(d, 0.5 + tatArc(ang - sx * cen) * r / S, 0.5 + (y - mid) / S, tatWrap(d) || p > 1.5);
+        if (k.a > ink.a) ink = k;
+      }
+    }
+    if (uTat2.x > 0.5 && vBind.z > zMid + 0.02 && ax < 0.17) { // chest, read from the front
+      float S = fem ? 0.2 : 0.26, top = neckY - (fem ? 0.035 : 0.005);
+      vec4 k = tatInk(mod(uTat2.x, 32.0), 0.5 + vBind.x / S, 1.0 - (top - y) / S, false); if (k.a > ink.a) ink = k;
+    }
+    if (uTat2.y > 0.5 && vBind.z < zMid - 0.03 && ax < 0.18) { // back, read from behind
+      float S = fem ? 0.3 : 0.34, top = neckY + 0.01;
+      vec4 k = tatInk(mod(uTat2.y, 32.0), 0.5 - vBind.x / S, 1.0 - (top - y) / S, false); if (k.a > ink.a) ink = k;
+    }
+    if (uTat2.z > 0.5 && y > neckY - 0.03 && y < neckY + 0.07 && ax < 0.08) { // neck: the right side, or the back of the neck
+      float d = mod(uTat2.z, 32.0), p = floor(uTat2.z / 32.0 + 0.001), S = 0.07, v = 0.5 + (y - neckY - 0.02) / S;
+      vec4 k = vec4(0.0);
+      if (p < 0.5 && vBind.x < -0.015) k = tatInk(d, 0.5 + (vBind.z - uTatL.w) / S, v, false);
+      else if (p > 0.5 && vBind.z < uTatL.w - 0.01) k = tatInk(d, 0.5 - vBind.x / S, v, false);
+      if (k.a > ink.a) ink = k;
+    }
+    if (ink.a > 0.01) { kc = ink.rgb; on = ink.a * 0.86; }
   }
   // facial hair (uBeard: kind 1 stubble, 2 moustache, 3 goatee, 4 full beard's shadow; rgb the hair colour), measured from
   // the mouth line (uFace.x is the eye line): a speckle of dark points over the beard area, solid where it's grown out
@@ -3411,6 +3509,130 @@ function FLAG_NORDIC(g, x, y, w, h, bg, cross, inner) {
 }
 function FLAG_STAR(g, cx, cy, r, col) { g.fillStyle = col; g.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, rr = k % 2 ? r * 0.42 : r; g[k ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } g.fill(); }
 // the countries you can pick for a team (Teams screen): its flag goes on the chest of the jersey and on the scoreboard
+// ---- the tattoo atlas (TAT_DESIGNS): our own drawings, ink on a transparent sheet, 4 × 4 cells of 256 px. Colour is the
+// drawing's own (a red rose, a yellow bolt); the shader lays it on skin. Tribal, stars and the dragon's scales tile
+// sideways (TAT_WRAP) so they can wrap a limb; the rest are one motif, centred on the outside of the limb.
+const TAT_INK = '#141c2a';
+function drawTatCell(g, d, extra = {}) {
+  const I = TAT_INK, P = Math.PI;
+  g.lineJoin = 'round'; g.lineCap = 'round'; g.fillStyle = I; g.strokeStyle = I;
+  const star = (x, y, r) => { g.beginPath(); for (let k = 0; k < 10; k++) { const a = -P / 2 + (k * P) / 5, q = k % 2 ? r * 0.45 : r; g.lineTo(x + q * Math.cos(a), y + q * Math.sin(a)); } g.closePath(); g.fill(); };
+  if (d === 1) { // tribal: mirrored flame points, every 128 px so it tiles
+    for (const o of [-128, 0, 128, 256]) {
+      g.beginPath(); g.moveTo(o, 128); g.bezierCurveTo(o + 30, 112, o + 40, 70, o + 64, 30); g.bezierCurveTo(o + 62, 82, o + 92, 112, o + 128, 128);
+      g.bezierCurveTo(o + 92, 144, o + 62, 174, o + 64, 226); g.bezierCurveTo(o + 40, 186, o + 30, 144, o, 128); g.fill();
+      g.save(); g.globalCompositeOperation = 'destination-out';
+      g.beginPath(); g.moveTo(o + 64, 92); g.bezierCurveTo(o + 54, 110, o + 54, 146, o + 64, 164); g.bezierCurveTo(o + 74, 146, o + 74, 110, o + 64, 92); g.fill(); g.restore();
+      for (const sy of [1, -1]) { g.beginPath(); g.moveTo(o + 100, 128 - sy * 6); g.bezierCurveTo(o + 112, 128 - sy * 40, o + 136, 128 - sy * 52, o + 150, 128 - sy * 84); g.bezierCurveTo(o + 132, 128 - sy * 62, o + 118, 128 - sy * 30, o + 100, 128 - sy * 6); g.fill(); }
+    }
+  } else if (d === 2) { // rose
+    g.fillStyle = '#2e7d4f'; for (const [x, r] of [[78, -0.6], [178, 0.6]]) { g.save(); g.translate(x, 178); g.rotate(r); g.beginPath(); g.ellipse(0, 0, 34, 15, 0, 0, P * 2); g.fill(); g.lineWidth = 4; g.stroke(); g.restore(); }
+    g.lineWidth = 7; g.beginPath(); g.moveTo(128, 150); g.quadraticCurveTo(120, 200, 132, 246); g.stroke();
+    g.fillStyle = '#c8202f'; g.beginPath(); g.arc(128, 104, 58, 0, P * 2); g.fill(); g.lineWidth = 6; g.stroke();
+    g.lineWidth = 5; g.beginPath(); for (let t = 0; t < 4.2 * P; t += 0.1) { const r = 6 + t * 3.6; g.lineTo(128 + r * Math.cos(t), 104 + r * Math.sin(t) * 0.85); } g.stroke();
+    g.beginPath(); g.moveTo(74, 96); g.quadraticCurveTo(96, 150, 152, 158); g.stroke(); g.beginPath(); g.moveTo(182, 94); g.quadraticCurveTo(170, 140, 120, 160); g.stroke();
+  } else if (d === 3) { // compass
+    g.lineWidth = 7; g.beginPath(); g.arc(128, 136, 92, 0, P * 2); g.stroke(); g.lineWidth = 2.5; g.beginPath(); g.arc(128, 136, 80, 0, P * 2); g.stroke();
+    for (let k = 0; k < 8; k++) { const long = k % 2 === 0, len = long ? 104 : 58, w = long ? 17 : 11, a = (k * P) / 4;
+      g.save(); g.translate(128, 136); g.rotate(a);
+      g.beginPath(); g.moveTo(0, -len); g.lineTo(w, 0); g.lineTo(0, 0); g.closePath(); g.fill();
+      g.beginPath(); g.moveTo(0, -len); g.lineTo(-w, 0); g.lineTo(0, 0); g.closePath(); g.lineWidth = 3; g.stroke(); g.restore(); }
+    g.font = '900 30px Georgia, serif'; g.textAlign = 'center'; g.fillText('N', 128, 30);
+  } else if (d === 4) { // lightning
+    g.beginPath(); [[154, 14], [66, 142], [122, 142], [92, 244], [196, 100], [138, 100], [176, 14]].forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y)); g.closePath();
+    g.fillStyle = '#ffd23f'; g.fill(); g.lineWidth = 8; g.stroke();
+  } else if (d === 5) { // wave
+    g.strokeStyle = '#1f5fbf'; g.lineWidth = 10; g.beginPath();
+    for (let t = 0; t < 3.6 * P; t += 0.08) { const r = 96 - t * 8.4; g.lineTo(140 + r * Math.cos(t + P), 120 + r * Math.sin(t + P)); } g.stroke();
+    g.lineWidth = 7; for (let k = 0; k < 3; k++) { g.beginPath(); for (let x = 0; x <= 256; x += 6) g.lineTo(x, 214 + k * 16 + 6 * Math.sin(x / 18 + k)); g.stroke(); }
+    g.strokeStyle = I; g.lineWidth = 3; g.beginPath(); for (let t = 0; t < 3.6 * P; t += 0.08) { const r = 104 - t * 8.4; g.lineTo(140 + r * Math.cos(t + P), 120 + r * Math.sin(t + P)); } g.stroke();
+  } else if (d === 6) { // anchor
+    g.lineWidth = 9; g.beginPath(); g.arc(128, 38, 15, 0, P * 2); g.stroke();
+    g.fillRect(121, 52, 14, 166); g.fillRect(80, 74, 96, 13);
+    g.lineWidth = 14; g.beginPath(); g.arc(128, 150, 74, 0.12 * P, 0.88 * P); g.stroke();
+    for (const sx of [-1, 1]) { g.beginPath(); g.moveTo(128 + sx * 82, 150); g.lineTo(128 + sx * 52, 168); g.lineTo(128 + sx * 86, 186); g.closePath(); g.fill(); }
+  } else if (d === 7) { // mandala
+    g.lineWidth = 3.5; g.save(); g.translate(128, 128);
+    for (const [n, r, w, h] of [[16, 86, 12, 30], [12, 56, 13, 26], [8, 30, 10, 18]]) for (let k = 0; k < n; k++) { g.save(); g.rotate((k * 2 * P) / n); g.beginPath(); g.ellipse(0, -r, w, h, 0, 0, P * 2); g.stroke(); g.restore(); }
+    for (let k = 0; k < 24; k++) { const a = (k * 2 * P) / 24; g.beginPath(); g.arc(118 * Math.cos(a), 118 * Math.sin(a), 4, 0, P * 2); g.fill(); }
+    g.beginPath(); g.arc(0, 0, 11, 0, P * 2); g.fill(); g.restore();
+  } else if (d === 8) { // volleyball
+    g.lineWidth = 8; g.beginPath(); g.arc(128, 128, 96, 0, P * 2); g.stroke(); g.save(); g.translate(128, 128); g.lineWidth = 6;
+    for (let k = 0; k < 3; k++) { g.save(); g.rotate((k * 2 * P) / 3); g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(30, -30, 30, -70, 0, -96); g.stroke(); g.beginPath(); g.moveTo(30, 18); g.bezierCurveTo(66, -10, 74, -50, 56, -78); g.stroke(); g.restore(); }
+    g.restore();
+  } else if (d === 9) { // maple leaf
+    g.beginPath(); MAPLE.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](128 + x * 112, 124 + y * 112)); g.closePath();
+    g.fillStyle = '#d52b1e'; g.fill(); g.lineWidth = 5; g.stroke();
+  } else if (d === 10) { // stars (tile sideways)
+    for (const [x, y, r] of [[36, 58, 26], [150, 34, 15], [212, 122, 30], [92, 148, 20], [28, 214, 14], [168, 212, 22], [124, 96, 10]]) for (const o of [-256, 0, 256]) star(x + o, y, r);
+  } else if (d === 11 || d === 15) { // script: KABOOM, or your name (as typed on your jersey)
+    const t = d === 11 ? 'Kaboom' : (extra.name || 'Player'), cap = t.charAt(0).toUpperCase() + t.slice(1).toLowerCase();
+    let fs = 78; g.font = `italic 700 ${fs}px Georgia, serif`; while (g.measureText(cap).width > 236 && fs > 24) { fs -= 4; g.font = `italic 700 ${fs}px Georgia, serif`; }
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(cap, 128, 120);
+    g.lineWidth = 5; g.beginPath(); g.moveTo(30, 166); g.bezierCurveTo(90, 150, 170, 184, 226, 160); g.stroke();
+  } else if (d === 12) { // wings, spreading out and up from the spine across the shoulders
+    g.lineWidth = 3;
+    for (const sx of [-1, 1]) {
+      const rx = 128 + sx * 12, ry = 92;
+      const feather = (ang, len, w) => { const dx = Math.cos(ang), dy = Math.sin(ang);
+        g.save(); g.translate(rx + sx * dx * len / 2, ry + dy * len / 2); g.rotate(Math.atan2(dy, sx * dx));
+        g.beginPath(); g.moveTo(-len / 2, 0); g.quadraticCurveTo(0, -w, len / 2, 0); g.quadraticCurveTo(0, w * 0.6, -len / 2, 0); g.closePath();
+        g.fillStyle = 'rgba(20,28,42,0.18)'; g.fill(); g.stroke(); g.beginPath(); g.moveTo(-len / 2 + 6, 0); g.lineTo(len / 2 - 6, 0); g.stroke(); g.restore(); };
+      for (let k = 0; k < 9; k++) feather(-0.62 + k * 0.17, 110 - k * 6, 11);   // the long flight feathers
+      for (let k = 0; k < 6; k++) feather(-0.5 + k * 0.2, 58 - k * 3, 9);       // the coverts over their roots
+    }
+  } else if (d === 13) { // the dragon's scales, a wave that tiles sideways
+    const yAt = (x) => 128 + 54 * Math.sin((x / 256) * 2 * P);
+    g.lineWidth = 40; g.beginPath(); for (let x = -20; x <= 276; x += 4) g.lineTo(x, yAt(x)); g.stroke();
+    g.strokeStyle = '#2f7a4b'; g.lineWidth = 26; g.beginPath(); for (let x = -20; x <= 276; x += 4) g.lineTo(x, yAt(x)); g.stroke();
+    g.strokeStyle = I; g.lineWidth = 2.5; for (let x = 0; x < 256; x += 13) { g.beginPath(); g.arc(x, yAt(x) + 2, 7, 0.1 * P, 0.9 * P); g.stroke(); }
+    for (let x = 0; x < 256; x += 16) { const y = yAt(x), dy = (yAt(x + 1) - y); const nx = dy, ny = -1, nl = Math.hypot(nx, ny);
+      g.beginPath(); g.moveTo(x - 6, y - 18); g.lineTo(x + 18 * nx / nl, y - 20 + 18 * ny / nl); g.lineTo(x + 6, y - 18); g.closePath(); g.fill(); }
+  } else if (d === 14) { // your number
+    const t = String(extra.num ?? 7); g.font = `900 ${t.length > 1 ? 150 : 180}px Arial Black, Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 10; g.strokeText(t, 128, 136); g.fillStyle = 'rgba(20,28,42,0.35)'; g.fillText(t, 128, 136);
+  } else if (d === 16) { // your club's crest (a shield until the logo loads)
+    if (extra.crest) { const im = extra.crest, k = 200 / Math.max(im.width, im.height); g.drawImage(im, 128 - (im.width * k) / 2, 128 - (im.height * k) / 2, im.width * k, im.height * k); }
+    else { g.lineWidth = 8; g.beginPath(); g.moveTo(128, 30); g.lineTo(210, 60); g.quadraticCurveTo(206, 180, 128, 230); g.quadraticCurveTo(50, 180, 46, 60); g.closePath(); g.stroke(); }
+  }
+}
+function makeTatAtlas(extra) {
+  const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d');
+  for (let d = 1; d < TAT_DESIGNS.length; d++) {
+    const i = d - 1; g.save(); g.translate((i % 4) * 256, ((i / 4) | 0) * 256); g.beginPath(); g.rect(0, 0, 256, 256); g.clip(); drawTatCell(g, d, extra); g.restore();
+  }
+  return c;
+}
+const tatTexOf = (canvas) => { const t = new THREE.CanvasTexture(canvas); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+let TAT_TEX = null; // the shared atlas (computer players never wear 14–16)
+const tatShared = () => TAT_TEX || (TAT_TEX = tatTexOf(makeTatAtlas({})));
+// your own player's atlas: the shared drawings plus your number, your name and your club's crest
+const ME_TAT = { key: '', tex: null, canvas: null, crest: null, crestOrg: null };
+function meTatTex(me) {
+  const org = KITS.find((k) => k.id === 'club' && k.logo)?.org || null;
+  if (org && ME_TAT.crestOrg !== org) { // the crest arrives as an image; the atlas is redrawn when it lands
+    ME_TAT.crestOrg = org; const im = new Image();
+    im.onload = () => { ME_TAT.crest = im; ME_TAT.key = ''; meTatTex(LK.draft || ME || ME_DEFAULT); }; // the same texture, redrawn: every player wearing it updates
+    im.src = `/api/rally-point/logo/${org}`;
+  }
+  const key = `${me.num ?? ''}|${me.name || ''}|${ME_TAT.crest ? org : ''}`;
+  if (ME_TAT.key !== key || !ME_TAT.tex) {
+    ME_TAT.canvas = makeTatAtlas({ num: me.num ?? null, name: me.name || (ACCT?.signedIn ? String(ACCT.name).split(' ').pop() : ''), crest: ME_TAT.crest });
+    if (ME_TAT.tex) { ME_TAT.tex.image = ME_TAT.canvas; ME_TAT.tex.needsUpdate = true; } else ME_TAT.tex = tatTexOf(ME_TAT.canvas);
+    ME_TAT.key = key; ME_TAT.thumbs = null;
+  }
+  return ME_TAT.tex;
+}
+// a small picture of a design, for the Locker room buttons
+function tatThumb(d) {
+  if (!ME_TAT.canvas) meTatTex(LK.draft || ME || ME_DEFAULT);
+  ME_TAT.thumbs = ME_TAT.thumbs || {};
+  if (ME_TAT.thumbs[d]) return ME_TAT.thumbs[d];
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), i = d - 1;
+  g.fillStyle = '#e7c3a3'; g.beginPath(); g.arc(32, 32, 31, 0, Math.PI * 2); g.fill();
+  g.drawImage(ME_TAT.canvas, (i % 4) * 256, ((i / 4) | 0) * 256, 256, 256, 6, 6, 52, 52);
+  return (ME_TAT.thumbs[d] = c.toDataURL());
+}
 const COUNTRIES = [['canada', 'Canada'], ['usa', 'USA'], ['brazil', 'Brazil'], ['argentina', 'Argentina'], ['mexico', 'Mexico'], ['cuba', 'Cuba'], ['puertorico', 'Puerto Rico'],
   ['jamaica', 'Jamaica'], ['uk', 'Great Britain'], ['ireland', 'Ireland'], ['france', 'France'], ['germany', 'Germany'], ['italy', 'Italy'], ['spain', 'Spain'], ['portugal', 'Portugal'],
   ['netherlands', 'Netherlands'], ['belgium', 'Belgium'], ['poland', 'Poland'], ['serbia', 'Serbia'], ['slovenia', 'Slovenia'], ['ukraine', 'Ukraine'], ['greece', 'Greece'],
@@ -3486,7 +3708,10 @@ function kitMaterial(base, team, sex, tone, lm, gear = null) {
     uLm1: { value: new THREE.Vector4(lm.pelvisY, lm.thighY, lm.kneeY, lm.footY) }, uLm2: { value: new THREE.Vector4(lm.neckY, lm.sp2Y, lm.shX, sex === 'F' ? 1 : 0) },
     uMode: { value: team.mode || 0 },
     uLm3: { value: new THREE.Vector4(lm.wristX, lm.zMid, lm.shZ, lm.crotchY ?? lm.thighY - 0.06) },
-    uNum: { value: gear?.numTex || BLANK_TEX }, uMark: { value: team.kitLogo ? logoTex(team.kitLogo) : team.kitFlag ? flagTex(team.kitFlag) : team.idx === 0 ? (lum > 0.55 ? KABOOM_KIT_MARK_DARK : KABOOM_KIT_MARK) : KIT_MARK }, uName: { value: gear?.nameTex || BLANK_TEX }, uGear: { value: new THREE.Vector4(gear?.sleeve || 0, gear?.tape || 0, gear?.tights || 0, team.kitTrim != null ? 1 : 0) }, uGear2: { value: new THREE.Vector4(gear?.fingers || 0, gear?.tattoo || 0, gear?.tattooSide || 0, 0) }, uBeach: KIT_BEACH,
+    uTat: { value: new THREE.Vector4(gear?.tat?.la || 0, gear?.tat?.ra || 0, gear?.tat?.ll || 0, gear?.tat?.rl || 0) }, uTat2: { value: new THREE.Vector4(gear?.tat?.ch || 0, gear?.tat?.bk || 0, gear?.tat?.nk || 0, 0) },
+    uTatA: { value: new THREE.Vector4(lm.armY ?? 0, lm.handY ?? 0, lm.handZ ?? 0, 0) }, uTatL: { value: new THREE.Vector4(lm.thighX ?? 0, lm.kneeX ?? 0, lm.footX ?? 0, lm.neckZ ?? 0) },
+    uTatL2: { value: new THREE.Vector4(lm.thighZ ?? 0, lm.kneeZ ?? 0, lm.footZ ?? 0, 0) }, uTatTex: { value: gear?.tatTex || tatShared() },
+    uNum: { value: gear?.numTex || BLANK_TEX }, uMark: { value: team.kitLogo ? logoTex(team.kitLogo) : team.kitFlag ? flagTex(team.kitFlag) : team.idx === 0 ? (lum > 0.55 ? KABOOM_KIT_MARK_DARK : KABOOM_KIT_MARK) : KIT_MARK }, uName: { value: gear?.nameTex || BLANK_TEX }, uGear: { value: new THREE.Vector4(gear?.sleeve || 0, gear?.tape || 0, gear?.tights || 0, team.kitTrim != null ? 1 : 0) }, uGear2: { value: new THREE.Vector4(gear?.fingers || 0, 0, 0, 0) }, uBeach: KIT_BEACH,
     uSleeve: { value: new THREE.Color(gear?.sleeveCol ?? 0) }, uTape: { value: new THREE.Color(gear?.tapeCol ?? 0) }, uTight: { value: new THREE.Color(gear?.tightCol ?? 0) },
     uBody: { value: new THREE.Vector4(0, 0, 0, 0) }, uBody2: { value: new THREE.Vector4(0, 0, 0, 0) },
     uStyle: { value: new THREE.Vector4(0, 0, 0, 0) }, uStyle2: { value: new THREE.Vector4(0, 0, 0, 0) }, // your player's wardrobe (0 = team standard)
@@ -3500,7 +3725,7 @@ function kitMaterial(base, team, sex, tone, lm, gear = null) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position;\ntransformed += objectNormal * sculpt(position) + faceShape(position);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBind;\nuniform vec3 uJersey;\nuniform vec3 uShorts;\nuniform vec4 uLm1;\nuniform vec4 uLm2;\nuniform float uMode;\n'
       + 'uniform vec4 uLm3;\nuniform vec4 uGear3;\nuniform vec4 uSkin;\nuniform vec3 uHalter[24];\nuniform vec4 uStyle;\nuniform vec4 uStyle2;\nuniform vec4 uFace;\nuniform vec4 uBeard;\nuniform sampler2D uNum;\nuniform sampler2D uMark;\nuniform sampler2D uName;\nuniform vec3 uTrim;\nuniform vec3 uNumFill;\nuniform vec4 uGear;\nuniform vec4 uGear2;\nuniform float uBeach;\nuniform vec3 uSleeve;\nuniform vec3 uTape;\nuniform vec3 uTight;\n'
-      + 'bool sideOn(float s, float x) { return s > 1.5 || (abs(s) > 0.5 && sign(x) == s); }')
+      + 'bool sideOn(float s, float x) { return s > 1.5 || (abs(s) > 0.5 && sign(x) == s); }\n' + TAT_HEAD)
       .replace('#include <map_fragment>', `#include <map_fragment>\nfloat kitOn = 0.0;\nfloat kitGm = 0.0;\nif (uMode > 0.5) {${OFFICIAL_GLSL}} else {${KIT_GLSL}}`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + CLOTH_NORMAL_GLSL + '\nnormal = normalize(mix(normal, nonPerturbedNormal, kitOn * 0.85));');
   };
@@ -3529,7 +3754,10 @@ function prepTemplate(sceneRoot, sex) {
   }
   const lm = { pelvisY: Math.max(wp('pelvis').y, wp('thigh_l').y), thighY: wp('thigh_l').y, kneeY: wp('calf_l').y, footY: wp('foot_l').y,
     neckY: wp('neck_01').y, sp2Y: wp('spine_02').y, sp3Y: wp('spine_03').y, shX: Math.abs(wp('upperarm_l').x),
-    wristX: Math.abs(wp('hand_l').x), shZ: wp('upperarm_l').z, zMid: 0 };
+    wristX: Math.abs(wp('hand_l').x), shZ: wp('upperarm_l').z, zMid: 0,
+    // the limbs' axes, for tattoos that wrap round them: shoulder → hand, hip → knee → ankle
+    armY: wp('upperarm_l').y, handY: wp('hand_l').y, handZ: wp('hand_l').z, neckZ: wp('neck_01').z,
+    thighX: Math.abs(wp('thigh_l').x), kneeX: Math.abs(wp('calf_l').x), footX: Math.abs(wp('foot_l').x), thighZ: wp('thigh_l').z, kneeZ: wp('calf_l').z, footZ: wp('foot_l').z };
   // the torso's front-to-back middle at chest height, from the body mesh itself (the spine sits toward the back)
   let zlo = Infinity, zhi = -Infinity;
   sceneRoot.traverse((o) => {
@@ -3720,8 +3948,8 @@ function playerGear(team, place) {
     tights: [0, 1, 0, 0, -1, 0, 0, 1, 0, 0, -1, 0][h], tightCol: [0x111216, 0xf2f3f5, team.kitTrim ?? team.dark][(i * 2 + team.idx) % 3],
     // athletic tape round the fingers: the middles (the blockers) on both hands, the odd opposite or bench player on one
     fingers: i % 6 === 1 || i % 6 === 4 ? 2 : [0, 0, -1, 0, 0, 1][(i * 5 + team.idx * 3) % 6],
-    // ink on bare skin (1 armband, 2 upper-arm sleeve, 3 calf piece, 4 wrist script) and on which side
-    tattoo: [1, 0, 0, 3, 0, 2, 0, 0, 4, 0, 3, 0][(i * 5 + team.idx * 7 + 2) % 12], tattooSide: (i + team.idx) % 2 ? 1 : -1,
+    // ink on bare skin: about half the players have a tattoo or two (genTat)
+    tat: genTat(i, team.idx),
     // piercings: bit 1 earrings (studs or hoops), bit 2 a nose stud
     pierce: [1, 0, 0, 2, 0, 0, 3, 0, 0, 1, 0, 0][(i * 7 + team.idx * 5) % 12],
     // some of the women: a navel piercing (seen on the sand, under the jersey indoors)
@@ -3794,7 +4022,7 @@ function makeModelPlayer(team, i, me = lookOf(team, i)) {
   const gear = playerGear(team, i);
   if (me) { // your player wears what you chose in the Locker room (the shader styles are set by applyMeLook)
     const x = me.extras, acc = teamCol(team, ACC_COLS[x.accCol % ACC_COLS.length]), sw = SHOE_WAYS[me.shoe % SHOE_WAYS.length];
-    Object.assign(gear, { sleeve: x.armSleeve, tape: x.tape, tights: x.legSleeve, fingers: x.fingers, tattoo: x.tattoo, tattooSide: x.tattooSide,
+    Object.assign(gear, { sleeve: x.armSleeve, tape: x.tape, tights: x.legSleeve, fingers: x.fingers, tat: me.tat || ME_DEFAULT.tat, tatTex: meTatTex(me),
       sleeveCol: acc, tapeCol: acc, tightCol: acc, pierce: (x.ears ? 1 : 0) | (x.nose ? 2 : 0), belly: !!x.navel,
       shoe: sw.map((c) => teamCol(team, c)), shoeDesign: me.shoeDesign | 0, shoeSize: SHOE_SIZES[me.shoeSize ?? 2]?.[1] ?? 1 });
   }
@@ -3855,7 +4083,8 @@ function applyMeLook(mesh, me, beach = BEACH) {
     u.uBody.value.set(0, sv(b.weight), sv(b.muscle), 0); // chest and butt aren't adjustable any more (on request): saved values are ignored u.uBody2.value.set(sv(b.hips), sv(b.shoulders), 0, 0);
     u.uStyle.value.set(w.top, w.bottom, w.socks, 0); u.uStyle2.value.set(0, w.knee, w.feet, 0);
     u.uGear.value.x = x.armSleeve; u.uGear.value.y = x.tape; u.uGear.value.z = x.legSleeve;
-    u.uGear2.value.x = x.fingers; u.uGear2.value.y = x.tattoo; u.uGear2.value.z = x.tattooSide;
+    u.uGear2.value.x = x.fingers; u.uGear2.value.y = 0; u.uGear2.value.z = 0;
+    const tt = me.tat || ME_DEFAULT.tat; u.uTat.value.set(tt.la, tt.ra, tt.ll, tt.rl); u.uTat2.value.set(tt.ch, tt.bk, tt.nk, 0); u.uTatTex.value = meTatTex(me);
     const kn = kneeLm(mesh.rig.tpl); u.uGear3.value.set(x.kneeBrace, x.kneeTape, kn.x, kn.z);
     const sk = skinSample(mesh.rig.tpl, me.sex, tex); if (sk) u.uSkin.value.set(sk.r, sk.g, sk.b, 1);
     if (me.sex === 'F') halterPath(mesh.rig.tpl).forEach((pt, k) => u.uHalter.value[k].copy(pt));
@@ -6663,7 +6892,7 @@ function callPick(team, opts) {
 
 let pstats = null; // your player's numbers when playing as one player
 function resetStats() {
-  stats = [0, 1].map(() => ({ aces: 0, kills: 0, blocks: 0, errors: 0, perfects: 0 }));
+  stats = [0, 1].map(() => ({ aces: 0, kills: 0, blocks: 0, errors: 0, perfects: 0, digs: 0 }));
   plStats.clear(); // online: each player's own numbers (a 2 v 2 record is yours, not your team's)
   pstats = { kills: 0, aces: 0, blocks: 0, digs: 0, errors: 0, attacks: 0 };
 }
@@ -6761,6 +6990,7 @@ function joustTick() {
   setBall(from, launchTime(from, to, rand(0.38, 0.55)));
   lastTeam = win.team.idx; touches = 1; lastPlayer = win; lastActor = win; lastAction = { team: win.team.idx, type: 'joust' };
   sfxContact('bump', 0.8, from); win.joustWon = now;
+  if (win.team.idx === 0 && !demo && !TUT.on) PROG.joust++;
   plan();
 }
 function plan() {
@@ -7391,6 +7621,7 @@ function resolveContact(team, a, q) {
     const k = kind === 'bump' ? clamp(0.45 + (a.inSpeed || 8) / 24, 0.5, 1.2) : kind === 'spike' ? pw * (q === 'perfect' ? 1.1 : 1) : 1;
     sfxContact(kind, k, from);
     if (pl === lockedPl()) { if (a.type === 'spike') pstats.attacks++; if (a.type === 'pass' && (a.inSpeed || 0) > 12 && q !== 'shank') pstats.digs++; }
+    if (a.type === 'pass' && (a.inSpeed || 0) > 12 && q !== 'shank' && stats[pl.team.idx]) stats[pl.team.idx].digs++; // (your side's digs count toward the Wave tattoo)
     if (BEACH && kind === 'spike' && k >= 0.85 && Math.random() < 0.8) sfxGrunt(pl, from, k); // a big swing on the sand: a grunt
     // the crowd gasps at a big dig, and goes "ooh-aah" when someone lays out for it
     if (a.type === 'pass' && (a.inSpeed || 0) > 14.5 && q !== 'shank') crowdReact(a.dive || a.pancake ? 'oohaah' : 'ooh', clamp(((a.inSpeed || 0) - 12) / 8, 0.45, 1));
@@ -8189,6 +8420,7 @@ function endRally(winner, reason) {
   const L_ = teams[1 - winner];
   if (W_.score >= target && W_.score - L_.score >= 2) {
     W_.sets++;
+    if (winner === 0 && !demo && !TUT.on && W_.score - L_.score >= 10) PROG.rose++;
     afterDead = W_.sets >= Math.ceil(m.sets / 2) ? 'match' : 'set';
     if (winner === 0 && !demo) pyroFire(0.7, 'both'); // PYRO: your set
   }
@@ -10176,6 +10408,7 @@ function tourRecord(sa, sb) {
   else if (nx.stage === 'bronze') { t.place = won ? 3 : 4; t.stage = 'done'; }
   if (t.place === 1) { // champions: a banner for the rafters
     const me = t.teams[0];
+    if (settings.diff === 'hard') { PROG.cupHard = 1; store.set('rallypoint-prog', PROG); }
     CUPS = [{ placement: 'gold', color: kitHex(me.kit), team: me.name, event: tourTitle(t), org: `${t.court === 'beach' ? 'Beach' : 'Indoor'} · 8 nations`, year: t.year }, ...CUPS].slice(0, 6);
     store.set('rallypoint-cups', CUPS); acctSave({ cups: CUPS }); hangChampionBanners(bannerList());
   }
@@ -10355,6 +10588,7 @@ function seasonRecord(sa, sb) {
   } else if (nx.stage === 'final') { t.place = won ? 1 : 2; t.stage = 'done'; }
   if (t.place === 1) {
     const me = t.teams[0];
+    if (settings.diff === 'hard') { PROG.cupHard = 1; store.set('rallypoint-prog', PROG); }
     CUPS = [{ placement: 'gold', color: kitHex(me.kit), team: me.name, event: seasonTitle(t), org: `${t.court === 'beach' ? 'Beach' : 'Indoor'} · season champions`, year: t.year }, ...CUPS].slice(0, 6);
     store.set('rallypoint-cups', CUPS); acctSave({ cups: CUPS }); hangChampionBanners(bannerList()); if (LK.mine) dressMyLocker();
   }
@@ -10737,6 +10971,7 @@ function endMatch() {
     PROG.cpu++; if ((TOUR.live ? TOUR.live.lvl : settings.diff) === 'hard') PROG.hard++; if (BEACH) PROG.beach++;
     store.set('rallypoint-prog', PROG);
   }
+  if (!demo && !TUT.on) { PROG.aceMatch = Math.max(PROG.aceMatch | 0, stats[0].aces); PROG.digs = (PROG.digs | 0) + stats[0].digs; store.set('rallypoint-prog', PROG); }
   showEndUnlocks(demo || TUT.on ? [] : checkUnlocks());
   if (won) crowdCheer(1.4); else crowdVoice('aww', 0.9); cheer = won ? 1.2 : 0.4;
   hideSetCard();
@@ -11608,8 +11843,14 @@ function renderLockerTabs() {
   lkChoices(xb, 'Sunglasses', WARDROBE.shades, () => x.shades, rebuild((v) => { x.shades = v; }));
   if (x.shades) lkChoices(xb, 'Sunglasses style', SHADES_STYLES.map((label, i) => WI('shst-' + i, label, i)), () => x.shadesStyle, rebuild((v) => { x.shadesStyle = v; }), null, undefined, (it) => LKI.of(it.id));
   if (x.shades) lkChoices(xb, 'Lenses', SHADES_MATS.map((m, i) => WI('lens-' + i, LENS_NAMES[i], i)), () => x.shadesCol % SHADES_MATS.length, rebuild((v) => { x.shadesCol = v; }), (it) => '#' + SHADES_MATS[it.v].color.getHexString());
-  lkChoices(xb, 'Tattoo', WARDROBE.tattoo, () => x.tattoo, live((v) => { x.tattoo = v; }), null, undefined, (it) => LKI.of(it.id));
-  if (x.tattoo) lkChoices(xb, 'Tattoo side', WARDROBE.side, () => x.tattooSide, live((v) => { x.tattooSide = v; }));
+  { // tattoos: pick a place, then its design (and where on the limb); a dot marks the places already inked
+    const tt = d.tat || (d.tat = { ...ME_DEFAULT.tat }); meTatTex(d); // (redraws your number, name and crest for the pictures)
+    const pi = LK.tatPlace ?? 0, [pk, , kind] = TAT_PLACES[pi], pos = TAT_POS[kind];
+    lkChoices(xb, 'Tattoos', TAT_PLACES.map(([k, label], i) => WI('tatp-' + k, label + (tt[k] ? ' •' : ''), i)), () => pi, (v) => { LK.tatPlace = v; });
+    lkChoices(xb, `${TAT_PLACES[pi][1]} · design`, TAT_DESIGNS.map((label, i) => WI('ink-' + i, label, i)), () => tatD(tt[pk]),
+      live((v) => { tt[pk] = v ? v + 32 * Math.min(tatP(tt[pk]), Math.max(0, pos.length - 1)) : 0; }), null, 0, (it) => (it.v ? `<img class="ballpic" src="${tatThumb(it.v)}" alt="">` : null));
+    if (tt[pk] && pos.length) lkChoices(xb, `${TAT_PLACES[pi][1]} · where`, pos.map((label, i) => WI(`tatw-${kind}-${i}`, label, i)), () => tatP(tt[pk]), live((v) => { tt[pk] = tatD(tt[pk]) + 32 * v; }));
+  }
   lkChoices(xb, 'Earrings', [WI('ears-0', 'None', 0), WI('ears-1', 'Earrings', 1)], () => x.ears, rebuild((v) => { x.ears = v; }));
   lkChoices(xb, 'Nose', [WI('nose-0', 'None', 0), WI('nose-1', 'Nose stud', 1)], () => x.nose, rebuild((v) => { x.nose = v; }));
   lkChoices(xb, 'Navel', [WI('navel-0', 'None', 0), WI('navel-1', 'Navel ring', 1)], () => x.navel, rebuild((v) => { x.navel = v; }));
@@ -15494,6 +15735,7 @@ function cleanMe(m) {
   for (const k in o.face) o.face[k] = num(m.face?.[k], 0, 1, 0.5);
   for (const c of ['indoor', 'beach']) for (const k in o.wear[c]) o.wear[c][k] = int(m.wear?.[c]?.[k], -1, 12, 0);
   for (const k in o.extras) o.extras[k] = int(m.extras?.[k], -1, 10, o.extras[k]);
+  o.tat = cleanTat(m.tat, m.extras?.tattoo, m.extras?.tattooSide);
   if (typeof m.at === 'number' && m.at > 0 && Number.isFinite(m.at)) o.at = m.at; // when it was last saved (the newer copy wins)
   return o;
 }
@@ -15870,6 +16112,7 @@ function cupRender(note) {
     say = champ === CUP.me ? '🏆 You win the Friends Cup!' : `🏆 ${cupLabel(t.places[champ])} win the Friends Cup.`;
     if (champ === CUP.me && !CUP.banked) {
       CUP.banked = true; const me = t.places[champ].team;
+      PROG.fcup = 1; store.set('rallypoint-prog', PROG);
       CUPS = [{ placement: 'gold', color: kitHex(me.kit), team: me.name, event: 'Friends Cup', org: `Online · ${t.n} friends`, year: new Date().getFullYear() }, ...CUPS].slice(0, 6);
       store.set('rallypoint-cups', CUPS); acctSave({ cups: CUPS }); hangChampionBanners(bannerList());
     }
@@ -16961,6 +17204,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [11, '2026-12-07', 'Tattoos everywhere: ink both arms, both legs, your chest, back and neck, with 16 designs including your number, your name and your club’s crest. Some you earn by playing (Locker room → Extras).'],
   [10, '2026-12-07', 'Setting is easier: while the ball comes to your setter, the stick only picks your hitter. Your setter gets under the ball on their own.'],
   [9, '2026-12-07', 'Your club unlocks more: wear your club’s own kit, and earn gear for seasons played, kudos, playing weeks in a row and finishing your player card (Locker room → Trophies).'],
   [8, '2026-12-07', 'Unlocks: win medals at your club, beat the computer and finish drills to earn new shoes, hats, balls and kits (Locker room → Trophies).'],
