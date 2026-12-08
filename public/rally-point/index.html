@@ -4148,17 +4148,18 @@ function kitMaterial(base, team, sex, tone, lm, gear = null) {
     uBody: { value: new THREE.Vector4(0, 0, 0, 0) }, uBody2: { value: new THREE.Vector4(0, 0, 0, 0) },
     uStyle: { value: new THREE.Vector4(0, 0, 0, 0) }, uStyle2: { value: new THREE.Vector4(0, 0, 0, 0) }, // your player's wardrobe (0 = team standard)
     uFace: { value: new THREE.Vector4(0, 0, 0, 0) }, uFaceS: { value: new THREE.Vector4(0, 0, 0, 0) }, uFaceS2: { value: new THREE.Vector4(0, 0, 0, 0) }, uBeard: { value: new THREE.Vector4(0, 0, 0, 0) },
-    uGear3: { value: new THREE.Vector4(0, 0, 0, 0) }, uSkin: { value: new THREE.Vector4(0, 0, 0, 0) }, uSandy: { value: 0 },
+    uGear3: { value: new THREE.Vector4(0, 0, 0, 0) }, uSkin: { value: new THREE.Vector4(0, 0, 0, 0) }, uSandy: { value: 0 }, uWet: WET_U,
     uHalter: { value: Array.from({ length: 24 }, () => new V3(9, 9, 9)) } }; // and face; knee brace/tape; bare-hip skin; the bikini halter's path // body shape (the Locker room): zero = the model as built
   mat.userData.kit = uni;
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uni);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBind;\n' + SCULPT_GLSL)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position;\ntransformed += objectNormal * sculpt(position) + faceShape(position);');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBind;\nuniform vec3 uJersey;\nuniform vec3 uShorts;\nuniform vec4 uLm1;\nuniform vec4 uLm2;\nuniform float uMode;\nuniform float uSandy;\n'
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBind;\nuniform vec3 uJersey;\nuniform vec3 uShorts;\nuniform vec4 uLm1;\nuniform vec4 uLm2;\nuniform float uMode;\nuniform float uSandy;\nuniform float uWet;\n'
       + 'uniform vec4 uLm3;\nuniform vec4 uGear3;\nuniform vec4 uSkin;\nuniform vec3 uHalter[24];\nuniform vec4 uStyle;\nuniform vec4 uStyle2;\nuniform vec4 uFace;\nuniform vec4 uBeard;\nuniform sampler2D uNum;\nuniform sampler2D uMark;\nuniform sampler2D uName;\nuniform vec3 uTrim;\nuniform vec3 uNumFill;\nuniform vec4 uGear;\nuniform vec4 uGear2;\nuniform vec4 uGear4;\nuniform float uBeach;\nuniform vec3 uSleeve;\nuniform vec3 uTape;\nuniform vec3 uTight;\n'
       + 'bool sideOn(float s, float x) { return s > 1.5 || (abs(s) > 0.5 && sign(x) == s); }\n' + TAT_HEAD)
-      .replace('#include <map_fragment>', `#include <map_fragment>\nfloat kitOn = 0.0;\nfloat kitGm = 0.0;\nif (uMode > 0.5) {${OFFICIAL_GLSL}} else {${KIT_GLSL}}\nif (uMode < 0.5 && uSandy > 0.01) {${SANDY_GLSL}}`)
+      .replace('#include <map_fragment>', `#include <map_fragment>\nfloat kitOn = 0.0;\nfloat kitGm = 0.0;\nif (uMode > 0.5) {${OFFICIAL_GLSL}} else {${KIT_GLSL}}\nif (uMode < 0.5 && uSandy > 0.01) {${SANDY_GLSL}}\nif (uWet > 0.01) { diffuseColor.rgb *= 1.0 - uWet * (0.16 + 0.22 * kitOn); }`) // RAIN: soaked kit goes darker, wet skin a little
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.17, uWet * 0.9);') // and both shine
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + CLOTH_NORMAL_GLSL + '\nnormal = normalize(mix(normal, nonPerturbedNormal, kitOn * 0.85));');
   };
   mat.customProgramCacheKey = () => 'rp-kit';
@@ -8015,6 +8016,7 @@ function quality(team, a) {
     : a.type === 'pass' || a.type === 'free' ? RATE_FX.def * rb(a.player, 'def') : 0; // RATINGS: a cleaner touch, level by level
   if (a.type === 'spike') { r += FATIGUE.perSpike * fatOver(a.player); if (team.passer === a.player && !BEACH) r += FATIGUE.passHit; }
   if (a.type === 'pass' && a.player.libero) r -= 0.12; // the specialist passer
+  if (['pass', 'set', 'bumpset', 'free'].includes(a.type)) r += WET_PLAY.touch * wetPlay(); // RAIN: a wet, heavy ball is harder to handle cleanly
   if (a.type === 'pass') {
     if (a.inSpeed > 13) r += (a.inSpeed - 13) * 0.08;
     if (lastAction.type === 'serve' && lastAction.perfect) r += 0.15;
@@ -8853,7 +8855,7 @@ function performServe(p, aimX, type = 'standing', from = null) {
     const dir = new V3(to.x - from.x, 0, to.z - from.z).normalize(), lat = new V3(-dir.z, 0, dir.x);
     spinAcc = new V3(0, -(perfect ? 4.2 : 3.2), 0).addScaledVector(lat, curve * 3.6); // lat is the server's right
     lastServeCurve = curve;
-    let T = (perfect ? 0.97 : 1.06) * (1 - RATE_FX.srvT * sb); // (and a harder jump serve)
+    let T = (perfect ? 0.97 : 1.06) * (1 - RATE_FX.srvT * sb) * (1 + WET_PLAY.jumpT * wetPlay()); // (and a harder jump serve; a wet ball comes off slower)
     v = launchSpin(from, to, T, spinAcc);
     if (p >= cfg.zone[0] && p <= cfg.zone[1]) for (let i = 0; i < 10 && !clearsNetSpin(from, v, spinAcc); i++) { T += 0.05; v = launchSpin(from, to, T, spinAcc); }
   } else if (type === 'sky') {
@@ -8862,9 +8864,9 @@ function performServe(p, aimX, type = 'standing', from = null) {
     spinAcc = new V3(gauss() * 0.12, 0, gauss() * 0.08);
     skyBall = now;
   } else if (type === 'float') {
-    v = launchApex(from, to, perfect ? 3.25 : 3.45 + rand(0, 0.2));
+    v = launchApex(from, to, (perfect ? 3.25 : 3.45 + rand(0, 0.2)) + WET_PLAY.apex * wetPlay()); // (a wet ball: a loopier, slower serve)
   } else {
-    v = launchApex(from, to, perfect ? 3.45 : 3.75 + rand(0, 0.3));
+    v = launchApex(from, to, (perfect ? 3.45 : 3.75 + rand(0, 0.3)) + WET_PLAY.apex * wetPlay());
   }
   if (wind.lengthSq() > 0.01) { // the breeze: a steady push for the whole flight; the computer aims off for most of it
     const wa = windAcc(type);
@@ -10345,6 +10347,18 @@ function pose(pl, dt, team) {
         shR: lerp(g('shR'), -0.5 - 0.28 * st, w), shRz: lerp(g('shRz'), -0.38, w), elR: lerp(g('elR'), -1.25 + 0.3 * st, w) });
     }
   }
+  // RAIN: soaked, a player wipes the rain off their face with a forearm between points (WET)
+  if (BEACH && team.idx >= 0) {
+    if (state === 'rally' || RAIN.wet < 0.35) pl.wipeT = null;
+    else if (pl.wipeT == null && pl.brushT == null && now > (pl.wipeNext || 0) && (state === 'dead' || (state === 'serve' && pl !== server && !serveSeq)) && sp < 0.7 && pl.jumpT0 < 0 && !pl.dive && Math.random() < dt * 0.4 * RAIN.wet) pl.wipeT = now;
+    const wk = pl.wipeT == null ? -1 : now - pl.wipeT;
+    pl.wipeW = wk >= 0 && wk < WIPE.T ? smooth01(Math.min(wk, WIPE.T - wk) / 0.22) : 0;
+    if (wk >= WIPE.T) { pl.wipeT = null; pl.wipeNext = now + 3 + Math.random() * 4; }
+    if (pl.wipeW > 0) {
+      const w = pl.wipeW, sw = Math.sin(wk / WIPE.T * Math.PI * 2), g = (n) => T[n] || 0;
+      Object.assign(T, { headX: lerp(g('headX'), WIPE.head, w), shR: lerp(g('shR'), WIPE.sh, w), shRz: lerp(g('shRz'), WIPE.shz + WIPE.sweep * sw, w), elR: lerp(g('elR'), WIPE.el, w), hrR: lerp(g('hrR'), WIPE.hr, w) });
+    }
+  }
   // STAMINA: between points a tired player stops, puts their hands on their knees and blows (chest heaving); up
   // again as the server tosses
   const tirP = tired(pl), still = sp < 0.7 && pl.jumpT0 < 0 && !pl.dive && !pl.greet && team.idx >= 0;
@@ -10868,6 +10882,7 @@ function pose(pl, dt, team) {
   if (pl.greetW > 0) { la = Math.max(la, pl.greetW); ls = Math.max(ls, 0.6 * pl.greetW); }
   if (pl.benchWipe && pl.benchWipe.mode === 'wipe') { la = 1; ls = Math.max(ls, 0.5); }
   if (pl.brushW > 0) { la = Math.max(la, pl.brushW); ls = Math.max(ls, 0.6 * pl.brushW); } // SAND: brushing it off
+  if (pl.wipeW > 0) la = Math.max(la, pl.wipeW); // RAIN: wiping the face
   { const sk = now - (pl.slipT ?? -9); if (sk >= 0 && sk < SLIP.T) { const w = Math.sin(Math.PI * sk / SLIP.T); la = Math.max(la, w); ls = Math.max(ls, 0.7 * w); ll = Math.max(ll, 0.8 * w); } } // SLIP: arms flung out, the knee going: technique, not the run clip
   if (pl.trophy != null && state === 'over' && !pl.runOut) { la = 1; ls = Math.max(ls, 0.6); } // CELEB: the trophy pose needs technique arms (the idle clip would hold them down)
   if (air) ll = 1;
@@ -15839,6 +15854,7 @@ function frame(t) {
   if (BEACH && WHEEL) WHEEL(rdt); // the pier's Ferris wheel turns
   if (BEACH && SKY_LIFE) SKY_LIFE(rdt); // boats, the banner plane, gulls
   if (BEACH) windFx(rdt); // what shows the wind
+  { const w = BEACH ? RAIN.wet : 0; WET_U.value = w; wetBall(rdt, w); } // RAIN: soaked kit and a wet ball (WET)
   try { beachLife(rdt); } catch (e) { if (!beachLife.warned) { beachLife.warned = true; console.warn(e); } } // cloud shadows, showers, the sea, the dog, fans, sandy players
   if (FIREWORKS) FIREWORKS(rdt); // over the pier at night (clears itself otherwise)
   fireTrail(rdt);
@@ -17347,6 +17363,41 @@ function blShore(dt) {
   O.p.g.position.set(O.x, sp > 0.4 ? Math.abs(Math.sin(O.ph)) * 0.05 : 0, -66.8); O.p.g.rotation.y = sp > 0.3 ? (d > 0 ? Math.PI / 2 : -Math.PI / 2) : O.p.g.rotation.y;
   blJog(O.p, O.ph, Math.min(0.75, sp * 0.25));
 }
+// ---- getting wet in a shower (WET): on the sand RAIN.wet (how soaked things are: rises in a shower, dries slowly) also
+// soaks the players and the ball. Looks: every kit material shares `uWet` (WET_U) — soaked kit darker, skin a little,
+// both glossier; hair darkens and shines (meshes flagged userData.hair, base colour kept on the material); the ball
+// darkens and shines, sprays water off a hard contact and splashes where it lands (blPlayers → wetBall). Players wipe
+// the rain off their face with a forearm between points (pose, pl.wipeT). Play (WET_PLAY, `wetPlay()` = RAIN.wet on the
+// beach, never online or in lessons): a wet ball is heavy and slippery — passes, sets and free balls a little less clean
+// (quality), and serves slower (performServe).
+const WET_U = { value: 0 };
+const WIPE = { T: 1.1, head: 0.12, sh: -1.8, shz: 0.35, sweep: 0.1, el: -2.2, hr: -1.2 }; // the forearm across the brow, swept side to side
+const WET_PLAY = { touch: 0.14, jumpT: 0.07, apex: 0.3 };
+const wetPlay = () => (BEACH && !NET.on && !TUT.on ? RAIN.wet : 0);
+const WET = { ballBase: null, lastT: -1, prev: new V3(), prevY: 1 };
+function wetLooks(pl, w) { // hair: darker and shinier while wet
+  if (!pl._hairM || pl._hairFor !== pl.mesh) { pl._hairFor = pl.mesh; pl._hairM = []; pl.mesh.g.traverse((o) => { if (o.userData?.hair && o.material?.color) pl._hairM.push(o.material); }); }
+  for (const m of pl._hairM) {
+    const b = m.userData.wetBase || (m.userData.wetBase = { c: m.color.clone(), r: m.roughness ?? 0.6 });
+    m.color.copy(b.c).multiplyScalar(1 - 0.38 * w); if (m.roughness != null) m.roughness = lerp(b.r, 0.28, w * 0.8);
+  }
+}
+function wetBall(dt, w) {
+  const m = ballMesh.material, b = WET.ballBase || (WET.ballBase = { c: m.color.clone(), r: m.roughness });
+  m.color.copy(b.c).multiplyScalar(1 - 0.16 * w); m.roughness = lerp(b.r, 0.22, w * 0.85);
+  const p = ballMesh.position, sp = dt > 0 ? WET.prev.distanceTo(p) / dt : 0;
+  if (w > 0.25 && BL.water && state !== 'replay') {
+    if (lastTouchT !== WET.lastT && lastTouchT > 0) { // spray off a hard contact
+      WET.lastT = lastTouchT;
+      if (sp > 7) for (let k = 0; k < Math.round(14 * w); k++) BL.water.p.push({ x: p.x, y: p.y, z: p.z, vx: gauss() * 1.6, vy: 0.4 + Math.random() * 1.4, vz: gauss() * 1.6, t: 0, life: 0.45, r: 0.8, g: 0.9, b: 1, al: 0.65, s: 0.028, grav: 9 });
+    }
+    if (p.y < 0.25 && WET.prevY >= 0.25 && sp > 5) { // and a splash where it lands
+      for (let k = 0; k < Math.round(16 * w); k++) { const a = Math.random() * 6.28, v = 1 + Math.random() * 1.5; BL.water.p.push({ x: p.x, y: 0.05, z: p.z, vx: Math.cos(a) * v, vy: 1.2 + Math.random() * 1.6, vz: Math.sin(a) * v, t: 0, life: 0.5, r: 0.78, g: 0.88, b: 0.98, al: 0.6, s: 0.03, grav: 9 }); }
+      sandPuff(p, 4, 0.25);
+    }
+  } else WET.lastT = lastTouchT;
+  WET.prev.copy(p); WET.prevY = p.y;
+}
 // players on the sand: sandy after a dive, brushed off; water poured over the head in a hot break; the server's ball
 function blPlayers(dt) {
   for (const t of teams) for (const pl of t.players) {
@@ -17354,6 +17405,7 @@ function blPlayers(dt) {
     if (pl._kitM !== pl.mesh) { pl._kitM = pl.mesh; pl._kitU = []; pl.mesh.g.traverse((o) => { const u = o.material?.userData?.kit; if (u && u.uSandy) pl._kitU.push(u.uSandy); }); }
     pl.sandy = Math.max(0, (pl.sandy || 0) - dt * 0.004 - (RAIN.k > 0.5 ? dt * 0.05 : 0));
     for (const u of pl._kitU) u.value = pl.sandy;
+    wetLooks(pl, RAIN.wet); // RAIN: wet hair
     if (pl.brushW > 0.3 && Math.random() < dt * 5) { const r = pl.mesh.rig, h = r?.bones['hand_' + r.tpl.R]; if (h) sandPuff(h.getWorldPosition(_blv), 4, 0.2); }
     if ((pl.pourAmt || 0) > 0.7 && pl.mesh.rig?.bottle) {
       const b = pl.mesh.rig.bottle, q = b.getWorldQuaternion(_bq), cap = b.getWorldPosition(_blv).add(_blj.set(0, 0.11, 0).applyQuaternion(q));
@@ -19176,6 +19228,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [45, '2026-12-08', 'Rain on the beach soaks everyone now: skin, kits and hair go dark and shiny, the ball throws spray, players wipe their faces between points, and a wet ball is harder to pass and set cleanly.'],
   [44, '2026-12-08', 'Palm trees on the beach now move with the wind: nearly still on a calm day, fronds streaming and thrashing when it blows.'],
   [43, '2026-12-08', 'You can see the wind on the beach now: flags and a windsock on the referee’s stand fly with it, umbrellas and towels flap, whitecaps show on the sea, and fans hold their hats in the gusts.'],
   [42, '2026-12-08', 'On the beach your partner calls the open shot as you go up to hit: “Line!”, “Angle!” or “No one!”, shown on screen too. The other side calls theirs.'],
