@@ -14787,7 +14787,7 @@ const _v3a = new V3(), _alQ = new THREE.Quaternion(), _alS = new V3(), _alM = ne
 // camera from the shoulders (the body follows when it's too far round), switching every couple of seconds. They fire a
 // burst (a little kick of the camera) at a contact, and between points some lower the camera to check the back screen.
 // Reads the meshes, so replays move them too.
-const PHOTO_FLASH = [];
+const PHOTO_FLASH = [], PHOTO_FLASH_ODDS = 0.2, PHOTO_FLASH_GAP = 4; // (not every burst flashes: a fifth of them, at most one every 4 s each)
 function photoFlash(u) {
   if (!u.cam) return;
   let f = PHOTO_FLASH.find((q) => !q.sp.visible);
@@ -14822,7 +14822,7 @@ function photogTick(dt) {
     const e = Math.min(1, dt * PHOTO_AIM.speed);
     u.ay += (wantY - u.ay) * e; u.ax += (wantX - u.ax) * e;
     // a burst at each contact: the camera kicks a little, a few frames a second
-    if (live && now - lastTouchT < 0.05 && now >= lastTouchT && !u.chimp && now - u.burst > 0.8 && Math.random() < 0.45) { u.burst = now; u.pops = Math.random() < 0.5 ? [0, 0.32] : [0]; }
+    if (live && now - lastTouchT < 0.05 && now >= lastTouchT && !u.chimp && now - u.burst > 0.8 && Math.random() < 0.45) { u.burst = now; u.pops = now - (u.flashT ?? -99) > PHOTO_FLASH_GAP && Math.random() < PHOTO_FLASH_ODDS ? (u.flashT = now, Math.random() < 0.2 ? [0, 0.32] : [0]) : []; }
     // the flash on top of the camera goes with the shot (PHOTO_FLASH): one pop, sometimes a second as it recycles
     if (u.pops && u.pops.length && now - u.burst >= u.pops[0]) { u.pops.shift(); photoFlash(u); }
     const b = now - u.burst < 0.7 ? 0.012 * Math.max(0, Math.sin((now - u.burst) * 55)) : 0;
@@ -18018,6 +18018,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [30, '2026-12-08', 'The courtside photographers use their flashes less often.'],
   [29, '2026-12-08', 'The courtside photographers\' flashes go off as they shoot, your end of the court has its own LED media boards, and after the teams switch ends the serve camera no longer ends up behind the fans at the far end.'],
   [28, '2026-12-08', 'The photographers on the floor follow the play now: they turn to the hitter, the server or whoever has caught their eye, fire off bursts at each touch, and check their shots between points.'],
   [27, '2026-12-08', 'Spectacular saves get their own slow-motion replay: dive over the bench, the boards or the scorer\'s table for a ball (or lay out for a hard spike) and the replay shows it, even if the rally went on. The subs on the bench now scramble out of the way too.'],
