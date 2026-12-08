@@ -6,6 +6,10 @@ describe('cleanPractice', () => {
     expect(cleanPractice({ 'pass:easy': 12.4, 'dig:hard': 1e9, 'spike:normal': -3, 'serve:normal': 'x', 'hack:easy': 5, 'pass:insane': 4 }))
       .toEqual({ 'pass:easy': 12, 'dig:hard': 9999 })
   })
+  it('keeps ratings XP (xp:<key>) up to 99999 and drops unknown ratings', () => {
+    expect(cleanPractice({ 'xp:atk': 120.6, 'xp:sta': 1e7, 'xp:luck': 50, 'xp:def': -1, 'pass:easy': 3 }))
+      .toEqual({ 'pass:easy': 3, 'xp:atk': 121, 'xp:sta': 99999 })
+  })
   it('refuses anything but an object', () => {
     expect(cleanPractice(null)).toBeNull()
     expect(cleanPractice([1, 2])).toBeNull()
