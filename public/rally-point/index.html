@@ -9447,7 +9447,7 @@ function startBreak(kind = 'set') {
   momo *= MOMO.timeout; updateScorebug(); // a timeout (or a set break) takes the heat out of a run
   if (kind === 'set') setEnds(true); // the set is over: they come back out at the other end
   if (!TUT.on) refWhistle(kind === 'set' ? 0.2 : 0.1, kind === 'set', kind === 'set' ? 'r1' : 'r2'); // a timeout's tweet from the second referee; the set's long blast
-  if (!BEACH && !TUT.on) { if (kind === 'set') { if (VENUE === 'arena') cubeCamStart(); } else if (kind === 'timeout') teeStart(); }
+  if (!BEACH && !TUT.on) { if (kind === 'set') { if (VENUE === 'arena' || VENUE === 'orb') cubeCamStart(); } else if (kind === 'timeout') teeStart(); }
   if (kind === 'set') hlBreak(setNo - 1); // on the sand: the set's best play on the big screen
   for (const t of teams) { t.active = null; t.blockPlan = null; t.huddle = null; t.formation = serveFormation(t); const huddle = kind === 'timeout' && !BEACH ? huddleSpots(t) : null; t.players.forEach((pl, j) => { pl.rest = huddle ? huddle[j] : BEACH_SEATS[t.idx][j]; pl.decoy = null; if (pl.jumpT0 < 0 && pl.anim.type !== 'dive') setAnim(pl, 'idle'); }); }
   if (kind === 'tto') { callout('Technical timeout', 'c-gold', `${home.score}–${away.score} · tap to skip`); djSay('Technical timeout! Grab some water.', true, ['tto']); }
@@ -14699,7 +14699,8 @@ function updateCamera(dt) {
   } else if (shot === 'fireworks') { // a set or the match won at night: low on the court, looking past the stands at the show over the pier
     tp = new V3(-5, 2.2, 9); tl = FIREWORKS.at; fov = lerp(64, 48, k); rate = 1.2;
   } else if (shot === 'cubecam') { // up at the video cube's screen: the kiss cam or the dance cam
-    tp = new V3(0, 8.6, 13.5); tl = new V3(0, 15.4, 2.3); fov = 28; rate = 2;
+    if (VENUE === 'orb') { const c = orbScreenCam(0); tp = c.tp; tl = c.tl; fov = c.fov; } // (the dome's screen over the far end)
+    else { tp = new V3(0, 8.6, 13.5); tl = new V3(0, 15.4, 2.3); fov = 28; } rate = 2;
   } else if (shot === 'break') { // across the court to the two umbrellas (indoors: the two huddles in front of the benches)
     tp = new V3(-7.6, 4.6, 1.6); tl = BEACH ? new V3(7.3, 0.7, 0) : new V3(HUDDLE_X + 0.4, 1.0, 0); fov = lerp(62, BEACH ? 30 : 34, k); rate = 1.5; // from the far sideline, so the net is edge-on
   } else if (view === 'bird') { // straight down from over your end, the whole court in frame, your side at the bottom
@@ -14877,9 +14878,9 @@ function cubeCamStop() {
   venue.screenMat.map = venue.cubeTex; venue.screenMat.needsUpdate = true; for (const o of venue.camOver) o.visible = false;
 }
 function cubeCamRender() {
-  const v = venue.cube.visible; venue.cube.visible = false;
+  const v = venue.cube.visible, od = ORB?.dome, ov = od?.visible; venue.cube.visible = false; if (od) od.visible = false; // (never draw a screen into its own picture)
   renderer.setRenderTarget(CUBECAM.rt); renderer.render(scene, CUBECAM.cam); renderer.setRenderTarget(null);
-  venue.cube.visible = v;
+  venue.cube.visible = v; if (od) od.visible = ov;
 }
 function drawCamOverlay(kind) {
   const g = venue.overCanvas.getContext('2d'), w = 512, h = 256; g.clearRect(0, 0, w, h);
@@ -14933,7 +14934,7 @@ function hlPick(list, n) { return list.filter(hlReady).sort((a, b) => b.score - 
 function hlClipSeg(r, n, N) { r.frames = r.frames.filter((f) => f.b); const D = r.frames.at(-1).t, rate = Math.max(1, D / HL.clipMax); return { kind: 'clip', r, n, N, rate, len: D / rate + 0.2 }; }
 const hlSum = (segs) => segs.reduce((a, g) => a + g.len, 0);
 function hlFinalPlan() {
-  if (NET.on || demo || TUT.on || REELS.mv || !(BEACH ? BIG_SCREEN : VENUE === 'arena' ? venue.cube : VENUE === 'sar' && SAR)) return null; // the Sar Centre's board shares the cube's screen material
+  if (NET.on || demo || TUT.on || REELS.mv || !(BEACH ? BIG_SCREEN : VENUE === 'arena' ? venue.cube : VENUE === 'sar' && SAR || VENUE === 'orb' && ORB)) return null; // the Sar Centre's board shares the cube's screen material
   const list = hlPick(HL.clips, HL.max); if (!list.length) return null;
   const segs = [{ kind: 'intro', len: 2.0 }];
   list.forEach((r, n) => segs.push({ kind: 'card', r, n, N: list.length, len: 1.0 }, hlClipSeg(r, n, list.length)));
@@ -14961,7 +14962,7 @@ function hlBegin(q) {
     if (CUBECAM.on) cubeCamStop();
     venue.screenMat.map = HL.cubeTex; venue.screenMat.needsUpdate = true; for (const o of venue.camOver) o.visible = false;
   }
-  FAN_LOOK = BEACH ? new V3(0, 5.6, 19.6) : VENUE === 'sar' ? new V3(0, 22.5, SAR_C.z - 84) : new V3(0, 15.5, 0);
+  FAN_LOOK = BEACH ? new V3(0, 5.6, 19.6) : VENUE === 'sar' ? new V3(0, 22.5, SAR_C.z - 84) : VENUE === 'orb' ? ORB_SCR.clone() : new V3(0, 15.5, 0);
   if (q.kind === 'final') {
     $('#callout').className = ''; $('#hlSkip').hidden = false; // the screen says TOP PLAYS itself: a callout here sat over it
     if (BEACH) djSay("Check out the big screen! Here are today's top plays!", true, ['hl.1']);
@@ -15037,10 +15038,18 @@ function hlDraw(seg, bm) {
   }
   tex.needsUpdate = true;
 }
+// The Orb's screen over the far end (the dome's panel, centre ~56 m up, 65 m out) and a camera on the court looking up at it,
+// wide enough for the whole panel on a narrow screen too
+const ORB_SCR = new V3(0, 55.5, -64.5);
+function orbScreenCam(t) {
+  const tp = new V3(-1.5 + 0.05 * t, 24, 17 + 0.04 * t), d = tp.distanceTo(ORB_SCR); // (above the court's light trusses)
+  return { tp, tl: ORB_SCR.clone(), fov: Math.max(24, 2 * Math.atan(31 / (d * Math.max(0.4, camera.aspect))) * 57.3, 2 * Math.atan(16 / d) * 57.3) };
+}
 function hlCam(k) { // the camera on the screen: beach from the court looking at the big screen; indoors up at the cube
   const t = now - HL.show.t0;
   if (BEACH) return { tp: new V3(-3.2 + 0.06 * t, lerp(2.6, 2.9, k), 4.2 + 0.1 * t), tl: new V3(0, lerp(4.9, 5.2, k), 19.6), fov: lerp(74, 40, k) };
   if (VENUE === 'sar') return { tp: new V3(7 - 0.08 * t, lerp(8, 9, k), 22 + 0.12 * t), tl: new V3(0, 22.5, SAR_C.z - 83.4), fov: lerp(Math.max(30, 2 * Math.atan(19 / (124 * Math.max(0.4, camera.aspect))) * 57.3), Math.max(13, 2 * Math.atan(19 / (124 * Math.max(0.4, camera.aspect))) * 57.3), k) }; // (the whole board across, portrait too) // from behind the near end, up the field to the board
+  if (VENUE === 'orb') return orbScreenCam(t);
   const a = 0.25 + 0.012 * t; // (from the near end, nearly level with the cube: lower, you only see its underside)
   return { tp: new V3(Math.sin(a) * 13, 10.6, Math.cos(a) * 13), tl: new V3(0, 14.2, 0), fov: lerp(44, 32, k) };
 }
@@ -18871,10 +18880,11 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
   const msgCv = document.createElement('canvas'); msgCv.width = 1024; msgCv.height = 256; const msgTex = new THREE.CanvasTexture(msgCv);
   const U = { uT: { value: 0 }, uScene: { value: 0 }, uScene2: { value: 1 }, uMix: { value: 0 }, uWaveT: { value: -9 }, uWaveDir: { value: new THREE.Vector3(0, 0.2, 1).normalize() }, uWaveCol: { value: new THREE.Color() },
     uBoltT: { value: -9 }, uFwT: { value: -99 }, uMsg: { value: msgTex }, uMsgA: { value: 0 }, uPulse: { value: 0 }, uPulseHz: { value: 1 }, uPulseCol: { value: new THREE.Color() },
-    uCol1: { value: new THREE.Color(0xffa800) }, uCol2: { value: new THREE.Color(0x3ad0ff) }, uBright: { value: 1 } };
+    uCol1: { value: new THREE.Color(0xffa800) }, uCol2: { value: new THREE.Color(0x3ad0ff) }, uBright: { value: 1 },
+    uScr: { value: msgTex }, uOver: { value: msgTex }, uScrA: { value: 0 }, uOverA: { value: 0 } }; // (the screen panels: the kiss cam, the top plays)
   const domeM = new THREE.ShaderMaterial({ uniforms: U, side: THREE.BackSide, depthWrite: false, fog: false,
     vertexShader: `varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `uniform float uT, uScene, uScene2, uMix, uWaveT, uBoltT, uFwT, uMsgA, uPulse, uPulseHz, uBright; uniform vec3 uWaveDir, uWaveCol, uPulseCol, uCol1, uCol2; uniform sampler2D uMsg; varying vec3 vDir;
+    fragmentShader: `uniform float uT, uScene, uScene2, uMix, uWaveT, uBoltT, uFwT, uMsgA, uPulse, uPulseHz, uBright; uniform vec3 uWaveDir, uWaveCol, uPulseCol, uCol1, uCol2; uniform sampler2D uMsg, uScr, uOver; uniform float uScrA, uOverA; varying vec3 vDir;
 #define PI 3.14159265
 float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
@@ -18934,6 +18944,11 @@ void main() {
     vec3 col = 0.55 + 0.45 * cos(6.2832 * (h21(vec2(fi, 1.3)) + vec3(0.0, 0.33, 0.67))); c += col * (spark * 2.6 + exp(-r * 9.0) * 0.4 * exp(-t * 3.0)) * exp(-t * 1.1); }
   if (uPulse > 0.001) c += uPulseCol * uPulse * (0.5 + 0.5 * sin(uT * uPulseHz * 6.2832)) * smoothstep(0.55, 0.0, el) * 0.7;
   if (uMsgA > 0.001 && el > 0.36 && el < 0.72) { vec4 m = texture2D(uMsg, vec2(1.0 - fract((az + PI) / (2.0 * PI) * 4.0), (el - 0.36) / 0.36)); c = mix(c, m.rgb, m.a * uMsgA); }
+  if (uScrA > 0.001 && el > 0.3 && el < 0.74) { // four 2:1 screens round the dome, one over each end and each side
+    float u = fract((az + PI) / (2.0 * PI) * 4.0 + 0.5), x = (u - 0.236) / 0.528, y = (el - 0.34) / 0.36;
+    float fr = step(-0.03, x) * step(x, 1.03) * step(-0.06, y) * step(y, 1.06);
+    if (fr > 0.0) { vec3 sc = vec3(0.02); if (x > 0.0 && x < 1.0 && y > 0.0 && y < 1.0) { vec2 uv = vec2(1.0 - x, y); sc = texture2D(uScr, uv).rgb * 1.15; if (uOverA > 0.0) { vec4 o = texture2D(uOver, uv); sc = mix(sc, o.rgb, o.a * uOverA); } }
+      else sc = mix(uCol1, uCol2, step(0.5, x)) * 0.9; c = mix(c, sc, uScrA); } }
   vec2 f = fract(cell) - 0.5; float fw = clamp(fwidth(cell.x) * 1.5, 0.0, 1.0); c *= mix(1.0 - 0.5 * smoothstep(0.28, 0.5, max(abs(f.x), abs(f.y))), 0.8, fw);
   if (el0 < 0.1) c *= 0.15 + 0.85 * smoothstep(0.0, 0.1, el0);
   gl_FragColor = vec4(c * uBright, 1.0);
@@ -19077,7 +19092,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0); vec3 c = mix(vec3
       a.setXYZ(i, carX[i] - dir * c * 3.5, 0.8, 300 + (lane - 1.5) * 4.5); } a.needsUpdate = true; }
   };
   ORB = {
-    G, U, light, OUT,
+    G, U, light, OUT, get dome() { return dome; },
     point(winner, reason) { const t = teams[winner]; U.uWaveT.value = 0; U.uWaveDir.value.set(0, 0.25, t.side).normalize(); U.uWaveCol.value.copy(showColour(t)); if (reason === 'ace' || reason === 'stuff') U.uBoltT.value = 0; },
     tick(dt) {
       if (!(dt >= 0 && dt < 1)) dt = 0; const t = now, on = G.visible; light.intensity = on ? 0.55 : 0; if (!on) { OUT.visible = false; return; }
@@ -19101,6 +19116,11 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0); vec3 c = mix(vec3
       if (!breakNow && state !== 'over' && t > nextSwap) { rotI++; nextSwap = t + 45; }
       if (want !== U.uScene.value && mixT0 < 0) swap(want, t);
       if (mixT0 >= 0) { const m = clamp((t - mixT0) / 2.5, 0, 1); U.uMix.value = smooth01(m); if (m >= 1) { U.uScene.value = U.uScene2.value; U.uMix.value = 0; mixT0 = -9; } }
+      // the screens: the kiss cam / dance cam in a set break, the top plays after the match (each one's texture, as the arena's cube gets it)
+      let scr = null, over = 0;
+      if (CUBECAM.on && CUBECAM.rt) { scr = CUBECAM.rt.texture; over = 1; } else if (HL.show && !BEACH && HL.cubeTex) scr = HL.cubeTex;
+      if (scr) { U.uScr.value = scr; U.uOver.value = venue.overTex || msgTex; U.uOverA.value = over; msg = ''; }
+      U.uScrA.value += ((scr ? 1 : 0) - U.uScrA.value) * (1 - Math.exp(-6 * dt)); if (!scr && U.uScrA.value < 0.002) U.uScrA.value = 0;
       drawMsg(msg, mcol); U.uMsgA.value += ((msg ? 1 : 0) - U.uMsgA.value) * (1 - Math.exp(-5 * dt));
       U.uPulse.value += (pulse - U.uPulse.value) * (1 - Math.exp(-4 * dt)); U.uPulseHz.value = hz;
       // the dome lights the room: its scene's colour, the wave's colour as it passes
@@ -20870,6 +20890,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [70, '2026-12-08', "The Orb's dome now has big screens: the kiss cam and dance cam in set breaks, and the match's top plays after the final point."],
   [69, '2026-12-08', "The Orb has an intro: the camera flies in over the Las Vegas Strip at night, round the outside of the globe (a giant spinning volleyball, then the venue's name and tonight's teams), through the gate and tunnel and out into the arena, while the announcer welcomes you and calls your starting six."],
   [68, '2026-12-08', "New venue: The Orb in Las Vegas (Match → Venue). Play under a giant LED dome that shows a desert sunset, outer space, the ocean and neon, sweeps your colour round after every point, flashes lightning for aces and blocks, and lights up with fireworks when a set is won."],
   [67, '2026-12-08', "The CN Tower's SkyPod and antenna have more detail: the SkyPod's window bands (lit ice blue at night), and an antenna in tapering sections with a ladder, service platforms, small dishes and red lights after dark."],
