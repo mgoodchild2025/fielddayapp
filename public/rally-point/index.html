@@ -9820,14 +9820,20 @@ function endIndoorIntro() {
 // No locker room, tunnel or light show here.
 const SAR_IN = { water: 5, orbit: 12, fly: 17.5, end: 24.5, R: 650, a0: 0.25, a1: -0.95, h: 200, inside: 24.5, round: 32, endC: 36 };
 // the closed roof's intro is longer: in by the gate, the concourse, the tunnel, round the dome (sarIn, SAR_IN.inside/round)
-const sarEnd = () => (settings.roof === 'open' ? SAR_IN.end : SAR_IN.endC);
+// after the way in (pass 16), the drone visits each home starter for a close-up while the PA calls the lineup, the
+// server last, then settles behind the server: SAR_IN.end / endC are now the first close-up, sarEnd() the serve shot
+const SAR_LU = { gap: 1.8, out: 2.4 };
+let sarSix = [];
+const sarShot0 = () => (settings.roof === 'open' ? SAR_IN.end : SAR_IN.endC);
+const sarEnd = () => sarShot0() + sarSix.length * SAR_LU.gap + SAR_LU.out;
 let sarCurve = null, sarIn = null, sarSaid = 0, sarWx = 0; // sarWx: which of the two weather lines this intro gets
 const SAR_TOWER = new V3(190, 0, 0);
 const sarOrbitAt = (a, h) => new V3(SAR_TOWER.x + Math.sin(a) * SAR_IN.R, h, SAR_TOWER.z + Math.cos(a) * SAR_IN.R);
 const sarFrame = (w) => new V3(190, 255, 0).lerp(new V3(0, 30, -18), w); // between the tower and the stadium
 function startSarIntro() {
   startServe(); officialQueue.length = 0; aiServeAt = Infinity; serveRoutine = null; setAnim(server, 'idle');
-  state = 'intro'; introT0 = now; introPhase = -1; introList = []; SARIN = true; sarSaid = 0; sarPlan = null; sarWx = Math.random() < 0.5 ? 0 : 1; inCalled = false; holdH = 0; holdRel = -99; BPASS.on = false;
+  sarSix = sarOrder(); sarLuI = -1; // the server last, each hop to the nearest
+  state = 'intro'; introT0 = now; introPhase = -1; introList = []; SARIN = true; sarSaid = 0; sarPlan = null; sarLuSaid = -1; sarWx = Math.random() < 0.5 ? 0 : 1; inCalled = false; holdH = 0; holdRel = -99; BPASS.on = false;
   introHold = introVoicesReady('pa') ? 0 : now;
   ball.pos.set(0, -2, 0);
   // open: down to the opening over the infield; closed: to the dome's south-west side, then the cut inside
@@ -9841,8 +9847,22 @@ function startSarIntro() {
   if (sarIn) { sarIn.L = sarIn.getLength(); sarCurve.L = sarCurve.getLength(); }
   SAR_OUT = true; applyLight();
 }
+function sarOrder() { // the starters in a short path that ends on the server (built back from them, nearest first)
+  const left = [...home.players], end = left.includes(server) ? server : left[left.length - 1], out = [end]; left.splice(left.indexOf(end), 1);
+  while (left.length) { const q = out[0].pos; left.sort((x, y) => x.pos.distanceTo(q) - y.pos.distanceTo(q)); out.unshift(left.shift()); }
+  return out;
+}
+const sarLand = () => (sarSix.length ? introCam(sarSix[0], 0) : serveShotPose()); // where the way in comes down to
+function sarLineupCam(k) { // close-ups of the starters, gliding from one to the next, then down behind the server
+  const G = SAR_LU.gap, n = sarSix.length, t = k - sarShot0(), i = clamp(Math.floor(t / G), 0, n - 1), u = clamp((t - i * G) / G, 0, 1);
+  const mix = (a, b, w, lift = 0) => ({ tp: a.tp.clone().lerp(b.tp, w).add(new V3(0, lift * Math.sin(w * Math.PI), 0)), tl: a.tl.clone().lerp(b.tl, smooth01(Math.min(1, w * 1.8))), fov: lerp(a.fov, b.fov, w) }); // look first, then fly
+  if (t >= n * G) return mix(introCam(sarSix[n - 1], 1), serveShotPose(), smooth01((t - n * G) / SAR_LU.out), 1.2);
+  const c = introCam(sarSix[i], u);
+  return i < n - 1 && u > 0.62 ? mix(c, introCam(sarSix[i + 1], 0), smooth01((u - 0.62) / 0.38), 1.4) : c; // up a little over anyone between
+}
 function sarDrone(k) {
   const I = SAR_IN, mid = new V3(0, 18, -14);
+  if (sarSix.length && k >= sarShot0()) return sarLineupCam(k);
   if (k < I.water) { // low over the lake toward the city, climbing to the orbit
     const e = smooth01(k / I.water), start = new V3(360, 55, 1500), end = sarOrbitAt(I.a0, I.h);
     const tp = start.clone().lerp(end, e); tp.y = lerp(55, I.h, Math.pow(e, 1.4));
@@ -9862,7 +9882,7 @@ function sarDrone(k) {
   }
   if (closed) return sarRound(k);
   // inside: high over the infield, circling down, then easing into exactly the serve shot
-  const u = clamp((k - I.fly) / (I.end - I.fly), 0, 1), e = smooth01(u), sv = serveShotPose(), open = settings.roof === 'open';
+  const u = clamp((k - I.fly) / (I.end - I.fly), 0, 1), e = smooth01(u), sv = sarLand(), open = settings.roof === 'open';
   const a = lerp(0.2, 1.9, Math.pow(e, 0.8)), r = lerp(open ? 26 : 34, 14, e);
   const orb = new V3(Math.sin(a) * r, lerp(open ? 120 : 62, 9, Math.pow(e, 0.7)), 4 + Math.cos(a) * r), w = smooth01((u - 0.62) / 0.38);
   return { tp: orb.lerp(sv.tp, w), tl: new V3(0, 0.8, -2).lerp(sv.tl, w), fov: lerp(lerp(60, 56, e), sv.fov, w) };
@@ -9885,7 +9905,7 @@ function sarInside(k) {
   return { tp, tl: ahead, fov: lerp(72, 64, smooth01((f - 0.7) / 0.3)) };
 }
 function sarRound(k) { // round the inside of the dome (r 42, 30 m up, looking across at the stands and the roof), then down to the serve
-  const I = SAR_IN, T = I.round - I.inside, sv = serveShotPose(), A = 4.6, a0 = SAR_VOM + 0.3;
+  const I = SAR_IN, T = I.round - I.inside, sv = sarLand(), A = 4.6, a0 = SAR_VOM + 0.3;
   const t = clamp((k - I.inside) / T, 0, 1), a = a0 + herm(t, A, (SAR_V() / 42) * T, 0);
   const pos = (aa, r, y) => new V3(SAR_C.x + Math.sin(aa) * r, y, SAR_C.z + Math.cos(aa) * r);
   const u = clamp((k - I.round) / (I.endC - I.round), 0, 1), e = smooth01(u);
@@ -9919,12 +9939,13 @@ function sarWeather() {
 function sarLines() {
   const H = ['intro.home', voxTeam('pa', home)], A = ['intro.away', voxTeam('pa', away)];
   return [[sarWelcome()[0], sarWelcome()[1], 0.45, 0.7], [sarWeather()[0], sarWeather()[1], 0.5, settings.roof === 'open' ? 0.4 : 0],
-    [`And now, please welcome, your ${teamCall(home)}!`, H, 1.0, 1.2], [`Visiting today, ${teamCall(away)}.`, A, 0, 0.6]];
+    [`And now, please welcome, your ${teamCall(home)}!`, H, 1.0, 1.2], [`Visiting today, ${teamCall(away)}.`, A, 0.6, 0.6],
+    ...(sarSix.length ? [[`Your starting lineup for ${teamCall(home)}:`, ['intro.lineup', voxTeam('pa', home)], 0, 0]] : [])];
 }
-let sarPlan = null, sarNext = 0; // sarNext: intro time the next line may start (the last one's end + its gap)
+let sarPlan = null, sarNext = 0, sarLuI = -1, sarLuSaid = -1; // sarNext: intro time the next line may start (the last one's end + its gap)
 function sarPlanMake() {
   const L = sarLines(), total = L.reduce((t, l) => t + paLen(l[1]) + l[2], 0);
-  return { L, t0: Math.max(0.6, sarEnd() - 0.3 - total) };
+  return { L, t0: Math.max(0.6, (sarSix.length ? sarShot0() - 0.15 : sarEnd() - 0.3) - total) }; // done as the first close-up begins
 }
 function updateSarIntro() {
   if (introHolding('pa')) return;
@@ -9938,9 +9959,24 @@ function updateSarIntro() {
     const spoke = actx && voxBusy > actx.currentTime ? voxBusy - actx.currentTime : paLen(L[1]);
     sarNext = k + spoke + L[2];
   }
+  sarStarters(k);
   if (k >= sarEnd()) endSarIntro();
 }
+function sarStarters(k) { // the close-ups: the player faces the drone, arms folded, then celebrates; the PA calls them
+  const G = SAR_LU.gap, t = k - sarShot0();
+  for (const pl of home.players) pl.introYaw = home.side > 0 ? Math.PI : 0; // facing the net
+  if (!sarSix.length || t < 0 || t >= sarSix.length * G) return;
+  const i = Math.floor(t / G), u = (t - i * G) / G, pl = sarSix[i], c = introCam(pl, u);
+  if (i !== sarLuI) { sarLuI = i; setAnim(pl, 'introPose'); pl.cel = ['point', 'double', 'raise', 'pump'][i % 4]; pl.celPh = 0;
+    callout(`#${numOf(home, pl.idx)} ${playerName(pl)}`, 'c-home', teamName(home)); }
+  pl.introYaw = Math.atan2(c.tp.x - pl.pos.x, c.tp.z - pl.pos.z);
+  if (u > 0.42 && pl.anim.type !== 'celebrate') setAnim(pl, 'celebrate'); // before the drone moves on
+  if (sarLuSaid < i && (!actx || voxBusy <= actx.currentTime + 0.05 || u > 0.4)) { // after the lineup call, never over it
+    sarLuSaid = i; paSay(`${numOf(home, pl.idx)}, ${spokenName(nameOf(home, pl.idx)).replace(/\.$/, '')}.`, true, voxWho('pa', pl)); introCheer(0.75);
+  }
+}
 function endSarIntro() {
+  for (const t of teams) for (const pl of t.players) { pl.introYaw = null; if (pl.anim.type === 'introPose' || pl.anim.type === 'celebrate') setAnim(pl, 'idle'); }
   introHold = 0; holdRel = -99; $("#holdNote").hidden = true; SARIN = false; if (SAR_OUT) { SAR_OUT = false; applyLight(); }
   callout('Game on', 'c-gold', `First to ${MATCH[settings.match].points}`);
   startServe();
@@ -20390,6 +20426,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [64, '2026-12-08', "At the Sar Centre the announcer now calls your starting six, and the drone flies in for a close-up of each player before settling behind the server."],
   [63, '2026-12-08', "At the Sar Centre the announcer now speaks in one smooth run, finishing just as the camera settles behind the server (with the roof closed he starts once you're inside)."],
   [62, '2026-12-08', "Picking a venue answers straight away on phones (the Sar Centre shows Loading… while it's built), the announcers load before you press Play, and if an intro still has to wait for them the drone keeps flying and says so."],
   [61, '2026-12-08', "The announcers load more reliably on iPhones, including from the home-screen icon, and a voice that fails to load is tried again. Settings → Sound now says whether the announcer voices are ready, with a Try again button if they aren't."],
