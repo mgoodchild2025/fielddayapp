@@ -9890,15 +9890,25 @@ function sarWelcome() {
   if (!TOUR.live) return ['Ladies and gentlemen, welcome to the Sar Centre, in Toronto!', ['sar.friendly']];
   const [w, k] = paWelcome(); return [w + ' Live, from the Sar Centre, in Toronto!', [k, 'sar.live']];
 }
+// the PA's lines over the Sar Centre intro: [start, text, clips, cheer]. Open roof as before; the closed roof's flight is
+// longer (pass 12), so its lines are spread over it — the welcome over the lake, "Live, from the Sar Centre" through the
+// gate (friendlies: a tournament's welcome already says it), the home team as the drone comes out over the seats, and the
+// visitors timed from their clips' lengths (`paLen`) to finish just as the drone settles behind the server
+const paLen = (parts) => parts.reduce((t, p) => t + (typeof p === 'string' ? (VOX_MAP.pa?.[p]?.[1] ?? 1.2) : p?.buf?.duration ?? 0.9) + (VOX_GAP.pa ?? 0.07), 0);
+function sarLines() {
+  const W = [0.6, () => sarWelcome()[0], () => sarWelcome()[1], 0.7], H = () => ['intro.home', voxTeam('pa', home)], A = () => ['intro.away', voxTeam('pa', away)];
+  const homeL = (t) => [t, () => `And now, please welcome, your ${teamCall(home)}!`, H, 1.2], awayL = (t) => [t, () => `Visiting today, ${teamCall(away)}.`, A, 0.6];
+  if (settings.roof === 'open' || !sarIn) return [W, homeL(SAR_IN.fly - 0.4), awayL(SAR_IN.fly + 3.4)];
+  const home0 = SAR_IN.inside - 1.2, away0 = Math.max(home0 + paLen(H()) + 1.2, SAR_IN.endC - paLen(A()) - 0.35);
+  return [W, ...(TOUR.live ? [] : [[SAR_IN.fly + 0.3, () => 'Live, from the Sar Centre, in Toronto!', () => ['sar.live'], 0.5]]), homeL(home0), awayL(away0)];
+}
 function updateSarIntro() {
   if (introHolding('pa')) return;
   const k = now - introT0;
   if (SAR_OUT && k >= SAR_IN.fly) { SAR_OUT = false; applyLight(); } // under the roof
   if (!inCalled && k > 1.2) { inCalled = true; callout('The Sar Centre', 'c-gold', `${teamName(home)} vs ${teamName(away)} · Toronto`); }
-  const line = [[0.6, () => sarWelcome()[0], () => sarWelcome()[1]], [SAR_IN.fly - 0.4, () => `And now, please welcome, your ${teamCall(home)}!`, () => ['intro.home', voxTeam('pa', home)]],
-    [SAR_IN.fly + 3.4, () => `Visiting today, ${teamCall(away)}.`, () => ['intro.away', voxTeam('pa', away)]]];
-  const L = line[sarSaid];
-  if (L && k >= L[0] && !(actx && voxBusy > actx.currentTime + 0.05 && k < L[0] + 1.5)) { paSay(L[1](), true, L[2]()); sarSaid++; introCheer([0.7, 1.2, 0.6][sarSaid - 1] ?? 0.6); }
+  const line = sarLines(), L = line[sarSaid];
+  if (L && k >= L[0] && !(actx && voxBusy > actx.currentTime + 0.05 && k < L[0] + 1.5)) { paSay(L[1](), true, L[2]()); sarSaid++; introCheer(L[3]); }
   if (k >= sarEnd()) endSarIntro();
 }
 function endSarIntro() {
@@ -14572,7 +14582,11 @@ function updateCamera(dt) {
     }
   }
   const farW = SARIN ? 2400 : state === 'intro' && introPhase < 0 ? 460 : !BEACH && VENUE === 'sar' ? 1600 : 200; // the drone sees the far side of the sky and the sea
-  if (Math.abs(camera.fov - zoomFov) > 0.01 || camera.far !== farW) { camera.fov = zoomFov; camera.far = farW; camera.updateProjectionMatrix(); }
+  // at the Sar Centre the far plane is 1.6–2.4 km: with the near plane at 0.1 m the depth buffer can't tell the turf, the
+  // track and the court floor apart from high up (they flickered as the drone came in through the roof), so the near plane
+  // moves out with the camera's height — 0.1 m low down (the concourse, the serve close-ups), ~2.5 m over the field
+  const nearW = !BEACH && VENUE === 'sar' ? clamp(camera.position.y * 0.02, 0.1, 3) : 0.1;
+  if (Math.abs(camera.fov - zoomFov) > 0.01 || camera.far !== farW || Math.abs(camera.near - nearW) > 0.02) { camera.fov = zoomFov; camera.far = farW; camera.near = nearW; camera.updateProjectionMatrix(); }
   if (shake > 0 && !reduceMotion) camera.position.add(new V3(gauss() * shake * 0.06, gauss() * shake * 0.06, 0));
   camera.lookAt(look);
 }
@@ -17989,6 +18003,7 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.5, DH, 0.6), std({ color: 0x2c3138 })); post.position.set(sx * 6.2, DH / 2, 0); gate.add(post); }
     const mat = new THREE.Mesh(new THREE.PlaneGeometry(12, 10), std({ color: 0x3a3e45, roughness: 1 })); mat.rotation.x = -Math.PI / 2; mat.position.set(0, 0.03, 4); gate.add(mat);
   }
+  let concTick = null; const concTVs = []; // (pass 12: the walkers; the hanging TVs, re-pointed at the board's picture like SAR_SCR)
   // the concourse behind the 100 level (r 86–101.6, 8 m high) and the tunnel up into the seats at SAR_VOM: unlit
   // materials with the light painted in (nothing lights them under the roof), food stands and their queues, columns,
   // the windows out to the plaza. The closed-roof intro flies through it all (sarIn).
@@ -18020,14 +18035,67 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
     const P = (r, a, y = 0) => new V3(C.x + Math.sin(a) * r, y, C.z + Math.cos(a) * r);
     { const cg = new THREE.BoxGeometry(0.9, CH, 0.9), cm = b({ color: 0x8c8a84 }), n = 96, cols = new THREE.InstancedMesh(cg, cm, n), mm = new THREE.Matrix4(), q = new THREE.Quaternion();
       for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2; q.setFromAxisAngle(new V3(0, 1, 0), a); mm.compose(P(99.2, a, CH / 2), q, new V3(1, 1, 1)); cols.setMatrixAt(k, mm); } cols.frustumCulled = false; add(cols); }
-    { // people: queues at the stands and walkers (instanced bodies in shirts, heads in skin tones)
-      const bg = new THREE.CylinderGeometry(0.24, 0.3, 1.25, 8).translate(0, 0.62, 0), hg = new THREE.SphereGeometry(0.15, 10, 8).translate(0, 1.47, 0), n = 220;
-      const bodies = new THREE.InstancedMesh(bg, new THREE.MeshLambertMaterial(), n), heads = new THREE.InstancedMesh(hg, new THREE.MeshLambertMaterial(), n), mm = new THREE.Matrix4(), q = new THREE.Quaternion();
-      const SH = [0x1f5fd6, 0xe9edf5, 0x1f5fd6, 0xc43d58, 0x111318, 0xe9edf5, 0x3f9b4a, 0xf2b632], SK = [0xf1c9a5, 0xd9a47a, 0xa86b45, 0x6b4128, 0xe8b894];
-      for (let k = 0; k < n; k++) { const a = Math.random() * Math.PI * 2, r = k < 120 ? CI + 1.2 + Math.random() * 3 : 89 + Math.random() * 9, sc = 0.9 + Math.random() * 0.2;
-        q.setFromAxisAngle(new V3(0, 1, 0), Math.random() * 6.28); mm.compose(P(r, a, 0), q, new V3(sc, sc, sc)); bodies.setMatrixAt(k, mm); heads.setMatrixAt(k, mm);
-        bodies.setColorAt(k, new THREE.Color(SH[k % 8])); heads.setColorAt(k, new THREE.Color(SK[k % 5])); }
-      bodies.frustumCulled = heads.frustumCulled = false; add(bodies); add(heads); }
+    // pass 12 — people: figures with legs, arms, a head and hair (four instanced parts each, one set standing, one set
+    // mid-stride), in team blue, whites and colours: queues at every food stand, groups standing round tables, some with a
+    // drink, and walkers going round the concourse both ways (concTick moves them while the intro is on)
+    { const leg = (x, rx) => new THREE.BoxGeometry(0.15, 0.86, 0.17).translate(0, -0.43, 0).rotateX(rx).translate(x, 0.88, 0);
+      const arm = (x, rx) => new THREE.BoxGeometry(0.1, 0.6, 0.12).translate(0, -0.3, 0).rotateX(rx).translate(x, 1.42, 0);
+      const FIG = (walk) => ({ pants: mergeGeos([leg(-0.1, walk ? 0.38 : 0), leg(0.1, walk ? -0.38 : 0)]),
+        shirt: mergeGeos([new THREE.BoxGeometry(0.42, 0.6, 0.24).translate(0, 1.16, 0), arm(-0.27, walk ? -0.3 : 0.05), arm(0.27, walk ? 0.3 : -0.35)]),
+        skin: mergeGeos([new THREE.SphereGeometry(0.12, 10, 8).translate(0, 1.6, 0), new THREE.CylinderGeometry(0.05, 0.06, 0.1, 6).translate(0, 1.47, 0)]),
+        hair: new THREE.SphereGeometry(0.13, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55).translate(0, 1.62, -0.015) });
+      const SH = [0x1f5fd6, 0xe9edf5, 0x1f5fd6, 0xc43d58, 0x111318, 0xe9edf5, 0x3f9b4a, 0xf2b632, 0x1f5fd6, 0x7a4fb5, 0xe9edf5, 0x0a2a6e], PA = [0x2b3a55, 0x1b1d22, 0x5a6470, 0xc9b99a, 0x2b3a55, 0x3a3f46],
+        SK = [0xf1c9a5, 0xd9a47a, 0xa86b45, 0x6b4128, 0xe8b894, 0x8d5a3b], HA = [0x2a1a10, 0x111111, 0x6b4a2e, 0xc9a050, 0x3a2416, 0x8a8a8a];
+      const crowd = (geo, n) => { const ms = {}; for (const k of ['pants', 'shirt', 'skin', 'hair']) { ms[k] = new THREE.InstancedMesh(geo[k], new THREE.MeshLambertMaterial(), n); ms[k].frustumCulled = false; add(ms[k]); } return ms; };
+      const stand = [], walk = [];
+      const nStands = 32, a0 = vom + GV, aL = Math.PI * 2 - GV * 2;
+      for (let j = 0; j < nStands; j++) { const ac = a0 + ((j + 0.5) / nStands) * aL, q = 2 + Math.floor(Math.random() * 4); // a queue out from each stand
+        for (let i = 0; i < q; i++) stand.push({ r: CI + 1.1 + i * 0.75, a: ac + (Math.random() - 0.5) * 0.004, yaw: ac + Math.PI + (Math.random() - 0.5) * 0.3, cup: false }); }
+      const tables = [];
+      for (let k = 0; k < 26; k++) { const a = Math.random() * Math.PI * 2, r = 97.2; if (Math.abs(((a - SAR_DOOR + Math.PI * 3) % (Math.PI * 2)) - Math.PI) < 0.08) continue; tables.push([r, a]); // a standing table by the windows
+        const m = 2 + Math.floor(Math.random() * 3); for (let i = 0; i < m; i++) { const t = (i / m) * Math.PI * 2 + Math.random(), P2 = P(r, a, 0).add(new V3(Math.sin(t) * 0.75, 0, Math.cos(t) * 0.75)), rr = Math.hypot(P2.x - C.x, P2.z - C.z), aa = Math.atan2(P2.x - C.x, P2.z - C.z);
+          stand.push({ r: rr, a: aa, yaw: t + Math.PI, cup: Math.random() < 0.6 }); } }
+      for (let k = 0; k < 40; k++) stand.push({ r: 88.6 + Math.random() * 8, a: Math.random() * Math.PI * 2, yaw: Math.random() * 6.28, cup: Math.random() < 0.4 }); // standing about
+      for (let k = 0; k < 90; k++) { const dir = Math.random() < 0.5 ? 1 : -1; walk.push({ r: 89 + Math.random() * 7.5, a: Math.random() * Math.PI * 2, dir, v: (1.1 + Math.random() * 0.5) * dir, ph: Math.random() * 6.28, cup: Math.random() < 0.25 }); }
+      const S = crowd(FIG(false), stand.length), Wk = crowd(FIG(true), walk.length), cupG = new THREE.CylinderGeometry(0.045, 0.035, 0.15, 8).translate(0.27, 0.86, 0.1);
+      const cupM = new THREE.MeshLambertMaterial({ color: 0xf4f1ea }), cupsS = new THREE.InstancedMesh(cupG, cupM, stand.length), cupsW = new THREE.InstancedMesh(cupG, cupM, walk.length); cupsS.frustumCulled = cupsW.frustumCulled = false; add(cupsS); add(cupsW);
+      const mm = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new V3(0, 1, 0), zero = new THREE.Matrix4().makeScale(0, 0, 0);
+      const colour = (ms, i) => { const c = new THREE.Color(); ms.shirt.setColorAt(i, c.setHex(SH[(i * 7 + 3) % SH.length])); ms.pants.setColorAt(i, c.setHex(PA[(i * 5) % PA.length])); ms.skin.setColorAt(i, c.setHex(SK[(i * 3) % SK.length])); ms.hair.setColorAt(i, c.setHex(HA[(i * 11) % HA.length])); };
+      const place = (ms, cups, o, i, bob = 0) => { const sc = o.sc ?? (o.sc = 0.92 + Math.random() * 0.16); q.setFromAxisAngle(Y, o.yaw); mm.compose(P(o.r, o.a, bob), q, new V3(sc, sc, sc)); for (const k in ms) ms[k].setMatrixAt(i, mm); cups.setMatrixAt(i, o.cup ? mm : zero); };
+      stand.forEach((o, i) => { colour(S, i); place(S, cupsS, o, i); });
+      walk.forEach((o, i) => { colour(Wk, i); o.yaw = o.a + (o.dir > 0 ? Math.PI / 2 : -Math.PI / 2); place(Wk, cupsW, o, i); });
+      concTick = (dt, t) => { for (let i = 0; i < walk.length; i++) { const o = walk[i]; o.a += (o.v / o.r) * dt; o.yaw = o.a + (o.dir > 0 ? Math.PI / 2 : -Math.PI / 2); place(Wk, cupsW, o, i, 0.035 * Math.abs(Math.sin(t * 5.2 + o.ph))); }
+        for (const k in Wk) Wk[k].instanceMatrix.needsUpdate = true; cupsW.instanceMatrix.needsUpdate = true; };
+      // standing tables (a post and a round top) by the windows
+      const tg = mergeGeos([new THREE.CylinderGeometry(0.05, 0.05, 1.05, 8).translate(0, 0.52, 0), new THREE.CylinderGeometry(0.4, 0.4, 0.04, 16).translate(0, 1.07, 0), new THREE.CylinderGeometry(0.25, 0.3, 0.03, 12).translate(0, 0.015, 0)]);
+      const tm = new THREE.InstancedMesh(tg, new THREE.MeshLambertMaterial({ color: 0x2c3138 }), tables.length); tables.forEach(([r, a], i) => tm.setMatrixAt(i, mm.makeTranslation(P(r, a, 0)))); tm.frustumCulled = false; add(tm);
+      // bins (recycling blue, garbage grey, compost green) beside every fourth column
+      const bg = new THREE.BoxGeometry(0.5, 1, 0.5).translate(0, 0.5, 0), BC = [0x1f6fe0, 0x4a4f57, 0x3f9b4a], bins = new THREE.InstancedMesh(bg, new THREE.MeshLambertMaterial(), 72);
+      for (let k = 0; k < 24; k++) { const a = (k / 24) * Math.PI * 2 + 0.03; for (let b2 = 0; b2 < 3; b2++) { const i = k * 3 + b2; q.setFromAxisAngle(Y, a); mm.compose(P(98.6, a + (b2 - 1) * 0.0062, 0), q, new V3(1, 1, 1)); bins.setMatrixAt(i, mm); bins.setColorAt(i, new THREE.Color(BC[b2])); } }
+      bins.frustumCulled = false; add(bins);
+    }
+    // overhead: downlights in two rows, hanging signs (sections one way, washrooms the other), TVs showing the game (the
+    // board's live picture, venue.screenMat), and banners on the window columns
+    { const dl = new THREE.InstancedMesh(new THREE.CircleGeometry(0.35, 12).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xfff3d6, toneMapped: false }), 240), mm = new THREE.Matrix4();
+      for (let k = 0; k < 240; k++) { const a = ((k >> 1) / 120) * Math.PI * 2 + (k & 1) * 0.026; mm.makeTranslation(P(k & 1 ? 89.5 : 96.5, a, CH - 0.02)); dl.setMatrixAt(k, mm); } dl.frustumCulled = false; add(dl);
+      const signT = (txt, sub, col) => canvasTex(512, 96, (g, w, h) => { g.fillStyle = col; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.font = 'bold 40px sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillText(txt, 24, h / 2 - 12); g.font = '26px sans-serif'; g.fillText(sub, 24, h / 2 + 24);
+        g.font = 'bold 56px sans-serif'; g.textAlign = 'right'; g.fillText('→', w - 24, h / 2 + 2); });
+      const SIGNS = [['SECTIONS 101–109', 'Seats · Elevators', '#0a2a6e'], ['WASHROOMS', 'Family room · Water', '#2b3440'], ['SECTIONS 110–118', 'Seats · First aid', '#0a2a6e'], ['TEAM SHOP', 'Jerseys · Caps', '#c8202e'], ['GATES 4–6', 'Exit · Transit', '#3f9b4a']];
+      const signMats = SIGNS.map(([a, b2, c]) => new THREE.MeshBasicMaterial({ map: signT(a, b2, c), toneMapped: false, side: THREE.DoubleSide }));
+      const tvFrame = std({ color: 0x0b0d11 });
+      for (let k = 0; k < 20; k++) { const a = (k / 20) * Math.PI * 2 + 0.11, pos = P(93, a, CH - 1.3);
+        if (Math.abs(((a - SAR_VOM + Math.PI * 3) % (Math.PI * 2)) - Math.PI) < 0.06) continue;
+        const g = new THREE.Group(); g.position.copy(pos); g.rotation.y = a + Math.PI / 2; add(g); // facing along the concourse
+        if (k % 2) { for (const back of [0, 1]) { const sg = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 0.8), signMats[(k >> 1) % SIGNS.length]); sg.material.side = THREE.FrontSide; sg.position.z = back ? -0.03 : 0.03; sg.rotation.y = back * Math.PI; g.add(sg); } } // (two faces back to back: one double-sided plane reads backwards from behind)
+        else { const fr = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.35, 0.12), tvFrame); g.add(fr); for (const sz of [0.065, -0.065]) { const sc = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.18), venue.screenMat || tvFrame); sc.position.z = sz; if (sz < 0) sc.rotation.y = Math.PI; g.add(sc); concTVs.push(sc); } }
+        for (const sx of [-1.4, 1.4]) { const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.0, 4), tvFrame); rod.position.set(sx * (k % 2 ? 1 : 0.6), 0.9, 0); g.add(rod); } }
+      const banT = (top, bot, c1, c2) => canvasTex(128, 512, (g, w, h) => { g.fillStyle = c1; g.fillRect(0, 0, w, h); g.fillStyle = c2; g.fillRect(0, h * 0.72, w, h * 0.28); g.save(); g.translate(w / 2, h * 0.36); g.rotate(-Math.PI / 2);
+        g.fillStyle = '#fff'; g.font = 'bold 46px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(top, 0, 0); g.restore(); g.fillStyle = '#fff'; g.font = 'bold 22px sans-serif'; g.textAlign = 'center'; g.fillText(bot, w / 2, h * 0.87); });
+      const bans = [banT('KABOOM', 'VOLLEYBALL', '#141518', '#ffa800'), banT('SAR CENTRE', 'TORONTO', '#0a2a6e', '#c8202e')].map((t) => new THREE.MeshBasicMaterial({ map: t }));
+      for (let k = 0; k < 48; k++) { const a = (k / 48) * Math.PI * 2 + 0.035, b2 = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 3.4), bans[k % 2]); b2.position.copy(P(98.7, a, CH - 2.4)); b2.rotation.y = a + Math.PI; add(b2); } // (facing in, toward the concourse)
+      // a glowing canopy strip over each stand's sign
+      const can = new THREE.Mesh(new THREE.CylinderGeometry(CI + 0.5, CI + 0.5, 0.22, 160, 1, true, vom + GV, Math.PI * 2 - GV * 2), new THREE.MeshBasicMaterial({ color: 0xffe7b0, side: THREE.DoubleSide, toneMapped: false })); can.position.set(C.x, 5.9, C.z); add(can);
+    }
     // the tunnel up into the 100 level: a notch through the seats, its floor a ramp up to the front, walls to the seats'
     // edge, and the seats carried over its back part as a roof
     const dY = (r) => 2.6 + clamp((r - (R_FIELD + 0.5)) / (85 - R_FIELD - 0.5), 0, 1) * 9.9;
@@ -18369,7 +18437,7 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
       const lit = on ? 1 : dusk ? 0.35 : 0; mainGlass.emissiveIntensity = 1.3 * lit; skyMat.emissiveIntensity = 0.9 * lit; antM.emissiveIntensity = antD.emissiveIntensity = 0.1 * lit; baseTopM.emissiveIntensity = 1.4 * lit;
       if (!on) { conc.emissive.setHex(0x000000); lobeM.emissive.setHex(0x000000); podMat.emissive.setHex(0x000000); stripM.emissive.setHex(0x000000); } },
     tick(t) {
-      const dt = clamp(t - lastT, 0, 0.1); lastT = t; if (venue.screenMat && SAR_SCR.material !== venue.screenMat) SAR_SCR.material = venue.screenMat; moveAll(dt, t); if (nightOnly.visible) nightTick(); for (const c of cranes) c.jib.rotation.y = c.a0 + 0.9 * Math.sin(t * c.v + c.ph); avMat.opacity = t % 1.6 < 0.8 ? 1 : 0.12; // the aviation lights blink
+      const dt = clamp(t - lastT, 0, 0.1); lastT = t; if (venue.screenMat && SAR_SCR.material !== venue.screenMat) { SAR_SCR.material = venue.screenMat; for (const tv of concTVs) tv.material = venue.screenMat; } if (SARIN && concTick) concTick(dt, t); moveAll(dt, t); if (nightOnly.visible) nightTick(); for (const c of cranes) c.jib.rotation.y = c.a0 + 0.9 * Math.sin(t * c.v + c.ph); avMat.opacity = t % 1.6 < 0.8 ? 1 : 0.12; // the aviation lights blink
       // the painted crowd: cheering (eased), and the wave — after a long rally, in a set break, now and then after a point
       BOWL.t.value = t; BOWL.cheer.value += (clamp((cheer - 0.35) / 0.6, 0, 1) - BOWL.cheer.value) * (1 - Math.exp(-4 * dt));
       if (state === 'rally' && highlight.crossings >= 7 && BOWL.waveRally !== serveSeq && t - BOWL.waveT0 > 20) { BOWL.waveRally = serveSeq; BOWL.waveT0 = t; }
@@ -20134,6 +20202,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [58, '2026-12-08', "The Sar Centre concourse is busier: people with arms, legs and hair queue at every food stand, chat round tables with drinks and walk the concourse both ways, under hanging signs, TVs showing the game, banners and downlights. The court no longer flickers as the drone comes in over the field, and with the roof closed the announcer's intro now finishes just as the drone settles behind the server."],
   [57, '2026-12-08', "At the Sar Centre the hotel now fills centre field above and behind the scoreboard, so you no longer see the city through the back of the stadium. The CN Tower looks like the real one: tan fluted concrete, a disc-shaped pod with its window bands and white rings, and a pale antenna. At night a blue light strip runs up the shaft, the pod's windows glow in a rainbow under a crown of lights, and the SkyPod glows."],
   [56, '2026-12-08', "Picking where to play is simpler: the Match menu has one Venue button that opens every venue as a picture, with that venue's own settings (roof, time of day, weather) underneath. With the Sar Centre roof closed, the intro drone now flies in through Gate 5, along the concourse, up a tunnel into the stands and round the dome. The Sar Centre board also shows the top plays after the match."],
   [55, '2026-12-08', "Toronto at night at the Sar Centre: lit streets, car headlights and taillights, lamps along the expressway, lit tower tops, lit trains and boats, and the city's lights on the lake. By day there are parks, roof gardens and tower cranes, and the intro drone now flies over the buildings instead of through them."],
