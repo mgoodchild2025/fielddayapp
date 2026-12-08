@@ -2353,18 +2353,19 @@ function bcProp(s, fore, sn, filming, t, pr = s.prop) {
   else if (pr === 'phone') { put('phone', filming ? 0 : -1.4); M.screen.setMatrixAt(i, filming ? _pm : _zero); }
 }
 function mergeGeos(list) {
-  // minimal merge (positions, normals, uvs) so we don't need another library
-  const out = new THREE.BufferGeometry(), pos = [], nor = [], uv = [], idx = [];
+  // minimal merge (positions, normals, uvs, and vertex colours when every piece has them) so we don't need another library
+  const out = new THREE.BufferGeometry(), pos = [], nor = [], uv = [], idx = [], col = [], hasCol = list.length > 0 && list.every((g) => g.attributes.color);
   let base = 0;
   for (const g0 of list) {
     const g = g0.index ? g0 : g0;
     const p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv;
-    for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); nor.push(n.getX(i), n.getY(i), n.getZ(i)); uv.push(u ? u.getX(i) : 0, u ? u.getY(i) : 0); }
+    for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); nor.push(n.getX(i), n.getY(i), n.getZ(i)); uv.push(u ? u.getX(i) : 0, u ? u.getY(i) : 0); if (hasCol) { const c = g.attributes.color; col.push(c.getX(i), c.getY(i), c.getZ(i)); } }
     if (g.index) for (let i = 0; i < g.index.count; i++) idx.push(g.index.getX(i) + base); else for (let i = 0; i < p.count; i++) idx.push(i + base);
     base += p.count;
   }
   out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  if (hasCol) out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   out.setIndex(idx);
   return out;
@@ -9785,45 +9786,61 @@ function endIndoorIntro() {
   callout('Game on', 'c-gold', `First to ${MATCH[settings.match].points}`);
   startServe();
 }
-// The Sar Centre's intro (SARIN): a drone round the CN Tower's pod, across the city to the stadium and down through the
-// open roof (closed: over the dome, then a cut to under it), circling down to the serve shot, while the PA brings the
-// teams on. Outside a closed roof the sky is the city's (SAR_OUT, applyLight). No locker room, tunnel or light show here.
-const SAR_IN = { orbit: 4.5, fly: 10.5, end: 17.5 };
+// The Sar Centre's intro (SARIN): the drone comes in low over the lake toward the city, swings round the CN Tower far enough
+// out to keep nearly all of it and the stadium in the frame, then flies over to the stadium and down through the open
+// roof (closed: round to the dome, then a cut to under it), circling down to the serve shot, while the PA welcomes
+// everyone to the Sar Centre and brings the teams on. Outside a closed roof the sky is the city's (SAR_OUT, applyLight).
+// No locker room, tunnel or light show here.
+const SAR_IN = { water: 5, orbit: 12, fly: 17.5, end: 24.5, R: 650, a0: 0.25, a1: -0.95, h: 200 };
 let sarCurve = null, sarSaid = 0;
+const SAR_TOWER = new V3(190, 0, 0);
+const sarOrbitAt = (a, h) => new V3(SAR_TOWER.x + Math.sin(a) * SAR_IN.R, h, SAR_TOWER.z + Math.cos(a) * SAR_IN.R);
+const sarFrame = (w) => new V3(190, 255, 0).lerp(new V3(0, 30, -18), w); // between the tower and the stadium
 function startSarIntro() {
   startServe(); officialQueue.length = 0; aiServeAt = Infinity; serveRoutine = null; setAnim(server, 'idle');
   state = 'intro'; introT0 = now; introPhase = -1; introList = []; SARIN = true; sarSaid = 0; inCalled = false; holdH = 0; holdRel = -99; BPASS.on = false;
   introHold = introVoicesReady('pa') ? 0 : now;
   ball.pos.set(0, -2, 0);
-  // open: down to the opening over the infield; closed: round to the home-plate side, the dome and the city in view, then the cut inside
-  sarCurve = new THREE.CatmullRomCurve3((settings.roof === 'open' ? [[116, 346, 18], [80, 262, 48], [40, 178, 58], [4, 120, 26]] : [[116, 346, 18], [112, 250, 96], [92, 160, 160], [58, 104, 176]]).map(([x, y, z]) => new V3(x, y, z)), false, 'centripetal');
+  // open: down to the opening over the infield; closed: to the dome's south-west side, then the cut inside
+  const p0 = sarOrbitAt(SAR_IN.a1, SAR_IN.h);
+  sarCurve = new THREE.CatmullRomCurve3([p0, ...(settings.roof === 'open' ? [[-210, 175, 230], [-70, 140, 95], [4, 120, 26]] : [[-240, 165, 300], [-120, 125, 220], [-45, 104, 172]]).map(([x, y, z]) => new V3(x, y, z))], false, 'centripetal');
   SAR_OUT = true; applyLight();
 }
 function sarDrone(k) {
-  const pod = new V3(190, 344, 0), mid = new V3(0, 18, -14);
-  if (k < SAR_IN.orbit) { // round the pod, from the city side to the stadium side (over the lake)
-    const e = smooth01(k / SAR_IN.orbit), a = lerp(1.7, -1.25, e) - 0.04 * holdDrift()[0], r = lerp(96, 74, e);
-    return { tp: new V3(190 + Math.sin(a) * r, lerp(372, 346, e), Math.cos(a) * r), tl: pod.clone().setY(lerp(352, 338, e)), fov: 52 };
+  const I = SAR_IN, mid = new V3(0, 18, -14);
+  if (k < I.water) { // low over the lake toward the city, climbing to the orbit
+    const e = smooth01(k / I.water), start = new V3(360, 55, 1500), end = sarOrbitAt(I.a0, I.h);
+    const tp = start.clone().lerp(end, e); tp.y = lerp(55, I.h, Math.pow(e, 1.4));
+    return { tp, tl: sarFrame(0.3).lerp(new V3(190, 200, 0), 1 - e), fov: lerp(52, 62, e) };
   }
-  if (k < SAR_IN.fly) { // across to the stadium, turning from the tower to the field
-    const u = (k - SAR_IN.orbit) / (SAR_IN.fly - SAR_IN.orbit), e = smooth01(u);
-    return { tp: sarCurve.getPoint(e), tl: pod.clone().lerp(mid, smooth01(u * 1.6)), fov: lerp(50, 58, e) };
+  if (k < I.orbit) { // round the tower's south side, far out: the whole tower and the stadium beside it
+    const e = smooth01((k - I.water) / (I.orbit - I.water)), a = lerp(I.a0, I.a1, e) - 0.01 * holdDrift()[0];
+    return { tp: sarOrbitAt(a, I.h - 25 * e), tl: sarFrame(lerp(0.3, 0.55, e)), fov: 62 };
+  }
+  if (k < I.fly) { // over to the stadium, turning to the field
+    const u = (k - I.orbit) / (I.fly - I.orbit), e = smooth01(u);
+    return { tp: sarCurve.getPoint(e), tl: sarFrame(0.55).lerp(mid, smooth01(u * 1.3)), fov: lerp(62, 58, e) };
   }
   // inside: high over the infield, circling down, then easing into exactly the serve shot
-  const u = clamp((k - SAR_IN.fly) / (SAR_IN.end - SAR_IN.fly), 0, 1), e = smooth01(u), sv = serveShotPose(), open = settings.roof === 'open';
+  const u = clamp((k - I.fly) / (I.end - I.fly), 0, 1), e = smooth01(u), sv = serveShotPose(), open = settings.roof === 'open';
   const a = lerp(0.2, 1.9, Math.pow(e, 0.8)), r = lerp(open ? 26 : 34, 14, e);
   const orb = new V3(Math.sin(a) * r, lerp(open ? 120 : 62, 9, Math.pow(e, 0.7)), 4 + Math.cos(a) * r), w = smooth01((u - 0.62) / 0.38);
   return { tp: orb.lerp(sv.tp, w), tl: new V3(0, 0.8, -2).lerp(sv.tl, w), fov: lerp(lerp(60, 56, e), sv.fov, w) };
+}
+// the PA's welcome at the Sar Centre: a friendly names the place; a tournament or league night adds "live from" it
+function sarWelcome() {
+  if (!TOUR.live) return ['Ladies and gentlemen, welcome to the Sar Centre, in Toronto!', ['sar.friendly']];
+  const [w, k] = paWelcome(); return [w + ' Live, from the Sar Centre, in Toronto!', [k, 'sar.live']];
 }
 function updateSarIntro() {
   if (introHolding('pa')) return;
   const k = now - introT0;
   if (SAR_OUT && k >= SAR_IN.fly) { SAR_OUT = false; applyLight(); } // under the roof
   if (!inCalled && k > 1.2) { inCalled = true; callout('The Sar Centre', 'c-gold', `${teamName(home)} vs ${teamName(away)} · Toronto`); }
-  const line = [[SAR_IN.fly - 0.4, () => `And now, please welcome, your ${teamCall(home)}!`, () => ['intro.home', voxTeam('pa', home)]],
+  const line = [[0.6, () => sarWelcome()[0], () => sarWelcome()[1]], [SAR_IN.fly - 0.4, () => `And now, please welcome, your ${teamCall(home)}!`, () => ['intro.home', voxTeam('pa', home)]],
     [SAR_IN.fly + 3.4, () => `Visiting today, ${teamCall(away)}.`, () => ['intro.away', voxTeam('pa', away)]]];
   const L = line[sarSaid];
-  if (L && k >= L[0] && !(actx && voxBusy > actx.currentTime + 0.05 && k < L[0] + 1.5)) { paSay(L[1](), true, L[2]()); sarSaid++; introCheer(sarSaid === 1 ? 1.2 : 0.6); }
+  if (L && k >= L[0] && !(actx && voxBusy > actx.currentTime + 0.05 && k < L[0] + 1.5)) { paSay(L[1](), true, L[2]()); sarSaid++; introCheer([0.7, 1.2, 0.6][sarSaid - 1] ?? 0.6); }
   if (k >= SAR_IN.end) endSarIntro();
 }
 function endSarIntro() {
@@ -14074,7 +14091,7 @@ function arenaStep(i, t, s16) {
 const VOX = {}, VOX_MAP = {};
 // bump with every re-rendered sprite (and in rally-point-sw.js): a sprite's map and its audio must never come from two
 // different renders, and the sounds are cached for a day
-const VOX_VER = '12';
+const VOX_VER = '13';
 const VOX_GAP = { dj: 0.15 }; // the breath between a line's pieces ("Today, it's" · team · "against" · team)
 const DJ_PA_GAIN = 0.57; // the loudspeaker chain's level, matched to the dry DJ
 let VOX_SLAP = null, VOX_ECHO = null, VOX_ECHO_G = null, DJ_PA = null, voxBusy = 0, voxGen = 0, voxSrcs = [];
@@ -17868,16 +17885,39 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
   for (let k = 0; k < 10; k++) { const r0 = 2.3 - k * 0.17, m = new THREE.Mesh(new THREE.CylinderGeometry(r0 - 0.17, r0, 10.2, 10), std({ color: k % 2 ? 0xf0eee8 : 0xc22a2a })); m.position.y = 454 + k * 10.1 + 5.1; tower.add(m); }
   const tip = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: 0xff3030, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); tip.scale.setScalar(9); tip.position.y = 556; tower.add(tip);
   const base = new THREE.Mesh(new THREE.BoxGeometry(70, 10, 46), std({ color: 0xc9c2b4 })); base.position.set(-18, 5, 18); tower.add(base);
-  // the city
-  const wins = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(25,38,55,0.55)'; for (let y = 3; y < h; y += 16) g.fillRect(0, y, w, 10); g.fillStyle = 'rgba(255,255,255,0.35)'; for (let x = 0; x < w; x += 16) g.fillRect(x, 0, 1, h); });
-  wins.wrapS = wins.wrapT = THREE.RepeatWrapping;
+  // the city (pass 7: more detail). Three facades, each its own material with a night map lined up with it — banded
+  // glass/balconies (condos), a glass curtain wall with mullions and dark spandrels (offices), concrete with punched
+  // windows. One tile of a facade = 4 m wide × one 3.4 m floor (tileUV). Towers stand on podiums, roofs get a plain cap,
+  // plant rooms and masts; a few landmark towers in the financial district (a tall white one, a pair in gold glass, a
+  // black cluster); streets on the ground; red aviation lights on the tall ones at night (SAR.tick blinks them).
+  const FAC = [
+    canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(25,38,55,0.55)'; for (let y = 3; y < h; y += 16) g.fillRect(0, y, w, 10); g.fillStyle = 'rgba(255,255,255,0.35)'; for (let x = 0; x < w; x += 16) g.fillRect(x, 0, 1, h); }),
+    canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#c9d6df'; g.fillRect(0, 0, w, h);
+      for (let x = 0; x < 2; x++) { const v = 190 + ((x * 37) % 30); g.fillStyle = `rgb(${v - 30},${v - 12},${v})`; g.fillRect(x * 32 + 2, 0, 28, 52); }
+      g.fillStyle = 'rgba(30,40,52,0.75)'; g.fillRect(0, 52, w, 12); g.fillStyle = '#e8eef2'; g.fillRect(0, 0, 2, h); g.fillRect(32, 0, 2, h); }),
+    canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#e6e1d8'; g.fillRect(0, 0, w, h); g.fillStyle = '#c8c2b6'; g.fillRect(0, 58, w, 6);
+      for (let x = 0; x < 2; x++) { g.fillStyle = '#2b3642'; g.fillRect(x * 32 + 7, 12, 18, 34); g.fillStyle = '#f4f1ea'; g.fillRect(x * 32 + 15, 12, 2, 34); } }),
+  ];
+  for (const t of FAC) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   const GL = [0x6f98a8, 0x5d8696, 0x7fa9b5, 0x86a3b3, 0x4f7484], DARK = [0x4a5868, 0x56667a, 0x3f4e5e], CONC = [0xcac2b2, 0xb8b2a6, 0xd6d0c4];
-  const bGeos = [], flatGeos = [];
+  const bGeos = [[], [], []], flatGeos = [], roofTops = [];
   const tileUV = (geo, w, h) => { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.max(1, Math.round(w / 4)), uv.getY(i) * Math.max(1, Math.round(h / 3.4))); return geo; };
-  const bldg = (x, z, w, d, h, hex, round) => {
-    const geo = round ? new THREE.CylinderGeometry(w / 2, w / 2, h, 16) : new THREE.BoxGeometry(w, h, d);
-    tileUV(geo, round ? w * 3 : w, h); geo.rotateY(round ? 0 : (Math.random() - 0.5) * 0.3); geo.translate(x, h / 2, z); bGeos.push(colGeo(geo, hex));
-    if (!round && h > 80 && Math.random() < 0.5) { const t = new THREE.BoxGeometry(w * 0.6, h * 0.15, d * 0.6); tileUV(t, w * 0.6, h * 0.15); t.translate(x, h + h * 0.075, z); bGeos.push(colGeo(t, hex)); } // a setback crown
+  const box = (w, h, d, x, y, z, rot, hex) => flatGeos.push(colGeo(new THREE.BoxGeometry(w, h, d).rotateY(rot).translate(x, y, z), hex));
+  const taken = [];
+  const bldg = (x, z, w, d, h, hex, round, fac = 0, crown = true) => {
+    const rot = round ? 0 : (Math.random() - 0.5) * 0.3, y0 = !round && h > 90 && w > 22 ? 12 : 0; // a podium under the tall ones
+    if (y0) { const pg = new THREE.BoxGeometry(w * 1.45, y0, d * 1.45); tileUV(pg, w * 1.45, y0); pg.rotateY(rot).translate(x, y0 / 2, z); bGeos[2].push(colGeo(pg, CONC[(x | 0) & 1])); box(w * 1.45, 0.4, d * 1.45, x, y0 + 0.2, z, rot, 0x55595e); }
+    const geo = round ? new THREE.CylinderGeometry(w / 2, w / 2, h, 20) : new THREE.BoxGeometry(w, h, d);
+    tileUV(geo, round ? w * 3 : w, h); geo.rotateY(rot).translate(x, y0 + h / 2, z); bGeos[fac].push(colGeo(geo, hex));
+    let top = y0 + h;
+    if (!round) box(w * 0.99, 0.6, d * 0.99, x, top + 0.3, z, rot, 0x5a5e64); // the roof
+    else { const cap = new THREE.CylinderGeometry(w / 2 - 0.1, w / 2 - 0.1, 0.6, 20).translate(x, top + 0.3, z); flatGeos.push(colGeo(cap, 0x5a5e64)); }
+    if (crown && !round && h > 80 && Math.random() < 0.5) { const t = new THREE.BoxGeometry(w * 0.6, h * 0.15, d * 0.6); tileUV(t, w * 0.6, h * 0.15); t.rotateY(rot).translate(x, top + h * 0.075, z); bGeos[fac].push(colGeo(t, hex)); top += h * 0.15; box(w * 0.59, 0.6, d * 0.59, x, top + 0.3, z, rot, 0x5a5e64); }
+    if (h > 45) box(w * 0.38, 5, d * 0.32, x + w * 0.12, top + 2.5, z - d * 0.1, rot, 0x8d9096); // a plant room
+    if (h > 60 && Math.random() < 0.45) box(w * 0.18, 3, w * 0.18, x - w * 0.22, top + 1.5, z + d * 0.18, rot, 0x6c7076); // a water tank
+    if (h > 110 && Math.random() < 0.4) { const m = 14 + Math.random() * 30; flatGeos.push(colGeo(new THREE.CylinderGeometry(0.35, 0.8, m, 6).translate(x, top + m / 2, z), 0xb9bcc0)); top += m; } // a mast
+    if (top > 140) roofTops.push(new V3(x, top + 1, z));
+    taken.push([x, z, Math.max(w, d) * (y0 ? 0.8 : 0.6)]);
   };
   const free = (x, z, r) => {
     if (Math.hypot(x - C.x, z - C.z) < R_OUT + 30 + r) return false; // the stadium and its plaza
@@ -17886,20 +17926,45 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
     if (z > 110 && z < 150) return false; // the expressway
     if (Math.hypot(x - 170, z - 100) < 62 + r) return false; // the roundhouse and its park
     if (z > 245) return false; // the lake
+    for (const [tx, tz, tr] of taken) if (Math.hypot(x - tx, z - tz) < tr + r) return false; // another building
     return true;
   };
-  for (let k = 0, n = 0; k < 2200 && n < 360; k++) {
+  // the financial district's landmarks (made-up, in the spirit of the skyline): a tall white tower with a mast, two in
+  // gold glass, a cluster in black, a slim round one
+  for (const [x, z, w, d, h, hex, fac, round] of [[330, -330, 46, 46, 290, 0xe9e8e2, 2], [395, -275, 40, 28, 185, 0xc9a24a, 1], [440, -310, 34, 26, 150, 0xd2ab52, 1],
+    [268, -300, 40, 40, 222, 0x22262c, 1], [240, -360, 36, 36, 178, 0x262a30, 1], [292, -392, 34, 34, 150, 0x2a2e35, 1], [455, -385, 32, 0, 240, 0x8fb0c2, 1, true], [380, -420, 44, 30, 260, 0x5f8296, 1]])
+    bldg(x, z, w, d || w, h, hex, !!round, fac, false);
+  roofTops.push(new V3(330, 290 + 12, -330)); flatGeos.push(colGeo(new THREE.CylinderGeometry(0.5, 1.2, 40, 6).translate(330, 12 + 290 + 20, -330), 0xd8d8d8));
+  for (let k = 0, n = 0; k < 3200 && n < 420; k++) {
     const x = -900 + Math.random() * 1900, z = -900 + Math.random() * 1150, w = 18 + Math.random() * 22, r = w * 0.7;
     if (!free(x, z, r)) continue;
     const ne = clamp((x + 50) / 600, 0, 1) * clamp((-z + 50) / 600, 0, 1), d = Math.hypot(x - C.x, z - C.z);
     if (Math.random() > 0.35 + 0.65 * clamp(1.2 - d / 900, 0, 1)) continue; // thinner far out
     const fin = ne > 0.35 && Math.random() < 0.5, south = z > 150;
     const h = south ? 40 + Math.random() * 90 : fin ? 120 + Math.random() * 180 : 35 + Math.random() * (90 + 140 * ne);
-    const hex = fin ? DARK[n % 3] : south || Math.random() < 0.7 ? GL[n % 5] : CONC[n % 3];
-    bldg(x, z, w, 16 + Math.random() * 22, h, hex, !fin && Math.random() < 0.12); n++;
+    const conc = !fin && !south && Math.random() < 0.3, hex = fin ? DARK[n % 3] : conc ? CONC[n % 3] : GL[n % 5];
+    const fac = fin ? 1 : conc ? 2 : south || Math.random() < 0.6 ? 0 : 1;
+    bldg(x, z, w, 16 + Math.random() * 22, h, hex, !fin && Math.random() < 0.12, fac); n++;
   }
+  // low-rise in the gaps near the stadium: a few storeys of shops and old warehouses in brick and stone
+  for (let k = 0, n = 0; k < 1500 && n < 140; k++) {
+    const a = Math.random() * Math.PI * 2, rr = 150 + Math.random() * 450, x = C.x + Math.sin(a) * rr, z = C.z + Math.cos(a) * rr, w = 14 + Math.random() * 16;
+    if (!free(x, z, w * 0.6)) continue;
+    bldg(x, z, w, 12 + Math.random() * 14, 10 + Math.random() * 18, [0x9a5a42, 0xa86b4e, 0xb7a58b, 0x8e8a82][n % 4], false, 2, false); n++;
+  }
+  // trees: along the streets near the stadium and in the gaps
+  { const tg = new THREE.IcosahedronGeometry(3.2, 0), tm = std({ color: 0x55783f, roughness: 1, flatShading: true }), pts = [];
+    for (let k = 0; k < 4000 && pts.length < 420; k++) { const a = Math.random() * Math.PI * 2, rr = R_OUT + 14 + Math.random() * 420, x = C.x + Math.sin(a) * rr, z = C.z + Math.cos(a) * rr;
+      if (z > 245 || (z > 110 && z < 150) || (z < -175 && z > -235)) continue; let ok = true; for (const [tx, tz, tr] of taken) if (Math.hypot(x - tx, z - tz) < tr + 3) { ok = false; break; } if (ok) pts.push([x, z, 0.7 + Math.random() * 0.7]); }
+    const trees = new THREE.InstancedMesh(tg, tm, pts.length), mm = new THREE.Matrix4();
+    pts.forEach(([x, z, k], i) => trees.setMatrixAt(i, mm.compose(new V3(x, 3.6 * k, z), new THREE.Quaternion(), new V3(k, k * 1.25, k)))); trees.frustumCulled = false; add(trees); }
   // the rail corridor: ballast, tracks, and the long train shed roof east toward the station
-  const ground = add(new THREE.Mesh(new THREE.PlaneGeometry(2600, 1500), std({ color: 0x80878b, roughness: 1 }))); ground.rotation.x = -Math.PI / 2; ground.position.set(0, -0.08, -500);
+  // the ground: a street grid (one tile = a 100 m block: roads, sidewalks, the block between)
+  const streetTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#7d8286'; g.fillRect(0, 0, w, h); g.fillStyle = '#a7aaa8'; g.fillRect(20, 20, w - 40, h - 40);
+    g.fillStyle = '#8f9493'; g.fillRect(26, 26, w - 52, h - 52); g.fillStyle = '#4b4f54'; g.fillRect(0, 0, w, 18); g.fillRect(0, 0, 18, h);
+    g.fillStyle = '#d8d5c8'; for (let x = 0; x < w; x += 16) { g.fillRect(x, 8, 8, 1.5); g.fillRect(8, x, 1.5, 8); } }, [26, 15]);
+  streetTex.wrapS = streetTex.wrapT = THREE.RepeatWrapping;
+  const ground = add(new THREE.Mesh(new THREE.PlaneGeometry(2600, 1500), std({ map: streetTex, roughness: 1 }))); ground.rotation.x = -Math.PI / 2; ground.position.set(0, -0.08, -500);
   const railTex = canvasTex(64, 256, (g, w, h) => { g.fillStyle = '#5a534c'; g.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 8) { g.fillStyle = '#3f3a35'; g.fillRect(0, y, w, 3); } g.fillStyle = '#9aa0a6'; g.fillRect(14, 0, 4, h); g.fillRect(46, 0, 4, h); }, [1, 60]);
   railTex.wrapS = railTex.wrapT = THREE.RepeatWrapping;
   for (let k = 0; k < 9; k++) { const t = add(new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1400), std({ map: railTex, roughness: 1 }))); t.rotation.x = -Math.PI / 2; t.rotation.z = Math.PI / 2; t.position.set(250, -0.05, -182 - k * 5.8); }
@@ -17923,18 +17988,24 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
   for (const [x, z, sx, sz, hex] of [[-420, 620, 260, 70, 0x6c8a55], [-120, 700, 180, 60, 0x5f7f4c], [180, 760, 220, 55, 0x6c8a55], [-440, 600, 150, 18, 0xa9aba6]]) {
     const isl = add(new THREE.Mesh(new THREE.CircleGeometry(1, 32), std({ color: hex, roughness: 1 }))); isl.rotation.x = -Math.PI / 2; isl.scale.set(sx, sz, 1); isl.position.set(x, -0.2, z);
   }
-  const city = add(new THREE.Mesh(mergeGeos(bGeos), std({ map: wins, vertexColors: true, roughness: 0.35, metalness: 0.35 }))); city.frustumCulled = false;
+  const cityMats = bGeos.map((gs, k) => { const m = std({ map: FAC[k], vertexColors: true, roughness: k === 2 ? 0.85 : 0.45, metalness: k === 2 ? 0.02 : 0.12 }); /* (more metal than this went black: the indoor environment map) */ const me = add(new THREE.Mesh(mergeGeos(gs), m)); me.frustumCulled = false; return m; });
   if (flatGeos.length) add(new THREE.Mesh(mergeGeos(flatGeos), std({ vertexColors: true, roughness: 0.9 })));
   for (const o of G.children) { o.castShadow = false; o.receiveShadow = o === turf; }
   // night: lit windows across the city (an emissive map of random lit panes, tiled like the window map), the tower washed
   // in slowly changing colour with its pod's windows glowing and a ring of lights, stars over an open roof
-  // (256 px over four tiles of the day map, repeat 0.25: 16 × 16 panes lined up with its 4 × 4, varying from tile to tile)
-  const nightWins = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
-    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const r = Math.random(); if (r < 0.45) continue;
-      g.fillStyle = r < 0.8 ? '#ffd9a0' : r < 0.93 ? '#fff4dc' : '#a9c8ff'; g.globalAlpha = 0.5 + Math.random() * 0.5; g.fillRect(x * 16 + 2, y * 16 + 4, 12, 8); }
-    g.globalAlpha = 1; });
-  nightWins.wrapS = nightWins.wrapT = THREE.RepeatWrapping; nightWins.repeat.set(0.25, 0.25);
-  const cityMat = city.material; cityMat.emissive = new THREE.Color(0xffffff); cityMat.emissiveMap = nightWins; cityMat.emissiveIntensity = 0;
+  // (256 px over four tiles of a facade, repeat 0.25: the lit panes line up with its windows and vary from tile to tile)
+  const nightMap = (cols, rows, [x0, y0, pw, ph]) => { const t = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
+    const cw = w / cols, rh = h / rows;
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { const r = Math.random(); if (r < 0.45) continue;
+      g.fillStyle = r < 0.8 ? '#ffd9a0' : r < 0.93 ? '#fff4dc' : '#a9c8ff'; g.globalAlpha = 0.5 + Math.random() * 0.5; g.fillRect(x * cw + x0 * cw, y * rh + y0 * rh, pw * cw, ph * rh); }
+    g.globalAlpha = 1; }); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(0.25, 0.25); return t; };
+  // (canvas y runs down, the texture's v up: the rows' fractions are from the top of each floor)
+  const NIGHT_FAC = [nightMap(16, 16, [0.12, 0.25, 0.76, 0.5]), nightMap(8, 4, [0.08, 0.05, 0.84, 0.75]), nightMap(8, 4, [0.22, 0.2, 0.56, 0.52])];
+  cityMats.forEach((m, k) => { m.emissive = new THREE.Color(0xffffff); m.emissiveMap = NIGHT_FAC[k]; m.emissiveIntensity = 0; });
+  // red aviation lights on the tallest roofs (night only, blinking together)
+  const avMat = new THREE.SpriteMaterial({ map: flashTex, color: 0xff2a1a, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false });
+  const avLights = new THREE.Group(); avLights.visible = false; add(avLights);
+  for (const p of roofTops) { const sp = new THREE.Sprite(avMat); sp.scale.setScalar(5); sp.position.copy(p); avLights.add(sp); }
   const ringMat = new THREE.SpriteMaterial({ map: flashTex, color: 0xffffff, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false });
   const podRing = new THREE.Group(); podRing.visible = false; tower.add(podRing);
   for (let k = 0; k < 36; k++) { const a = (k / 36) * Math.PI * 2, sp = new THREE.Sprite(ringMat); sp.scale.setScalar(5); sp.position.set(Math.sin(a) * 21.5, 330 + 25.5, Math.cos(a) * 21.5); podRing.add(sp); }
@@ -17960,11 +18031,13 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
   skyGeo.setAttribute('color', new THREE.BufferAttribute(skyCol, 3));
   const sky = new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, depthTest: false, depthWrite: false, fog: false, toneMapped: false }));
   sky.renderOrder = -10; sky.frustumCulled = false; add(sky);
+  const follow = (o) => { const base = o.position.clone(); o.onBeforeRender = (r, sc, cam) => o.position.copy(base).add(cam.position); }; // the sky goes where the camera goes (the drone starts 1.5 km out)
+  follow(sky);
   const SKY_COLS = { // [zenith, horizon away from the sun, horizon under the sun]
     day: [0x4f86c6, 0xcfe0ee, 0xe4eef5], sunset: [0x26345f, 0xc98f9a, 0xffa25a], night: [0x02040b, 0x141c30, 0x1c2238] };
   const SUN_DIR = new V3(-1, 0.045, 0.3).normalize();
   const sunSp = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: 0xffc27a, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false }));
-  sunSp.position.copy(SUN_DIR).multiplyScalar(1380); sunSp.scale.setScalar(240); sunSp.renderOrder = -9; sunSp.visible = false; add(sunSp);
+  sunSp.position.copy(SUN_DIR).multiplyScalar(1380); sunSp.scale.setScalar(240); sunSp.renderOrder = -9; sunSp.visible = false; add(sunSp); follow(sunSp); follow(stars);
   const paintSky = (mode) => {
     const [z, h, hs] = SKY_COLS[mode].map((x) => new THREE.Color(x)), P = skyGeo.attributes.position, c = new THREE.Color(), v = new V3();
     for (let i = 0; i < P.count; i++) {
@@ -17978,11 +18051,11 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
   SAR = { G, dome, stack, tower, isNight: false, mode: '',
     roofOpen(open) { dome.visible = !open; stack.visible = open; },
     time(mode) { if (mode === this.mode) return; this.mode = mode; paintSky(mode); const on = mode === 'night', dusk = mode === 'sunset'; this.isNight = on;
-      for (const [mt, c] of outMats) mt.color.copy(c).multiplyScalar(on ? 0.22 : dusk ? 0.8 : 1); cityMat.emissiveIntensity = on ? 1.15 : dusk ? 0.3 : 0; podRing.visible = stars.visible = on;
+      for (const [mt, c] of outMats) mt.color.copy(c).multiplyScalar(on ? 0.22 : dusk ? 0.8 : 1); for (const m of cityMats) m.emissiveIntensity = on ? 1.15 : dusk ? 0.3 : 0; podRing.visible = stars.visible = avLights.visible = on || dusk;
       glass.emissive = new THREE.Color(on ? 0xffc98a : 0x000000); glass.emissiveIntensity = on ? 0.9 : 0;
       if (!on) { conc.emissive.setHex(0x000000); podMat.emissive.setHex(0x000000); } },
     tick(t) {
-      const dt = clamp(t - lastT, 0, 0.1); lastT = t;
+      const dt = clamp(t - lastT, 0, 0.1); lastT = t; avMat.opacity = t % 1.6 < 0.8 ? 1 : 0.12; // the aviation lights blink
       // the painted crowd: cheering (eased), and the wave — after a long rally, in a set break, now and then after a point
       BOWL.t.value = t; BOWL.cheer.value += (clamp((cheer - 0.35) / 0.6, 0, 1) - BOWL.cheer.value) * (1 - Math.exp(-4 * dt));
       if (state === 'rally' && highlight.crossings >= 7 && BOWL.waveRally !== serveSeq && t - BOWL.waveT0 > 20) { BOWL.waveRally = serveSeq; BOWL.waveT0 = t; }
@@ -19747,6 +19820,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [53, '2026-12-08', 'The Sar Centre intro now comes in over the lake and swings wide round the CN Tower with the stadium in view, the PA welcomes you to the Sar Centre, and Toronto has far more detail: glass, concrete and condo towers in their real colours, rooftops, landmark towers downtown, streets, trees and blinking lights on the tall ones at night.'],
   [52, '2026-12-08', 'The Sar Centre crowd has its own chants: before a home serve the organ calls and the stands answer “Let’s go, KA-BOOM!”, and a run of home points gets an “Olé, olé”.'],
   [51, '2026-12-08', 'A sky over the Sar Centre, and a new time to play there: Sunset, with the sun going down over the city (Match → Time).'],
   [50, '2026-12-08', 'The Sar Centre crowd comes alive: the stands jump when they cheer, a wave goes round the stadium after a long rally, cameras flash in the seats, the PA echoes round the bowl and the organ plays after a big home point. (The ad boards there no longer read backwards.)'],
