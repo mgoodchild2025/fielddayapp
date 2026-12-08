@@ -7287,7 +7287,7 @@ function planTwo(team, a) {
   if (BEACH || TUT.on) return;
   const s = team.side, P = a.P, rs = team.players.find((p) => laneOf(p) === 'FR' && roleOf(p) === 'OPP' && p !== a.player);
   if (!rs || isHuman(rs) || rs.jumpT0 >= 0 || rs.dive || rs.decoy || Math.abs(P.z) > 2.3 || Math.abs(P.x - SET_SPOT[0] * s) > 1.8) return;
-  if (team === home && ratingsOn() && youTouch(a.player) && !setOk('Two')) return; // RATINGS
+  if (team.idx === 0 && ratingsOn() && youTouch(a.player) && !setOk('Two')) return; // RATINGS (team.idx: `home` is this function's own home base further down)
   // from the net (serve receive, a block) they get to home base first — the transition — and shuffle from there
   const home = new V3(RS_HOME[0] * s, 0, RS_HOME[1] * s), off = hdist(rs.pos, home), via = off > 1.0 ? home : null;
   if (a.tc - now < (via ? off / 4.5 + 0.2 : 0) + 0.45 || Math.random() > TWO.share) return;
@@ -7480,12 +7480,15 @@ const fatOver = (pl) => Math.max(0, (pl.load || 0) - FATIGUE.free);
 // it; off court, STAM.bench a second). Below STAM.from a player is tired (`tired()` 0..1): a lower top speed and first step, a lower jump (so a worse
 // block), a softer swing and a less clean touch. Between points a tired player walks back slowly and puts their
 // hands on their knees, blowing (pose); the coach calls a timeout after a long rally that left their side spent.
+// A long rally (from the STAM.long-th crossing over the net) burns it fast: everything costs longK() times more
+// (rising to +longMult over longRamp crossings) and everyone on court loses longDrain a second on top.
 // Not in lessons. Online the host works it out and sends it (snapshot row r[18]).
-const STAM = { run: 0.0014, runFrom: 2.2, jump: { spike: 0.05, block: 0.03, jumpSet: 0.025 }, dive: 0.06, rest: 0.03, bench: 0.06, breakRest: 0.08, timeout: 0.6,
-  from: 0.72, speed: 0.86, accel: 0.78, jumpK: 0.88, q: 0.16, slow: 0.06, walk: 2.6, coachRally: 7, coachTired: 0.42, coach: 0.55 };
+const STAM = { run: 0.0014, runFrom: 2.2, jump: { spike: 0.05, block: 0.03, jumpSet: 0.025 }, dive: 0.06, rest: 0.04, bench: 0.06, breakRest: 0.08, timeout: 0.6,
+  long: 6, longMult: 0.5, longRamp: 4, longDrain: 0.02, from: 0.72, speed: 0.86, accel: 0.78, jumpK: 0.88, q: 0.16, slow: 0.06, walk: 2.6, coachRally: 7, coachTired: 0.42, coach: 0.55 };
 const stamOf = (pl) => pl.stam ?? 1;
 const tired = (pl) => clamp((STAM.from - stamOf(pl)) / STAM.from, 0, 1);
-const stamUse = (pl, x) => { if (!TUT.on && pl.team && pl.team.idx >= 0) pl.stam = Math.max(0, stamOf(pl) - x * (rated(pl, 'sta') ? 1 - RATE_FX.sta * (lvl('sta') - 1) : 1)); };
+const longK = () => (state === 'rally' && highlight.crossings >= STAM.long ? 1 + STAM.longMult * Math.min(1, (highlight.crossings - STAM.long + 1) / STAM.longRamp) : 1); // a long rally: everything costs more (up to +longMult)
+const stamUse = (pl, x) => { if (!TUT.on && pl.team && pl.team.idx >= 0) pl.stam = Math.max(0, stamOf(pl) - x * longK() * (rated(pl, 'sta') ? 1 - RATE_FX.sta * (lvl('sta') - 1) : 1)); };
 // ---- RATINGS: your player gets better the more you play. Six ratings, level 1–10 from experience (XP, localStorage
 // `rallypoint-xp`, and in the account inside `practice` as "xp:<key>", where the higher number wins like a drill best):
 // Attack, Serve, Set, Pass & dig, Block, Stamina. XP comes from your own touches (xpTouch, from resolveContact: a good
@@ -9484,7 +9487,10 @@ function updatePlayers(dt) {
   for (const team of teams) for (const pl of team.players) {
     const desired = new V3();
     const human = isHuman(pl);
-    if (state === 'rally') { const v = Math.hypot(pl.vel.x, pl.vel.z); if (v > STAM.runFrom && pl.jumpT0 < 0) stamUse(pl, STAM.run * v * dt * (v / SPEED)); }
+    if (state === 'rally') {
+      const v = Math.hypot(pl.vel.x, pl.vel.z); if (v > STAM.runFrom && pl.jumpT0 < 0) stamUse(pl, STAM.run * v * dt * (v / SPEED));
+      if (highlight.crossings >= STAM.long) stamUse(pl, STAM.longDrain * dt / longK()); // from the 6th crossing everyone on court is fading
+    }
     else if (pl.stam != null && pl.stam < 1) pl.stam = Math.min(1, pl.stam + (state === 'break' ? STAM.breakRest : STAM.rest) * dt);
     const engaged = human && ((team.active && team.active.player === pl && !team.active.done) || (team.blockPlan && team.blockPlan.blocker === pl));
     // whose stick moves this player: yours, or (on the host) your friend's; each from behind their own end (team.side)
