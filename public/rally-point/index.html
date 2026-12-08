@@ -835,6 +835,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
       <li><b>"Tropical Cocktail"</b> by The_Mountain (<a href="https://pixabay.com/music/pop-tropical-cocktail-159121/" target="_blank" rel="noopener">Pixabay</a>).</li>
       <li>Ball bounce by Rinus_Marais, sand impact by Elements-Library, referee whistle by SpliceSound, crowd by stefgaz and Bahamas surf by TRP, all on <a href="https://freesound.org" target="_blank" rel="noopener">freesound.org</a> (CC0), cut and looped for the game.</li>
       <li>Shoe squeaks: "basketball shoes" by conradts and "sneaker squeak rubber" by shakaharu (<a href="https://freesound.org" target="_blank" rel="noopener">freesound.org</a>), CC0.</li>
+      <li>Grunts: "Male Fight Grunts" by ale-batec and "GruntF" by egomassive (<a href="https://freesound.org" target="_blank" rel="noopener">freesound.org</a>), CC0, cut into single grunts.</li>
       <li>Everything else you hear is synthesised in the game.</li>
     </ul>
       </div>
@@ -12875,7 +12876,8 @@ function audioSetup(ctx) {
 const SND = {};
 const SND_FILES = { hit: 'hit.wav', floor1: 'floor1.wav', floor2: 'floor2.wav', floor3: 'floor3.wav', sand: 'sand.wav', whistle: 'whistle.wav',
   cheer1: 'cheer1.mp4', cheer2: 'cheer2.mp4', cheer3: 'cheer3.mp4', cheer4: 'cheer4.mp4', waves: 'waves.mp4', murmur: 'crowd-murmur.mp4', excite: 'crowd-excite.mp4',
-  squeak1: 'squeak1.wav', squeak2: 'squeak2.wav', squeak3: 'squeak3.wav', squeak4: 'squeak4.wav', squeak5: 'squeak5.wav' };
+  squeak1: 'squeak1.wav', squeak2: 'squeak2.wav', squeak3: 'squeak3.wav', squeak4: 'squeak4.wav', squeak5: 'squeak5.wav',
+  ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((i) => [`gruntM${i}`, `grunt-m${i}.wav`])), gruntF1: 'grunt-f1.wav' };
 function loadSounds() {
   for (const [k, f] of Object.entries(SND_FILES)) {
     fetch('sounds/' + f).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(f))))
@@ -13054,10 +13056,17 @@ function sfxSqueak(pos, v = 1) {
 // GRUNT: the effort sound on a big swing (spike power k ≥ spike, odds of the time) and on a jump serve (serve of the time).
 // Each player has their own pitch (from team + place), a little jitter so it isn't a buzz, a chest thump under it and
 // breath on top; a harder hit is louder and a touch higher.
-const GRUNT = { spike: 0.82, odds: 0.75, serve: 0.85 };
+const GRUNT = { spike: 0.82, odds: 0.75, serve: 0.85, gain: 0.42 }; // gain: the recordings (grunt-m1..8 / grunt-f1, levelled to the same loudness)
 function sfxGrunt(pl, pos, k = 1) {
   if (!audible() || !pl) return;
   const t = actx.currentTime + 0.01, F = sexOf(pl.team, pl.idx) === 'F', o = outAt(pos || pl.pos, 0.3);
+  { // the recordings (CC0: ale-batec's male fight grunts, egomassive's GruntF): each player has their own voice — their own
+    // take (men; another one now and then) at their own pitch — and a big swing comes out a little higher and louder
+    const v = pl.idx * 37 + pl.team.idx * 11, mine = F ? 'gruntF1' : `gruntM${1 + ((pl.idx * 5 + pl.team.idx * 3) % 8)}`;
+    const name = !F && Math.random() < 0.35 ? `gruntM${1 + Math.floor(Math.random() * 8)}` : mine;
+    const rate = (F ? 0.9 + (v % 23) / 100 : 0.94 + (v % 13) / 100) * (1 + 0.04 * clamp(k - 0.9, 0, 0.25) * 4) * (1 + (Math.random() - 0.5) * 0.05);
+    if (playSnd(name, o, t, { rate, gain: GRUNT.gain * clamp(k, 0.75, 1.1) })) return;
+  }
   const f0 = (F ? 250 : 125) * (0.9 + ((pl.idx * 37 + pl.team.idx * 11) % 20) / 100) * (1 + 0.06 * clamp(k - 0.9, 0, 0.2) * 5), dur = 0.16 + Math.random() * 0.07;
   const osc = actx.createOscillator(); osc.type = 'sawtooth';
   osc.frequency.setValueAtTime(f0 * 1.1, t); osc.frequency.exponentialRampToValueAtTime(f0 * 0.7, t + dur);
@@ -17892,6 +17901,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [23, '2026-12-07', 'Players now grunt with real recorded voices on big spikes and jump serves, each with their own voice.'],
   [22, '2026-12-07', 'A bounced spike now comes down almost straight: it skims the tape and dives under heavy topspin.'],
   [21, '2026-12-07', 'Your setter can now dump the ball or hit it on two from a tight pass: Shift or swipe left to dump, E or swipe up to hit. Practise both under Learn & practise → Sets.'],
   [20, '2026-12-07', 'Online, the room now shows everyone who joined as a card with their player, and a versus card shows both sides before the first serve.'],
