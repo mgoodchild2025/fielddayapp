@@ -3267,6 +3267,11 @@ uniform vec4 uTatA;
 uniform vec4 uTatL;
 uniform vec4 uTatL2;
 float tatLod = 0.0;
+vec3 kitDx = vec3(0.0), kitDy = vec3(0.0);
+// a print laid flat on the body (number, name, maker's mark): uv = (sx·x / w + …, (y − …) / h + …), read with gradients worked out
+// at the top of KIT_GLSL. Read inside a branch only some pixels take, the GPU's own mip choice is undefined at the box's
+// edge and drew a faint dashed outline round every number.
+vec4 printTex(sampler2D t, vec2 uv, float sx, float w, float h) { return textureGrad(t, uv, vec2(sx * kitDx.x / w, kitDx.y / h), vec2(sx * kitDy.x / w, kitDy.y / h)); }
 float tatArc(float a) { return mod(a + 3.14159265, 6.2831853) - 3.14159265; }
 bool tatWrap(float d) { return abs(d - ${TAT_WRAP[0]}.0) < 0.5 || abs(d - ${TAT_WRAP[1]}.0) < 0.5 || abs(d - ${TAT_WRAP[2]}.0) < 0.5; }
 vec4 tatInk(float d, float u, float v, bool wrap) {
@@ -3278,6 +3283,7 @@ vec4 tatInk(float d, float u, float v, bool wrap) {
 `;
 const KIT_GLSL = `
   float y = vBind.y, ax = abs(vBind.x);
+  kitDx = dFdx(vBind); kitDy = dFdy(vBind);
   tatLod = max(0.0, log2(length(fwidth(vBind)) * 1300.0)); // the tattoo atlas's mip level (worked out here, where every pixel runs it)
   // what's worn: the team's standard kit for the court, or your own player's choices (uStyle/uStyle2, the Locker room).
   // uStyle: top, bottom, socks; uStyle2: (unused), knee pads, feet. 0 = team standard; -1 top or bottoms = taken off
@@ -3393,21 +3399,21 @@ const KIT_GLSL = `
     float cy = back ? uLm2.y + (bra ? 0.075 : fem ? 0.1 : 0.08) : neckY - (fem ? 0.12 : 0.13); // a sports bra: a smaller number, low, with the name above it
     vec2 uv = vec2((back ? -vBind.x : vBind.x) / w + 0.5, (y - cy) / h + 0.5);
     if (!(bra && !back) && uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) { // a sports bra has its number on the back only
-      vec4 nt = texture2D(uNum, uv);
+      vec4 nt = printTex(uNum, uv, back ? -1.0 : 1.0, w, h);
       kc = mix(kc, mix(uTrim, uNumFill, nt.g), nt.a);
     }
     if (back) { // the name, in an arc-free bar just above the number
       float nh = bra ? 0.042 : fem ? 0.05 : 0.06, nw = nh * 6.67, ny = cy + h * 0.5 + nh * 0.5 + 0.008; // (bigger: it was too small to read)
       vec2 nu = vec2(-vBind.x / nw + 0.5, (y - ny) / nh + 0.5);
-      if (nu.x > 0.0 && nu.x < 1.0 && nu.y > 0.0 && nu.y < 1.0) { vec4 nt = texture2D(uName, nu); kc = mix(kc, mix(uTrim, uNumFill, nt.g), nt.a); }
+      if (nu.x > 0.0 && nu.x < 1.0 && nu.y > 0.0 && nu.y < 1.0) { vec4 nt = printTex(uName, nu, -1.0, nw, nh); kc = mix(kc, mix(uTrim, uNumFill, nt.g), nt.a); }
     }
   }
   // the kit maker's mark: on the chest opposite the number's side, and low on one leg of the shorts
   if (vBind.z >= zMid) {
     vec2 mc = vec2((vBind.x + 0.085) / 0.055 + 0.5, (y - (neckY - (fem ? 0.078 : 0.07))) / 0.055 + 0.5);
-    if (jersey && mc.x > 0.0 && mc.x < 1.0 && mc.y > 0.0 && mc.y < 1.0) { vec4 mk = texture2D(uMark, mc); kc = mix(kc, mk.rgb, mk.a); }
+    if (jersey && mc.x > 0.0 && mc.x < 1.0 && mc.y > 0.0 && mc.y < 1.0) { vec4 mk = printTex(uMark, mc, 1.0, 0.055, 0.055); kc = mix(kc, mk.rgb, mk.a); }
     vec2 ms = vec2((vBind.x - (fem ? 0.15 : 0.14)) / 0.048 + 0.5, (y - shortsBottom - (fem ? 0.037 : 0.055)) / 0.048 + 0.5);
-    if (!undies && y > shortsBottom && y < pelvisY && ms.x > 0.0 && ms.x < 1.0 && ms.y > 0.0 && ms.y < 1.0) { vec4 mk = texture2D(uMark, ms); kc = mix(kc, mk.rgb, 0.95 * mk.a); }
+    if (!undies && y > shortsBottom && y < pelvisY && ms.x > 0.0 && ms.x < 1.0 && ms.y > 0.0 && ms.y < 1.0) { vec4 mk = printTex(uMark, ms, 1.0, 0.048, 0.048); kc = mix(kc, mk.rgb, 0.95 * mk.a); }
   }
   // compression arm sleeve, wrist to above the elbow
   if (sideOn(uGear.x, vBind.x) && ax > shX + 0.12 && ax < wristX - 0.015) { kc = uSleeve; on = 1.0; }
@@ -17411,6 +17417,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [15, '2026-12-07', 'Fixed a faint dashed box that showed round jersey numbers up close.'],
   [14, '2026-12-07', 'Choose your walk-out song for the indoor intro: Anthem, Dark, Sunny or Chiptune (Locker room → Extras).'],
   [13, '2026-12-07', 'Pick your own celebration for the points you win (Lightning bolt, Double flex, Airplane, The Wall, Comeback) and earn a fire trail for your spikes (Locker room → Extras).'],
   [12, '2026-12-07', 'Ten new balls (Galaxy, Lava, Pixel, Rainbow and more), sweatbands, a captain’s armband, a gold chain, sport goggles and neon hair, plus your career numbers on the Trophies tab. Earn them by playing and at your club.'],
