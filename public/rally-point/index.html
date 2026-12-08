@@ -462,6 +462,7 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
   font-family: var(--display); font-weight: 700; font-size: 20px; letter-spacing: .08em; text-transform: uppercase;
 }
 .mixer { display: flex; flex-direction: column; gap: 12px; }
+.vox-st { margin: 14px 0 0; font-size: 13px; color: #c9cfdb; line-height: 1.4; } .vox-st button { padding: 4px 12px; margin-left: 6px; font-size: 13px; }
 .mrow { display: grid; grid-template-columns: 110px 1fr 44px; gap: 10px; align-items: center; }
 .mrow label { font-family: var(--display); font-weight: 700; font-size: 14px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .mrow output { text-align: right; font-variant-numeric: tabular-nums; color: var(--fg); font-weight: 600; }
@@ -990,6 +991,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
     <h2>Sound</h2>
     <div class="toggles"><button class="toggle" id="soundToggle" role="switch" data-key="sound"><i></i>Sound</button></div>
     <div class="mixer" id="mixerRows"></div>
+    <p class="vox-st" id="voxSt" role="status"><span></span> <button class="ghost" type="button" hidden>Try again</button></p>
     <div class="actions"><button class="play" id="soundDone" type="button">Done</button><button class="ghost" id="soundReset" type="button">Reset</button></div>
   </div>
 </div>
@@ -12505,10 +12507,11 @@ function openSound(from) {
     r.addEventListener('input', () => { settings.vol[k] = +r.value / 100; out.textContent = r.value + '%'; applyVolumes(); store.set('rallypoint-settings', settings); });
     row.append(lb, r, out); rows.append(row);
   }
-  rows.querySelector('input').focus();
+  rows.querySelector('input').focus(); voxStatus();
 }
 function closeSound() { $('#soundMenu').hidden = true; $(soundFrom || '#menu').hidden = false; ($(soundFrom === '#pauseMenu' ? '#soundBtn2' : '#soundBtn')).focus(); }
 $('#soundBtn').addEventListener('click', () => openSound('#menu'));
+$('#voxSt button').addEventListener('click', () => voxRetry(true));
 $('#soundBtn2').addEventListener('click', () => openSound('#pauseMenu'));
 $('#soundDone').addEventListener('click', closeSound);
 $('#soundReset').addEventListener('click', () => { for (const [k] of MIXER) settings.vol[k] = 1; store.set('rallypoint-settings', settings); applyVolumes(); openSound(soundFrom); });
@@ -14214,14 +14217,58 @@ const VOX_VER = '14';
 const VOX_GAP = { dj: 0.15 }; // the breath between a line's pieces ("Today, it's" · team · "against" · team)
 const DJ_PA_GAIN = 0.57; // the loudspeaker chain's level, matched to the dry DJ
 let VOX_SLAP = null, VOX_ECHO = null, VOX_ECHO_G = null, DJ_PA = null, voxBusy = 0, voxGen = 0, voxSrcs = [];
-function loadVoices() {
-  for (const v of ['pa', 'dj', 'pbp', 'col', 'crowd', 'fans', 'court']) {
-    if (VOX[v]) continue;
-    Promise.all([fetch(`sounds/voice-${v}.json?v=${VOX_VER}`).then((r) => (r.ok ? r.json() : Promise.reject(new Error(v)))),
-      fetch(`sounds/voice-${v}.mp4?v=${VOX_VER}`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(v))))
-        .then((b) => new Promise((res, rej) => actx.decodeAudioData(b, res, rej)))])
-      .then(([m, buf]) => { VOX_MAP[v] = m; VOX[v] = buf; voxPrefetch(); }).catch(() => { VOX_FAIL[v] = true; });
+// The voices load ONE AFTER ANOTHER and are decoded at 24 kHz, the sprites' own rate (an offline context at that rate
+// does the decoding; the live context would make 48 kHz copies: ~190 MB of samples, on a phone that already holds the
+// 3-D scene — an iPhone home-screen app lost the announcers, and there the device's voice can't stand in). A voice
+// that fails is tried again (next tap, at most 3 times, or from the Sound panel), and the Sound panel says how they
+// stand, with the error (`voxStatus`, `#voxSt`).
+const VOX_ORDER = ['pa', 'dj', 'pbp', 'col', 'crowd', 'fans', 'court'], VOX_ERR = {}, VOX_TRIES = {};
+let voxLoading = false, voxDecCtx = null, voxRetryAt = 0;
+function voxDecoder() {
+  if (voxDecCtx) return voxDecCtx;
+  try { const O = window.OfflineAudioContext || window.webkitOfflineAudioContext; voxDecCtx = O ? new O(1, 1, 24000) : actx; } catch { voxDecCtx = actx; }
+  return voxDecCtx;
+}
+// both forms: older Safari has only the callbacks, and some browsers reject the promise without calling back
+const decodeBuf = (ctx, b) => new Promise((res, rej) => { const p = ctx.decodeAudioData(b, res, rej); if (p && p.then) p.then(res, rej); });
+async function loadVoices() {
+  if (voxLoading || !actx) return;
+  voxLoading = true; voxStatus();
+  const order = BEACH ? ['dj', ...VOX_ORDER.filter((v) => v !== 'dj')] : VOX_ORDER; // the voice the intro needs first
+  for (const v of order) {
+    if (VOX[v] || (VOX_TRIES[v] || 0) >= 3) continue;
+    VOX_TRIES[v] = (VOX_TRIES[v] || 0) + 1;
+    try {
+      const [m, b] = await Promise.all([
+        fetch(`sounds/voice-${v}.json?v=${VOX_VER}`).then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)))),
+        fetch(`sounds/voice-${v}.mp4?v=${VOX_VER}`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error('HTTP ' + r.status))))]);
+      let buf;
+      const dec = voxDecoder();
+      try { buf = await decodeBuf(dec, dec === actx ? b : b.slice(0)); } catch (e) { if (dec === actx) throw e; buf = await decodeBuf(actx, b); } // the offline decoder refused: the live one
+      VOX_MAP[v] = m; VOX[v] = buf; delete VOX_FAIL[v]; delete VOX_ERR[v]; voxPrefetch();
+    } catch (e) { VOX_FAIL[v] = true; VOX_ERR[v] = (e && [e.name, e.message].filter(Boolean).join(': ')) || String(e || 'error'); }
+    voxStatus();
   }
+  voxLoading = false; voxStatus();
+}
+// a failed voice is tried again on a later tap (10 s apart); the Sound panel's Try again starts the count over
+function voxRetry(fresh) {
+  if (!actx || voxLoading || !VOX_ORDER.some((v) => !VOX[v] && (fresh || (VOX_TRIES[v] || 0) < 3))) return;
+  if (!fresh && performance.now() - voxRetryAt < 10000) return;
+  voxRetryAt = performance.now(); if (fresh) for (const v of VOX_ORDER) if (!VOX[v]) VOX_TRIES[v] = 0;
+  loadVoices();
+}
+addEventListener('pointerdown', () => { if (Object.keys(VOX_FAIL).length) voxRetry(false); }, true);
+const VOX_LABEL = { pa: 'arena announcer', dj: 'beach DJ', pbp: 'TV commentator', col: 'TV analyst', crowd: 'crowd chants', fans: 'fans', court: 'court calls' };
+function voxStatus() {
+  const el = document.getElementById('voxSt'); if (!el) return;
+  const txt = el.querySelector('span'), btn = el.querySelector('button'), bad = VOX_ORDER.filter((v) => VOX_FAIL[v] && !VOX[v]);
+  let t;
+  if (!actx) t = 'Announcer voices load when the sound starts.';
+  else if (bad.length) t = `Couldn't load the ${bad.map((v) => VOX_LABEL[v]).join(', ')} (${VOX_ERR[bad[0]] || 'error'}).` + (voxLoading ? ' Trying again…' : '');
+  else if (voxLoading || VOX_ORDER.some((v) => !VOX[v])) t = 'Announcer voices loading…';
+  else t = 'Announcer voices ready.';
+  txt.textContent = t; btn.hidden = !bad.length || voxLoading;
 }
 const vkey = (s) => String(s).toUpperCase().replace(/Ü/g, 'U').replace(/[^A-Z0-9]/g, '');
 const voxHas = (v, k) => !!VOX_MAP[v]?.[k];
@@ -20309,6 +20356,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [61, '2026-12-08', "The announcers load more reliably on iPhones, including from the home-screen icon, and a voice that fails to load is tried again. Settings → Sound now says whether the announcer voices are ready, with a Try again button if they aren't."],
   [60, '2026-12-08', "At the Sar Centre the announcer now tells you the weather in Toronto and why the roof is open or closed: clear skies and a warm breeze, or a cold wind off the lake and rain in the forecast."],
   [59, '2026-12-08', "The Sar Centre's lakefront is busier: a stone promenade with lamps, trees and benches, a marina full of sailboats and motorboats behind a breakwater with a lighthouse, wooden piers with a tall ship and a tour boat, and the ferry terminal, all lit up at night. The side screens on the scoreboard now show SAR CENTRE in full."],
   [58, '2026-12-08', "The Sar Centre concourse is busier: people with arms, legs and hair queue at every food stand, chat round tables with drinks and walk the concourse both ways, under hanging signs, TVs showing the game, banners and downlights. The court no longer flickers as the drone comes in over the field, and with the roof closed the announcer's intro now finishes just as the drone settles behind the server."],
