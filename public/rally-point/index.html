@@ -441,6 +441,7 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
 .vart { flex: none; width: 64px; height: 48px; border-radius: 8px; display: block; background-size: cover; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
 .vart.arena { background: radial-gradient(ellipse 60% 30% at 50% 78%, #e8742c 0 60%, transparent 62%), linear-gradient(#0d1430 0 40%, #1a2550 40% 62%, #0b1024 62%); }
 .vart.sar { background: radial-gradient(ellipse 46% 40% at 42% 92%, #f4f2ec 0 70%, #c9c4b8 71% 99%, transparent 100%), linear-gradient(90deg, transparent 0 76%, #e7dfc8 76% 80%, transparent 80%), linear-gradient(#7fb2e5, #cfe3f2 70%, #8f969c 70%); }
+.vart.orb { background: radial-gradient(circle at 50% 108%, #ffd27a 0 6%, #ff5ab4 22%, #7a2bd8 44%, #1c0f3a 62%, transparent 63%), linear-gradient(#07050f 0 70%, #1a1226 70%); }
 .vart.beach { background: radial-gradient(circle at 78% 24%, #ffe48a 0 9%, transparent 10%), linear-gradient(#8fd0f2 0 44%, #2f8fb8 44% 58%, #e9d29a 58%); }
 .vgroup { display: flex; flex-direction: column; gap: 8px; }
 .vgroup > .lbl { font-family: var(--display); font-weight: 700; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
@@ -1153,6 +1154,7 @@ let BEACH = false; // settings.court === 'beach', applied between rallies by app
 // Arena (the bowl, video cube, rafters, tunnel: tagged userData.bldg as they're built, ARENA_BLDG); 'sar' = the Sar Centre,
 // a domed baseball stadium with a roof that opens (SAR, built the first time it's picked). settings.venue / settings.roof,
 // per device and cosmetic (not sent online). VENUE is what's showing ('arena' on the sand too).
+let ORB = null; // The Orb, Las Vegas (buildOrb)
 const BOWL = { cheer: { value: 0 }, t: { value: 0 }, wave: { value: -99 }, waveT0: -99, waveRally: null, waveSet: -1, waveA0: 0, burst: 0 }; // the Sar Centre's painted crowd (bowlFans)
 let SAR_SCR = null, VENUE = 'arena', ARENA_BLDG = [], SAR = null, SARIN = false, SAR_OUT = false; // SARIN: the Sar Centre's intro is on; SAR_OUT: its drone is outside
 const tagBldg = (from) => { for (let i = from; i < scene.children.length; i++) if (!scene.children[i].isLight) scene.children[i].userData.bldg = true; };
@@ -11442,7 +11444,7 @@ function syncControls() {
   $('#beachNote').hidden = settings.court !== 'beach' || !!store.get('rallypoint-beach-seen', false); // until your first match on the sand
   renderVenueCard();
   const sum = $('#playSum'); // what Play match will start: court · opponent · length
-  if (sum) sum.textContent = [settings.court === 'beach' ? (({ sunset: 'Beach 2 v 2 at sunset', night: 'Beach 2 v 2 at night' }[settings.tod] || 'Beach 2 v 2') + (settings.weather === 'showers' ? ', showers' : '')) : settings.venue === 'sar' ? `Sar Centre 6 v 6, roof ${settings.roof === 'open' ? 'open' : 'closed'}${settings.sarTod === 'night' ? ', at night' : settings.sarTod === 'sunset' ? ', at sunset' : ''}` : 'Indoor 6 v 6', { easy: 'Easy', normal: 'Normal', hard: 'Hard' }[settings.diff] || '', { quick: 'Quick', standard: 'Standard', full: 'Full' }[settings.match] || ''].filter(Boolean).join(' · ');
+  if (sum) sum.textContent = [settings.court === 'beach' ? (({ sunset: 'Beach 2 v 2 at sunset', night: 'Beach 2 v 2 at night' }[settings.tod] || 'Beach 2 v 2') + (settings.weather === 'showers' ? ', showers' : '')) : settings.venue === 'sar' ? `Sar Centre 6 v 6, roof ${settings.roof === 'open' ? 'open' : 'closed'}${settings.sarTod === 'night' ? ', at night' : settings.sarTod === 'sunset' ? ', at sunset' : ''}` : settings.venue === 'orb' ? 'The Orb 6 v 6, Las Vegas' : 'Indoor 6 v 6', { easy: 'Easy', normal: 'Normal', hard: 'Hard' }[settings.diff] || '', { quick: 'Quick', standard: 'Standard', full: 'Full' }[settings.match] || ''].filter(Boolean).join(' · ');
 }
 // ---- venues (VENUES): ONE list drives the Match menu's Venue card and the Venue screen (#venueMenu). A venue sets the
 // court (indoor 6 v 6 / beach 2 v 2) and, indoors, `settings.venue`; its own conditions (`conds`: the ids of the
@@ -11450,6 +11452,7 @@ function syncControls() {
 var VENUES = [
   { id: 'arena', court: 'indoor', venue: 'arena', group: 'Indoor · 6 v 6', name: 'KABOOM Arena', sub: 'The home of volleyball', conds: [] },
   { id: 'sar', court: 'indoor', venue: 'sar', group: 'Indoor · 6 v 6', name: 'Sar Centre', sub: "Toronto's domed stadium", conds: ['roofOpt', 'sarTodOpt'] },
+  { id: 'orb', court: 'indoor', venue: 'orb', group: 'Indoor · 6 v 6', name: 'The Orb', sub: 'Las Vegas, under an LED dome', conds: [] },
   { id: 'beach', court: 'beach', group: 'Beach · 2 v 2 on sand', name: 'KABOOM Beach', sub: 'Sand, sea and the pier', conds: ['todOpt', 'weatherOpt'] },
 ];
 function venueNow() { return VENUES.find((v) => (settings.court === 'beach' ? v.court === 'beach' : v.court === 'indoor' && v.venue === settings.venue)) || VENUES[0]; }
@@ -11474,15 +11477,15 @@ function renderVenueCard() {
 let venuePending = null, venueGen = 0;
 function venueWork() {
   if (BEACH !== (settings.court === 'beach')) { applyCourt(); if (demo && state !== 'replay') { placeTeams(true); startServe(); } }
-  const want = settings.court === 'beach' ? 'arena' : settings.venue === 'sar' ? 'sar' : 'arena';
-  if (VENUE !== want || (want === 'sar' && !SAR)) { applyVenue(); applyLight(); }
+  const want = venueOf();
+  if (VENUE !== want || (want === 'sar' && !SAR) || (want === 'orb' && !ORB)) { applyVenue(); applyLight(); }
 }
 function venueFlush() { if (venuePending) { const f = venuePending; venuePending = null; f(); } }
 function pickVenue(v) {
   settings.court = v.court; if (v.venue) settings.venue = v.venue;
   store.set('rallypoint-settings', settings); syncControls();
   const gen = ++venueGen, tile = document.querySelector(`.vtile[data-venue="${v.id}"]`);
-  const heavy = (v.venue === 'sar' && !SAR) || BEACH !== (settings.court === 'beach');
+  const heavy = (v.venue === 'sar' && !SAR) || (v.venue === 'orb' && !ORB) || BEACH !== (settings.court === 'beach');
   if (heavy && tile) { tile.classList.add('busy'); tile.setAttribute('aria-busy', 'true'); }
   const done = () => { if (gen !== venueGen) return; document.querySelectorAll('.vtile.busy').forEach((t) => { t.classList.remove('busy'); t.removeAttribute('aria-busy'); }); };
   venuePending = () => {
@@ -14008,6 +14011,7 @@ function sarCall() {
 }
 function crowdPoint(winner, reason) {
   try { alPoint(winner, reason); } catch {}
+  try { if (ORB && VENUE === 'orb' && !BEACH && !TUT.on) ORB.point(winner, reason); } catch {}
   const dump = set2Last && set2Last.kind === 'dump' && set2Last.team === winner && now - set2Last.at < 8; // SET2: the dump won it (clean, or the other side's scramble after it); cleared when the dumping side touches the ball again
   const big = ['ace', 'stuff', 'kill'].includes(reason) || highlight.crossings >= 5 || dump;
   if (dump && audible()) { if (!(BEACH && fanSay('ooh', 1))) crowdVoice('oohaah', 1, 0.05); if (BEACH) fanSay(winner === 0 ? 'nice' : 'ball', 0.9, null, 0.9); }
@@ -15990,6 +15994,7 @@ function crewTick(dt) {
 }
 function arenaLife(dt) {
   if (SAR && VENUE === 'sar' && !BEACH) SAR.tick(now);
+  if (ORB) ORB.tick(dt); // (it only lights and draws while it's showing)
   try { crewTick(dt); } catch (e) { if (!crewTick.warned) { crewTick.warned = true; console.warn(e); } }
   if (BEACH) { if (TEE.on) TEE.on = false; if (CUBECAM.on) cubeCamStop(); if (PYRO.fire) pyroStep(dt); if (AL.mesh) arenaLights(dt, false, 0); return; }
   teeStep(dt); cubeCamStep(); pyroStep(dt); photogTick(dt);
@@ -18790,10 +18795,175 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
       if (!this.isNight) return; // the tower's colour wash drifts round the wheel (about a minute a turn)
       _hue.setHSL((t / 60) % 1, 0.75, 0.5); conc.emissive.setRGB(0.07, 0.075, 0.11); lobeM.emissive.setRGB(0.06, 0.065, 0.1); stripM.emissive.setHSL((0.6 + t / 90) % 1, 1, 0.5); /* the strips: blue, drifting round the wheel */ podMat.emissive.setRGB(0.24, 0.24, 0.27); ringMat.color.setRGB(1, 0.86, 0.55); } };
 }
-// what's showing indoors: the arena's building or the Sar Centre (settings.venue), and the Sar Centre's roof
+// ---- The Orb (Las Vegas, pass 1): a bowl of seats round the shared court and stands under a dome that is one LED
+// screen (ORB, built the first time it's picked). The dome is ONE ShaderMaterial on the inside of a sphere (r 80,
+// centre 10 m up): five scenes it crossfades between (desert dusk, cosmos, the teams' colours, under the sea, neon
+// synthwave), drawn through an LED pixel grid, with the match played over them — a wave of the scorer's colour from
+// their end after every point, lightning on an ace or a stuff, a pulse and SET POINT / MATCH POINT round the dome,
+// fireworks when a set or the match is won, TIMEOUT in a timeout. A hemisphere light takes the dome's colour onto
+// the court (ORB.light, in the scene from the build at intensity 0 when it's not showing).
+function buildOrb() {
+  const G = new THREE.Group(); G.visible = false; scene.add(G);
+  const add = (m) => { G.add(m); return m; }, std = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.85, metalness: 0.05 }, o));
+  const R = 80, CY = 10, B0 = 37, BY0 = 5, B1 = 55, BY1 = 15; // the dome; the bowl from (B0, BY0) up and back to (B1, BY1)
+  const ring = (r, y0, y1, mat, segs = 140) => { const m = add(new THREE.Mesh(new THREE.CylinderGeometry(r, r, y1 - y0, segs, 1, true), mat)); m.position.y = (y0 + y1) / 2; return m; };
+  // the floor round the court: dark polished, an LED line round its edge
+  const floor = add(new THREE.Mesh(new THREE.CircleGeometry(R, 96), std({ color: 0x0b0a10, roughness: 0.35, metalness: 0.2 }))); floor.rotation.x = -Math.PI / 2; floor.position.y = -0.03;
+  const edge = add(new THREE.Mesh(new THREE.RingGeometry(B0 - 1.2, B0 - 0.9, 140), new THREE.MeshBasicMaterial({ color: 0xff3cc8, toneMapped: false }))); edge.rotation.x = -Math.PI / 2; edge.position.y = -0.01;
+  // the painted crowd (BOWL's uniforms, as at the Sar Centre: they bob when the place cheers and rise for the wave)
+  const fans = (mat, rep) => { mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uCheer = BOWL.cheer; sh.uniforms.uT = BOWL.t; sh.uniforms.uWave = BOWL.wave; sh.uniforms.uRep = { value: rep };
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>
+uniform float uCheer, uT, uWave, uRep;
+float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }`).replace('#include <map_fragment>', `{
+  vec2 cell = floor(vMapUv * vec2(64.0, 16.0)); float h = bfHash(cell);
+  float up = uCheer * step(0.25, h) * max(0.0, sin(uT * (7.0 + 4.0 * h) + h * 6.283));
+  float ang = vMapUv.x / uRep * 6.28318, d = abs(mod(ang - uWave + 3.14159, 6.28318) - 3.14159);
+  up = max(up, smoothstep(0.32, 0.0, d) * step(-9.0, uWave));
+  vec4 sampledDiffuseColor = texture2D(map, vMapUv + vec2(0.0, up * 0.022));
+  diffuseColor *= sampledDiffuseColor; diffuseColor.rgb *= 1.0 + 0.45 * up;
+}`); }; };
+  const seatTex = canvasTex(512, 256, (g, w, h) => {
+    g.fillStyle = '#120c1c'; g.fillRect(0, 0, w, h); const rows = 16, cols = 64, cw = w / cols, rh = h / rows;
+    for (let r = 0; r < rows; r++) { g.fillStyle = '#08060d'; g.fillRect(0, r * rh + rh * 0.72, w, rh * 0.28);
+      for (let c = 0; c < cols; c++) {
+        if (Math.random() < 0.8) { g.fillStyle = ['#e9edf5', '#ff3cc8', '#1b1b22', '#ffa800', '#3ad0ff', '#c43d58', '#f2f2f2', '#6a2bd8'][(Math.random() * 8) | 0];
+          g.fillRect(c * cw + cw * 0.15, r * rh + rh * 0.25, cw * 0.7, rh * 0.5);
+          g.fillStyle = ['#f1c9a5', '#d8a47f', '#8a5a3b', '#5e3b25'][(Math.random() * 4) | 0]; g.fillRect(c * cw + cw * 0.3, r * rh + rh * 0.05, cw * 0.4, rh * 0.25);
+        } else { g.fillStyle = '#3a1f5c'; g.fillRect(c * cw + cw * 0.12, r * rh + rh * 0.3, cw * 0.76, rh * 0.42); } } } });
+  { const len = Math.hypot(B1 - B0, BY1 - BY0), t = seatTex.clone(); t.needsUpdate = true; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(Math.round((Math.PI * (B0 + B1)) / 14), Math.round(len / 13));
+    const m = std({ map: t, side: THREE.DoubleSide, roughness: 0.9 }); fans(m, t.repeat.x);
+    add(new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(B0, BY0), new THREE.Vector2(B1, BY1)], 160), m)); }
+  const ledTex = canvasTex(512, 32, (g, w, h) => { const P = [['#2a0838', '#ff3cc8', 'THE ORB'], ['#141518', '#ffa800', 'KABOOM'], ['#06203a', '#3ad0ff', 'LAS VEGAS'], ['#2a0838', '#ffffff', 'ORVEX']];
+    for (let k = 0; k < 4; k++) { const [a, b, t] = P[k]; g.fillStyle = a; g.fillRect(k * 128, 0, 128, h); g.fillStyle = b; g.font = 'bold 19px sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillText(t, k * 128 + 64, h / 2 + 1); g.fillRect(k * 128, h - 3, 128, 3); } }, [1, 1]);
+  ledTex.wrapS = THREE.RepeatWrapping; ledTex.repeat.x = -34; // (seen from inside: the ring's back face)
+  ring(B0, 0, BY0, std({ color: 0x000000, emissive: 0xffffff, emissiveMap: ledTex, emissiveIntensity: 1.1, side: THREE.DoubleSide })); // the bowl's front wall: an LED ribbon
+  const boxTex = canvasTex(512, 64, (g, w, h) => { g.fillStyle = '#0a0810'; g.fillRect(0, 0, w, h); for (let x = 0; x < w; x += 16) { g.fillStyle = Math.random() < 0.6 ? '#d8b9ff' : '#1a1428'; g.fillRect(x + 2, 14, 12, 34); } }, [44, 1]);
+  ring(B1, BY1, BY1 + 3, std({ map: boxTex, emissive: 0xffffff, emissiveMap: boxTex, emissiveIntensity: 0.4, side: THREE.DoubleSide })); // the suites at the top
+  const lip = add(new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(B1, BY1 + 3), new THREE.Vector2(B1 + 6, BY1 + 3.4)], 140), std({ color: 0x0c0b10, side: THREE.DoubleSide }))); // a ledge, then the screen
+  // the dome
+  const msgCv = document.createElement('canvas'); msgCv.width = 1024; msgCv.height = 256; const msgTex = new THREE.CanvasTexture(msgCv);
+  const U = { uT: { value: 0 }, uScene: { value: 0 }, uScene2: { value: 1 }, uMix: { value: 0 }, uWaveT: { value: -9 }, uWaveDir: { value: new THREE.Vector3(0, 0.2, 1).normalize() }, uWaveCol: { value: new THREE.Color() },
+    uBoltT: { value: -9 }, uFwT: { value: -99 }, uMsg: { value: msgTex }, uMsgA: { value: 0 }, uPulse: { value: 0 }, uPulseHz: { value: 1 }, uPulseCol: { value: new THREE.Color() },
+    uCol1: { value: new THREE.Color(0xffa800) }, uCol2: { value: new THREE.Color(0x3ad0ff) }, uBright: { value: 1 } };
+  const domeM = new THREE.ShaderMaterial({ uniforms: U, side: THREE.BackSide, depthWrite: false, fog: false,
+    vertexShader: `varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `uniform float uT, uScene, uScene2, uMix, uWaveT, uBoltT, uFwT, uMsgA, uPulse, uPulseHz, uBright; uniform vec3 uWaveDir, uWaveCol, uPulseCol, uCol1, uCol2; uniform sampler2D uMsg; varying vec3 vDir;
+#define PI 3.14159265
+float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
+float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * n2(p); p *= 2.03; a *= 0.5; } return s; }
+float wrapA(float a) { return mod(a + PI, 2.0 * PI) - PI; }
+vec3 scene(float k, float az, float el, vec2 sp) { // sp: the direction seen from overhead (no seam where az wraps)
+  float e = clamp(el / (PI / 2.0), 0.0, 1.0); vec2 p = vec2(az, el), ring = vec2(cos(az), sin(az));
+  if (k < 0.5) { // desert dusk: the sun on the horizon, the mountains, the first stars
+    vec3 c = mix(vec3(1.0, 0.45, 0.15), vec3(0.45, 0.12, 0.45), smoothstep(0.0, 0.35, e)); c = mix(c, vec3(0.04, 0.03, 0.12), smoothstep(0.3, 0.85, e));
+    float sd = length(vec2(wrapA(az) * cos(el), el - 0.12)); c += vec3(1.0, 0.75, 0.35) * smoothstep(0.09, 0.07, sd) + vec3(1.0, 0.5, 0.2) * 0.45 * exp(-sd * 5.0);
+    float m = 0.07 + 0.06 * fbm(ring * 1.6 + 4.0) + 0.025 * n2(ring * 9.0 + 11.0); if (el < m) c = mix(vec3(0.05, 0.02, 0.06), vec3(0.16, 0.06, 0.1), el / m);
+    vec2 sc = floor(p * 180.0); c += step(0.995, h21(sc)) * smoothstep(0.45, 0.9, e) * (0.6 + 0.4 * sin(uT * 3.0 + h21(sc) * 40.0));
+    return c;
+  } else if (k < 1.5) { // the cosmos: nebulae, stars, a ringed planet
+    vec2 q = sp * 1.6 + vec2(uT * 0.012, 0.0); float f = fbm(q * 2.0 + fbm(q * 3.0 + uT * 0.02));
+    vec3 c = vec3(0.01, 0.01, 0.04) + vec3(0.5, 0.1, 0.65) * pow(f, 3.0) * 2.2 + vec3(0.05, 0.5, 0.6) * pow(fbm(q * 4.0 + 3.0), 4.0) * 2.6;
+    vec2 sc = floor(p * 220.0); c += step(0.993, h21(sc)) * (0.5 + 0.5 * sin(uT * 4.0 + h21(sc) * 50.0));
+    vec2 pp = vec2(wrapA(az - 1.1) * cos(el), el - 0.7); float r = length(pp);
+    c = mix(c, vec3(0.95, 0.6, 0.35) * (0.55 + 0.6 * fbm(pp * 18.0 + vec2(0.0, uT * 0.02))) * clamp(1.3 - r * 5.0, 0.3, 1.0), smoothstep(0.16, 0.15, r));
+    float rg = abs(length(pp * vec2(1.0, 3.2)) - 0.27); c += vec3(0.85, 0.75, 0.55) * smoothstep(0.02, 0.0, rg) * step(0.15, r) * 0.8;
+    return c;
+  } else if (k < 2.5) { // the teams: bands of both colours turning round the dome, sparkling LEDs
+    float b = sin(az * 3.0 + uT * 0.6 + el * 4.0); vec3 c = mix(uCol1, uCol2, step(0.0, b)) * (0.3 + 0.7 * pow(n2(sp * 30.0 + uT * 0.6), 2.0));
+    return c * (0.55 + 0.45 * smoothstep(0.0, 0.4, abs(b)));
+  } else if (k < 3.5) { // under the sea: light from the surface, caustics, a whale going over
+    vec3 c = mix(vec3(0.0, 0.06, 0.16), vec3(0.05, 0.45, 0.6), smoothstep(0.1, 1.0, e));
+    float ca = n2(sp * 9.0 + vec2(uT * 0.3, -uT * 0.2)) * n2(sp * 12.0 + vec2(-uT * 0.25, uT * 0.15)); c += vec3(0.5, 0.9, 1.0) * pow(ca, 2.0) * 1.6 * e;
+    c += vec3(0.4, 0.7, 0.8) * pow(max(0.0, sin(az * 9.0 + uT * 0.1)), 12.0) * smoothstep(0.3, 1.0, e) * 0.35;
+    float wz = mod(uT * 0.05, 2.0 * PI) - PI; vec2 wp = vec2(wrapA(az - wz) * cos(el), el - 0.75); float wl = length(wp * vec2(0.8, 3.2));
+    c = mix(c, vec3(0.02, 0.05, 0.09), smoothstep(0.24, 0.22, wl) + smoothstep(0.05, 0.03, length(wp - vec2(-0.32, 0.03 * sin(uT * 2.0))) ) * 0.0);
+    return c;
+  } else { // neon: a striped sun over a grid
+    vec3 c = mix(vec3(0.95, 0.12, 0.55), vec3(0.07, 0.02, 0.2), smoothstep(0.0, 0.6, e));
+    float sd = length(vec2(wrapA(az) * cos(el), el - 0.22)), bandOK = step(0.45, fract((0.42 - el) * 40.0)) + step(0.3, el);
+    c = mix(c, mix(vec3(1.0, 0.2, 0.55), vec3(1.0, 0.85, 0.25), clamp((el - 0.04) / 0.38, 0.0, 1.0)), smoothstep(0.2, 0.19, sd) * min(1.0, bandOK));
+    if (el < 0.1) { float z = 1.0 / (el + 0.015); float gl = smoothstep(0.92, 1.0, abs(fract(az / (2.0 * PI) * 96.0) - 0.5) * 2.0) + smoothstep(0.9, 1.0, abs(fract(z * 0.08 + uT * 0.4) - 0.5) * 2.0);
+      c = mix(vec3(0.05, 0.0, 0.1), vec3(0.2, 0.9, 1.0), clamp(gl, 0.0, 1.0)); }
+    vec2 sc = floor(p * 200.0); c += step(0.996, h21(sc)) * smoothstep(0.5, 0.9, e);
+    return c;
+  }
+}
+void main() {
+  vec3 d = normalize(vDir); float az0 = atan(d.x, d.z), el0 = asin(clamp(d.y, -1.0, 1.0));
+  vec2 cs = vec2(2.0 * PI / 1400.0, (PI / 2.0) / 330.0), cell = (vec2(az0, max(el0, 0.0)) / cs), q = (floor(cell) + 0.5) * cs; // the LED pixels
+  float az = q.x, el = max(q.y - 0.14, 0.0) * (PI / 2.0) / (PI / 2.0 - 0.14); // (the scenes' horizon raised over the top of the seats)
+  vec3 dq = vec3(cos(el) * sin(az), sin(el), cos(el) * cos(az)); vec2 sp = dq.xz / (1.0 + dq.y);
+  vec3 c = scene(uScene, az, el, sp); if (uMix > 0.001) c = mix(c, scene(uScene2, az, el, sp), uMix);
+  if (uWaveT >= 0.0 && uWaveT < 4.0) { float a = acos(clamp(dot(dq, uWaveDir), -1.0, 1.0)), wp = uWaveT * 1.6; c += uWaveCol * smoothstep(0.45, 0.0, abs(a - wp)) * exp(-uWaveT * 0.7) * 2.2; }
+  if (uBoltT >= 0.0 && uBoltT < 1.2) { float fl = exp(-uBoltT * 5.0); c += vec3(0.75, 0.8, 1.0) * fl * 0.45;
+    for (int i = 0; i < 4; i++) { float fi = float(i), a0 = h21(vec2(fi, floor(uFwT * 0.0) + 7.0)) * 2.0 * PI - PI, off = (fbm(vec2(el * 9.0, fi * 5.3)) - 0.5) * 0.5;
+      float dd = abs(wrapA(az - a0 - off)) * cos(el); c += vec3(0.8, 0.85, 1.0) * smoothstep(0.014, 0.0, dd) * step(0.15, el) * exp(-uBoltT * 2.5) * 3.0; } }
+  if (uFwT > -1.0 && uFwT < 9.0) for (int i = 0; i < 10; i++) {
+    float fi = float(i), t = uFwT - fi * 0.55; if (t < 0.0 || t > 2.4) continue;
+    float a0 = h21(vec2(fi, 3.1)) * 2.0 * PI - PI, e0 = 0.45 + h21(vec2(fi, 8.7)) * 0.6; vec2 rel = vec2(wrapA(az - a0) * cos(el), el - e0); float r = length(rel), R = t * 0.22 * (1.0 - 0.25 * t / 2.4);
+    float ang = atan(rel.y, rel.x), spark = pow(max(0.0, cos(ang * 18.0 + fi)), 16.0) * smoothstep(0.035, 0.0, abs(r - R)) + smoothstep(0.02, 0.0, abs(r - R)) * 0.3;
+    vec3 col = 0.55 + 0.45 * cos(6.2832 * (h21(vec2(fi, 1.3)) + vec3(0.0, 0.33, 0.67))); c += col * (spark * 2.6 + exp(-r * 9.0) * 0.4 * exp(-t * 3.0)) * exp(-t * 1.1); }
+  if (uPulse > 0.001) c += uPulseCol * uPulse * (0.5 + 0.5 * sin(uT * uPulseHz * 6.2832)) * smoothstep(0.55, 0.0, el) * 0.7;
+  if (uMsgA > 0.001 && el > 0.36 && el < 0.72) { vec4 m = texture2D(uMsg, vec2(1.0 - fract((az + PI) / (2.0 * PI) * 4.0), (el - 0.36) / 0.36)); c = mix(c, m.rgb, m.a * uMsgA); }
+  vec2 f = fract(cell) - 0.5; float fw = clamp(fwidth(cell.x) * 1.5, 0.0, 1.0); c *= mix(1.0 - 0.5 * smoothstep(0.28, 0.5, max(abs(f.x), abs(f.y))), 0.8, fw);
+  if (el0 < 0.1) c *= 0.15 + 0.85 * smoothstep(0.0, 0.1, el0);
+  gl_FragColor = vec4(c * uBright, 1.0);
+}` });
+  const dome = add(new THREE.Mesh(new THREE.SphereGeometry(R, 128, 64, 0, Math.PI * 2, 0, Math.PI * 0.56), domeM)); dome.position.y = CY; dome.renderOrder = -5;
+  const light = new THREE.HemisphereLight(0xffffff, 0x221133, 0); scene.add(light);
+  // the scenes' rough colours (for the light on the court) and the rotation through them
+  const SCENE_COL = [0xd0603a, 0x5a2a8c, 0xffffff, 0x2a8aa8, 0xd03a8c], ROT = [0, 1, 3, 4];
+  let rotI = 0, nextSwap = 40, mixT0 = -9, msgKey = '', setsSeen = 0, overFw = 0, lastState = '';
+  const swap = (to, t) => { if (to === U.uScene.value && U.uMix.value === 0) return; U.uScene2.value = to; mixT0 = t; };
+  const drawMsg = (txt, col) => { const key = txt + '|' + col.getHexString(); if (key === msgKey) return; msgKey = key; const g = msgCv.getContext('2d'); g.clearRect(0, 0, 1024, 256);
+    if (txt) { g.font = 'bold 150px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = '#' + col.getHexString(); g.shadowBlur = 30; g.fillStyle = '#ffffff';
+      g.fillText(txt, 512, 132, 980); g.shadowBlur = 0; g.lineWidth = 6; g.strokeStyle = '#' + col.getHexString(); g.strokeText(txt, 512, 132, 980); }
+    msgTex.needsUpdate = true; };
+  const _c = new THREE.Color(), _w = new THREE.Color(1, 1, 1);
+  ORB = {
+    G, U, light,
+    point(winner, reason) { const t = teams[winner]; U.uWaveT.value = 0; U.uWaveDir.value.set(0, 0.25, t.side).normalize(); U.uWaveCol.value.copy(showColour(t)); if (reason === 'ace' || reason === 'stuff') U.uBoltT.value = 0; },
+    tick(dt) {
+      if (!(dt >= 0 && dt < 1)) dt = 0; const t = now, on = G.visible; light.intensity = on ? 0.55 : 0; if (!on) return;
+      U.uT.value = t; if (U.uWaveT.value >= 0) U.uWaveT.value += dt; if (U.uBoltT.value >= 0) U.uBoltT.value += dt; if (U.uFwT.value > -50) U.uFwT.value += dt;
+      U.uCol1.value.copy(showColour(home)); U.uCol2.value.copy(showColour(away));
+      BOWL.t.value = t; BOWL.cheer.value += (clamp((cheer - 0.35) / 0.6, 0, 1) - BOWL.cheer.value) * (1 - Math.exp(-4 * dt));
+      const wk = t - BOWL.waveT0; BOWL.wave.value = wk > 0 && wk < 12 && !TUT.on ? (BOWL.waveA0 ?? 0) + wk * 1.05 : -99;
+      // what the dome shows: a scene for the match, the teams in breaks, words for the big moments
+      const breakNow = state === 'break' && !TUT.on, sets = home.sets + away.sets;
+      let msg = '', mcol = _w, pulse = 0, hz = 1, want = ROT[rotI % ROT.length];
+      if (breakNow && (breakKind === 'timeout' || breakKind === 'tto')) { msg = 'TIMEOUT'; mcol = showColour(teams[timeoutTeam ?? 0] || home); want = 2; }
+      else if (breakNow && breakKind === 'set') { const w = teams[home.sets > away.sets ? 0 : 1]; msg = `SET ${setNo - 1}`; mcol = showColour(w); want = 2; }
+      else if (state === 'over' && !demo) { const w = teams[home.sets > away.sets ? 0 : 1]; msg = 'WINNER'; mcol = showColour(w); want = 2; if (t > overFw) { overFw = t + 5.5; U.uFwT.value = 0; } }
+      else if ((state === 'serve' || state === 'rally') && !demo && !TUT.on) {
+        const tg = curTarget(), need = Math.ceil(MATCH[settings.match].sets / 2), stake = teams.find((x) => x.score >= tg - 1 && x.score > teams[1 - x.idx].score);
+        if (stake) { pulse = 0.6; hz = stake.sets === need - 1 ? 2.2 : 1.2; U.uPulseCol.value.copy(showColour(stake)); if (state === 'serve') { msg = stake.sets === need - 1 ? 'MATCH POINT' : 'SET POINT'; mcol = showColour(stake); } }
+      }
+      if (sets > setsSeen && !TUT.on) U.uFwT.value = 0; setsSeen = sets; // a set won: fireworks round the dome
+      if (state !== lastState && state === 'serve' && lastState === 'over') overFw = 0; lastState = state;
+      if (!breakNow && state !== 'over' && t > nextSwap) { rotI++; nextSwap = t + 45; }
+      if (want !== U.uScene.value && mixT0 < 0) swap(want, t);
+      if (mixT0 >= 0) { const m = clamp((t - mixT0) / 2.5, 0, 1); U.uMix.value = smooth01(m); if (m >= 1) { U.uScene.value = U.uScene2.value; U.uMix.value = 0; mixT0 = -9; } }
+      drawMsg(msg, mcol); U.uMsgA.value += ((msg ? 1 : 0) - U.uMsgA.value) * (1 - Math.exp(-5 * dt));
+      U.uPulse.value += (pulse - U.uPulse.value) * (1 - Math.exp(-4 * dt)); U.uPulseHz.value = hz;
+      // the dome lights the room: its scene's colour, the wave's colour as it passes
+      _c.setHex(SCENE_COL[U.uScene.value | 0]); if (U.uScene.value === 2) _c.copy(U.uCol1.value).lerp(U.uCol2.value, 0.5);
+      if (U.uMix.value > 0) _c.lerp(_w.setHex(SCENE_COL[U.uScene2.value | 0]), U.uMix.value), _w.set(1, 1, 1);
+      if (U.uWaveT.value >= 0 && U.uWaveT.value < 2.5) _c.lerp(U.uWaveCol.value, 0.5 * Math.exp(-U.uWaveT.value));
+      light.color.copy(_c); light.intensity = 0.55 + (U.uBoltT.value >= 0 && U.uBoltT.value < 0.6 ? 1.2 * Math.exp(-U.uBoltT.value * 6) : 0);
+      if (Math.random() < 0.0004 && !BEACH && !TUT.on && state === 'serve' && t - BOWL.waveT0 > 40) { BOWL.waveT0 = t + 1; BOWL.waveA0 = 0; } // a wave round the bowl now and then
+    },
+  };
+}
+const venueOf = () => (BEACH || settings.court === 'beach' ? 'arena' : settings.venue === 'sar' || settings.venue === 'orb' ? settings.venue : 'arena');
+// what's showing indoors: the arena's building, the Sar Centre or The Orb (settings.venue), and the Sar Centre's roof
 function applyVenue() {
-  VENUE = BEACH ? 'arena' : settings.venue === 'sar' ? 'sar' : 'arena';
+  VENUE = BEACH ? 'arena' : venueOf();
   if (VENUE === 'sar' && !SAR) buildSar();
+  if (VENUE === 'orb' && !ORB) buildOrb();
+  if (ORB) ORB.G.visible = !BEACH && VENUE === 'orb';
   for (const o of ARENA_BLDG) o.visible = !BEACH && VENUE === 'arena';
   if (SAR) { SAR.G.visible = !BEACH && VENUE === 'sar'; SAR.roofOpen(settings.roof === 'open'); }
   if (VOX_ECHO_G) VOX_ECHO_G.gain.value = VENUE === 'sar' ? 0.36 : 0; // (the stadium's late echo on the PA)
@@ -20388,6 +20558,11 @@ function applyLight() {
   else sun.position.set(BEACH ? -9 : 4, BEACH ? 28 : 26, BEACH ? 13 : 8).lerp(new V3(-3, 9, -26), G); // the afternoon sun sinking toward the sea
   faceLight.intensity = pick(0.75, 0.95, 0.55, 0.55); faceLight.color.setHex(pick(0xe6eeff, 0xffd6c0, 0xfff1e6, 0xfff1e6)); // into the sun, players' fronts would be in shadow
   renderer.toneMappingExposure = expoBase = pick(1.0, 1.0, 0.95, 0.92);
+  if (!BEACH && VENUE === 'orb') { // The Orb: a dark room under the screen; the dome's own light comes from ORB.light
+    scene.background.setHex(0x05040a); scene.fog.color.setHex(0x07050d); scene.fog.near = 90; scene.fog.far = 420;
+    if (hemi) { hemi.color.setHex(0xc8b8ff); hemi.groundColor.setHex(0x1a1024); hemi.intensity = 0.35; }
+    renderer.toneMappingExposure = expoBase = 0.95;
+  }
   if (!BEACH && VENUE === 'sar') { // the Sar Centre: the stadium's far walls need a long fog; open, a day sky over the field
     // (SAR_OUT: the intro's drone outside a closed roof sees the city's sky too). At night the sky is dark, the city's
     // windows and the tower are lit (SAR.time) and the "sun" is the stadium's floodlights, high and cool.
@@ -20415,7 +20590,7 @@ function applyLight() {
 }
 function applyCourt() {
   BEACH = settings.court === 'beach';
-  VENUE = BEACH ? 'arena' : settings.venue === 'sar' ? 'sar' : 'arena'; // (applyVenue builds and shows it, from courtVisibility)
+  VENUE = BEACH ? 'arena' : venueOf(); // (applyVenue builds and shows it, from courtVisibility)
   HALF_W = BEACH ? 4 : 4.5; HALF_L = BEACH ? 8 : 9;
   SET_SPOT = BEACH ? [0.2, 1.7] : [1.3, 0.85];
   KIT_BEACH.value = BEACH ? 1 : 0;
@@ -20540,6 +20715,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [68, '2026-12-08', "New venue: The Orb in Las Vegas (Match → Venue). Play under a giant LED dome that shows a desert sunset, outer space, the ocean and neon, sweeps your colour round after every point, flashes lightning for aces and blocks, and lights up with fireworks when a set is won."],
   [67, '2026-12-08', "The CN Tower's SkyPod and antenna have more detail: the SkyPod's window bands (lit ice blue at night), and an antenna in tapering sections with a ladder, service platforms, small dishes and red lights after dark."],
   [66, '2026-12-08', "The CN Tower's main pod is rebuilt from photos: the white donut underneath, the sloping observation glass, silver bands, the EdgeWalk ledge and railing, the maroon stripe and the ribbed drum on top."],
   [65, '2026-12-08', "The outside of the Sar Centre has more detail: a band of blue glass round the bottom, twelve more gates with canopies and signs, tall pylons with banners, a paved plaza with lamps, and after dark the doors glow and the roof is lit blue."],
