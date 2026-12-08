@@ -4951,9 +4951,26 @@ function animateActor(pl, dt) {
   if (pl.team.idx >= 0 && !pl.dive) platformReach(pl, m, r, c, full);
   if (r.tail) swingTail(m, dt);
   if (r.bottle && r.bottle.visible) aimBottle(pl, m, r);
+  if (r.towel && r.towel.visible) { if (pl.anim?.type === 'tout') hangTowel(pl, r); else if (r.towel.userData.rest) { r.towel.position.copy(r.towel.userData.rest.p); r.towel.quaternion.copy(r.towel.userData.rest.q); r.towel.userData.rest = null; } }
 }
 // a sip: the bottle's cap goes to the lips and the bottle runs from there out through the hand (the arm alone missed the mouth)
 const _bq = new THREE.Quaternion(), _bq2 = new THREE.Quaternion(), _bm = new THREE.Matrix4(), _bUp = new V3(0, 1, 0);
+// a towel held at an indoor timeout hangs from the hand (it's a stiff box built in the bind pose, so with the arm down
+// it stuck out flat like a board): straight down under the fingers, facing the way the player faces
+const _twQ = new THREE.Quaternion(), _twQ2 = new THREE.Quaternion(), _twP = new V3(), _twY = new V3(0, 1, 0), _twH = new V3();
+function hangTowel(pl, r) {
+  const hand = r.towel.parent; if (!hand) return;
+  if (!r.towel.userData.rest) r.towel.userData.rest = { p: r.towel.position.clone(), q: r.towel.quaternion.clone() }; // put back for a beach chair
+  hand.updateWorldMatrix(true, false);
+  hand.getWorldQuaternion(_twQ).invert();
+  _twQ2.setFromAxisAngle(_twY, pl.yaw + Math.PI / 2);
+  r.towel.quaternion.copy(_twQ).multiply(_twQ2);
+  hand.getWorldPosition(_twP); _twP.y -= 0.17;
+  // mid-wipe (the hand up at the forehead) it comes over the face
+  const w = clamp(((pl.cur?.elL ?? 0) + 1.6) / -0.7, 0, 1);
+  if (w > 0 && r.bones.Head) { const hp = r.bones.Head.getWorldPosition(_twH); hp.x += Math.sin(pl.yaw) * 0.13; hp.z += Math.cos(pl.yaw) * 0.13; hp.y += 0.02; _twP.lerp(hp, w); }
+  r.towel.position.copy(hand.worldToLocal(_twP));
+}
 function aimBottle(pl, m, r) {
   const b = r.bottle, s = pl.anim.type === 'sit' || pl.anim.type === 'tout' ? (pl.sipAmt || 0) : 0, rest = b.userData.rest;
   b.position.copy(rest.p); b.quaternion.copy(rest.q);
@@ -5185,7 +5202,7 @@ function benchPose(bp, t) {
     bp.lr = null; bp.c.py = null; bp.mesh.g.position.set(bp.kind === 'head' ? bp.x : bp.x - 0.05, 0, bp.z); bp.mesh.g.rotation.set(0, bp.yaw, 0);
   }
   const m = bp.mesh, c = bp.c, active = bp.kind === 'sub' || bp.kind === 'assistant';
-  const groan = t - benchGroan[bp.team.idx] < 1.9 && t >= benchGroan[bp.team.idx], protest = bp.kind === 'head' && t - coachProtest[bp.team.idx] < 2.2 && t >= coachProtest[bp.team.idx];
+  const groan = t - benchGroan[bp.team.idx] < 1.9 && t >= benchGroan[bp.team.idx], protest = bp.kind === 'head' && t - coachProtest[bp.team.idx] < COACH_SQ.T + 1.1 && t >= coachProtest[bp.team.idx];
   const cheering = t - benchCheer[bp.team.idx] < 1.7 && active;
   const ck = t - benchClap[bp.team.idx], clapWho = !cheering && active && ck >= 0 && ck < 2.1 ? clapperOf(bp, benchClap[bp.team.idx]) : '';
   const standClap = clapWho === 'stand';
@@ -5264,8 +5281,12 @@ function benchPose(bp, t) {
   // a video challenge: the coach throws his arms out at the call; a bench that loses one has its hands on its head
   if (dodge > 0) { Object.assign(T, STAND, { lean: -0.18, spine: -0.1, kneeL: 0.3, kneeR: 0.3, hipL: -0.25, hipR: -0.25, headX: 0.1,
     shL: -1.5, shLz: 0.35, elL: -1.5, shR: -1.5, shRz: -0.35, elR: -1.5, supL: 1.1, supR: 1.1 }); sip = 0; held = false; bp.busy = true; }
-  if (protest) { const w = Math.sin((t - coachProtest[bp.team.idx]) * 6); Object.assign(T, { lean: 0.12, shL: -0.55 - 0.15 * w, shLz: -1.05, elL: -0.35, shR: -0.55 + 0.15 * w, shRz: 1.05, elR: -0.35, supL: 1.4, supR: 1.4, headX: -0.1 }); bp.busy = true; }
+  if (protest && t - coachProtest[bp.team.idx] < COACH_SQ.T) { // the FIVB request: both index fingers draw a square in the air (a screen)
+    const q = coachSquare(t - coachProtest[bp.team.idx]);
+    Object.assign(T, { lean: 0.05, shL: q[0], shLz: -q[1], elL: -0.12, shR: q[0], shRz: q[1], elR: -0.12, supL: 0.2, supR: 0.2, headX: -0.15, ptL: 1, ptR: 1 }); sip = 0; held = false; bp.busy = true;
+  } else if (protest) { const w = Math.sin((t - coachProtest[bp.team.idx]) * 6); Object.assign(T, { lean: 0.12, shL: -0.55 - 0.15 * w, shLz: -1.05, elL: -0.35, shR: -0.55 + 0.15 * w, shRz: 1.05, elR: -0.35, supL: 1.4, supR: 1.4, headX: -0.1 }); bp.busy = true; }
   else if (groan && (active || bp.kind === 'head')) { Object.assign(T, { lean: (T.lean || 0) - 0.12, headX: -0.25, shL: -2.55, shLz: -0.55, elL: -2.25, shR: -2.55, shRz: 0.55, elR: -2.25, supL: 0.3, supR: 0.3 }); sip = 0; held = false; bp.busy = true; }
+  if (bp.kind === 'head' && T.ptL == null) T.ptL = T.ptR = 0; // fingers back from the challenge square
   if (held) Object.assign(T, { wfR: 0.1, cuR: 1.15, spR: 0, thR: 0.9, supR: 0.2 }); // the hand round the bottle
   else if (clapWho) Object.assign(T, { wfL: -0.2, cuL: 0.08, spL: 0.08, thL: 0.1, wfR: -0.2, cuR: 0.08, spR: 0.08, thR: 0.1 }); // flat hands
   else if (active) Object.assign(T, { wfL: 0.15, cuL: 0.5, spL: 0.05, thL: 0.35, wfR: 0.15, cuR: 0.5, spR: 0.05, thR: 0.35 });
@@ -5289,6 +5310,16 @@ function benchPose(bp, t) {
   bp.busy = bp.busy || !!clapWho || held;
 }
 const BENCH_DODGE = { x: 1.5, z: 1.0, hold: 1.4, step: 0.85 };
+// The coach's challenge call (COACH_SQ): straight arms up in front, fingertips together at the top, then out along the
+// top edge, down the sides and back in along the bottom — mirrored, so the two hands draw one square. Then arms out.
+const COACH_SQ = { T: 1.55, top: -1.85, bot: -1.2, wide: 0.42 };
+function coachSquare(k) { // → [shoulder raise, outward swing] for the left/right hands (mirrored)
+  const S = COACH_SQ, seg = [[0.3, [S.top, 0.05]], [0.62, [S.top, S.wide]], [0.92, [S.bot, S.wide]], [1.2, [S.bot, 0.05]]];
+  let prev = [-0.4, 0.2], t0 = 0;
+  for (const [t1, p] of seg) { if (k < t1) { const u = smooth01((k - t0) / (t1 - t0)); return [lerp(prev[0], p[0], u), lerp(prev[1], p[1], u)]; } prev = p; t0 = t1; }
+  return prev;
+}
+const SLIP = { speed: 3.0, r: 0.5, odds: 0.3, keep: 0.3, T: 0.55 };
 const CLAP_IN = 0.56; // how far each arm swings in for the hands to meet (palms ~5 cm apart, measured)
 const BENCH_SIP = { anim: { type: 'sit' }, sipAmt: 0, set(s) { this.sipAmt = s; return this; } };
 function buildBenches() {
@@ -8258,6 +8289,7 @@ function startDive(pl, a) {
   pl.dive = { t0: now, dir, speed, pancake: !!a.pancake };
   if (!BEACH && !TUT.on && !NET.on && state === 'rally') { // where they'll slide to a stop: a wet patch for the moppers (CREW)
     const end = pl.pos.clone().addScaledVector(dir, Math.min(1.3, speed * 0.47)).setY(0);
+    end.t = now + 0.47; end.slid = new Set([pl]); // wet from when they've slid to a stop (the diver gets up off it)
     if (Math.abs(end.x) < HALF_W + 2.5 && Math.abs(end.z) < HALF_L + 2.5 && !CREW.spots.some((q) => hdist(q, end) < 1.2)) CREW.spots.push(end);
   }
   pl.yaw = Math.atan2(dir.x, dir.z);
@@ -8437,6 +8469,9 @@ function startServe() {
   for (const t of teams) t.signals = null;
   if (BEACH && !TUT.on) { const bl = team.players.find((p) => roleOf(p) === 'BLK'); if (bl) team.signals = { pl: bl !== server ? bl : null, left: pickSignal(), right: pickSignal(), t0: now + 0.3, t1: now + 1.75 }; }
   aiServeAt = now + (serveRoutine ? serveRoutine.dur + rand(0.35, 0.8) : rand(1.3, 2.0));
+  // the ball the kid rolled out is at the server's feet: bend and scoop it up first (SCOOP)
+  scoop = CREW.roll && !NET.on && !TUT.on && now - CREW.roll.t0 > CREW_KID.wind + CREW_KID.T * 0.7 ? { pl: server, t0: now } : null;
+  if (scoop) { aiServeAt += SCOOP.T; if (serveRoutine) { serveRoutine.t0 += SCOOP.T; serveRoutine.end += SCOOP.T; } }
   if (setCardUntil) aiServeAt = Math.max(aiServeAt, setCardUntil + 0.3); // the set card first
   officialsOnServe();
   if (!demo && youServe()) humanPlayer = server;
@@ -8447,6 +8482,17 @@ function startServe() {
 // held (updateVisuals) and a tweak to 'serveReady' (pose). Your own server does it too while you wait; pressing
 // to serve ends it at once. Not in lessons or online (the guests would see a different ball).
 let serveRoutine = null;
+// The scoop (SCOOP): after a kid rolled the next ball out (CREW), the server starts by bending and picking it up off the
+// floor in front of their feet; the routine and the computer's serve wait for it. Pressing to serve ends it at once.
+const SCOOP = { T: 0.85, down: 0.42, front: 0.45 };
+let scoop = null;
+const scoopOn = (pl) => scoop && scoop.pl === pl && state === 'serve' && !serveSeq && !charging && now - scoop.t0 < SCOOP.T && now >= scoop.t0;
+function scoopBall() {
+  if (!server || !scoopOn(server)) return;
+  const u = (now - scoop.t0) / SCOOP.T, f = new V3(Math.sin(server.yaw), 0, Math.cos(server.yaw));
+  const floor = server.pos.clone().addScaledVector(f, SCOOP.front).setY(BALL_R);
+  ballMesh.position.copy(floor.lerp(ballMesh.position, smooth01((u - SCOOP.down) / (1 - SCOOP.down))));
+}
 // Beach block signals (BSIG): one finger = block the line, two = the angle, a fist = no block (pull off and defend),
 // an open hand = go for the ball. The left hand is for the attacker on the blocker's left, the right for the one on the right.
 // The first attack of the rally is played to the call: the block shifts toward the line or the angle and the defender
@@ -9095,6 +9141,7 @@ function endBreak(skip) {
 }
 // a water bottle in the right hand, built with the player (in the bind pose) and shown while they sit
 const handBottle = (pl) => pl.mesh.rig.bottle;
+const towelOf = (pl) => ((pl.idx || 0) * 3 + (pl.team?.idx || 0)) % 5 !== 2; // four in five take a towel to the huddle
 // a white towel in the other hand, for wiping the face in a break (built with the player, shown while they sit)
 function addHandTowel(inner, bones, tpl) {
   inner.updateMatrixWorld(true);
@@ -9714,7 +9761,7 @@ function updatePlayers(dt) {
         const restAnim = pl.rest.stand ? 'tout' : 'sit'; // in a beach chair, or standing in the huddle at an indoor timeout
         if (pl.anim.type !== restAnim && Math.abs(turn) < 0.5) { setAnim(pl, restAnim); pl.bottle = pl.bottle || handBottle(pl); pl.towel = pl.towel || pl.mesh.rig.towel; }
         if (pl.bottle) pl.bottle.visible = pl.anim.type === restAnim;
-        if (pl.towel) pl.towel.visible = pl.anim.type === 'sit';
+        if (pl.towel) pl.towel.visible = pl.anim.type === 'sit' || (pl.anim.type === 'tout' && towelOf(pl));
         pose(pl, dt, team); continue;
       }
       if (pl.anim.type === 'sit' || pl.anim.type === 'tout') { setAnim(pl, 'idle'); if (pl.bottle) pl.bottle.visible = false; if (pl.towel) pl.towel.visible = false; }
@@ -9978,6 +10025,21 @@ function pose(pl, dt, team) {
       T.elL = lerp(T.elL, -0.7, r); T.elR = lerp(T.elR, -0.7, r);
     }
   }
+  // SLIP: running across a wet patch nobody has mopped yet (a dive earlier in this rally, CREW.spots): sometimes the
+  // feet go — a squeak, the speed gone, arms flung out and a buckled knee for half a second. Once per patch per player.
+  if (state === 'rally' && !NET.on && !BEACH && sp > SLIP.speed && pl.jumpT0 < 0 && !pl.dive && team.idx >= 0) for (const q of CREW.spots) {
+    if (now < q.t + 0.3 || !q.slid || q.slid.has(pl) || hdist(pl.pos, q) > SLIP.r) continue;
+    q.slid.add(pl);
+    if (Math.random() < SLIP.odds) { pl.slipT = now; pl.vel.multiplyScalar(SLIP.keep); sfxSqueak(pl.pos, 1.3); if (Math.random() < 0.6) setTimeout(() => sfxSqueak(pl.pos, 0.9), 110); }
+  }
+  const sk = now - (pl.slipT ?? -9);
+  if (sk >= 0 && sk < SLIP.T) {
+    const w = Math.sin(Math.PI * sk / SLIP.T), side = pl.idx % 2 ? 1 : -1;
+    const g = (n) => T[n] || 0;
+    Object.assign(T, { lean: g('lean') - 0.3 * w, spine: g('spine') - 0.12 * w, roll: 0.22 * side * w, kneeL: g('kneeL') + (side < 0 ? 0.65 : 0.15) * w, kneeR: g('kneeR') + (side > 0 ? 0.65 : 0.15) * w,
+      shL: lerp(g('shL'), -0.9, w), shLz: lerp(g('shLz'), -1.25, w), elL: lerp(g('elL'), -0.2, w), shR: lerp(g('shR'), -0.9, w), shRz: lerp(g('shRz'), 1.25, w), elR: lerp(g('elR'), -0.2, w), headX: lerp(g('headX'), 0.25, w) });
+    if (sk < 0.3) pl.vel.multiplyScalar(Math.exp(-6 * dt));
+  }
   // STAMINA: between points a tired player stops, puts their hands on their knees and blows (chest heaving); up
   // again as the server tosses
   const tirP = tired(pl), still = sp < 0.7 && pl.jumpT0 < 0 && !pl.dive && !pl.greet && team.idx >= 0;
@@ -10156,7 +10218,11 @@ function pose(pl, dt, team) {
       // ball held out in the left hand, hitting hand resting on it; jump servers hold it at the waist
       Object.assign(T, { shR: -1.0, shRz: 0.15, elR: -0.7, shL: -0.8, shLz: 0.25, elL: -0.9, kneeL: 0.25, kneeR: 0.2, hipL: -0.25, hipR: 0.1, lean: 0.12 });
       if (charging && isHuman(pl)) Object.assign(T, { lean: 0.18, kneeL: 0.35, kneeR: 0.3 });
-      else if (routineOn(pl)) { // the pre-serve habit
+      else if (scoopOn(pl)) { // down for the rolled ball, both hands to it, and up
+        const u = (now - scoop.t0) / SCOOP.T, b = u < SCOOP.down ? smooth01(u / SCOOP.down) : 1 - smooth01((u - SCOOP.down) / (1 - SCOOP.down));
+        Object.assign(T, { lean: lerp(0.12, 1.15, b), spine: 0.2 * b, kneeL: lerp(0.25, 1.45, b), kneeR: lerp(0.2, 1.1, b), hipL: lerp(-0.25, -1.35, b), hipR: lerp(0.1, -1.0, b),
+          shL: lerp(-0.8, -0.55, b), shLz: lerp(0.25, 0.12, b), elL: lerp(-0.9, -0.1, b), shR: lerp(-1.0, -0.55, b), shRz: lerp(0.15, -0.12, b), elR: lerp(-0.7, -0.1, b), headX: 0.45 * b });
+      } else if (routineOn(pl)) { // the pre-serve habit
         const r = serveRoutine, rk = now - r.t0;
         if (r.kind === 'bounce' && rk < r.n * BOUNCE_P) { // bent over, the bouncing hand pushing down on it and meeting it on the way up
           const u = (rk % BOUNCE_P) / BOUNCE_P, push = u < 0.25 ? u / 0.25 : u > 0.75 ? 1 - (u - 0.75) / 0.25 : 0;
@@ -10276,6 +10342,9 @@ function pose(pl, dt, team) {
       Object.assign(T, STAND, { lean: (knees ? 0.75 : 0.1) + br, spine: (knees ? 0.15 : 0.05) + br, kneeL: knees ? 0.6 : 0.1, kneeR: knees ? 0.55 : 0.08, hipL: knees ? -0.3 : -0.05, hipR: knees ? -0.28 : -0.04 }, // hips over the feet (the knee bend twice the hip's), the lean from the waist — the thighs pushed forward had them sitting back on nothing
         style === 0 ? ARMS.oneHip : knees ? { shL: -0.62, shLz: 0.1, elL: -0.25, shR: -0.62, shRz: -0.1, elR: -0.25, supL: 0.1, supR: 0.1 } : ARMS.relaxed);
       if (sip > 0) Object.assign(T, { lean: lerp(T.lean, 0.02, sip), shR: lerp(T.shR, -0.5, sip), shRz: lerp(T.shRz, -1.4, sip), elR: lerp(T.elR, -2.2, sip) });
+      // TOWEL: most have a towel in the other hand and wipe the sweat off their face now and then, rubbing side to side
+      const wipe = towelOf(pl) && u > 4.6 && u < 6.2 ? smooth01(Math.min(u - 4.6, 6.2 - u) / 0.35) : 0, rub = Math.sin(k * 11) * 0.12 * wipe;
+      if (wipe > 0) Object.assign(T, { lean: lerp(T.lean, 0.1, wipe), shL: lerp(T.shL, -1.45, wipe), shLz: lerp(T.shLz, 0.35, wipe) + rub, elL: lerp(T.elL, -2.45, wipe), headX: lerp(T.headX || 0, 0.15, wipe) });
       pl.sipAmt = sip; pl.huddleSip = sip;
       rate = 6;
     } break;
@@ -10486,6 +10555,7 @@ function pose(pl, dt, team) {
     if (an.type === 'celebrate' && ['hops', 'pump', 'double'].includes(pl.cel)) { ll = 0.85; ls = 0.8; } // these use the legs
   }
   if (pl.greetW > 0) { la = Math.max(la, pl.greetW); ls = Math.max(ls, 0.6 * pl.greetW); }
+  { const sk = now - (pl.slipT ?? -9); if (sk >= 0 && sk < SLIP.T) { const w = Math.sin(Math.PI * sk / SLIP.T); la = Math.max(la, w); ls = Math.max(ls, 0.7 * w); ll = Math.max(ll, 0.8 * w); } } // SLIP: arms flung out, the knee going: technique, not the run clip
   if (pl.trophy != null && state === 'over' && !pl.runOut) { la = 1; ls = Math.max(ls, 0.6); } // CELEB: the trophy pose needs technique arms (the idle clip would hold them down)
   if (air) ll = 1;
   if (pl.splitW) { ll = Math.max(ll, pl.splitW); ls = Math.max(ls, 0.7 * pl.splitW); }
@@ -14857,7 +14927,12 @@ function photogTick(dt) {
 // (startDive → CREW.spots); in the dead ball the mopper on that half runs out with a wide dust mop, wipes it, and runs
 // back — the computer's serve waits until they're off the court. All built lazily (makeOfficial), hidden in the
 // practice gym; moppers indoors only.
-const CREW = { built: false, kids: [], mops: [], spots: [], ball: null, roll: null, deadT: -1 };
+const CREW = { built: false, kids: [], mops: [], spots: [], ball: null, roll: null, deadT: -1, fetchT: -1 };
+// The real dead ball (CREW_FETCH): when it has come to rest off the court within reach of a kid who isn't busy, that kid
+// jogs over, bends, picks it up and walks back to their corner holding it (the server already has the next one). The
+// ball shown during the dead ball is the kid's (ballMesh only; the game's ball isn't touched); a carried prop once
+// the serve is on. Not online, in lessons, during a video review or while a big bounce is still in the air.
+const CREW_FETCH = { after: 0.9, until: 2.4, reach: 9, speed: 4.4, back: 2.4, pick: 0.55, settled: 1.4 };
 const CREW_KID = { x: 3.4, z: 1.0, scale: 0.8, at: 0.85, wind: 0.32, T: 1.0 }, CREW_MOP = { x: 3.1, z: 4.6, run: 6.0, wipe: 1.0, reach: 0.82 };
 function crewBuild() {
   CREW.built = true;
@@ -14878,6 +14953,7 @@ function crewBuild() {
     CREW.mops.push({ o, c, e, mode: 'home', pos: new V3(), task: null });
   }
   const bm = new THREE.Mesh(ballMesh.geometry, ballMesh.material); bm.visible = false; scene.add(bm); CREW.ball = bm;
+  for (const k of CREW.kids) { k.pos = kidSpot(k); k.mode = 'home'; k.prop = new THREE.Mesh(ballMesh.geometry, ballMesh.material); k.prop.visible = false; scene.add(k.prop); }
 }
 const kidSpot = (k) => new V3(k.sx * (HALF_W + CREW_KID.x), 0, k.e * (HALF_L + CREW_KID.z));
 const mopHome = (m) => new V3(-(HALF_W + CREW_MOP.x), 0, m.e * CREW_MOP.z);
@@ -14889,18 +14965,77 @@ function crewPose(o, c, T, yaw, pos, drop) {
   o.mesh.rig.inner.position.y = -(drop || 0);
 }
 const crewLook = (pos, yaw) => clamp(angleDiff(Math.atan2(ballMesh.position.x - pos.x, ballMesh.position.z - pos.z), yaw), -1.1, 1.1) * 0.8;
+const kidHold = (k) => { const f = new V3(Math.sin(k.yaw || 0), 0, Math.cos(k.yaw || 0)); return k.pos.clone().addScaledVector(f, 0.25).setY(0.9); };
+function crewFetch(dt, replaying) {
+  const out = (p) => Math.abs(p.x) > HALF_W + 0.7 || Math.abs(p.z) > HALF_L + 0.7;
+  // a ball at rest off the court: send the nearest free kid
+  if (state === 'dead' && CREW.fetchT !== deadT0 && !NET.on && !TUT.on && !CHAL.run && now - bounceUp > 4 && now - deadT0 > CREW_FETCH.after && now - deadT0 < CREW_FETCH.until
+    && ball.pos.y < 0.3 && Math.hypot(ball.dv.x, ball.dv.z) < CREW_FETCH.settled && out(ball.pos)) {
+    const kid = CREW.kids.filter((k) => k.mode === 'home' && !(CREW.roll && CREW.roll.kid === k) && hdist(k.pos, ball.pos) < CREW_FETCH.reach).sort((a, b) => hdist(a.pos, ball.pos) - hdist(b.pos, ball.pos))[0];
+    if (kid) { CREW.fetchT = deadT0; kid.mode = 'go'; kid.dead = deadT0; }
+  }
+  for (const k of CREW.kids) {
+    k.prop.visible = false;
+    if (k.mode === 'home') continue;
+    if (replaying) continue; // frozen while the replay runs
+    // once the next serve is on, the real ball is the server's: the one on the floor is the kid's own (k.prop)
+    const lost = k.dead !== deadT0 || state !== 'dead';
+    if (!lost) k.spot = ball.pos.clone().setY(BALL_R);
+    if (k.mode === 'go') {
+      const d = k.spot.clone().sub(k.pos).setY(0), L = d.length();
+      k.yaw = Math.atan2(d.x, d.z);
+      if (L < 0.36) { k.mode = 'pick'; k.t0 = now; } else k.pos.addScaledVector(d.normalize(), Math.min(L - 0.34, CREW_FETCH.speed * dt));
+    } else if (k.mode === 'pick') {
+      if (now - k.t0 > CREW_FETCH.pick) k.mode = 'carry';
+    } else { // carry / back: walk home
+      const home = kidSpot(k), d = home.clone().sub(k.pos).setY(0), L = d.length();
+      if (L < 0.05) { k.mode = 'home'; k.pos.copy(home); continue; }
+      k.yaw = Math.atan2(d.x, d.z); k.pos.addScaledVector(d.normalize(), Math.min(L, CREW_FETCH.back * dt));
+    }
+    if (lost && k.mode !== 'back') {
+      const u = k.mode === 'pick' ? smooth01((now - k.t0 - 0.22) / (CREW_FETCH.pick - 0.22)) : k.mode === 'carry' ? 1 : 0;
+      k.prop.position.copy(k.spot).lerp(kidHold(k), u); k.prop.visible = true;
+    }
+  }
+}
+// the ball while a kid has it (after ballMesh is placed in updateVisuals)
+function crewBallOverride() {
+  if (state !== 'dead' || !CREW.built) return;
+  for (const k of CREW.kids) {
+    if (k.dead !== deadT0) continue;
+    if (k.mode === 'carry') { ballMesh.position.copy(kidHold(k)); return; }
+    if (k.mode === 'pick') { const u = smooth01((now - k.t0 - 0.22) / (CREW_FETCH.pick - 0.22)); if (u > 0) { ballMesh.position.lerp(kidHold(k), u); return; } }
+  }
+}
+function fetchPose(k) {
+  const T = { ...STAND }, ph = now * 12 + k.sx * 2;
+  let drop = 0;
+  if (k.mode === 'go' || k.mode === 'carry' || k.mode === 'back') {
+    const run = k.mode === 'go', sw = Math.sin(ph * (run ? 1 : 0.62)), a = run ? 0.75 : 0.45;
+    Object.assign(T, { lean: run ? 0.25 : 0.06, hipL: -a * sw - 0.1, hipR: a * sw - 0.1, kneeL: 0.2 + (run ? 0.95 : 0.5) * Math.max(0, -Math.cos(ph)), kneeR: 0.2 + (run ? 0.95 : 0.5) * Math.max(0, Math.cos(ph)),
+      shL: 0.6 * sw * a, shR: -0.6 * sw * a, elL: run ? -1.3 : -0.3, elR: run ? -1.3 : -0.3 });
+    drop = run ? 0.03 + 0.03 * Math.abs(Math.cos(ph)) : 0.01;
+  } else if (k.mode === 'pick') { // bend down, both hands to the ball, up with it
+    const u = (now - k.t0) / CREW_FETCH.pick, b = u < 0.4 ? smooth01(u / 0.4) : 1 - smooth01((u - 0.4) / 0.6);
+    Object.assign(T, { lean: 1.3 * b, hipL: -1.1 * b, hipR: -0.8 * b, kneeL: 1.15 * b, kneeR: 0.85 * b, shL: -0.45 - 0.35 * b, shR: -0.45 - 0.35 * b, shLz: 0.15, shRz: -0.15, elL: -0.15, elR: -0.15, headX: -0.4 * b });
+    drop = 0.2 * b;
+  }
+  if (k.mode === 'carry') Object.assign(T, { shL: -0.55, shR: -0.55, shLz: 0.32, shRz: -0.32, elL: -1.05, elR: -1.05, supL: 1.3, supR: 1.3 }); // the ball in both hands at the chest
+  crewPose(k.o, k.c, T, k.yaw || 0, k.pos, drop);
+}
 function crewTick(dt) {
   if (!CREW.built) { if (!benchPeople.length || !modelsReady) return; crewBuild(); }
   const show = !TUT.on && !(state === 'intro' && !BEACH);
   for (const k of CREW.kids) k.o.mesh.g.visible = show;
   for (const m of CREW.mops) m.o.mesh.g.visible = show && !BEACH;
-  if (!show) { CREW.ball.visible = false; return; }
+  if (!show) { CREW.ball.visible = false; for (const k of CREW.kids) k.prop.visible = false; return; }
   const replaying = state === 'replay';
+  crewFetch(dt, replaying);
   // the dead ball: roll the next one out to the serving spot
   if (state === 'dead' && !afterDead && !TUT.on && CREW.deadT !== deadT0 && now - deadT0 > CREW_KID.at - CREW_KID.wind) {
     CREW.deadT = deadT0;
-    const e = teams[servingTeam].side, to = new V3(2.6 * e, BALL_R, e * (HALF_L + 0.9));
-    const kid = CREW.kids.filter((k) => k.e === e).sort((a, b) => hdist(kidSpot(a), to) - hdist(kidSpot(b), to))[0];
+    const e = teams[servingTeam].side, to = new V3(2.6 * e, BALL_R, e * (HALF_L + 1.2));
+    const kid = CREW.kids.filter((k) => k.e === e && k.mode === 'home').sort((a, b) => hdist(kidSpot(a), to) - hdist(kidSpot(b), to))[0];
     if (kid) CREW.roll = { kid, t0: now, from: kidSpot(kid), to };
   }
   const R = CREW.roll;
@@ -14918,6 +15053,7 @@ function crewTick(dt) {
   }
   // the kids: crouched, hands on knees, eyes on the ball; the roller bends and bowls
   for (const k of CREW.kids) {
+    if (k.mode !== 'home') { fetchPose(k); continue; }
     const pos = kidSpot(k); let yaw = Math.atan2(-pos.x * 0.6, -pos.z);
     const T = { ...STAND, lean: 0.42, hipL: -0.62, hipR: -0.62, kneeL: 0.8, kneeR: 0.8, shL: -0.55, shR: -0.55, shLz: 0.12, shRz: -0.12, elL: -0.25, elR: -0.25, headX: -0.3 };
     let drop = 0.09;
@@ -15045,6 +15181,7 @@ function updateVisuals(dt) {
   }
   ballMesh.position.copy(ball.pos).add(liveBallOffset());
   if (NET.on) ballMesh.position.add(netEase());
+  try { crewBallOverride(); scoopBall(); } catch (e) { /* cosmetic */ }
   { // up in the rafters the ball is a dark dot against the roof: it lifts itself (its own colours, glowing) from 5 m up,
     // fully by 9 m — indoors and under the beach lights, not against a bright sky (`BALL_GLOW`)
     const g = !BEACH || NIGHT ? BALL_GLOW * smooth01((ballMesh.position.y - 5) / 4) : 0;
@@ -18157,6 +18294,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [32, '2026-12-08', "Ball kids fetch the ball after a point and servers scoop up the one rolled to them; players can slip on a wet patch nobody has mopped yet; the coach draws the challenge square; and players wipe their faces with towels at timeouts."],
   [31, '2026-12-08', 'A court crew: ball kids at the corners roll the next ball out to the server, moppers run on to wipe the floor after a dive, photographers duck when a ball flies at them, and players chase balls flying off the block toward the bench far more often.'],
   [30, '2026-12-08', 'The courtside photographers use their flashes less often.'],
   [29, '2026-12-08', 'The courtside photographers\' flashes go off as they shoot, your end of the court has its own LED media boards, and after the teams switch ends the serve camera no longer ends up behind the fans at the far end.'],
