@@ -1980,14 +1980,13 @@ function bcBallStep(t, dt) {
 // the serves (`wind`, m/s; k = its share of BREEZE.max, `kv` with slow gusts on top). Flags: the feather flags along the
 // boardwalk turn downwind and flutter (one instanced mesh), the championship flags behind the stands blow out from their
 // crossbars, a yellow pennant tops each antenna and a windsock stands on the referee's stand (both hang limp in a calm,
-// stand out straight at ~20 km/h). Sand: streaks skim across the court (a shader sheet just over the sand, from a medium
-// breeze). Near the players: the umbrellas rock, towels on the chairs flap, the net billows a few centimetres downwind
+// stand out straight at ~20 km/h). Near the players: the umbrellas rock, towels on the chairs flap, the net billows a few centimetres downwind
 // (updateNet) and ponytails swing downwind (swingTail). Out there: whitecaps on the sea (a shader sheet over it, with
 // fog), the sailboats heel over and the clouds drift faster. The crowd: fans in a hat hold it on in a gust (bcTick) and
 // now and then a paper cup tumbles across the sand outside the court. Cosmetic; nothing is sent online.
 const WFX = { t: { value: 0 }, k: { value: 0 }, ph: { value: 0 }, // ph: the palms' flutter clock, running faster the harder it blows
   dir: { value: new THREE.Vector3(1, 0, 0) }, kv: 0, gust: 0, built: false,
-  feathers: null, fl: [], pennants: [], sock: null, umb: [], cups: null, cupList: [], cupNext: 4, sand: null, caps: null };
+  feathers: null, fl: [], pennants: [], sock: null, umb: [], cups: null, cupList: [], cupNext: 4, caps: null };
 // a flag's flutter, in the vertex shader. mode 0: flies from its edge at local x = 0 toward +x (`len` long);
 // mode 1: hangs from its top edge (`len` tall, centred) and blows out along its own normal by the wind across it
 function windFlutter(mat, mode, len) {
@@ -2036,24 +2035,6 @@ function windFxBuild(B, feathers) {
     const sock = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: stripes, roughness: 0.75, side: THREE.DoubleSide }));
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.012, 6, 16).rotateY(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xc9ced8, metalness: 0.6, roughness: 0.4 }));
     const g = new THREE.Group(); g.add(sock, ring); g.position.set(REF_STAND.x - 0.36, 3.6, -0.36); B.add(g); WFX.sock = g;
-  }
-  // sand blowing across the court: streaks that run with the wind, in patches, only from a medium breeze
-  {
-    const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false,
-      uniforms: { uT: WFX.t, uK: WFX.k, uD: WFX.dir, uCol: { value: new THREE.Color(0xf6e7c6) } },
-      vertexShader: 'varying vec2 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }',
-      fragmentShader: `uniform float uT; uniform float uK; uniform vec3 uD; uniform vec3 uCol; varying vec2 vW; ${WFX_NOISE}
-      void main() {
-        vec2 d = normalize(uD.xz + vec2(1e-4)), q = vec2(-d.y, d.x);
-        float a = dot(vW, d), c = dot(vW, q), sp = uT * (1.6 + 5.5 * uK);
-        float s = wn(vec2(a * 0.5 - sp * 0.5, c * 2.8)) * 0.6 + wn(vec2(a * 1.1 - sp * 0.95 + 13.0, c * 6.0 + 7.0)) * 0.45;
-        float streak = smoothstep(0.6, 0.92, s), gate = smoothstep(0.3, 0.75, wn(vec2(a * 0.09 - sp * 0.11 + 3.0, c * 0.3)));
-        float edge = smoothstep(9.8, 8.6, abs(vW.x)) * smoothstep(13.6, 12.2, abs(vW.y));
-        float A = streak * (0.3 + 0.7 * gate) * clamp((uK - 0.28) / 0.55, 0.0, 1.0) * 0.5 * edge;
-        if (A < 0.004) discard;
-        gl_FragColor = vec4(uCol, A);
-      }` });
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(20, 28), mat); m.rotation.x = -Math.PI / 2; m.position.y = 0.045; m.renderOrder = 2; B.add(m); WFX.sand = m;
   }
   // whitecaps on the sea: flecks that come and go, more of them the harder it blows; fogged like the sea
   {
@@ -2115,9 +2096,8 @@ function windFx(dt) {
   }
   // the players' umbrellas rock and lean downwind
   WFX.umb.forEach((u, i) => { const a = 0.012 + 0.06 * kv; u.rotation.set(D.z * 0.07 * kv + Math.sin(t * 2.3 + i) * a, 0, -D.x * 0.07 * kv + Math.sin(t * 1.9 + i * 2) * a); });
-  // whitecaps dim with the light; sand streaks too
+  // whitecaps dim with the light
   if (WFX.caps) WFX.caps.material.uniforms.uB.value = NIGHT ? 0.18 : DUSK ? 0.7 : 1;
-  if (WFX.sand) WFX.sand.material.uniforms.uCol.value.setHex(NIGHT ? 0x5a5a62 : DUSK ? 0xd9b99a : 0xf6e7c6);
   // paper cups: now and then one sets off from upwind, rolling and hopping, and is gone before it reaches the court
   const cups = WFX.cupList, inCourt = (x, z) => Math.abs(x) < HALF_W + 0.5 && Math.abs(z) < HALF_L + 0.5;
   if ((WFX.cupNext -= dt) <= 0) {
@@ -16560,7 +16540,7 @@ freezeStatics();
       gullBody.instanceMatrix.needsUpdate = gullL.instanceMatrix.needsUpdate = gullR.instanceMatrix.needsUpdate = true;
     };
     SKY_LIFE(0);
-    windFxBuild(B, FEATHERS); // flags, windsock, blowing sand, whitecaps, cups (WFX)
+    windFxBuild(B, FEATHERS); // flags, windsock, whitecaps, cups (WFX)
     // stadium light towers at the four corners, outside the stands: a 22 m lattice mast, a head of twelve lamps aimed down
     // at the court. Masts and frames go in the village mesh; the lamp faces are their own mesh (userData.towerFaces) so
     // the night can swap in a blooming material (DUSK_SET).
@@ -19197,7 +19177,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
   [44, '2026-12-08', 'Palm trees on the beach now move with the wind: nearly still on a calm day, fronds streaming and thrashing when it blows.'],
-  [43, '2026-12-08', 'You can see the wind on the beach now: flags and a windsock on the referee’s stand fly with it, sand blows across the court, umbrellas and towels flap, whitecaps show on the sea, and fans hold their hats in the gusts.'],
+  [43, '2026-12-08', 'You can see the wind on the beach now: flags and a windsock on the referee’s stand fly with it, umbrellas and towels flap, whitecaps show on the sea, and fans hold their hats in the gusts.'],
   [42, '2026-12-08', 'On the beach your partner calls the open shot as you go up to hit: “Line!”, “Angle!” or “No one!”, shown on screen too. The other side calls theirs.'],
   [41, '2026-12-08', 'A Day match on the beach starts in the afternoon and turns golden toward sunset as it goes on; the boardwalk lamps come on in a long deciding set.'],
   [40, '2026-12-08', 'At night on the beach the banner plane flies with its lights on, and the banner it tows is lit up.'],
