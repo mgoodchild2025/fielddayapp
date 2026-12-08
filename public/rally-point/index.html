@@ -1355,7 +1355,8 @@ function updateNet() {
   const live = netHits.filter((h) => t >= h.t && t - h.t < 3.2);
   const P = net.geometry.attributes.position, TP = tape.geometry.attributes.position;
   if (!tapeBase) tapeBase = Float32Array.from(TP.array);
-  if (!live.length) {
+  const bil = netBillow(); // the wind's billow (WFX)
+  if (!live.length && Math.abs(bil) < 0.003) {
     if (net.userData.moved) { P.array.set(netBase); P.needsUpdate = true; TP.array.set(tapeBase); TP.needsUpdate = true; net.userData.moved = false; }
     return;
   }
@@ -1363,7 +1364,7 @@ function updateNet() {
     const vx = netBase[i * 3], vy = netBase[i * 3 + 1];
     // held at the posts; the bottom cord is slack-ish, the top cable gives a little
     const pin = Math.pow(Math.sin(Math.PI * clamp((vx + 4.95) / 9.9, 0, 1)), 0.7) * (0.35 + 0.65 * Math.sin(Math.PI * clamp(vy + 0.5, 0, 1)));
-    const z = netPush(live, t, vx, vy) * pin;
+    const z = netPush(live, t, vx, vy) * pin + bil * Math.sin(Math.PI * clamp((vx + 4.95) / 9.9, 0, 1)) * (0.35 + 0.65 * (0.5 - vy));
     // the mesh stretches: where it's pushed it also sags, which shows from behind the baseline too
     P.array[i * 3 + 1] = vy - Math.abs(z) * 0.45 * (0.5 - vy);
     P.array[i * 3 + 2] = z;
@@ -1974,6 +1975,176 @@ function bcBallStep(t, dt) {
     if (t > b.sandUntil || state === 'rally') { const nx = bcPickFan(b.mesh.position, 2, 12); bcBallFly(bcHand(nx), t, 1.3, 3.2, nx); b.toSand = false; }
   }
 }
+// ---- seeing the wind on the sand (WFX, windFxBuild / windFx from frame()): everything reads the same breeze that pushes
+// the serves (`wind`, m/s; k = its share of BREEZE.max, `kv` with slow gusts on top). Flags: the feather flags along the
+// boardwalk turn downwind and flutter (one instanced mesh), the championship flags behind the stands blow out from their
+// crossbars, a yellow pennant tops each antenna and a windsock stands on the referee's stand (both hang limp in a calm,
+// stand out straight at ~20 km/h). Sand: streaks skim across the court (a shader sheet just over the sand, from a medium
+// breeze). Near the players: the umbrellas rock, towels on the chairs flap, the net billows a few centimetres downwind
+// (updateNet) and ponytails swing downwind (swingTail). Out there: whitecaps on the sea (a shader sheet over it, with
+// fog), the sailboats heel over and the clouds drift faster. The crowd: fans in a hat hold it on in a gust (bcTick) and
+// now and then a paper cup tumbles across the sand outside the court. Cosmetic; nothing is sent online.
+const WFX = { t: { value: 0 }, k: { value: 0 }, dir: { value: new THREE.Vector3(1, 0, 0) }, kv: 0, gust: 0, built: false,
+  feathers: null, fl: [], pennants: [], sock: null, umb: [], cups: null, cupList: [], cupNext: 4, sand: null, caps: null };
+// a flag's flutter, in the vertex shader. mode 0: flies from its edge at local x = 0 toward +x (`len` long);
+// mode 1: hangs from its top edge (`len` tall, centred) and blows out along its own normal by the wind across it
+function windFlutter(mat, mode, len) {
+  const prev = mat.onBeforeCompile, L = len.toFixed(3);
+  mat.onBeforeCompile = (sh, r) => {
+    prev?.call(mat, sh, r);
+    Object.assign(sh.uniforms, { uWT: WFX.t, uWK: WFX.k, uWD: WFX.dir });
+    sh.vertexShader = 'uniform float uWT; uniform float uWK; uniform vec3 uWD;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    { float ph = 0.0;
+      #ifdef USE_INSTANCING
+        ph = float(gl_InstanceID) * 1.7;
+      #endif
+      ${mode === 0
+    ? `float u = clamp(transformed.x / ${L}, 0.0, 1.0);
+      transformed.z += sin(transformed.x * 7.0 - uWT * (5.0 + 9.0 * uWK) + transformed.y * 1.3 + ph) * (0.015 + 0.075 * uWK) * u * ${L} * 2.0 * step(0.02, uWK);`
+    : `float d = clamp((${(len / 2).toFixed(3)} - transformed.y) / ${L}, 0.0, 1.0);
+      vec3 nW = normalize(mat3(modelMatrix) * vec3(0.0, 0.0, 1.0));
+      float push = dot(uWD, nW) * uWK;
+      transformed.z += d * d * (push * ${(len * 0.32).toFixed(3)} + sin(transformed.y * 3.0 - uWT * (4.0 + 6.0 * uWK) + transformed.x * 2.0 + ph) * 0.055 * uWK * ${L});`}
+    }`);
+  };
+  mat.customProgramCacheKey = () => `wfx${mode}:${L}`;
+  return mat;
+}
+const WFX_NOISE = `float wh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float wn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(wh(i), wh(i + vec2(1.0, 0.0)), f.x), mix(wh(i + vec2(0.0, 1.0)), wh(i + vec2(1.0, 1.0)), f.x), f.y); }`;
+function windFxBuild(B, feathers) {
+  if (WFX.built) return; WFX.built = true;
+  // the feather flags: one instanced sail each, turned downwind every frame (the poles stay in the village mesh)
+  const sail = new THREE.CylinderGeometry(0.42, 0.28, 3.0, 10, 6, true, 0, 1.2).scale(1, 1, 0.12).translate(0.2, 2.35, 0);
+  const fm = new THREE.InstancedMesh(sail, windFlutter(new THREE.MeshStandardMaterial({ roughness: 0.8, side: THREE.DoubleSide }), 0, 0.6), feathers.length);
+  feathers.forEach((f, i) => { fm.setColorAt(i, new THREE.Color(f.hex)); WFX.fl.push({ x: f.x, z: f.z, yaw: f.yaw, home: f.yaw }); });
+  fm.frustumCulled = false; B.add(fm); WFX.feathers = fm;
+  // a pennant on top of each antenna: a tapering triangle from the antenna out along +x
+  const pg = new THREE.PlaneGeometry(0.42, 0.24, 8, 2).translate(0.21, 0, 0), pp = pg.attributes.position;
+  for (let i = 0; i < pp.count; i++) pp.setY(i, pp.getY(i) * (1 - 0.85 * pp.getX(i) / 0.42));
+  const pmat = windFlutter(new THREE.MeshStandardMaterial({ color: 0xffd23f, roughness: 0.7, side: THREE.DoubleSide }), 0, 0.42);
+  for (const sx of [-1, 1]) { const g = new THREE.Group(), m = new THREE.Mesh(pg, pmat); m.position.y = -0.12; g.add(m); g.userData.sx = sx; B.add(g); WFX.pennants.push(g); }
+  // the windsock on the referee's stand: a short pole off the platform's corner, an orange-and-white sock on a swivel
+  {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 2.2, 8).translate(0, 1.1, 0), new THREE.MeshStandardMaterial({ color: 0xc9ced8, roughness: 0.35, metalness: 0.7 }));
+    pole.position.set(REF_STAND.x - 0.36, 1.45, -0.36); B.add(pole);
+    const stripes = canvasTex(8, 64, (g) => { for (let k = 0; k < 5; k++) { g.fillStyle = k % 2 ? '#ffffff' : '#ff6a13'; g.fillRect(0, k * 64 / 5, 8, 64 / 5 + 1); } });
+    const geo = new THREE.CylinderGeometry(0.06, 0.15, 1.0, 14, 5, true).rotateZ(-Math.PI / 2).translate(0.5, 0, 0);
+    const sock = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: stripes, roughness: 0.75, side: THREE.DoubleSide }));
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.012, 6, 16).rotateY(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xc9ced8, metalness: 0.6, roughness: 0.4 }));
+    const g = new THREE.Group(); g.add(sock, ring); g.position.set(REF_STAND.x - 0.36, 3.6, -0.36); B.add(g); WFX.sock = g;
+  }
+  // sand blowing across the court: streaks that run with the wind, in patches, only from a medium breeze
+  {
+    const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false,
+      uniforms: { uT: WFX.t, uK: WFX.k, uD: WFX.dir, uCol: { value: new THREE.Color(0xf6e7c6) } },
+      vertexShader: 'varying vec2 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }',
+      fragmentShader: `uniform float uT; uniform float uK; uniform vec3 uD; uniform vec3 uCol; varying vec2 vW; ${WFX_NOISE}
+      void main() {
+        vec2 d = normalize(uD.xz + vec2(1e-4)), q = vec2(-d.y, d.x);
+        float a = dot(vW, d), c = dot(vW, q), sp = uT * (1.6 + 5.5 * uK);
+        float s = wn(vec2(a * 0.5 - sp * 0.5, c * 2.8)) * 0.6 + wn(vec2(a * 1.1 - sp * 0.95 + 13.0, c * 6.0 + 7.0)) * 0.45;
+        float streak = smoothstep(0.6, 0.92, s), gate = smoothstep(0.3, 0.75, wn(vec2(a * 0.09 - sp * 0.11 + 3.0, c * 0.3)));
+        float edge = smoothstep(9.8, 8.6, abs(vW.x)) * smoothstep(13.6, 12.2, abs(vW.y));
+        float A = streak * (0.3 + 0.7 * gate) * clamp((uK - 0.28) / 0.55, 0.0, 1.0) * 0.5 * edge;
+        if (A < 0.004) discard;
+        gl_FragColor = vec4(uCol, A);
+      }` });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(20, 28), mat); m.rotation.x = -Math.PI / 2; m.position.y = 0.045; m.renderOrder = 2; B.add(m); WFX.sand = m;
+  }
+  // whitecaps on the sea: flecks that come and go, more of them the harder it blows; fogged like the sea
+  {
+    const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: true,
+      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uT: WFX.t, uK: WFX.k, uB: { value: 1 } },
+      vertexShader: `#include <fog_pars_vertex>
+      varying vec2 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;
+      #include <fog_vertex>
+      }`,
+      fragmentShader: `#include <fog_pars_fragment>
+      uniform float uT; uniform float uK; uniform float uB; varying vec2 vW; ${WFX_NOISE}
+      void main() {
+        vec2 p = vW * vec2(0.11, 0.3) + vec2(uT * 0.05, uT * 0.02);
+        float m = wn(p * 2.0) * 0.6 + wn(p * 5.0 + 5.0) * 0.4;
+        float life = 0.5 + 0.5 * sin(uT * 1.4 + wh(floor(vW * vec2(0.08, 0.2))) * 30.0);
+        float th = 0.86 - 0.16 * uK;
+        float A = smoothstep(th, th + 0.04, m) * life * smoothstep(0.12, 0.5, uK) * 0.8 * smoothstep(-71.0, -80.0, vW.y);
+        if (A < 0.01) discard;
+        gl_FragColor = vec4(vec3(uB), A);
+        #include <fog_fragment>
+      }` });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(520, 260), mat); m.rotation.x = -Math.PI / 2; m.position.set(0, -0.03, -200); B.add(m); WFX.caps = m;
+  }
+  // paper cups that tumble across the sand outside the court
+  {
+    const cup = new THREE.CylinderGeometry(0.045, 0.034, 0.11, 10, 1, false).rotateX(Math.PI / 2);
+    const cm = new THREE.InstancedMesh(cup, new THREE.MeshStandardMaterial({ roughness: 0.7 }), 4);
+    for (let i = 0; i < 4; i++) { cm.setColorAt(i, new THREE.Color(i % 2 ? 0xffffff : 0xe63946)); cm.setMatrixAt(i, new THREE.Matrix4().makeScale(0, 0, 0)); WFX.cupList.push({ on: false }); }
+    cm.frustumCulled = false; B.add(cm); WFX.cups = cm;
+  }
+}
+const _wq = new THREE.Quaternion(), _we = new THREE.Euler(), _wm = new THREE.Matrix4(), _wv = new V3(), _ws = new V3(1, 1, 1);
+const turnTo = (a, b, f) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * f;
+function windFx(dt) {
+  if (!WFX.built || !BEACH) return;
+  const t = (WFX.t.value += dt), sp = wind.length(), k = clamp(sp / BREEZE.max, 0, 1);
+  WFX.gust = 0.5 + 0.5 * Math.sin(t * 0.31) * Math.sin(t * 0.83 + 1.7);
+  const kv = WFX.kv = clamp(k * (0.8 + 0.4 * WFX.gust), 0, 1); WFX.k.value = kv;
+  if (sp > 0.2) WFX.dir.value.set(wind.x / sp, 0, wind.z / sp);
+  const D = WFX.dir.value, down = Math.atan2(-D.z, D.x); // the yaw that points a flag's +x downwind
+  const f = 1 - Math.exp(-dt * 1.6);
+  // feather flags turn downwind (a calm leaves them as they stand), with a gusty wobble
+  WFX.fl.forEach((o, i) => {
+    o.yaw = turnTo(o.yaw, kv > 0.08 ? down + Math.sin(t * (1.1 + (i % 3) * 0.3) + i) * 0.25 * (1.2 - kv) : o.home, f);
+    _we.set(0, o.yaw, 0); _wq.setFromEuler(_we); _wm.compose(_wv.set(o.x, 0, o.z), _wq, _ws); WFX.feathers.setMatrixAt(i, _wm);
+  });
+  WFX.feathers.instanceMatrix.needsUpdate = true;
+  // pennants and the windsock: yaw downwind, droop when it's calm, flick in the gusts
+  const droop = (base) => base * Math.pow(1 - kv, 1.4);
+  for (const g of WFX.pennants) {
+    g.position.set(g.userData.sx * HALF_W, NET_H + 0.8, 0);
+    g.userData.yaw = turnTo(g.userData.yaw ?? down, down + Math.sin(t * 3.1 + g.userData.sx) * 0.18 * kv, f * 2);
+    g.rotation.set(0, g.userData.yaw, -droop(1.35) + Math.sin(t * 7 + g.userData.sx) * 0.06 * kv, 'YXZ');
+  }
+  if (WFX.sock) {
+    const s = WFX.sock; s.userData.yaw = turnTo(s.userData.yaw ?? down, down + Math.sin(t * 1.7) * 0.12 * kv, f);
+    s.rotation.set(Math.sin(t * 5.3) * 0.05 * kv, s.userData.yaw, -droop(1.3) + Math.sin(t * 2.3) * 0.08 * kv, 'YXZ');
+  }
+  // the players' umbrellas rock and lean downwind
+  WFX.umb.forEach((u, i) => { const a = 0.012 + 0.06 * kv; u.rotation.set(D.z * 0.07 * kv + Math.sin(t * 2.3 + i) * a, 0, -D.x * 0.07 * kv + Math.sin(t * 1.9 + i * 2) * a); });
+  // whitecaps dim with the light; sand streaks too
+  if (WFX.caps) WFX.caps.material.uniforms.uB.value = NIGHT ? 0.18 : DUSK ? 0.7 : 1;
+  if (WFX.sand) WFX.sand.material.uniforms.uCol.value.setHex(NIGHT ? 0x5a5a62 : DUSK ? 0xd9b99a : 0xf6e7c6);
+  // paper cups: now and then one sets off from upwind, rolling and hopping, and is gone before it reaches the court
+  const cups = WFX.cupList, inCourt = (x, z) => Math.abs(x) < HALF_W + 0.5 && Math.abs(z) < HALF_L + 0.5;
+  if ((WFX.cupNext -= dt) <= 0) {
+    WFX.cupNext = rand(5, 12) / Math.max(0.3, kv);
+    const c = cups.find((o) => !o.on);
+    if (c && kv > 0.35 && !TUT.on) {
+      const q = new V3(-D.z, 0, D.x), side = Math.random() < 0.5 ? -1 : 1;
+      for (let n = 0; n < 6; n++) {
+        const x = clamp(-D.x * 8.5 + q.x * rand(-9, 9), -9.2, 9.2), z = clamp(-D.z * 12 + q.z * rand(-12, 12), -12.8, 12.8);
+        if (!inCourt(x, z) && !(Math.abs(x) > 6.2 && Math.abs(z) < 5 && x * side > 0)) { Object.assign(c, { on: true, x, z, v: rand(0.25, 0.45) * sp, roll: 0, hop: 0, life: 1, ph: Math.random() * 6 }); break; }
+      }
+    }
+  }
+  cups.forEach((c, i) => {
+    if (!c.on) return;
+    c.v += ((0.32 + 0.18 * WFX.gust) * sp - c.v) * Math.min(1, dt * 0.8);
+    const nx = c.x + (D.x * c.v + Math.sin(t * 2 + c.ph) * 0.15) * dt, nz = c.z + (D.z * c.v + Math.cos(t * 1.7 + c.ph) * 0.15) * dt;
+    const out = Math.abs(nx) > 9.5 || Math.abs(nz) > 13.2 || inCourt(nx, nz) || kv < 0.2;
+    c.life = out ? c.life - dt * 3 : Math.min(1, c.life + dt * 3);
+    if (c.life <= 0) { c.on = false; WFX.cups.setMatrixAt(i, _wm.makeScale(0, 0, 0)); return; }
+    if (!out) { c.x = nx; c.z = nz; }
+    c.roll += c.v * dt / 0.04; c.hop = Math.max(0, c.hop - dt * 9.8 * 0.4); if (Math.random() < dt * 0.6) c.hop = 0.6;
+    _we.set(c.roll, Math.atan2(D.x, D.z) + Math.PI / 2, 0, 'YXZ'); _wq.setFromEuler(_we);
+    _wm.compose(_wv.set(c.x, 0.045 + Math.abs(Math.sin(c.roll * 0.3)) * c.hop * 0.25, c.z), _wq, _ws.setScalar(c.life)); _ws.set(1, 1, 1);
+    WFX.cups.setMatrixAt(i, _wm);
+  });
+  WFX.cups.instanceMatrix.needsUpdate = true;
+}
+// the net's billow: centimetres downwind, the slack bottom more than the top
+const netBillow = () => (BEACH && WFX.built ? clamp(wind.z / BREEZE.max, -1, 1) * 0.055 * (0.75 + 0.25 * Math.sin(performance.now() / 1000 * 1.7)) * (0.8 + 0.4 * WFX.gust) : 0);
 // ---- the day goes by (DAY_PASS): a Day match on the beach starts in the afternoon and slides toward sunset as it's
 // played — DAY_G 0 → up to `max`, from how far through the match it is (sets done + this set's points against what a set
 // usually takes, over the longest the match could go), so a deciding set is the most golden. applyLight blends the beach-day
@@ -2142,6 +2313,7 @@ function bcTick(t, cheer) {
     else if (s.fan < 0.5) { ax = -0.22 + Math.sin(s.ph) * 0.06; az = 0.16; el = 0.72; }
     else { ax = -0.06; az = -0.06; el = 0.3; }
     let R = [ax, az, el], L = [ax, az, el];
+    if (hatted && !groan && up <= 0.4 && WFX.kv > 0.4 && (s.hatR ??= Math.random()) < 0.22 * WFX.kv && WFX.gust > 0.5 + s.hatR * 1.5) L = [-2.5, 0.85, 2.25]; // a gust: hand on the hat (WFX)
     s.umbR ??= Math.random(); s.fanR ??= Math.random();
     const umb = !s.prop && !s.walk && !s.auto && RAIN.k > 0.25 && s.umbR < RAIN_CFG.umb; // a shower: umbrellas up
     if (!umb && s.umbOn) { M.parasol.setMatrixAt(i, _zero); s.umbOn = false; } if (umb) s.umbOn = true;
@@ -3003,6 +3175,7 @@ function swingTail(m, dt) {
   const rest = _tr.copy(T.rest).applyQuaternion(qp);
   if (!T.p || T.p.distanceTo(root) > L * 3) { T.p = root.clone().addScaledVector(rest, L); T.v = new V3(); }
   const goalDir = _tg.copy(rest).multiplyScalar(0.2).add(_td.set(0, -0.8, 0)).normalize(); // hair falls: mostly gravity
+  if (BEACH && WFX.kv > 0.05) goalDir.addScaledVector(WFX.dir.value, WFX.kv * (0.6 + 0.3 * Math.sin(WFX.t.value * 5 + m.g.id))).normalize(); // and blows downwind (WFX)
   const n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n;
   for (let i = 0; i < n; i++) {
     _td.copy(root).addScaledVector(goalDir, L).sub(T.p);
@@ -5552,7 +5725,8 @@ function hangChampionBanners(medals) {
       const x = (ry ? -1 : 1) * CHAMP_FAR[i] * 0.95;
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 8, 8).translate(0, 4, 0), champPoleMat); pole.position.set(x, 0, z);
       const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.45, 6).rotateZ(Math.PI / 2), champPoleMat); bar.position.set(x, 7.75, z);
-      const f = banner(map, 1.35, 2.7); f.position.set(x, 7.75 - 1.4, z + (ry ? -0.06 : 0.06)); f.rotation.y = ry;
+      const f = banner(map, 1.35, 2.7); f.geometry.dispose(); f.geometry = new THREE.PlaneGeometry(1.35, 2.7, 4, 10); windFlutter(f.material, 1, 2.7); // it blows out in the wind (WFX)
+      f.position.set(x, 7.75 - 1.4, z + (ry ? -0.06 : 0.06)); f.rotation.y = ry;
       CHAMP_BEACH.add(pole, bar, f); if (!ry) BANNERS.flag[i] = [f, bar];
     }
   });
@@ -5562,7 +5736,7 @@ function hangChampionBanners(medals) {
   const x = CHAMP_FAR[i] * 0.95, z = -20.4;
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 8, 8).translate(0, 4, 0), champPoleMat); pole.position.set(x, 0, z);
   const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.45, 6).rotateZ(Math.PI / 2), champPoleMat); bar.position.set(x, 7.75, z);
-  const f = banner(yourBannerTex(), 1.35, 2.7); f.position.set(x, 7.75 - 1.4, z + 0.06);
+  const f = banner(yourBannerTex(), 1.35, 2.7); f.geometry.dispose(); f.geometry = new THREE.PlaneGeometry(1.35, 2.7, 4, 10); windFlutter(f.material, 1, 2.7); f.position.set(x, 7.75 - 1.4, z + 0.06);
   CHAMP_BEACH.add(pole, bar, f);
 }
 const champPoleMat = new THREE.MeshStandardMaterial({ color: 0xd9dde2, roughness: 0.4, metalness: 0.6 });
@@ -15681,10 +15855,11 @@ function frame(t) {
   ledTex.offset.x = (t / 60000) % 1;
   if (BEACH && WHEEL) WHEEL(rdt); // the pier's Ferris wheel turns
   if (BEACH && SKY_LIFE) SKY_LIFE(rdt); // boats, the banner plane, gulls
+  if (BEACH) windFx(rdt); // what shows the wind
   try { beachLife(rdt); } catch (e) { if (!beachLife.warned) { beachLife.warned = true; console.warn(e); } } // cloud shadows, showers, the sea, the dog, fans, sandy players
   if (FIREWORKS) FIREWORKS(rdt); // over the pier at night (clears itself otherwise)
   fireTrail(rdt);
-  if (BEACH && CLOUDS.length) for (const c of CLOUDS) { c.userData.a += rdt * 0.0025; c.position.x = Math.cos(c.userData.a) * c.userData.r; c.position.z = Math.sin(c.userData.a) * c.userData.r; } // clouds drift
+  if (BEACH && CLOUDS.length) for (const c of CLOUDS) { c.userData.a += rdt * 0.0025 * (1 + 3 * WFX.kv); c.position.x = Math.cos(c.userData.a) * c.userData.r; c.position.z = Math.sin(c.userData.a) * c.userData.r; } // clouds drift
   if (NET.want) netTick();
   if (NET_TAGS.length || NET.on) updateNetTags();
   if (CUBECAM.on || SHOW.cam) cubeCamRender();
@@ -16133,11 +16308,12 @@ freezeStatics();
     }
     // feather flags: a bent pole with a tall sail in a sponsor colour, along the path in front of the boardwalk
     const FLAG = [0x0a7f8c, 0x0d2a5c, 0xffcf3a, 0xe63946, 0xd4f53c, 0xffffff, 0x111318];
+    const FEATHERS = []; // (the sails are one instanced mesh that turns with the wind: windFxBuild)
     for (let x = -50; x <= 50; x += 6.5) {
       if (Math.abs(Math.abs(x) - 30) < 4 || Math.abs(x + 23) < 1.6 || Math.abs(x - 22) < 1.6) continue; // the arches and the palms
-      const M = T(x + (Math.random() - 0.5), 27.3 + (Math.random() - 0.5) * 0.6, Math.random() * 6.28);
+      const fx = x + (Math.random() - 0.5), fz = 27.3 + (Math.random() - 0.5) * 0.6, fy = Math.random() * 6.28, M = T(fx, fz, fy);
       lc(M, 0.025, 3.9, 0, 1.95, 0, 0x2b2f36, 5);
-      put(M, new THREE.CylinderGeometry(0.42, 0.28, 3.0, 10, 1, true, 0, 1.2).scale(1, 1, 0.12).translate(0.2, 2.35, 0), FLAG[(Math.abs(x) * 7 | 0) % FLAG.length]);
+      FEATHERS.push({ x: fx, z: fz, yaw: fy, hex: FLAG[(Math.abs(x) * 7 | 0) % FLAG.length] });
     }
     // people wandering the walkway between the screen and the food row, and up on the boardwalk
     for (let k = 0; k < 46; k++) {
@@ -16337,7 +16513,7 @@ freezeStatics();
         if (b.turn > 0) { b.turn -= dt; b.yaw += (-b.dir * Math.PI / 2 - b.yaw) * Math.min(1, dt * 0.8); }
         else { b.x += b.dir * b.speed * dt; if ((b.dir > 0 && b.x > b.x1) || (b.dir < 0 && b.x < b.x0)) { b.dir = -b.dir; b.turn = 6; } }
         b.m.position.set(b.x, Math.sin(skyT * 0.9 + b.ph) * 0.12 - 0.05, b.z + Math.sin(b.x * 0.05 + b.ph) * 1.5);
-        b.m.rotation.set(Math.sin(skyT * 0.7 + b.ph) * 0.04, b.yaw, b.dir * 0.12 + Math.sin(skyT * 1.1 + b.ph) * 0.05, 'YXZ');
+        b.m.rotation.set(Math.sin(skyT * 0.7 + b.ph) * 0.04, b.yaw, b.dir * 0.12 + Math.sin(skyT * 1.1 + b.ph) * 0.05 * (1 + WFX.kv) - b.dir * clamp(wind.z / BREEZE.max, -1, 1) * 0.24, 'YXZ'); // heeling over in the wind (WFX)
       }
       // the plane: on the ellipse, nose along it, banked into the turn; the banner trails along the path behind it
       const step = PSPD * dt / Math.hypot(Math.sin(pth) * PRX, Math.cos(pth) * PRZ);
@@ -16381,6 +16557,7 @@ freezeStatics();
       gullBody.instanceMatrix.needsUpdate = gullL.instanceMatrix.needsUpdate = gullR.instanceMatrix.needsUpdate = true;
     };
     SKY_LIFE(0);
+    windFxBuild(B, FEATHERS); // flags, windsock, blowing sand, whitecaps, cups (WFX)
     // stadium light towers at the four corners, outside the stands: a 22 m lattice mast, a head of twelve lamps aimed down
     // at the court. Masts and frames go in the village mesh; the lamp faces are their own mesh (userData.towerFaces) so
     // the night can swap in a blooming material (DUSK_SET).
@@ -16778,7 +16955,12 @@ freezeStatics();
       const lh = 22, lw = drawLockup(g, kab, 0, 0, lh, { tag: false, draw: false });
       for (let k = 0; k < 4; k++) drawLockup(g, kab, (k + 0.5) * w / 4 - lw / 2, h - 34, lh, { mark: '#ffffff', text: '#ffffff', tag: false });
     });
-    const shade = add(new THREE.Mesh(new THREE.ConeGeometry(1.6, 0.45, 24, 1, true), new THREE.MeshStandardMaterial({ map: canopyTex, roughness: 0.8, side: THREE.DoubleSide })), true); shade.position.set(x, 2.55, z);
+    const shade = add(new THREE.Mesh(new THREE.ConeGeometry(1.6, 0.45, 24, 1, true), new THREE.MeshStandardMaterial({ map: canopyTex, roughness: 0.8, side: THREE.DoubleSide })), true); shade.position.set(x, 2.55, z); WFX.umb.push(shade); // (rocks in the wind)
+    for (const [dz, sx] of [[-0.47, -1], [0.47, 1]]) { // a towel over each chair's outer arm, flapping in the wind (WFX)
+      const tm = windFlutter(new THREE.MeshStandardMaterial({ color: dz < 0 ? 0xffffff : 0xfff2c4, roughness: 0.95, side: THREE.DoubleSide }), 1, 0.4);
+      const towel = add(new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.4, 3, 8), tm), false, false);
+      towel.position.copy(new V3(sx * s * 0.31, 0.28, -0.02).applyMatrix4(at(x + 0.05, z + dz * s, -Math.PI / 2))); // (the chair's yaw −π/2 turns its +x to world +z)
+    }
     for (const dz of [-0.47, 0.47]) BEACH_SEATS[ti].push(chair(x + 0.05, z + dz * s, -Math.PI / 2, hex)); // nearer the net first
     cooler(x + 0.82, z, -Math.PI / 2, ti ? 0x2f6fe0 : 0xe8542f);
     // a name board on two stakes behind each chair, facing the court (names drawn by updateNameSigns)
@@ -19011,6 +19193,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [43, '2026-12-08', 'You can see the wind on the beach now: flags and a windsock on the referee’s stand fly with it, sand blows across the court, umbrellas and towels flap, whitecaps show on the sea, and fans hold their hats in the gusts.'],
   [42, '2026-12-08', 'On the beach your partner calls the open shot as you go up to hit: “Line!”, “Angle!” or “No one!”, shown on screen too. The other side calls theirs.'],
   [41, '2026-12-08', 'A Day match on the beach starts in the afternoon and turns golden toward sunset as it goes on; the boardwalk lamps come on in a long deciding set.'],
   [40, '2026-12-08', 'At night on the beach the banner plane flies with its lights on, and the banner it tows is lit up.'],
