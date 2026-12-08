@@ -1399,11 +1399,11 @@ const STAND_SPECS = [];
 // the players' tunnel: from the near TEAM ENTRANCE on the bench side (x0) out under the stand to the locker room door (x1)
 let tunnelDoor = () => {}, dressLockerRoom = () => {}, TUNNEL_MATS = [], TUNNEL_LIGHT = null;
 const TUNNEL = { x0: 10.47, x1: 25.2, px: 16.25, z: 15.2, hw: 1.0, h: 2.5, top: 2.75, room: { d: 8, w: 7, h: 3.2 } };
-const CORNER_HALL = 14.6, END_GAP = 9.35;
-function cornerGaps(axis, sign, out) { // the stretches of one row (along the stand) cut away for the corner entrances
+const CORNER_HALL = 14.6, END_GAP = 9.35, END_ROWS = 2;
+function cornerGaps(axis, sign, out, r = 0) { // the stretches of one row (along the stand) cut away for the corner entrances
   const g = [], gz0 = TUNNEL.z - TUNNEL.hw - 0.1, gz1 = TUNNEL.z + TUNNEL.hw + 0.1;
   if (axis === 'x') for (const sz of [-1, 1]) { if (out - 0.475 < (sign > 0 && sz > 0 ? TUNNEL.x1 : CORNER_HALL)) g.push(sz > 0 ? [gz0, gz1] : [-gz1, -gz0]); }
-  else if (sign < 0 && out - 0.475 < gz1) g.push([-99, -END_GAP], [END_GAP, 99]);
+  else if (r < END_ROWS) g.push([-99, -END_GAP], [END_GAP, 99]); // both end stands: the first rows stop short of the corners
   return g;
 }
 function stand(axis, sign, start, len, rows, c0 = 0, aisles = [], voms = []) {
@@ -1413,8 +1413,9 @@ function stand(axis, sign, start, len, rows, c0 = 0, aisles = [], voms = []) {
     // every TEAM ENTRANCE (the four corners at x ±TUNNEL.x0, z ±TUNNEL.z) runs out under the side stand behind it: the
     // rows are cut round its hallway and the rows over the roof are carried across on top of it. The players' tunnel
     // (TUNNEL, near corner on the bench side) runs all the way out to the locker room; the other three are short halls
-    // (CORNER_HALL). The far end stand reaches the far corners, so its first rows stop short of them (END_GAP).
-    const gaps = cornerGaps(axis, sign, out);
+    // (CORNER_HALL). Both end stands reach the corners, so their first END_ROWS rows stop short of them (END_GAP) — the
+    // near end's used to run on into the corners and crowded its two entrances from the broadcast camera.
+    const gaps = cornerGaps(axis, sign, out, r);
     let pieces = [[c0 - len / 2, c0 + len / 2, 0, hgt]];
     for (const [g0, g1] of gaps) pieces = pieces.flatMap(([a, b, y0, y1]) => (g1 <= a || g0 >= b ? [[a, b, y0, y1]]
       : [...(g0 > a ? [[a, g0, y0, y1]] : []), ...(g1 < b ? [[g1, b, y0, y1]] : []), ...(y1 > TUNNEL.top ? [[Math.max(a, g0), Math.min(b, g1), TUNNEL.top, y1]] : [])]));
@@ -1493,7 +1494,7 @@ stand('z', -1, 14.5, 22, 14, 0, END_AISLES); stand('z', 1, 19.0, 22, 11, 0, END_
       plane(sp, 0.62, 0.23, o5 - 0.52, top - 0.22, a, exitMat);
     }
     // the front rail: glass panels on posts with a steel cap, broken where the corner tunnels come out
-    const o0 = outOf(sp, 0) - 0.47, endCut = sp.axis === 'z' && sp.sign < 0, lo = endCut ? -END_GAP : sp.c0 - sp.len / 2, hi = endCut ? END_GAP : sp.c0 + sp.len / 2;
+    const o0 = outOf(sp, 0) - 0.47, endCut = sp.axis === 'z', lo = endCut ? -END_GAP : sp.c0 - sp.len / 2, hi = endCut ? END_GAP : sp.c0 + sp.len / 2;
     const cuts = sp.axis === 'x' ? [-15.2, 15.2] : [];
     let segs = [[lo, hi]];
     for (const c of cuts) segs = segs.flatMap(([a, b]) => (c - 1.0 > a && c + 1.0 < b ? [[a, c - 1.0], [c + 1.0, b]] : [[a, b]]));
@@ -14715,7 +14716,7 @@ function alBuild() {
   };
   // 0: the front rail's cap, along every stand's front row (broken where the corner entrances come out)
   for (const sp of STAND_SPECS) {
-    const o0 = sp.start - 0.47 - 0.035, endCut = sp.axis === 'z' && sp.sign < 0, lo = endCut ? -END_GAP : sp.c0 - sp.len / 2, hi = endCut ? END_GAP : sp.c0 + sp.len / 2;
+    const o0 = sp.start - 0.47 - 0.035, endCut = sp.axis === 'z', lo = endCut ? -END_GAP : sp.c0 - sp.len / 2, hi = endCut ? END_GAP : sp.c0 + sp.len / 2;
     let segs = [[lo, hi]];
     for (const c of sp.axis === 'x' ? [-15.2, 15.2] : []) segs = segs.flatMap(([a, b]) => (c - 1.0 > a && c + 1.0 < b ? [[a, c - 1.0], [c + 1.0, b]] : [[a, b]]));
     for (const [a, b] of segs) {
@@ -18363,6 +18364,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [34, '2026-12-08', 'The team entrances at the near end of the arena are no longer crowded by the stands.'],
   [33, '2026-12-08', "Line judges step in and pump the flag on close calls and wave it overhead when the ball hits the antenna; after a long rally the moppers wipe the sweat off the floor and a player walks to the bench to towel off."],
   [32, '2026-12-08', "Ball kids fetch the ball after a point and servers scoop up the one rolled to them; players can slip on a wet patch nobody has mopped yet; the coach draws the challenge square; and players wipe their faces with towels at timeouts."],
   [31, '2026-12-08', 'A court crew: ball kids at the corners roll the next ball out to the server, moppers run on to wipe the floor after a dive, photographers duck when a ball flies at them, and players chase balls flying off the block toward the bench far more often.'],
