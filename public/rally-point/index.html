@@ -7879,7 +7879,7 @@ function resolveContact(team, a, q) {
     sfxContact(kind, k, from);
     if (pl === lockedPl()) { if (a.type === 'spike') pstats.attacks++; if (a.type === 'pass' && (a.inSpeed || 0) > 12 && q !== 'shank') pstats.digs++; }
     if (a.type === 'pass' && (a.inSpeed || 0) > 12 && q !== 'shank' && stats[pl.team.idx]) stats[pl.team.idx].digs++; // (your side's digs count toward the Wave tattoo)
-    if (BEACH && kind === 'spike' && k >= 0.85 && Math.random() < 0.8) sfxGrunt(pl, from, k); // a big swing on the sand: a grunt
+    if (kind === 'spike' && k >= GRUNT.spike && Math.random() < GRUNT.odds) sfxGrunt(pl, from, k); // a big swing: a grunt (indoors and on the sand)
     // the crowd gasps at a big dig, and goes "ooh-aah" when someone lays out for it
     if (a.type === 'pass' && (a.inSpeed || 0) > 14.5 && q !== 'shank') crowdReact(a.dive || a.pancake ? 'oohaah' : 'ooh', clamp(((a.inSpeed || 0) - 12) / 8, 0.45, 1));
     else if (kind === 'spike') crowdEx = Math.min(1, crowdEx + 0.12 * k);
@@ -8385,7 +8385,7 @@ function performServe(p, aimX, type = 'standing', from = null) {
   if (type === 'jump' || type === 'float') server.hitP = from.clone(); // the reach carries on through the follow-through, like a spike's
   if (type === 'sky' && !demo) djSay('Skyball!', false, ['sky']);
   sfxContact(type === 'float' ? 'float' : 'serve', type === 'jump' ? 1.1 : perfect ? 0.95 : 0.7, ball.pos);
-  if (BEACH && type === 'jump' && server) sfxGrunt(server, ball.pos, 1);
+  if (type === 'jump' && server && Math.random() < GRUNT.serve) sfxGrunt(server, ball.pos, perfect ? 1.05 : 0.9); // a jump serve: a grunt
   if (isHuman(server)) { lastServeP = p; lastServeType = type; }
   if (isHuman(server)) {
     if (perfect) feedback(type === 'jump' ? 'Perfect jump serve' : type === 'float' ? 'Nasty float' : type === 'sky' ? 'Perfect skyball' : 'Perfect serve', 'c-gold');
@@ -12854,19 +12854,56 @@ function sfxSqueak(pos, v = 1) {
 }
 // a player's grunt on a hard swing: a short voiced 'huh' (a sawtooth through two vowel formants, falling in pitch)
 // with a breath of air on top; pitched for the player
+// GRUNT: the effort sound on a big swing (spike power k ≥ spike, odds of the time) and on a jump serve (serve of the time).
+// Each player has their own pitch (from team + place), a little jitter so it isn't a buzz, a chest thump under it and
+// breath on top; a harder hit is louder and a touch higher.
+const GRUNT = { spike: 0.82, odds: 0.75, serve: 0.85 };
 function sfxGrunt(pl, pos, k = 1) {
   if (!audible() || !pl) return;
   const t = actx.currentTime + 0.01, F = sexOf(pl.team, pl.idx) === 'F', o = outAt(pos || pl.pos, 0.3);
-  const f0 = (F ? 250 : 125) * (0.9 + ((pl.idx * 37 + pl.team.idx * 11) % 20) / 100), dur = 0.16 + Math.random() * 0.06;
+  const f0 = (F ? 250 : 125) * (0.9 + ((pl.idx * 37 + pl.team.idx * 11) % 20) / 100) * (1 + 0.06 * clamp(k - 0.9, 0, 0.2) * 5), dur = 0.16 + Math.random() * 0.07;
   const osc = actx.createOscillator(); osc.type = 'sawtooth';
-  osc.frequency.setValueAtTime(f0 * 1.08, t); osc.frequency.exponentialRampToValueAtTime(f0 * 0.72, t + dur);
-  const g = actx.createGain(); env(g, t, 0.012, 0.22 * clamp(k, 0.7, 1.1), dur);
+  osc.frequency.setValueAtTime(f0 * 1.1, t); osc.frequency.exponentialRampToValueAtTime(f0 * 0.7, t + dur);
+  const jit = actx.createOscillator(), jg = actx.createGain(); jit.frequency.value = 23 + Math.random() * 9; jg.gain.value = f0 * 0.035; // a rough, strained voice
+  jit.connect(jg).connect(osc.frequency); jit.start(t); jit.stop(t + dur + 0.05);
+  tone(o, t, { f0: F ? 140 : 95, f1: F ? 110 : 75, glide: 0.08, peak: 0.12 * clamp(k, 0.7, 1.1), a: 0.004, d: 0.09 }); // the chest
+  const g = actx.createGain(); env(g, t, 0.012, 0.42 * clamp(k, 0.7, 1.1), dur); // (~13 dB under the hit itself)
   for (const [f, q, a] of [[F ? 720 : 600, 6, 1], [F ? 1350 : 1100, 8, 0.6]]) {
     const bp = actx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = q;
     const ga = actx.createGain(); ga.gain.value = a; osc.connect(bp).connect(ga).connect(g);
   }
   g.connect(o); osc.start(t); osc.stop(t + dur + 0.05);
   burst(o, t, { f: 1600, q: 0.8, peak: 0.05, a: 0.01, d: dur * 0.8 });
+}
+// BREATH: a tired player blowing between points (STAMINA's hands-on-knees, pl.puffW). In time with the chest in `pose`
+// (the exhale as it drops): a breathy "hhah" out, voiced when they're really spent, a quieter, brighter breath in. At most
+// BREATH.max players at once, yours first and loudest; quieter for the others, and placed where they stand.
+const BREATH = { max: 3, from: 0.35, out: 0.075, in: 0.032, others: 0.55 };
+function sfxBreath(pl, k, mine) {
+  if (!audible()) return;
+  const t = actx.currentTime + 0.01, F = sexOf(pl.team, pl.idx) === 'F', o = outAt(pl.pos, 0.18), v = (mine ? 1 : BREATH.others) * clamp(k, 0.4, 1);
+  const out = 0.32 + 0.12 * k, fo = (F ? 1350 : 1050) * (0.92 + Math.random() * 0.16);
+  burst(o, t, { f: fo, q: 1.1, peak: BREATH.out * v, a: 0.05, d: out });               // the breath out
+  burst(o, t, { type: 'highpass', f: 3800, q: 0.7, peak: BREATH.out * 0.35 * v, a: 0.04, d: out * 0.8 }); // its air
+  if (k > 0.6) { // really spent: a little voice in it ("hah")
+    const f0 = (F ? 230 : 115) * (0.95 + Math.random() * 0.1), osc = actx.createOscillator(), bp = actx.createBiquadFilter(), g = actx.createGain();
+    osc.type = 'sawtooth'; osc.frequency.setValueAtTime(f0, t); osc.frequency.exponentialRampToValueAtTime(f0 * 0.8, t + 0.18);
+    bp.type = 'bandpass'; bp.frequency.value = F ? 800 : 650; bp.Q.value = 5; env(g, t, 0.05, 0.035 * v * (k - 0.5), 0.16); // (env from t: a gain left at 1 until then clicked)
+    osc.connect(bp).connect(g).connect(o); osc.start(t); osc.stop(t + 0.3);
+  }
+  const ti = t + out + 0.12 + Math.random() * 0.08;
+  burst(o, ti, { f: fo * 1.7, q: 0.9, peak: BREATH.in * v, a: 0.14, d: 0.22 });           // the breath in
+}
+function breathTick() { // from audioTick: whose breath is due (the exhale lands as the chest drops, see `pose`)
+  if (!['dead', 'serve'].includes(state) || demo && !$('#menu').hidden || TUT.on) return;
+  const mine = humanPlayer || lockedPl(), list = [];
+  for (const t of teams) for (const pl of t.players) if ((pl.puffW || 0) > BREATH.from) list.push(pl);
+  list.sort((a, b) => (b === mine) - (a === mine) || b.puffW - a.puffW);
+  for (const pl of list.slice(0, BREATH.max)) {
+    const w = 3.2 + tired(pl), ph = (now * w + pl.idx) % (2 * Math.PI); // the chest's phase in pose: sin(now·w + idx)
+    if (pl.brPh != null && pl.brPh < Math.PI / 2 && ph >= Math.PI / 2) sfxBreath(pl, pl.puffW, pl === mine); // past the top: breathing out
+    pl.brPh = ph;
+  }
 }
 function sfxNet(pos = null) { // the net taking the ball: a dull whump and the cable rattling
   if (!audible()) return;
@@ -13424,6 +13461,7 @@ function audioTick(dt) {
   const on = audible() && !paused;
   const rally = state === 'rally' ? clamp(0.18 + 0.075 * highlight.crossings + (ball.v0.length() > 15 ? 0.12 : 0), 0, highlight.crossings >= 8 ? 1 : 0.85) : 0;
   rallyClaps(on && !TUT.on);
+  if (on) breathTick();
   chantTick(on);
   arenaMusicTick();
   const home_ = !BEACH && !demo && !TUT.on ? Math.max(0, momo) : 0; // the home crowd rides a home run (MOMO)
@@ -17624,6 +17662,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [19, '2026-12-07', 'Players grunt on jump serves and big spikes, and you can hear tired players breathing hard between points.'],
   [18, '2026-12-07', 'Your player now levels up as you play: Attack, Serve, Set, Pass & dig, Block and Stamina, with advanced sets unlocking as your Set level grows (Locker room → You).'],
   [17, '2026-12-07', 'Players now get tired in long rallies: slower, lower jumps and hands on knees between points. Your energy shows at the bottom of the screen.'],
   [16, '2026-12-07', 'Online chat now works in the room before a match and on the end screen afterwards, so you can say hi and gg.'],
