@@ -9827,7 +9827,7 @@ const sarOrbitAt = (a, h) => new V3(SAR_TOWER.x + Math.sin(a) * SAR_IN.R, h, SAR
 const sarFrame = (w) => new V3(190, 255, 0).lerp(new V3(0, 30, -18), w); // between the tower and the stadium
 function startSarIntro() {
   startServe(); officialQueue.length = 0; aiServeAt = Infinity; serveRoutine = null; setAnim(server, 'idle');
-  state = 'intro'; introT0 = now; introPhase = -1; introList = []; SARIN = true; sarSaid = 0; sarWx = Math.random() < 0.5 ? 0 : 1; inCalled = false; holdH = 0; holdRel = -99; BPASS.on = false;
+  state = 'intro'; introT0 = now; introPhase = -1; introList = []; SARIN = true; sarSaid = 0; sarPlan = null; sarWx = Math.random() < 0.5 ? 0 : 1; inCalled = false; holdH = 0; holdRel = -99; BPASS.on = false;
   introHold = introVoicesReady('pa') ? 0 : now;
   ball.pos.set(0, -2, 0);
   // open: down to the opening over the infield; closed: to the dome's south-west side, then the cut inside
@@ -9897,10 +9897,6 @@ function sarWelcome() {
   if (!TOUR.live) return ['Ladies and gentlemen, welcome to the Sar Centre, in Toronto!', ['sar.friendly']];
   const [w, k] = paWelcome(); return [w + ' Live, from the Sar Centre, in Toronto!', [k, 'sar.live']];
 }
-// the PA's lines over the Sar Centre intro: [start, text, clips, cheer]. Open roof as before; the closed roof's flight is
-// longer (pass 12), so its lines are spread over it — the welcome over the lake, "Live, from the Sar Centre" through the
-// gate (friendlies: a tournament's welcome already says it), the home team as the drone comes out over the seats, and the
-// visitors timed from their clips' lengths (`paLen`) to finish just as the drone settles behind the server
 const paLen = (parts) => parts.reduce((t, p) => t + (typeof p === 'string' ? (VOX_MAP.pa?.[p]?.[1] ?? 1.2) : p?.buf?.duration ?? 0.9) + (VOX_GAP.pa ?? 0.07), 0);
 // the weather, and why the roof is open or closed (pass 14): two lines for each roof × time of day, picked per intro.
 // Closed-roof reasons are ones the picture can't contradict (cold, wind off the lake, rain in the forecast): the sky
@@ -9916,21 +9912,32 @@ function sarWeather() {
   const r = settings.roof === 'open' ? 'open' : 'closed', t = SAR_WX[r][settings.sarTod] ? settings.sarTod : 'day';
   return [SAR_WX[r][t][sarWx], [`sar.w.${r}.${t}.${sarWx}`]];
 }
+// the PA's lines over the Sar Centre intro, said back to back as one announcement (pass 15): [text, clips, gap after,
+// cheer]. Worked out once the voices are in (`sarPlan`): the whole run is timed from the clips' lengths (`paLen`) to
+// finish just before the drone settles behind the server, so it starts as late as it can — with the roof closed that's
+// inside the gate, along the concourse; the open roof's flight is shorter, so it starts out round the tower
 function sarLines() {
-  const W = [0.6, () => sarWelcome()[0], () => sarWelcome()[1], 0.7],
-    WX = [Math.max(7, 0.6 + paLen(sarWelcome()[1]) + 0.9), () => sarWeather()[0], () => sarWeather()[1], settings.roof === 'open' ? 0.4 : 0], /* after the welcome, over the lake */ H = () => ['intro.home', voxTeam('pa', home)], A = () => ['intro.away', voxTeam('pa', away)];
-  const homeL = (t) => [t, () => `And now, please welcome, your ${teamCall(home)}!`, H, 1.2], awayL = (t) => [t, () => `Visiting today, ${teamCall(away)}.`, A, 0.6];
-  if (settings.roof === 'open' || !sarIn) return [W, WX, homeL(SAR_IN.fly - 0.4), awayL(SAR_IN.fly + 3.4)];
-  const home0 = SAR_IN.inside - 1.2, away0 = Math.max(home0 + paLen(H()) + 1.2, SAR_IN.endC - paLen(A()) - 0.35);
-  return [W, WX, ...(TOUR.live ? [] : [[SAR_IN.fly + 0.3, () => 'Live, from the Sar Centre, in Toronto!', () => ['sar.live'], 0.5]]), homeL(home0), awayL(away0)];
+  const H = ['intro.home', voxTeam('pa', home)], A = ['intro.away', voxTeam('pa', away)];
+  return [[sarWelcome()[0], sarWelcome()[1], 0.45, 0.7], [sarWeather()[0], sarWeather()[1], 0.5, settings.roof === 'open' ? 0.4 : 0],
+    [`And now, please welcome, your ${teamCall(home)}!`, H, 1.0, 1.2], [`Visiting today, ${teamCall(away)}.`, A, 0, 0.6]];
+}
+let sarPlan = null, sarNext = 0; // sarNext: intro time the next line may start (the last one's end + its gap)
+function sarPlanMake() {
+  const L = sarLines(), total = L.reduce((t, l) => t + paLen(l[1]) + l[2], 0);
+  return { L, t0: Math.max(0.6, sarEnd() - 0.3 - total) };
 }
 function updateSarIntro() {
   if (introHolding('pa')) return;
   const k = now - introT0;
   if (SAR_OUT && k >= SAR_IN.fly) { SAR_OUT = false; applyLight(); } // under the roof
   if (!inCalled && k > 1.2) { inCalled = true; callout('The Sar Centre', 'c-gold', `${teamName(home)} vs ${teamName(away)} · Toronto`); }
-  const line = sarLines(), L = line[sarSaid];
-  if (L && k >= L[0] && !(actx && voxBusy > actx.currentTime + 0.05 && k < L[0] + 1.5)) { paSay(L[1](), true, L[2]()); sarSaid++; if (L[3]) introCheer(L[3]); }
+  if (!sarPlan) { sarPlan = sarPlanMake(); sarNext = sarPlan.t0; }
+  const L = sarPlan.L[sarSaid], free = !actx || voxBusy <= actx.currentTime + 0.02;
+  if (L && k >= sarNext && (free || k > sarNext + 3)) { // each line as the last one ends: one flowing announcement
+    paSay(L[0], true, L[1]); sarSaid++; if (L[3]) introCheer(L[3]);
+    const spoke = actx && voxBusy > actx.currentTime ? voxBusy - actx.currentTime : paLen(L[1]);
+    sarNext = k + spoke + L[2];
+  }
   if (k >= sarEnd()) endSarIntro();
 }
 function endSarIntro() {
@@ -20383,6 +20390,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [63, '2026-12-08', "At the Sar Centre the announcer now speaks in one smooth run, finishing just as the camera settles behind the server (with the roof closed he starts once you're inside)."],
   [62, '2026-12-08', "Picking a venue answers straight away on phones (the Sar Centre shows Loading… while it's built), the announcers load before you press Play, and if an intro still has to wait for them the drone keeps flying and says so."],
   [61, '2026-12-08', "The announcers load more reliably on iPhones, including from the home-screen icon, and a voice that fails to load is tried again. Settings → Sound now says whether the announcer voices are ready, with a Try again button if they aren't."],
   [60, '2026-12-08', "At the Sar Centre the announcer now tells you the weather in Toronto and why the roof is open or closed: clear skies and a warm breeze, or a cold wind off the lake and rain in the forecast."],
