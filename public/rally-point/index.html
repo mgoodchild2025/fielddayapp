@@ -7479,7 +7479,10 @@ function planBlock(def, a) {
 
 // The libero's second ball (LIB2): when the setter makes the first touch, the libero sets (from behind the 3 m line
 // overhead, else a bump set), high to a pin, and the setter stays out of it.
-const LIB2 = { line: 3.0 };
+const LIB2 = { line: 3.0, over: 0.15 };
+// In front of the 3 m line the libero may set overhand too, but by the rules nobody may then attack that ball above the
+// net (`team.libFront`): the next touch is a free ball, never a spike or a quick. Your libero sets overhand there; the
+// computer's mostly bump-sets (so its hitters can swing), overhand `LIB2.over` of the time.
 function buildPlan(sideIdx, deadline) {
   if (serveInFlight && sideIdx === servingTeam) return null;
   const team = teams[sideIdx];
@@ -7499,11 +7502,11 @@ function buildPlan(sideIdx, deadline) {
   }
   else {
     const qs = team.quickSet; // a quick: met at the hand on the set's own clock, often still rising
-    if (qs && Math.abs(ball.t0 - qs.at) < 1e-6 && qs.t > now + 0.03) cands.push(['spike', QUICK_HIT, 'quick']);
+    if (qs && Math.abs(ball.t0 - qs.at) < 1e-6 && qs.t > now + 0.03 && !team.libFront) cands.push(['spike', QUICK_HIT, 'quick']);
     // a bad set the computer can't swing at properly goes over as a free ball (FREE.poorSet) — the other side calls it
     const giveUp = !BEACH && !TUT.on && ['set', 'bumpset'].includes(lastAction.type) && freeRoll < (lastAction.q === 'poor' ? FREE.poorSet : team.oos && lastAction.q !== 'perfect' ? FREE.oos : 0) && !(team === home && !demo && !NET.on);
     if (giveUp && window.__rp) window.__rp.log.push('giveUp');
-    if (apex > H_SPIKE + 0.15 && !giveUp) cands.push(['spike', H_SPIKE]); if (apex > H_SET + 0.2) cands.push(['free', H_SET]); cands.push(['free', H_PASS]); }
+    if (apex > H_SPIKE + 0.15 && !giveUp && !team.libFront) cands.push(['spike', H_SPIKE]); /* (LIB2: not off the libero's front-zone finger set) */ if (apex > H_SET + 0.2) cands.push(['free', H_SET]); cands.push(['free', H_PASS]); }
   for (let [type, h, flag] of cands) {
     const jumpSet = flag === true;
     let tc = flag === 'quick' ? team.quickSet.t : timeToHeight(h);
@@ -7531,11 +7534,11 @@ function buildPlan(sideIdx, deadline) {
     }
     const canReach = (pl) => pl && pl !== exclude && hdist(pl.pos, P) <= SPEED * Math.max(0, tc - now - 0.25) + REACH;
     if ((type === 'set' || type === 'bumpset') && canReach(setterOf(team))) best = setterOf(team);
-    // the setter dug it (LIB2): the libero takes the second ball — overhead from behind the 3 m line, a bump set in front
-    // of it (a libero's finger set from the front zone can't be attacked above the net)
+    // the setter dug it (LIB2): the libero takes the second ball — overhead from behind the 3 m line; in front of it a bump
+    // set, or overhand with the attack rule (team.libFront) — yours always, the computer's LIB2.over of the time
     const lib2 = (type === 'set' || type === 'bumpset') && n === 2 && !BEACH && !TUT.on && lastPlayer === setterOf(team)
       ? team.players.find((p) => p.libero && p !== exclude && canReach(p)) : null;
-    if (lib2) { if (type === 'set' && Math.abs(P.z) <= LIB2.line) continue; best = lib2; }
+    if (lib2) { if (type === 'set' && Math.abs(P.z) <= LIB2.line && (jumpSet || !(team === home && !demo ? true : freeRoll < LIB2.over))) continue; best = lib2; }
     // a short ball nobody can get under in time is played off the floor instead
     if (flag !== 'pancake' && cands.some((c) => c[2] === 'pancake') && hdist(best.pos, P) > SPEED * Math.max(0, tc - now - 0.55) + REACH * 0.7) continue; // a tip takes a moment to read
     if (type === 'spike' && team.intendedHitter && canReach(team.intendedHitter)) best = team.intendedHitter;
@@ -7977,6 +7980,7 @@ function resolveContact(team, a, q) {
   }
   if (a.type !== 'set' && a.type !== 'bumpset') team.oos = a.type === 'pass' && (q === 'poor' || q === 'shank'); // out of system: OOS
   if (a.n === 1) team.passer = pl;                       // FATIGUE: who took the first touch of this possession
+  team.libFront = a.type === 'set' && !!pl.libero && Math.abs(from.z) <= LIB2.line && !BEACH; // LIB2: can't be attacked above the net
   if (a.type === 'spike') pl.load = (pl.load || 0) + 1;  // FATIGUE: attacks this set
   if (a.type === 'spike' && ball.shot === 'roll') ball.spin = 17; // heavy topspin dips it in
   if (a.type !== 'spike') ball.shot = null;
@@ -7998,7 +8002,7 @@ function resolveContact(team, a, q) {
   if (TUT.on) tutTouch(team, a, q, human);
   if (human && team === home) xpTouch(a, q); // RATINGS
   if (human) {
-    const call = (a.type === 'set' || a.type === 'bumpset') && team.lastSet ? ` · ${team.lastSet}`
+    const call = team.libFront ? ' · Libero set: no attack above the net' : (a.type === 'set' || a.type === 'bumpset') && team.lastSet ? ` · ${team.lastSet}`
       : a.type === 'spike' && SHOT_NAME[ball.shot] ? ` · ${SHOT_NAME[ball.shot]}` : '';
     const bit = a.type === 'spike' && teams[1 - team.idx].blockPlan?.blockers.some((b) => b.fooled) ? ' · Decoy pulled the block' : '';
     const pwr = a.type === 'spike' && a.power != null && !a.early && !a.late ? (a.power >= 0.95 ? ' · Full power' : a.power < 0.45 ? ' · Off-speed' : '') : '';
@@ -17901,6 +17905,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [24, '2026-12-07', 'Your libero now sets overhand from in front of the 3 m line too. As in the rules, that ball can\'t be attacked above the net, so it goes over as a free ball.'],
   [23, '2026-12-07', 'Players now grunt with real recorded voices on big spikes and jump serves, each with their own voice.'],
   [22, '2026-12-07', 'A bounced spike now comes down almost straight: it skims the tape and dives under heavy topspin.'],
   [21, '2026-12-07', 'Your setter can now dump the ball or hit it on two from a tight pass: Shift or swipe left to dump, E or swipe up to hit. Practise both under Learn & practise → Sets.'],
