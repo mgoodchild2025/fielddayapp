@@ -1127,6 +1127,7 @@ let BEACH = false; // settings.court === 'beach', applied between rallies by app
 // Arena (the bowl, video cube, rafters, tunnel: tagged userData.bldg as they're built, ARENA_BLDG); 'sar' = the Sar Centre,
 // a domed baseball stadium with a roof that opens (SAR, built the first time it's picked). settings.venue / settings.roof,
 // per device and cosmetic (not sent online). VENUE is what's showing ('arena' on the sand too).
+const BOWL = { cheer: { value: 0 }, t: { value: 0 }, wave: { value: -99 }, waveT0: -99, waveRally: null, waveSet: -1, waveA0: 0, burst: 0 }; // the Sar Centre's painted crowd (bowlFans)
 let VENUE = 'arena', ARENA_BLDG = [], SAR = null, SARIN = false, SAR_OUT = false; // SARIN: the Sar Centre's intro is on; SAR_OUT: its drone is outside
 const tagBldg = (from) => { for (let i = from; i < scene.children.length; i++) if (!scene.children[i].isLight) scene.children[i].userData.bldg = true; };
 let INDOOR_ONLY = [], COURT_EDGE = [], beachVenue = null, indoorEnv = null, beachEnv = null; // filled once the arena is built
@@ -1722,7 +1723,7 @@ const LIGHTS = { on: 0, n: 0 };
     fragmentShader: 'uniform sampler2D map; uniform float opacity; uniform float boost; varying float vA; void main() { vec4 t = texture2D(map, gl_PointCoord); gl_FragColor = vec4(vec3(1.5, 1.4, 1.2) * boost * t.rgb, t.a * opacity * vA); }' })); // boost: the output pass tone-maps everything, house lights down included
   LIGHTS.pts.frustumCulled = false; LIGHTS.pts.visible = false; LIGHTS.pts.layers.set(1); LIGHTS.pos = pos; scene.add(LIGHTS.pts); CROWD_PROPS.push(LIGHTS.pts);
 }
-function crowdFlashes(n) { FLASH.burst += n; } // a big point: a ripple of flashes round the stands over the next second
+function crowdFlashes(n) { FLASH.burst += n; if (VENUE === 'sar') BOWL.burst = Math.min(14, BOWL.burst + n); } // a big point: a ripple of flashes round the stands over the next second
 // the crowd lives on layer 1: the main camera sees it, the floor reflection's camera doesn't (10k+ spectator triangles twice over)
 // never frustum-culled: three works out an instanced mesh's bounds once, at its first render, and the fans are only put
 // in their seats by updateCrowd after that, so the bounds stayed a 0.3 m ball at centre court. Any shot that didn't see
@@ -9223,6 +9224,7 @@ function endRally(winner, reason) {
   cheer = winner === 0 || demo ? 1 : 0.45;
   crowdPoint(winner, reason);
   if (Math.random() < 0.12) waveT0 = performance.now() / 1000 + 0.8;
+  if (VENUE === 'sar' && !BEACH && Math.random() < 0.08 && now - BOWL.waveT0 > 30) BOWL.waveT0 = now + 1;
   if (winner !== servingTeam) { servingTeam = winner; rotate(W_); serveRun = 0; } else serveRun++;
   momo = clamp(momo * MOMO.decay + (winner === 0 ? 1 : -1) * (MOMO.point + (reason === 'ace' || reason === 'stuff' ? MOMO.big : 0)), -1, 1);
   afterDead = null;
@@ -13390,6 +13392,11 @@ function audioSetup(ctx) {
   const slapLp = actx.createBiquadFilter(); slapLp.type = 'lowpass'; slapLp.frequency.value = 2600;
   slap.connect(slapLp).connect(slapFb).connect(slap); const slapOut = actx.createGain(); slapOut.gain.value = 0.32; slapLp.connect(slapOut).connect(BUS.voice);
   VOX_SLAP = slap;
+  // the Sar Centre's PA: a big open bowl, so the far side answers late — two dark echoes ~0.4 s apart (VOX_ECHO, its
+  // gain up only there, sarSound)
+  { const d = actx.createDelay(1.5); d.delayTime.value = 0.42; const fb = actx.createGain(); fb.gain.value = 0.3;
+    const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1700; d.connect(lp).connect(fb).connect(d);
+    VOX_ECHO_G = actx.createGain(); VOX_ECHO_G.gain.value = VENUE === 'sar' ? 0.36 : 0; lp.connect(VOX_ECHO_G).connect(BUS.voice); VOX_ECHO = d; }
   // the beach DJ booth's loudspeakers (DJ_PA): the mic through horn speakers — no deep lows or airy highs, a forward
   // honk round 2 kHz, a touch of overdrive and a limiter — then the open air: no hall, just the speaker stacks down the
   // beach answering ~110 ms and ~240 ms later, darker and quieter
@@ -13760,6 +13767,24 @@ function crowdCheer(level = 1) {
 }
 function sfxCheer(level) { crowdCheer(level); }
 // after a point: the home crowd's reaction (most of the building is for the home side)
+// the Sar Centre's ballpark organ (ORGAN): after a big home point, now and then, a short rising riff of our own on a
+// drawbar organ (sines at the drawbar harmonics, a Leslie-ish wobble), into the music bus. Rate-limited.
+const ORGAN = { gap: 14, last: -99, odds: 0.55 };
+function sarOrgan(delay = 0.9) {
+  if (!audible() || VENUE !== 'sar' || BEACH || TUT.on || demo) return;
+  const t0 = actx.currentTime + delay; if (t0 - ORGAN.last < ORGAN.gap) return; ORGAN.last = t0;
+  const out = actx.createGain(); out.gain.value = 0.11; out.connect(BUS.music); out.connect(BUS_SEND.music);
+  const trem = actx.createOscillator(), tg = actx.createGain(); trem.frequency.value = 6.2; tg.gain.value = 0.25; trem.connect(tg).connect(out.gain); trem.start(t0); trem.stop(t0 + 3.2);
+  const note = (midi, at, len) => { const f = 440 * Math.pow(2, (midi - 69) / 12);
+    for (const [h, a] of [[0.5, 0.5], [1, 1], [2, 0.7], [3, 0.35], [4, 0.3], [6, 0.12]]) {
+      const o = actx.createOscillator(), g = actx.createGain(); o.type = 'sine'; o.frequency.value = f * h;
+      g.gain.setValueAtTime(0, t0 + at); g.gain.linearRampToValueAtTime(a * 0.22, t0 + at + 0.012); g.gain.setValueAtTime(a * 0.22, t0 + at + len); g.gain.linearRampToValueAtTime(0, t0 + at + len + 0.06);
+      o.connect(g).connect(out); o.start(t0 + at); o.stop(t0 + at + len + 0.1); } };
+  const riff = pick([[[60, 0, 0.14], [64, 0.16, 0.14], [67, 0.32, 0.14], [72, 0.48, 0.5], [67, 0.48, 0.5], [64, 0.48, 0.5]],
+    [[67, 0, 0.12], [69, 0.14, 0.12], [71, 0.28, 0.12], [72, 0.42, 0.24], [76, 0.72, 0.6], [72, 0.72, 0.6], [67, 0.72, 0.6]],
+    [[62, 0, 0.18], [62, 0.22, 0.18], [66, 0.44, 0.18], [69, 0.66, 0.6], [74, 0.66, 0.6]]]);
+  for (const [m, a, l] of riff) note(m, a, l);
+}
 function crowdPoint(winner, reason) {
   try { alPoint(winner, reason); } catch {}
   const dump = set2Last && set2Last.kind === 'dump' && set2Last.team === winner && now - set2Last.at < 8; // SET2: the dump won it (clean, or the other side's scramble after it); cleared when the dumping side touches the ball again
@@ -13774,7 +13799,7 @@ function crowdPoint(winner, reason) {
     else { if (!fanSay('aww', big ? 0.9 : 0.7)) crowdVoice('aww', big ? 0.8 : 0.6); crowdCheer(epic ? 0.7 + epic : 0.45); }
     if (Math.random() < 0.55) fanSay(winner === 0 ? (big ? 'nice' : 'yes') : (Math.random() < 0.5 ? 'come' : 'go'), 0.9, null, 0.7 + Math.random() * 0.8);
     if (big && Math.random() < 0.4) fanSay('yes', 0.8, null, 1.5 + Math.random() * 0.6);
-  } else if (winner === 0) crowdCheer((big ? 1.15 : 0.85) + epic);
+  } else if (winner === 0) { crowdCheer((big ? 1.15 : 0.85) + epic); if ((big || pointRun[0] >= 2) && Math.random() < ORGAN.odds) sarOrgan(); }
   else { crowdVoice(['net', 'antenna', 'out'].includes(reason) ? 'aww' : 'aww', big ? 0.8 : 0.6); crowdCheer(epic ? 0.7 + epic : 0.3); }
   // the chants (CHANT): after the cheer has had its moment
   const tg = curTarget(), late = Math.max(home.score, away.score) >= tg - 7;
@@ -14037,7 +14062,7 @@ const VOX = {}, VOX_MAP = {};
 const VOX_VER = '11';
 const VOX_GAP = { dj: 0.15 }; // the breath between a line's pieces ("Today, it's" · team · "against" · team)
 const DJ_PA_GAIN = 0.57; // the loudspeaker chain's level, matched to the dry DJ
-let VOX_SLAP = null, DJ_PA = null, voxBusy = 0, voxGen = 0, voxSrcs = [];
+let VOX_SLAP = null, VOX_ECHO = null, VOX_ECHO_G = null, DJ_PA = null, voxBusy = 0, voxGen = 0, voxSrcs = [];
 function loadVoices() {
   for (const v of ['pa', 'dj', 'pbp', 'col', 'crowd', 'fans', 'court']) {
     if (VOX[v]) continue;
@@ -14110,7 +14135,7 @@ function voxSay(v, parts, force = false, gap = VOX_GAP[v] ?? 0.07) {
   voxStop();
   const gen = ++voxGen; window.__rp?.log.push(`vox:${v}:` + parts.map((p) => (typeof p === 'string' ? p : (p.buf ? '+' : '~') + p.tts)).join(' '));
   const out = actx.createGain(); out.gain.value = v === 'col' ? 0.9 : 1; out.connect(v === 'dj' && DJ_PA ? DJ_PA : BUS.voice);
-  if (v === 'pa') { const s2 = actx.createGain(); s2.gain.value = 0.85; out.connect(s2).connect(BUS_SEND.voice); if (VOX_SLAP) out.connect(VOX_SLAP); }
+  if (v === 'pa') { const s2 = actx.createGain(); s2.gain.value = 0.85; out.connect(s2).connect(BUS_SEND.voice); if (VOX_SLAP) out.connect(VOX_SLAP); if (VOX_ECHO) out.connect(VOX_ECHO); }
   else if (v === 'dj' && !DJ_PA) { const s2 = actx.createGain(); s2.gain.value = 0.25; out.connect(s2).connect(BUS_SEND.voice); }
   let at = t0 + 0.03, i = 0, dyn = null;
   const run = () => {
@@ -17659,6 +17684,26 @@ function buildSar() {
     const m = add(new THREE.Mesh(new THREE.CylinderGeometry(r, r, y1 - y0, segs, 1, true, phi0, phiL), mat)); m.position.set(C.x, (y0 + y1) / 2, C.z); return m; };
   ring(R_FIELD, 0, 2.6, std({ color: 0x1d3f8f, roughness: 0.7, side: THREE.DoubleSide }));
   // ---- the bowl: three decks of blue seats (painted with people), boxes between them, LED bands on the fronts
+  // The painted fans move (BOWL): each cell of the seat picture (64 × 16 a tile) is read a little lower while that fan is
+  // up, so they bob when the place cheers (uCheer, from `cheer`, each fan on their own beat) and rise as a wave goes by
+  // (uWave = the wave's angle round the bowl, < −9 for none; u along the lathe is the angle: phi0 + u/rep · phiL).
+  const bowlFans = (mat, rep, phi0, phiL) => {
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uCheer = BOWL.cheer; sh.uniforms.uT = BOWL.t; sh.uniforms.uWave = BOWL.wave;
+      sh.uniforms.uRep = { value: rep }; sh.uniforms.uPhi = { value: new THREE.Vector2(phi0, phiL) };
+      sh.fragmentShader = sh.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>
+uniform float uCheer, uT, uWave, uRep; uniform vec2 uPhi;
+float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }`)
+        .replace('#include <map_fragment>', `{
+  vec2 cell = floor(vMapUv * vec2(64.0, 16.0)); float h = bfHash(cell);
+  float up = uCheer * step(0.25, h) * max(0.0, sin(uT * (7.0 + 4.0 * h) + h * 6.283));
+  float ang = uPhi.x + vMapUv.x / uRep * uPhi.y, d = abs(mod(ang - uWave + 3.14159, 6.28318) - 3.14159);
+  up = max(up, smoothstep(0.32, 0.0, d) * step(-9.0, uWave));
+  vec4 sampledDiffuseColor = texture2D(map, vMapUv + vec2(0.0, up * 0.022));
+  diffuseColor *= sampledDiffuseColor; diffuseColor.rgb *= 1.0 + 0.45 * up; // up on their feet: arms up, shirts in the light
+}`);
+    };
+  };
   const seatTex = canvasTex(512, 256, (g, w, h) => {
     g.fillStyle = '#16264f'; g.fillRect(0, 0, w, h);
     const rows = 16, cols = 64, cw = w / cols, rh = h / rows;
@@ -17677,7 +17722,8 @@ function buildSar() {
     const len = Math.hypot(r1 - r0, y1 - y0), t = seatTex.clone(); t.needsUpdate = true;
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(Math.round((phiL * (r0 + r1)) / 2 / 14), Math.max(1, Math.round(len / 13)));
     const geo = new THREE.LatheGeometry([new THREE.Vector2(r0, y0), new THREE.Vector2(r1, y1)], 160, phi0, phiL);
-    const m = add(new THREE.Mesh(geo, std({ map: t, side: THREE.DoubleSide, roughness: 0.9 }))); m.position.set(C.x, 0, C.z); return m;
+    const mat = std({ map: t, side: THREE.DoubleSide, roughness: 0.9 }); bowlFans(mat, t.repeat.x, phi0, phiL);
+    const m = add(new THREE.Mesh(geo, mat)); m.position.set(C.x, 0, C.z); return m;
   };
   const flat = (r0, r1, y, mat, phi0 = 0, phiL = Math.PI * 2) => { // a soffit or a concourse floor: a flat ring
     const m = add(new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(r0, y), new THREE.Vector2(r1, y)], 120, phi0, phiL), mat)); m.position.set(C.x, 0, C.z); return m; };
@@ -17695,6 +17741,7 @@ function buildSar() {
     for (let k = 0; k < 4; k++) { const [a, b, t] = P[k]; g.fillStyle = a; g.fillRect(k * 128, 0, 128, h); g.fillStyle = b; g.fillRect(k * 128, 4, 128, h - 8);
       g.fillStyle = k === 3 ? '#0a2a6e' : '#ffffff'; g.font = 'bold 19px sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillText(t, k * 128 + 64, h / 2 + 1); }
   }, [30, 1]);
+  ledTex.wrapS = THREE.RepeatWrapping; ledTex.repeat.x = -30; // (read from inside the bowl: the ring's back face, so flipped or the names read backwards)
   const led = std({ color: 0x000000, emissive: 0xffffff, emissiveMap: ledTex, emissiveIntensity: 1.2, side: THREE.DoubleSide });
   ring(80, 15.2, 17, led, 120, up0, upL);
   flat(80, 90, 15.2, soffit, up0, upL); // under the 200 level
@@ -17882,6 +17929,13 @@ function buildSar() {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     const m = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xdfe8ff, size: 2, sizeAttenuation: false, fog: false, depthWrite: false })); m.visible = false; m.frustumCulled = false; return m; })();
   add(stars);
+  // camera flashes round the bowl: a pool of sprites popped at random seats, a few a minute and a ripple after a point
+  const flashMat = new THREE.SpriteMaterial({ map: flashTex, color: 0xffffff, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false });
+  const flashes = []; for (let k = 0; k < 12; k++) { const sp = new THREE.Sprite(flashMat.clone()); sp.visible = false; sp.scale.setScalar(2.2); add(sp); flashes.push({ sp, until: 0 }); }
+  const flashAt = () => { const a = Math.random() * Math.PI * 2, f = Math.random(), up = Math.random() < 0.45;
+    const r = up ? lerp(83, 99, f) : lerp(72.5, 84, f), y = up ? lerp(31, RIM_Y - 3, f) : lerp(3.4, 12, f);
+    return new V3(C.x + Math.sin(a) * r, y + 0.9, C.z + Math.cos(a) * r); };
+  let lastT = 0, nextFlash = 0;
   const _hue = new THREE.Color(), outMats = new Map(); // the outside's materials and their day colours
   for (const o of G.children.slice(outFrom)) o.traverse((m) => { if (!m.isMesh) return; for (const mt of [].concat(m.material)) if (mt.color && !outMats.has(mt)) outMats.set(mt, mt.color.clone()); });
   SAR = { G, dome, stack, tower, isNight: false,
@@ -17889,7 +17943,21 @@ function buildSar() {
     night(on) { this.isNight = on; for (const [mt, c] of outMats) mt.color.copy(c).multiplyScalar(on ? 0.22 : 1); cityMat.emissiveIntensity = on ? 1.15 : 0; podRing.visible = stars.visible = on;
       glass.emissive = new THREE.Color(on ? 0xffc98a : 0x000000); glass.emissiveIntensity = on ? 0.9 : 0;
       if (!on) { conc.emissive.setHex(0x000000); podMat.emissive.setHex(0x000000); } },
-    tick(t) { if (!this.isNight) return; // the tower's colour wash drifts round the wheel (about a minute a turn)
+    tick(t) {
+      const dt = clamp(t - lastT, 0, 0.1); lastT = t;
+      // the painted crowd: cheering (eased), and the wave — after a long rally, in a set break, now and then after a point
+      BOWL.t.value = t; BOWL.cheer.value += (clamp((cheer - 0.35) / 0.6, 0, 1) - BOWL.cheer.value) * (1 - Math.exp(-4 * dt));
+      if (state === 'rally' && highlight.crossings >= 7 && BOWL.waveRally !== serveSeq && t - BOWL.waveT0 > 20) { BOWL.waveRally = serveSeq; BOWL.waveT0 = t; }
+      if (state === 'break' && breakKind === 'set' && BOWL.waveSet !== setNo && t - BOWL.waveT0 > 20) { BOWL.waveSet = setNo; BOWL.waveT0 = t + 1.5; }
+      const wk = t - BOWL.waveT0; BOWL.wave.value = wk > 0 && wk < 12 && !TUT.on ? (BOWL.waveA0 ?? 0) + wk * 1.05 : -99;
+      if (wk < 0 || wk > 12) BOWL.waveA0 = Math.random() * 6.283;
+      // flashes: a few a minute, more while they cheer, a ripple after a point (BOWL.burst, from crowdFlashes)
+      if (t > nextFlash || BOWL.burst > 0) {
+        const f = flashes.find((x) => t > x.until); if (f) { f.sp.position.copy(flashAt()); f.sp.visible = true; f.until = t + 0.07; f.sp.material.opacity = 0.7 + Math.random() * 0.3; }
+        if (BOWL.burst > 0) { BOWL.burst--; nextFlash = Math.min(nextFlash, t + 0.06); } else nextFlash = t + rand(0.4, 2.2) / (1 + 3 * BOWL.cheer.value);
+      }
+      for (const f of flashes) if (f.sp.visible && t > f.until) f.sp.visible = false;
+      if (!this.isNight) return; // the tower's colour wash drifts round the wheel (about a minute a turn)
       _hue.setHSL((t / 60) % 1, 0.75, 0.5); conc.emissive.copy(_hue).multiplyScalar(0.55); podMat.emissive.copy(_hue).multiplyScalar(0.35); ringMat.color.copy(_hue).lerp(new THREE.Color(0xffffff), 0.5); } };
 }
 // what's showing indoors: the arena's building or the Sar Centre (settings.venue), and the Sar Centre's roof
@@ -17898,6 +17966,7 @@ function applyVenue() {
   if (VENUE === 'sar' && !SAR) buildSar();
   for (const o of ARENA_BLDG) o.visible = !BEACH && VENUE === 'arena';
   if (SAR) { SAR.G.visible = !BEACH && VENUE === 'sar'; SAR.roofOpen(settings.roof === 'open'); }
+  if (VOX_ECHO_G) VOX_ECHO_G.gain.value = VENUE === 'sar' ? 0.36 : 0; // (the stadium's late echo on the PA)
 }
 const sarOpen = () => !BEACH && VENUE === 'sar' && settings.roof === 'open';
 function courtVisibility() {
@@ -19634,6 +19703,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [50, '2026-12-08', 'The Sar Centre crowd comes alive: the stands jump when they cheer, a wave goes round the stadium after a long rally, cameras flash in the seats, the PA echoes round the bowl and the organ plays after a big home point. (The ad boards there no longer read backwards.)'],
   [49, '2026-12-08', 'Matches at the Sar Centre now open with a drone shot from the CN Tower, across the city and down into the stadium as the teams are called. And you can play there at night: the city and the tower light up (Match → Time).'],
   [48, '2026-12-08', 'The Sar Centre gets a closer look: the roof now slides open in stacked panels over centre field, the CN Tower is its real shape with the pod and SkyPod, and the city round it has the rail lines, the expressway, the roundhouse and the lake. Open the roof under Match → Roof to see the tower from the court.'],
   [47, '2026-12-08', 'A new indoor venue: the Sar Centre, Toronto’s domed stadium, with the CN Tower outside and a roof you can open. Pick it under Match → Venue (first look: more detail is on the way).'],
