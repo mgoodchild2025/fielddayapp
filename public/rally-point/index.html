@@ -9815,13 +9815,13 @@ function endIndoorIntro() {
 const SAR_IN = { water: 5, orbit: 12, fly: 17.5, end: 24.5, R: 650, a0: 0.25, a1: -0.95, h: 200, inside: 24.5, round: 32, endC: 36 };
 // the closed roof's intro is longer: in by the gate, the concourse, the tunnel, round the dome (sarIn, SAR_IN.inside/round)
 const sarEnd = () => (settings.roof === 'open' ? SAR_IN.end : SAR_IN.endC);
-let sarCurve = null, sarIn = null, sarSaid = 0;
+let sarCurve = null, sarIn = null, sarSaid = 0, sarWx = 0; // sarWx: which of the two weather lines this intro gets
 const SAR_TOWER = new V3(190, 0, 0);
 const sarOrbitAt = (a, h) => new V3(SAR_TOWER.x + Math.sin(a) * SAR_IN.R, h, SAR_TOWER.z + Math.cos(a) * SAR_IN.R);
 const sarFrame = (w) => new V3(190, 255, 0).lerp(new V3(0, 30, -18), w); // between the tower and the stadium
 function startSarIntro() {
   startServe(); officialQueue.length = 0; aiServeAt = Infinity; serveRoutine = null; setAnim(server, 'idle');
-  state = 'intro'; introT0 = now; introPhase = -1; introList = []; SARIN = true; sarSaid = 0; inCalled = false; holdH = 0; holdRel = -99; BPASS.on = false;
+  state = 'intro'; introT0 = now; introPhase = -1; introList = []; SARIN = true; sarSaid = 0; sarWx = Math.random() < 0.5 ? 0 : 1; inCalled = false; holdH = 0; holdRel = -99; BPASS.on = false;
   introHold = introVoicesReady('pa') ? 0 : now;
   ball.pos.set(0, -2, 0);
   // open: down to the opening over the infield; closed: to the dome's south-west side, then the cut inside
@@ -9895,12 +9895,27 @@ function sarWelcome() {
 // gate (friendlies: a tournament's welcome already says it), the home team as the drone comes out over the seats, and the
 // visitors timed from their clips' lengths (`paLen`) to finish just as the drone settles behind the server
 const paLen = (parts) => parts.reduce((t, p) => t + (typeof p === 'string' ? (VOX_MAP.pa?.[p]?.[1] ?? 1.2) : p?.buf?.duration ?? 0.9) + (VOX_GAP.pa ?? 0.07), 0);
+// the weather, and why the roof is open or closed (pass 14): two lines for each roof × time of day, picked per intro.
+// Closed-roof reasons are ones the picture can't contradict (cold, wind off the lake, rain in the forecast): the sky
+// over the city stays clear on the way in
+const SAR_WX = {
+  open: { day: ["It's a beautiful, sunny afternoon in Toronto, so the roof is open today!", 'Clear blue skies, and a warm breeze off the lake: the roof is open!'],
+    sunset: ['What a gorgeous evening in Toronto! Clear skies, so the roof is open tonight.', "The sun is going down over the city, and with clear skies, we've opened the roof!"],
+    night: ["It's a warm, clear night in Toronto, so the roof is open, under the stars!", 'Not a cloud in the sky tonight, so look up! The roof is open.'] },
+  closed: { day: ["It's a cold, windy afternoon off the lake, so the roof is closed today.", 'With rain in the forecast later today, the roof stays closed.'],
+    sunset: ["There's a chilly wind off the lake this evening, so the roof is closed tonight.", "It's a cold evening in Toronto, so the roof is closed. Nice and warm in here!"],
+    night: ["It's a cold night out there in Toronto, so the roof is closed. Stay warm in here!", "With showers in the forecast tonight, we've kept the roof closed."] } };
+function sarWeather() {
+  const r = settings.roof === 'open' ? 'open' : 'closed', t = SAR_WX[r][settings.sarTod] ? settings.sarTod : 'day';
+  return [SAR_WX[r][t][sarWx], [`sar.w.${r}.${t}.${sarWx}`]];
+}
 function sarLines() {
-  const W = [0.6, () => sarWelcome()[0], () => sarWelcome()[1], 0.7], H = () => ['intro.home', voxTeam('pa', home)], A = () => ['intro.away', voxTeam('pa', away)];
+  const W = [0.6, () => sarWelcome()[0], () => sarWelcome()[1], 0.7],
+    WX = [Math.max(7, 0.6 + paLen(sarWelcome()[1]) + 0.9), () => sarWeather()[0], () => sarWeather()[1], settings.roof === 'open' ? 0.4 : 0], /* after the welcome, over the lake */ H = () => ['intro.home', voxTeam('pa', home)], A = () => ['intro.away', voxTeam('pa', away)];
   const homeL = (t) => [t, () => `And now, please welcome, your ${teamCall(home)}!`, H, 1.2], awayL = (t) => [t, () => `Visiting today, ${teamCall(away)}.`, A, 0.6];
-  if (settings.roof === 'open' || !sarIn) return [W, homeL(SAR_IN.fly - 0.4), awayL(SAR_IN.fly + 3.4)];
+  if (settings.roof === 'open' || !sarIn) return [W, WX, homeL(SAR_IN.fly - 0.4), awayL(SAR_IN.fly + 3.4)];
   const home0 = SAR_IN.inside - 1.2, away0 = Math.max(home0 + paLen(H()) + 1.2, SAR_IN.endC - paLen(A()) - 0.35);
-  return [W, ...(TOUR.live ? [] : [[SAR_IN.fly + 0.3, () => 'Live, from the Sar Centre, in Toronto!', () => ['sar.live'], 0.5]]), homeL(home0), awayL(away0)];
+  return [W, WX, ...(TOUR.live ? [] : [[SAR_IN.fly + 0.3, () => 'Live, from the Sar Centre, in Toronto!', () => ['sar.live'], 0.5]]), homeL(home0), awayL(away0)];
 }
 function updateSarIntro() {
   if (introHolding('pa')) return;
@@ -9908,7 +9923,7 @@ function updateSarIntro() {
   if (SAR_OUT && k >= SAR_IN.fly) { SAR_OUT = false; applyLight(); } // under the roof
   if (!inCalled && k > 1.2) { inCalled = true; callout('The Sar Centre', 'c-gold', `${teamName(home)} vs ${teamName(away)} · Toronto`); }
   const line = sarLines(), L = line[sarSaid];
-  if (L && k >= L[0] && !(actx && voxBusy > actx.currentTime + 0.05 && k < L[0] + 1.5)) { paSay(L[1](), true, L[2]()); sarSaid++; introCheer(L[3]); }
+  if (L && k >= L[0] && !(actx && voxBusy > actx.currentTime + 0.05 && k < L[0] + 1.5)) { paSay(L[1](), true, L[2]()); sarSaid++; if (L[3]) introCheer(L[3]); }
   if (k >= sarEnd()) endSarIntro();
 }
 function endSarIntro() {
@@ -14195,7 +14210,7 @@ function arenaStep(i, t, s16) {
 const VOX = {}, VOX_MAP = {};
 // bump with every re-rendered sprite (and in rally-point-sw.js): a sprite's map and its audio must never come from two
 // different renders, and the sounds are cached for a day
-const VOX_VER = '13';
+const VOX_VER = '14';
 const VOX_GAP = { dj: 0.15 }; // the breath between a line's pieces ("Today, it's" · team · "against" · team)
 const DJ_PA_GAIN = 0.57; // the loudspeaker chain's level, matched to the dry DJ
 let VOX_SLAP = null, VOX_ECHO = null, VOX_ECHO_G = null, DJ_PA = null, voxBusy = 0, voxGen = 0, voxSrcs = [];
@@ -20294,6 +20309,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [60, '2026-12-08', "At the Sar Centre the announcer now tells you the weather in Toronto and why the roof is open or closed: clear skies and a warm breeze, or a cold wind off the lake and rain in the forecast."],
   [59, '2026-12-08', "The Sar Centre's lakefront is busier: a stone promenade with lamps, trees and benches, a marina full of sailboats and motorboats behind a breakwater with a lighthouse, wooden piers with a tall ship and a tour boat, and the ferry terminal, all lit up at night. The side screens on the scoreboard now show SAR CENTRE in full."],
   [58, '2026-12-08', "The Sar Centre concourse is busier: people with arms, legs and hair queue at every food stand, chat round tables with drinks and walk the concourse both ways, under hanging signs, TVs showing the game, banners and downlights. The court no longer flickers as the drone comes in over the field, and with the roof closed the announcer's intro now finishes just as the drone settles behind the server."],
   [57, '2026-12-08', "At the Sar Centre the hotel now fills centre field above and behind the scoreboard, so you no longer see the city through the back of the stadium. The CN Tower looks like the real one: tan fluted concrete, a disc-shaped pod with its window bands and white rings, and a pale antenna. At night a blue light strip runs up the shaft, the pod's windows glow in a rainbow under a crown of lights, and the SkyPod glows."],
