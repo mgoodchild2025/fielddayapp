@@ -71,7 +71,7 @@ export function jerseyNumber(v: string | null | undefined): number | null {
   return /^\d{1,2}$/.test(t) ? Number(t) : null
 }
 
-export const PRACTICE_SKILLS = ['pass', 'dig', 'set', 'spike', 'serve', 'block', 'tip', 'roll', 'curve', 'setHigh', 'setQuick', 'setBack', 'setPipe', 'line', 'cross', 'deep', 'cut', 'quick', 'quick31', 'quickA', 'float', 'jump'] as const
+export const PRACTICE_SKILLS = ['pass', 'dig', 'set', 'spike', 'serve', 'block', 'tip', 'roll', 'curve', 'setHigh', 'setQuick', 'setBack', 'setPipe', 'dump', 'onTwo', 'line', 'cross', 'deep', 'cut', 'quick', 'quick31', 'quickA', 'float', 'jump'] as const
 export const PRACTICE_LEVELS = ['easy', 'normal', 'hard'] as const
 /** KABOOM ratings (Attack, Serve, Set, Pass & dig, Block, Stamina): their XP rides in `practice` as "xp:<key>". */
 export const RATING_KEYS = ['atk', 'srv', 'set', 'def', 'blk', 'sta'] as const
