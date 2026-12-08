@@ -16706,15 +16706,14 @@ function updateSand() {
 // about half the fans putting up an umbrella (bcTick), a rain hiss on the ocean channel — then the sun comes back.
 // THE SEA: swimmers bobbing past the waterline, a paddleboarder, a kitesurfer with its kite high downwind, a jet ski
 // looping far out with a wake, and every so often a wave that a surfer rides in. THE WATERLINE: a dog chasing the gulls
-// standing on the wet sand (they flap up and land further on), its owner jogging after it. THE CHAIRS: a misting fan
-// behind each team's chairs. HEAT: rises through a match by day (`BL.heat`): more fans fanning themselves, harder, and
+// standing on the wet sand (they flap up and land further on), its owner jogging after it. HEAT: rises through a match by day (`BL.heat`): more fans fanning themselves, harder, and
 // players pour a bottle over their heads in the breaks. SAND: a dive leaves a player sandy (`pl.sandy`, the kit shader's
 // uSandy), brushed off between points with a puff; beach servers knock the sand off the ball ('brush' routine).
 // Cosmetic and per device: nothing here is sent online.
 const RAIN = { k: 0, wet: 0, on: false, next: -1, until: 0, mode: '' };
 const RAIN_CFG = { first: [10, 30], len: [30, 55], gap: [70, 140], ramp: 0.22, wetUp: 0.09, dry: 0.012, drops: 2400, umb: 0.55, box: [26, 14] };
 const SHADE = { k: [0.42, 0.16, 0], dim: 0.5, calm: [0.9, 0.55], fly: 1.8 };
-const BL = { built: false, t: 0, heat: 0, heatT: 0, match: -1, shade: 0, off: new THREE.Vector2(), sea: [], gulls: [], fans: [], puffs: null, water: null, wake: null };
+const BL = { built: false, t: 0, heat: 0, heatT: 0, match: -1, shade: 0, off: new THREE.Vector2(), sea: [], gulls: [], puffs: null, water: null, wake: null };
 const blSmooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const blCov = (x, z) => { const bn = (a, b) => Math.sin(a + Math.sin(b * 1.7)) * Math.sin(b * 1.3 + Math.sin(a * 1.1)); return 0.55 * bn(x * 0.045, z * 0.045) + 0.3 * bn(x * 0.09 + 3.1, z * 0.09 + 1.7) + 0.15 * bn(x * 0.2 + 7.3, z * 0.2 + 2.9); };
 const blMat = (c, r = 0.8) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
@@ -16811,19 +16810,6 @@ function blBuild() {
     g.scale.setScalar(1.15); g.position.set(-35, 0, -67.6); B.add(g);
     BL.dog = { g, head, legs, tail, x: -35, dir: 1, v: 0, chase: null, ph: 0 };
     const o = blPerson(0xc89070, 0x3a7bd5, 0x2a2f3a); o.g.position.set(-41, 0, -66.8); B.add(o.g); BL.owner = { p: o, x: -41, ph: 0 }; }
-  // a misting fan behind each team's chairs
-  for (const s of [1, -1]) {
-    const g = new THREE.Group(), dark = blMat(0x30353d, 0.5), white = blMat(0xe8ecef, 0.4);
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 0.08, 16), dark); base.position.y = 0.04; g.add(base);
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.5, 8), dark); pole.position.y = 0.8; g.add(pole);
-    const head = new THREE.Group(); head.position.y = 1.62; g.add(head);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.035, 8, 24), white); head.add(ring);
-    const back = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.22, 12), white); back.rotation.x = Math.PI / 2; back.position.z = -0.14; head.add(back);
-    const blades = new THREE.Group(); head.add(blades);
-    for (let b = 0; b < 3; b++) { const bl = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.3, 0.015), blMat(0x6fc3e8, 0.5)); bl.position.y = 0.17; const q = new THREE.Group(); q.rotation.z = b * 2.094; q.add(bl); blades.add(q); }
-    g.position.set(8.85, 0, 3.2 * s); g.rotation.y = -Math.PI / 2; B.add(g);
-    BL.fans.push({ g, blades, head, s, acc: 0 });
-  }
   BL.puffs = partSystem(500, false); BL.puffs.pts.material.uniforms.square.value = 0;
   BL.water = partSystem(700, false); BL.water.pts.material.uniforms.square.value = 0;
 }
@@ -16941,17 +16927,6 @@ function blShore(dt) {
   O.p.g.position.set(O.x, sp > 0.4 ? Math.abs(Math.sin(O.ph)) * 0.05 : 0, -66.8); O.p.g.rotation.y = sp > 0.3 ? (d > 0 ? Math.PI / 2 : -Math.PI / 2) : O.p.g.rotation.y;
   blJog(O.p, O.ph, Math.min(0.75, sp * 0.25));
 }
-function blFans(dt) {
-  const mist = !RAIN.on && RAIN.k < 0.3 && state !== 'replay';
-  for (const f of BL.fans) {
-    f.blades.rotation.z += dt * 18; f.head.rotation.y = Math.sin(BL.t * 0.5 + f.s) * 0.5;
-    if (!mist) continue;
-    f.acc += dt * 26;
-    _blv.set(0, 0, 1).applyQuaternion(f.head.getWorldQuaternion(_bq));
-    const o = f.head.getWorldPosition(new V3());
-    for (; f.acc >= 1; f.acc--) BL.water.p.push({ x: o.x + gauss() * 0.12, y: o.y + gauss() * 0.12, z: o.z + gauss() * 0.12, vx: _blv.x * 2.4 + gauss() * 0.25, vy: 0.1 + gauss() * 0.15, vz: _blv.z * 2.4 + gauss() * 0.25, t: 0, life: 1.3 + Math.random() * 0.5, r: 0.97, g: 0.99, b: 1, al: 0.34, s: 0.1, grow: 0.6, grav: 0.1 });
-  }
-}
 // players on the sand: sandy after a dive, brushed off; water poured over the head in a hot break; the server's ball
 function blPlayers(dt) {
   for (const t of teams) for (const pl of t.players) {
@@ -16985,7 +16960,7 @@ function beachLife(dt) {
   BL.shade += (here - BL.shade) * Math.min(1, dt * 2.5);
   sun.intensity = SKY_BASE.sun * (1 - SHADE.dim * BL.shade * K / SHADE.k[0]) * (1 - 0.6 * RAIN.k);
   if (hemi) hemi.intensity = SKY_BASE.hemi * (1 - 0.22 * RAIN.k);
-  blSea(dt); blShore(dt); blFans(dt); blPlayers(dt);
+  blSea(dt); blShore(dt); blPlayers(dt);
   partStep(BL.puffs, dt); partStep(BL.water, dt);
 }
 // SAND RAKERS (RAKE): four volunteers in orange with wide lutes stand off the far sideline; at a set break or the
@@ -18773,7 +18748,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
   [36, '2026-12-08', 'In the arena intro the visitors now run out of a far entrance you can see, and the floor moppers no longer stand on the court during replays.'],
-  [35, '2026-12-08', "The beach comes alive: rakers smooth the sand between sets, cloud shadows drift across the court, swimmers, a paddleboarder, a kitesurfer, a jet ski and a surfer out at sea, a dog chasing gulls along the water, misting fans by the chairs, and sandy players brushing off after a dive. On a hot day fans fan harder and players pour water over their heads. Pick Showers under Match → Weather for passing rain."],
+  [35, '2026-12-08', "The beach comes alive: rakers smooth the sand between sets, cloud shadows drift across the court, swimmers, a paddleboarder, a kitesurfer, a jet ski and a surfer out at sea, a dog chasing gulls along the water, and sandy players brushing off after a dive. On a hot day fans fan harder and players pour water over their heads. Pick Showers under Match → Weather for passing rain."],
   [34, '2026-12-08', 'The team entrances at the near end of the arena are no longer crowded by the stands.'],
   [33, '2026-12-08', "Line judges step in and pump the flag on close calls and wave it overhead when the ball hits the antenna; after a long rally the moppers wipe the sweat off the floor and a player walks to the bench to towel off."],
   [32, '2026-12-08', "Ball kids fetch the ball after a point and servers scoop up the one rolled to them; players can slip on a wet patch nobody has mopped yet; the coach draws the challenge square; and players wipe their faces with towels at timeouts."],
