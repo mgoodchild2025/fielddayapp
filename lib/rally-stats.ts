@@ -23,6 +23,15 @@ export function readStatEvent(body: unknown): ParsedStat | null {
 }
 
 /** At most one "someone's looking" alert per gap, whoever is looking. */
+/**
+ * Play counts are filed by the PLATFORM's calendar day (Toronto), not UTC: a UTC day files every evening game after
+ * 7 pm (8 pm in summer) under tomorrow's date. The stat route writes with it and the Super page reads with it.
+ */
+export const STATS_TZ = 'America/Toronto'
+export function statsDay(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: STATS_TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+}
+
 export const LOOK_ALERT_GAP_MS = 10 * 60_000
 export const lookAlertDue = (lastAt: number | null, now = Date.now()) => lastAt == null || now - lastAt >= LOOK_ALERT_GAP_MS
 

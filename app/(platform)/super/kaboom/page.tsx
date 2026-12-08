@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation'
 import { createServerClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { redirectToLogin } from '@/lib/auth'
-import { rollupPlays, type PlayRow } from '@/lib/rally-stats'
+import { rollupPlays, statsDay, dayBefore, type PlayRow } from '@/lib/rally-stats'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'KABOOM game' }
@@ -16,8 +16,9 @@ export const metadata = { title: 'KABOOM game' }
 const DAYS = 30
 
 /** Query window, computed outside the component body (render must stay pure). */
-function window30(now = Date.now()) {
-  return { today: new Date(now).toISOString().slice(0, 10), since: new Date(now - (DAYS - 1) * 86400_000).toISOString().slice(0, 10) }
+function window30(now = new Date()) {
+  const today = statsDay(now)
+  return { today, since: dayBefore(today, DAYS - 1) }
 }
 
 function pct(n: number, d: number): string {
@@ -56,7 +57,7 @@ export default async function KaboomStatsPage() {
       <h1 className="text-2xl font-bold text-white mb-2">KABOOM game</h1>
       <p className="text-sm text-gray-400 mb-6">
         Who plays KABOOM Volleyball and how often. Play counts are anonymous and count <span className="font-semibold">devices</span>,
-        not people — a random id the game keeps in the browser, with no account behind it. Last {DAYS} days (UTC days).
+        not people — a random id the game keeps in the browser, with no account behind it. Last {DAYS} days (Toronto days).
       </p>
 
       {missing && (
