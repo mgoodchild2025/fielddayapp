@@ -143,6 +143,15 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 #chatDock:has(#chatPanel:not([hidden])) { width: min(420px, calc(100vw - 150px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))); }
 #chatDock:has(#chatPanel:not([hidden])) #chatPanel { width: 100%; }
 #chatPanel[hidden] { display: none; }
+/* faded messages leave the HUD's feed; on a menu (the lobby, the end screen, the cup room) the chat sits in the panel,
+   always open, and keeps its last messages */
+#hud .chat-row.off { display: none; }
+.chat-slot[hidden] { display: none; }
+.chat-slot #chatDock { position: static; width: 100% !important; pointer-events: auto; }
+.chat-slot #chatPanel { width: 100%; }
+.chat-slot .chat-row.gone { opacity: 1; }
+.chat-slot #chatFeed:empty::before { content: 'Say hi, or gg 👋'; color: var(--muted); font-size: 14px; }
+.chat-slot #chatClose { display: none; }
 /* line 1: the message and send; line 2: one row of emojis (scrolls sideways), Mute, close */
 .chat-line1 { display: flex; gap: 4px; align-items: center; }
 #chatPanel .tin { flex: 1; min-width: 0; min-height: 34px; padding: 0 9px; background: rgba(0,0,0,.35); font: 500 16px/1.2 var(--body, system-ui), system-ui, sans-serif;
@@ -824,6 +833,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
     </div>
     <div id="netRoom" hidden><span class="lbl">Room code</span><div class="net-code" id="netCodeOut" aria-live="polite">----</div><button class="ghost" id="netCopy" type="button">Copy code</button>
       <div class="net-players" id="netPlayers" hidden></div>
+      <div class="opt chat-slot" id="chatSlotLobby" hidden><span class="lbl">Chat</span></div>
       <div class="actions" id="netStartRow" hidden><button class="play" id="netStart" type="button">Start match</button></div>
       <div class="actions" id="cupCpuRow" hidden><button class="ghost" id="cupCpu" type="button">They’re not here · play the computer instead</button></div>
     </div>
@@ -921,6 +931,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
     <div class="opt" id="endMine" hidden></div>
     <div class="opt" id="endUnlock" hidden><div class="lbl">🔓 Unlocked</div><ul id="endUnlockList"></ul><button class="ic-go" id="endTry" type="button">Try it on</button></div>
     <p class="net-status" id="endAcct" role="status" aria-live="polite" hidden></p>
+    <div class="opt chat-slot" id="chatSlotEnd" hidden><span class="lbl">Chat</span></div>
     <div class="actions"><button class="play" id="againBtn">Rematch</button><button class="ghost" id="reelBtn" hidden>Watch highlights</button><button class="ghost" id="mvBtn" hidden>🎬 Save match video</button><button class="ghost" id="menuBtn">Menu</button></div>
   </div>
 </div>
@@ -949,6 +960,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
     <h2>Friends Cup</h2>
     <div class="tour-ko" id="cupBody"></div>
     <p class="net-status" id="cupStatus" role="status" aria-live="polite"></p>
+    <div class="opt chat-slot" id="chatSlotCup" hidden><span class="lbl">Chat</span></div>
     <div class="actions"><button class="play" id="cupGo" type="button" hidden>Play</button><button class="ghost" id="cupLeave" type="button">Leave the cup</button></div>
   </div>
 </div>
@@ -15986,7 +15998,7 @@ async function netCreate(fixed) {
   netButtons(false); netStatus(NET.quick ? 'Found a player · starting…' : 'Opening a room…');
   const code = typeof fixed === 'string' ? fixed : genCode();
   try { await netOpenTry(code, 'Opening a room'); } catch (e) { netClose(); if (CUP.playing) { cupBack(e.message); return; } if (NET.quick) { quickAgain(); return; } netStatus(e.message); netButtons(true); return; }
-  NET.code = code; NET.waiting = true; NET.mine = myTeamPayload();
+  NET.code = code; NET.waiting = true; NET.mine = myTeamPayload(); chatReset();
   NET.lobby = [{ id: NET.id, nm: netWho(), num: netNum(), team: 0, me: ME && ME.on ? ME : null, host: true }];
   if (NET.quick) { // they should arrive within seconds; if not, back to looking
     NET.quickAt = performance.now(); quickUI(true);
@@ -16004,7 +16016,7 @@ async function netJoin(fixed) {
   if (code.length !== 4) { netStatus('Enter the four letters of your friend’s code.'); $('#netCodeIn').focus(); return; }
   netButtons(false); netStatus(NET.quick ? 'Found a player · starting…' : `Joining ${code}…`);
   try { await netOpenTry(code, `Joining ${code}`); } catch (e) { netClose(); if (CUP.playing) { cupBack(e.message); return; } if (NET.quick) { quickAgain(); return; } netStatus(e.message); netButtons(true); return; }
-  NET.code = code; NET.joining = true; NET.inLobby = false; NET.lobbyView = null; NET.mine = myTeamPayload();
+  NET.code = code; NET.joining = true; NET.inLobby = false; NET.lobbyView = null; NET.mine = myTeamPayload(); chatReset();
   let tries = 0;
   const hello = () => { // until the host answers; then it's how the host knows you're still here
     if (!NET.joining) return;
@@ -16019,6 +16031,7 @@ function netLobby() { // host: send the list round and show it
   renderLobby();
 }
 function renderLobby() {
+  queueMicrotask(chatPlace);
   const host = NET.waiting, view = host ? { mode: NET.mode, players: NET.lobby } : NET.lobbyView;
   const box = $('#netPlayers');
   if (view && view.mode === 'cup') { // the cup's four places: friends in the order they came, the computer in the rest
@@ -16109,11 +16122,11 @@ function netStartMatch() {
 function netOnMsg(m) {
   if (!m || typeof m !== 'object' || typeof m.f !== 'string') return;
   if (NET.queue) { queueMsg(m); return; }
+  if (m.t === 'chat') { chatRecv(m); return; } // (from anyone in this room: the lobby, the match, the cup room)
   if (NET.cupRoom) { cupMsg(m); return; }
   if (NET.waiting) { hostLobbyMsg(m); return; }
   if (NET.joining) { guestLobbyMsg(m); return; }
   if (!NET.on) return;
-  if (m.t === 'chat') { chatRecv(m); return; } // (from anyone in this match, host or guest)
   if (NET.role === 'host') {
     const r = NET.remotes.find((x) => x.id === m.f); if (!r) return;
     r.lastRx = performance.now();
@@ -16151,7 +16164,7 @@ function netBegin(role, s) {
   const mine = s.seats.find((x) => x.id === NET.id);
   NET.on = true; NET.role = role; NET.mode = s.mode; NET.flip = mine.team === 1; NET.seat = s.mode === '2v2' ? mine.seat : null;
   NET.lastRx = performance.now(); NET.lastPoint = null; NET.ptSeen = 0; NET.snapSeen = false; NET.hold = NET.hostHold = false;
-  NET.seats = s.seats.map((x) => ({ id: x.id, nm: x.nm, team: x.team })); CHAT.muted.clear(); $('#chatBtn').hidden = false; $('#chatFeed').replaceChildren(); document.body.classList.add('net-on');
+  NET.seats = s.seats.map((x) => ({ id: x.id, nm: x.nm, team: x.team })); document.body.classList.add('net-on'); chatPlace();
   NET.votes = new Set(); NET.voted = false; NET.hostNm = s.seats[0]?.nm || 'the host';
   const K = (k) => (NET.flip ? 1 - k : k);
   settings.court = s.court; settings.match = s.match; settings.playAs = null;
@@ -16190,7 +16203,7 @@ function netLeave() {
   const was = NET.saved;
   NET.on = false; NET.role = null; NET.remotes = []; NET.seat = null; NET.flip = false; NET.looks = null; NET.hold = NET.hostHold = false;
   NET.waiting = NET.joining = NET.inLobby = false; NET.lobby = NET.lobbyView = NET.startMsg = null; NET.queue = null; NET.quick = false;
-  $('#netWait').hidden = true; $('#chatBtn').hidden = true; closeChat(); NET.seats = null; document.body.classList.remove('net-on');
+  $('#netWait').hidden = true; NET.seats = null; document.body.classList.remove('net-on'); chatReset();
   if (was) { TEAMSET = was.teamset; settings.court = was.court; settings.match = was.match; settings.playAs = was.playAs; NET.saved = null; }
   if (wasOn) { applyCourt(); applyTeamKits(); rebuildPlayers(); if (BEACH) updateNameSigns(); updateScorebug(); renderPlayAs(); syncControls(); }
 }
@@ -16306,6 +16319,7 @@ function cupMsg(m) {
 }
 function cupRender(note) {
   const t = CUP.t; if (!t) return;
+  queueMicrotask(chatPlace);
   if (CUP.host) CUP.me = t.places.findIndex((p) => p.id === NET.id);
   const body = $('#cupBody'); body.replaceChildren();
   for (const k of CUP_ORDER) {
@@ -17206,22 +17220,58 @@ function chatShow(who, text, mine) { // the feed in the corner: the last six mes
   row.className = 'chat-row' + (mine ? ' mine' : '') + (emo ? ' emo' : '');
   row.append(Object.assign(document.createElement('b'), { textContent: who }), ' ', emo ? Object.assign(document.createElement('span'), { textContent: shown }) : shown);
   feed.append(row); while (feed.children.length > 6) feed.firstChild.remove();
-  setTimeout(() => row.classList.add('gone'), 20000); setTimeout(() => row.remove(), 20700);
+  setTimeout(() => row.classList.add('gone'), 20000); setTimeout(() => row.classList.add('off'), 20700);
 }
 function chatSend(payload, shown) {
   const t = performance.now(); if (t - CHAT.sentAt < 1100) return; CHAT.sentAt = t;
   netSend({ t: 'chat', ...payload }); chatShow('You', shown, true);
 }
-function chatRecv(m) { // from anyone in this match: a typed line (or an old release's quick-chat number)
-  const seat = (NET.seats || []).find((x) => x.id === m.f); if (!seat || CHAT.muted.has(m.f)) return;
+function chatRecv(m) { // from anyone in this room: a typed line (or an old release's quick-chat number)
+  const seat = (chatPeople() || []).find((x) => x.id === m.f && x.id !== NET.id); if (!seat || CHAT.muted.has(m.f)) return;
   const t = performance.now(), hist = (CHAT.rx.get(m.f) || []).filter((x) => t - x < 5000); if (hist.length >= 5) return; hist.push(t); CHAT.rx.set(m.f, hist);
   let text = null;
   if (Number.isInteger(m.q) && m.q >= 0 && m.q < CHAT_QUICK.length) text = CHAT_QUICK[m.q];
   else if (typeof m.x === 'string') { const x = m.x.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, CHAT_MAX); if (x && !chatSlur(x)) text = x; }
   if (text) chatShow(seat.nm, text, false);
 }
-function openChat() {
-  if (!NET.on) return;
+// who you can chat with: the match's players, else the room's lobby, else the Friends Cup room's friends (null = no chat)
+function chatPeople() {
+  const pick = (a) => (a || []).filter((x) => x && typeof x.id === 'string').map((x) => ({ id: x.id, nm: x.nm || 'FRIEND' }));
+  if (NET.on) return pick(NET.seats);
+  if (NET.waiting && !NET.quick) return pick(NET.lobby);
+  if (NET.joining && NET.inLobby) return pick(NET.lobbyView?.players);
+  if (NET.cupRoom && CUP.t) return pick(CUP.t.places);
+  return null;
+}
+// where the chat is: the HUD's corner (💬 to open) while the match is on screen, else in the panel of the end screen, the
+// room's lobby or the cup room, always open — with at least one other person to talk to
+const CHAT_SLOTS = [['#endMenu', '#chatSlotEnd'], ['#netRoom', '#chatSlotLobby'], ['#cupMenu', '#chatSlotCup']];
+function chatPlace() {
+  const ppl = chatPeople(), others = (ppl || []).some((x) => x.id !== NET.id), dock = $('#chatDock');
+  const vis = (q) => { const el = $(q); return !!el && !el.hidden && !el.closest('[hidden]'); };
+  let slot = null;
+  if (others && !vis('#hud')) for (const [menu, sl] of CHAT_SLOTS) if (vis(menu)) { slot = $(sl); break; }
+  for (const [, sl] of CHAT_SLOTS) if ($(sl) !== slot) $(sl).hidden = true;
+  $('#chatBtn').hidden = !(others && vis('#hud'));
+  if (slot) {
+    if (dock.parentElement !== slot) { slot.append(dock); slot.hidden = false; openChat(false); } else chatMutes();
+    return;
+  }
+  if (dock.parentElement !== $('#hud')) { $('#callout').before(dock); closeChat(); }
+  if (!ppl) closeChat(); else if (!$('#chatPanel').hidden) chatMutes();
+}
+function chatReset() { CHAT.muted.clear(); CHAT.rx.clear(); $('#chatFeed').replaceChildren(); $('#chatIn').value = ''; closeChat(); chatPlace(); }
+function chatMutes() { // a mute button per person you can hear (kept as people come and go)
+  const mutes = $('#chatMutes'); mutes.replaceChildren();
+  for (const x of (chatPeople() || []).filter((x) => x.id !== NET.id)) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'ghost chat-mute';
+    const on = () => { b.textContent = CHAT.muted.has(x.id) ? `Unmute ${x.nm}` : `Mute ${x.nm}`; b.setAttribute('aria-pressed', String(CHAT.muted.has(x.id))); };
+    b.addEventListener('click', () => { if (CHAT.muted.has(x.id)) CHAT.muted.delete(x.id); else CHAT.muted.add(x.id); on(); }); on(); mutes.append(b);
+  }
+}
+const chatDocked = () => !!$('#chatDock').closest('.chat-slot');
+function openChat(focus = true) {
+  if (!chatPeople()) return;
   const p = $('#chatPanel'), grid = $('#chatQuick'); grid.replaceChildren();
   CHAT_EMOJI.forEach((emo) => { // an emoji goes into your message at the cursor
     const b = document.createElement('button'); b.type = 'button'; b.className = 'chat-emo'; b.textContent = emo; b.setAttribute('aria-label', `Add ${emo}`);
@@ -17234,27 +17284,26 @@ function openChat() {
     grid.append(b);
   });
   $('#chatErr').textContent = '';
-  const mutes = $('#chatMutes'); mutes.replaceChildren();
-  for (const x of (NET.seats || []).filter((x) => x.id !== NET.id)) {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'ghost chat-mute';
-    const on = () => { b.textContent = CHAT.muted.has(x.id) ? `Unmute ${x.nm}` : `Mute ${x.nm}`; b.setAttribute('aria-pressed', String(CHAT.muted.has(x.id))); };
-    b.addEventListener('click', () => { if (CHAT.muted.has(x.id)) CHAT.muted.delete(x.id); else CHAT.muted.add(x.id); on(); }); on(); mutes.append(b);
-  }
-  p.hidden = false; if (!document.body.classList.contains('touch')) $('#chatIn').focus({ preventScroll: true }); // (on a phone the keyboard waits for a tap)
+  chatMutes();
+  p.hidden = false; if (focus && !document.body.classList.contains('touch')) $('#chatIn').focus({ preventScroll: true }); // (on a phone the keyboard waits for a tap)
 }
 function closeChat() { $('#chatPanel').hidden = true; $('#chatMutes').hidden = true; $('#chatMuteBtn').setAttribute('aria-expanded', 'false'); $('#chatIn').value = ''; }
 function chatSubmit() {
   const x = $('#chatIn').value.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, CHAT_MAX);
   if (!x) return;
   if (chatSlur(x)) { $('#chatErr').textContent = 'Not sent: slurs aren’t allowed.'; return; }
-  chatSend({ x }, x); $('#chatIn').value = ''; $('#chatIn').blur(); // sent: the keys go back to the game, the chat stays open (T to type again)
+  chatSend({ x }, x); $('#chatIn').value = ''; if (!chatDocked()) $('#chatIn').blur(); // (on a menu, keep typing) // sent: the keys go back to the game, the chat stays open (T to type again)
 }
 $('#chatBtn').addEventListener('click', () => ($('#chatPanel').hidden ? openChat() : closeChat()));
+{ // the chat follows the screen: into the end screen / lobby / cup room panel and back to the HUD
+  const mo = new MutationObserver(() => chatPlace());
+  for (const q of ['#hud', '#endMenu', '#netMenu', '#netRoom', '#cupMenu']) mo.observe($(q), { attributes: true, attributeFilter: ['hidden'] });
+}
 $('#chatSend').addEventListener('click', chatSubmit);
-$('#chatIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); chatSubmit(); } else if (e.key === 'Escape') { e.stopPropagation(); closeChat(); } });
+$('#chatIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); chatSubmit(); } else if (e.key === 'Escape') { e.stopPropagation(); if (chatDocked()) $('#chatIn').blur(); else closeChat(); } });
 $('#chatClose').addEventListener('click', closeChat);
 $('#chatMuteBtn').addEventListener('click', () => { const m = $('#chatMutes'), b = $('#chatMuteBtn'); m.hidden = !m.hidden; b.setAttribute('aria-expanded', String(!m.hidden)); });
-addEventListener('keydown', (e) => { if (NET.on && e.code === 'KeyT' && !(e.target instanceof HTMLInputElement)) { e.preventDefault(); if ($('#chatPanel').hidden) openChat(); else $('#chatIn').focus({ preventScroll: true }); } });
+addEventListener('keydown', (e) => { if (NET.on && !$('#hud').hidden && e.code === 'KeyT' && !(e.target instanceof HTMLInputElement)) { e.preventDefault(); if ($('#chatPanel').hidden) openChat(); else $('#chatIn').focus({ preventScroll: true }); } });
 $('#netBtn').addEventListener('click', openNet);
 $('#netCreate').addEventListener('click', () => netCreate());
 $('#netJoin').addEventListener('click', () => netJoin());
@@ -17417,6 +17466,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [16, '2026-12-07', 'Online chat now works in the room before a match and on the end screen afterwards, so you can say hi and gg.'],
   [15, '2026-12-07', 'Fixed a faint dashed box that showed round jersey numbers up close.'],
   [14, '2026-12-07', 'Choose your walk-out song for the indoor intro: Anthem, Dark, Sunny or Chiptune (Locker room → Extras).'],
   [13, '2026-12-07', 'Pick your own celebration for the points you win (Lightning bolt, Double flex, Airplane, The Wall, Comeback) and earn a fire trail for your spikes (Locker room → Extras).'],
