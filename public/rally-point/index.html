@@ -16966,7 +16966,7 @@ function beachLife(dt) {
 // SAND RAKERS (RAKE): four volunteers in orange with wide lutes stand off the far sideline; at a set break or the
 // technical timeout each rakes two strips across their half (smoothing the prints, leaving fine rake lines) and walks back;
 // the computer's serve waits until they're off the court. Two on low graphics.
-const RAKE = { list: [], key: -1, speed: 1.8, walk: 2.4, run: 4.2, reach: 1.0, wide: 1.8 };
+const RAKE = { up: 0.674, list: [], key: -1, speed: 1.8, walk: 2.4, run: 4.2, reach: 1.0, wide: 1.8 };
 function rakeBuild() {
   const hairs = [['hair_buzzed'], ['hair_long'], ['hair_simpleparted'], ['hair_buns']];
   const n = HIGH ? 4 : 2;
@@ -17028,9 +17028,16 @@ function rakerTick(dt, replaying) {
     const T = { ...STAND, shL: -0.95, shR: -0.95, shLz: 0.1, shRz: -0.1, elL: -0.55, elR: -0.55, supL: 0.6, supR: 0.6 };
     let drop = 0;
     if (moving) { const ph = now * (r.how === 'run' ? 12 : 8) + r.e + r.j, sw = Math.sin(ph); Object.assign(T, { lean: rk ? 0.32 : 0.15, hipL: -0.5 * sw - 0.1, hipR: 0.5 * sw - 0.1, kneeL: 0.2 + 0.8 * Math.max(0, -Math.cos(ph)), kneeR: 0.2 + 0.8 * Math.max(0, Math.cos(ph)) }); drop = 0.03 + 0.02 * Math.abs(Math.cos(ph)); }
-    else T.headY = crewLook(r.pos, yaw);
-    r.lute.rotation.x += ((moving && !rk ? -0.32 : 0) - r.lute.rotation.x) * Math.min(1, dt * 6);
+    else Object.assign(T, { shR: -0.5, shRz: -0.12, elR: -1.0, shL: -0.08, shLz: 0.06, elL: -0.25, supL: 0.2, supR: 0.2, headY: crewLook(r.pos, yaw) }); // waiting: a hand on the handle, the other at their side
+    // waiting, the lute stands upright (blade on the sand, the pole through the right hand); carried, the blade is lifted
+    r.lute.rotation.x += ((moving ? (rk ? 0 : -0.32) : RAKE.up) - r.lute.rotation.x) * Math.min(1, dt * 6);
     crewPose(r.o, r.c, T, yaw, r.pos, drop);
+    const rx = r.lute.rotation.x, up = clamp(rx / RAKE.up, 0, 1);
+    if (up > 0.01) {
+      const rg = r.o.mesh.rig; r.o.mesh.g.updateMatrixWorld(true);
+      const h = r.o.mesh.g.worldToLocal(palmOf(rg, rg.tpl.R)), poleZ = 0.06 * Math.sin(rx) + RAKE.reach * Math.cos(rx), bladeY = 0.06 * Math.cos(rx) - RAKE.reach * Math.sin(rx);
+      r.lute.position.set(h.x * up, (0.04 - bladeY) * up, (h.z - poleZ) * up);
+    } else r.lute.position.set(0, 0, 0);
   }
 }
 // switch between the arena and the beach: court size, the pair in play, kit, venue and daylight
@@ -18747,6 +18754,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [37, '2026-12-08', 'The sand rakers on the beach now wait with their rakes stood up beside them, a hand on the handle.'],
   [36, '2026-12-08', 'In the arena intro the visitors now run out of a far entrance you can see, and the floor moppers no longer stand on the court during replays.'],
   [35, '2026-12-08', "The beach comes alive: rakers smooth the sand between sets, cloud shadows drift across the court, swimmers, a paddleboarder, a kitesurfer, a jet ski and a surfer out at sea, a dog chasing gulls along the water, and sandy players brushing off after a dive. On a hot day fans fan harder and players pour water over their heads. Pick Showers under Match → Weather for passing rain."],
   [34, '2026-12-08', 'The team entrances at the near end of the arena are no longer crowded by the stands.'],
