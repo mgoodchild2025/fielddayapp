@@ -9461,7 +9461,7 @@ let inFan = null, inStarters = [], inSpotI = -1;
 // their own spot for the first serve (where startServe put them), easing in and turning to face the net.
 const IN_HOME_AT = 4.8; // the home team's call: a breath after the welcome (which ends ~3.6 s), as they run out
 const RUN_OUT = { t0: 3.6, v: 4.3, first: 15.6, gap: 1.3, lane: 0.42, mouth: 9.4, via: [[9.75, 12.6], [8.3, 11.3]] }; // (via: round the near LED board's end)
-const AWAY_OUT = { t0: 13.1, v: 4.6, first: 11.1, gap: 1.15, via: [[10.0, -15.2], [9.75, -12.6], [8.3, -11.3]] };
+const AWAY_OUT = { t0: 13.1, v: 4.6, first: 11.1, gap: 1.15, side: -1, via: [[10.0, -15.2], [9.75, -12.6], [8.3, -11.3]] }; // side: the far entrance across from the bench (via mirrored), the one facing the drone then
 function startIndoorIntro() {
   startServe(); // everyone in place, the server on the end line with the ball...
   officialQueue.length = 0; aiServeAt = Infinity; serveRoutine = null; setAnim(server, 'idle'); // ...but nobody serves yet
@@ -9483,12 +9483,13 @@ function startIndoorIntro() {
     const start = new V3(RUN_OUT.first + i * RUN_OUT.gap, 0, TUNNEL.z + (i % 2 ? RUN_OUT.lane : -RUN_OUT.lane));
     runOutSet(pl, [start, new V3(RUN_OUT.mouth, 0, TUNNEL.z), ...RUN_OUT.via.map(([x, z]) => new V3(x, 0, z)), pl.pos.clone()], introT0 + RUN_OUT.t0, RUN_OUT.v); pl.pos.copy(start); pl.vel.set(0, 0, 0); pl.yaw = -Math.PI / 2; setAnim(pl, 'idle');
   });
-  // the visitors (AWAY_OUT) wait in the far TEAM ENTRANCE on the bench side and run out to boos as the PA calls them,
-  // round the end of the LED boards at the corner and on to their spots
+  // the visitors (AWAY_OUT) wait in the far TEAM ENTRANCE across from the bench and run out to boos as the PA calls them,
+  // round the end of the LED boards at the corner and on to their spots. That side, because the drone is over the bench
+  // side's stand as they come out: from there the far bench-side doorway faces away and its stand hid it.
   const aw = [...away.players].sort((a, b) => Math.abs(a.pos.z) - Math.abs(b.pos.z));
   aw.forEach((pl, i) => {
-    const start = new V3(AWAY_OUT.first + Math.floor(i / 2) * AWAY_OUT.gap, 0, -TUNNEL.z + (i % 2 ? RUN_OUT.lane : -RUN_OUT.lane));
-    runOutSet(pl, [start, ...AWAY_OUT.via.map(([x, z]) => new V3(x, 0, z)), pl.pos.clone()], introT0 + AWAY_OUT.t0 + (i % 2) * 0.15, AWAY_OUT.v); pl.pos.copy(start); pl.vel.set(0, 0, 0); pl.yaw = -Math.PI / 2; setAnim(pl, 'idle');
+    const sx = AWAY_OUT.side, start = new V3(sx * (AWAY_OUT.first + Math.floor(i / 2) * AWAY_OUT.gap), 0, -TUNNEL.z + (i % 2 ? RUN_OUT.lane : -RUN_OUT.lane));
+    runOutSet(pl, [start, ...AWAY_OUT.via.map(([x, z]) => new V3(sx * x, 0, z)), pl.pos.clone()], introT0 + AWAY_OUT.t0 + (i % 2) * 0.15, AWAY_OUT.v); pl.pos.copy(start); pl.vel.set(0, 0, 0); pl.yaw = -sx * Math.PI / 2; setAnim(pl, 'idle');
   });
 }
 // a run along a path of points (pl.runOut): from t0 (game time) at speed v, easing in over the last 1.5 m, then turning to yaw
@@ -15166,7 +15167,7 @@ function crewTick(dt) {
   }
   // the kids: crouched, hands on knees, eyes on the ball; the roller bends and bowls
   for (const k of CREW.kids) {
-    if (k.mode !== 'home') { fetchPose(k); continue; }
+    if (k.mode !== 'home' && !replaying) { fetchPose(k); continue; } // (in a replay they're drawn at their corner: the rally had nobody out there)
     const pos = kidSpot(k); let yaw = Math.atan2(-pos.x * 0.6, -pos.z);
     const T = { ...STAND, lean: 0.42, hipL: -0.62, hipR: -0.62, kneeL: 0.8, kneeR: 0.8, shL: -0.55, shR: -0.55, shLz: 0.12, shRz: -0.12, elL: -0.25, elR: -0.25, headX: -0.3 };
     let drop = 0.09;
@@ -15207,12 +15208,13 @@ function crewTick(dt) {
     }
     // the computer's serve waits for the floor to be clear
     if (state === 'serve' && onCourt(m.pos)) aiServeAt = Math.max(aiServeAt, now + 0.4);
-    const moving = m.mode === 'go' || m.mode === 'back';
-    let yaw = m.mode === 'wipe' ? m.face : moving ? Math.atan2((m.mode === 'go' ? m.task.x : home_.x) - m.pos.x, (m.mode === 'go' ? m.task.z : home_.z) - m.pos.z) : Math.PI / 2;
+    // a replay shows the rally, when the moppers were at home: draw them there (where they really are is kept for after it)
+    const mode = replaying ? 'home' : m.mode, moving = mode === 'go' || mode === 'back';
+    let yaw = mode === 'wipe' ? m.face : moving ? Math.atan2((mode === 'go' ? m.task.x : home_.x) - m.pos.x, (mode === 'go' ? m.task.z : home_.z) - m.pos.z) : Math.PI / 2;
     const T = { ...STAND, shL: -0.95, shR: -0.95, shLz: 0.1, shRz: -0.1, elL: -0.55, elR: -0.55, supL: 0.6, supR: 0.6 };
-    let pos = m.pos.clone(), drop = 0;
+    let pos = replaying ? home_.clone() : m.pos.clone(), drop = 0;
     if (moving) { const ph = now * 11 + m.e, sw = Math.sin(ph); Object.assign(T, { lean: 0.28, hipL: -0.55 * sw - 0.1, hipR: 0.55 * sw - 0.1, kneeL: 0.25 + 0.9 * Math.max(0, -Math.cos(ph)), kneeR: 0.25 + 0.9 * Math.max(0, Math.cos(ph)) }); drop = 0.04 + 0.03 * Math.abs(Math.cos(ph)); }
-    else if (m.mode === 'wipe') { const w = Math.sin((now - m.t0) * 9.5); pos.add(new V3(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(0.28 * w)); Object.assign(T, { lean: 0.55, hipL: -0.55, hipR: -0.35, kneeL: 0.45, kneeR: 0.3, elL: -0.25 - 0.2 * w, elR: -0.25 - 0.2 * w }); drop = 0.08; }
+    else if (mode === 'wipe') { const w = Math.sin((now - m.t0) * 9.5); pos.add(new V3(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(0.28 * w)); Object.assign(T, { lean: 0.55, hipL: -0.55, hipR: -0.35, kneeL: 0.45, kneeR: 0.3, elL: -0.25 - 0.2 * w, elR: -0.25 - 0.2 * w }); drop = 0.08; }
     else { T.lean = 0.08; T.headY = crewLook(pos, yaw); }
     crewPose(m.o, m.c, T, yaw, pos, drop);
   }
@@ -15446,7 +15448,7 @@ function frame(t) {
     now += rdt;
   }
   audioTick(rdt);
-  if (state !== 'replay') updateVisuals(rdt); else { if (BEACH && BC.on && (crowdTick++ % gfx.crowdEvery) === 0) bcTick(performance.now() / 1000, cheer); if (!BEACH && (crowdTick++ % gfx.crowdEvery) === 0) updateCrowd(performance.now() / 1000, cheer); updateNet(); updateBench(); marker.visible = timingRing.visible = selRing.visible = chevron.visible = false; aimDot.material.opacity = 0; tags.forEach((t) => { t.visible = false; }); }
+  if (state !== 'replay') updateVisuals(rdt); else { if (BEACH && BC.on && (crowdTick++ % gfx.crowdEvery) === 0) bcTick(performance.now() / 1000, cheer); if (!BEACH && (crowdTick++ % gfx.crowdEvery) === 0) updateCrowd(performance.now() / 1000, cheer); updateNet(); updateBench(); if (CREW.built) { try { crewTick(rdt); } catch (e) { if (!crewTick.warned) { crewTick.warned = true; console.warn(e); } } } /* the court crew at their spots, not where the dead ball left them */ marker.visible = timingRing.visible = selRing.visible = chevron.visible = false; aimDot.material.opacity = 0; tags.forEach((t) => { t.visible = false; }); }
   updateBallMark();
   if (state === 'replay' && replay) replayCamera(); else updateCamera(rdt);
   gradePass.uniforms.uTime.value = (t % 1000) / 1000;
@@ -18770,6 +18772,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [36, '2026-12-08', 'In the arena intro the visitors now run out of a far entrance you can see, and the floor moppers no longer stand on the court during replays.'],
   [35, '2026-12-08', "The beach comes alive: rakers smooth the sand between sets, cloud shadows drift across the court, swimmers, a paddleboarder, a kitesurfer, a jet ski and a surfer out at sea, a dog chasing gulls along the water, misting fans by the chairs, and sandy players brushing off after a dive. On a hot day fans fan harder and players pour water over their heads. Pick Showers under Match → Weather for passing rain."],
   [34, '2026-12-08', 'The team entrances at the near end of the arena are no longer crowded by the stands.'],
   [33, '2026-12-08', "Line judges step in and pump the flag on close calls and wave it overhead when the ball hits the antenna; after a long rally the moppers wipe the sweat off the floor and a player walks to the bench to towel off."],
