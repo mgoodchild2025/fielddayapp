@@ -2119,7 +2119,37 @@ const BALLS = [
   { id: 'podium', label: 'Podium', print: 'PODIUM' },
   { id: 'sunset', label: 'Sunset', print: 'SUNSET BEACH' },
   { id: 'streak', label: 'Streak', print: 'HOT STREAK' },
+  { id: 'retro', label: 'Retro', print: 'CLASSIC 1985' },
+  { id: 'camo', label: 'Camo', print: 'FIELD ISSUE' },
+  { id: 'neon', label: 'Neon', print: 'NEON NIGHTS' },
+  { id: 'galaxy', label: 'Galaxy', print: 'GALAXY' },
+  { id: 'pixel', label: 'Pixel', print: 'PLAYER ONE' },
+  { id: 'melon', label: 'Watermelon', print: 'SUMMER' },
+  { id: 'lava', label: 'Lava', print: 'MOLTEN' },
+  { id: 'ice', label: 'Ice', print: 'ICE COLD' },
+  { id: 'rainbow', label: 'Rainbow', print: 'ALL COURTS' },
+  { id: 'club', label: 'Club colours', print: 'CLUB MATCH' },
 ]; // all but the classic are unlocked: UNLOCKS['ball-<id>']
+// the newer balls' colours, per point on the sphere: (x, y, z, longitude, latitude, which panel colour, strip, face, distance
+// to a seam) → [rgb, seam distance or null to keep the panels' seams]
+const bnoise = (x, y, z, f) => Math.sin(x * f + Math.sin(y * f * 1.7)) * Math.sin(y * f * 1.3 + Math.sin(z * f * 1.1)) * Math.sin(z * f * 0.9 + Math.sin(x * f * 1.5));
+const hsl = (h, s, l) => { const c = new THREE.Color().setHSL(h, s, l); return [c.r * 255, c.g * 255, c.b * 255]; };
+const BALL_KINDS = {
+  retro: (x, y, z, lon, lat, A, strip) => [A ? [244, 242, 232] : strip === 0 ? [200, 32, 44] : [24, 46, 110], null],
+  camo: (x, y, z) => { const n = bnoise(x, y, z, 5) + 0.5 * bnoise(z, x, y, 11); return [n > 0.25 ? [62, 74, 40] : n > -0.05 ? [112, 116, 64] : n > -0.3 ? [146, 120, 78] : [44, 40, 30], 1]; },
+  neon: (x, y, z, lon, lat, A) => [A ? [255, 40, 190] : [140, 255, 40], null],
+  galaxy: (x, y, z, lon, lat) => {
+    const n = bnoise(x, y, z, 3) * 0.5 + 0.5, st = Math.sin(lon * 997 + lat * 613) * Math.sin(lat * 811 - lon * 433);
+    const base = [20 + 70 * n, 12 + 20 * n, 50 + 90 * n]; return [st > 0.985 ? [255, 255, 255] : st > 0.96 ? [200, 190, 255] : base, 1];
+  },
+  pixel: (x, y, z, lon, lat) => { const q = Math.floor(lon / (Math.PI / 12)) + Math.floor(lat / (Math.PI / 12)); const P = [[255, 64, 64], [255, 210, 40], [60, 200, 90], [40, 140, 255], [170, 70, 230]]; return [P[((q % 5) + 5) % 5], Math.min(Math.abs((lon / (Math.PI / 12)) % 1 - 0.5), Math.abs((lat / (Math.PI / 12) + 10) % 1 - 0.5)) > 0.47 ? 0 : 1]; },
+  melon: (x, y, z, lon) => { const w = Math.sin(lon * 9 + 0.6 * Math.sin(y * 9)); return [w > 0.35 ? [28, 92, 40] : [88, 170, 70], 1]; },
+  lava: (x, y, z) => { const n = Math.abs(bnoise(x, y, z, 6)) + 0.4 * Math.abs(bnoise(y, z, x, 13)); return [n < 0.08 ? [255, 230, 120] : n < 0.16 ? [255, 120, 20] : n < 0.24 ? [180, 40, 10] : [34, 22, 20], 1]; },
+  ice: (x, y, z, lon, lat, A) => { const n = Math.abs(bnoise(x, y, z, 9)); return [n < 0.03 ? [255, 255, 255] : A ? [214, 240, 255] : [130, 196, 240], null]; },
+  rainbow: (x, y, z, lon) => [hsl(((lon / (Math.PI * 2)) * 3) % 1, 0.85, 0.55), 1], // the spectrum three times round
+  club: (x, y, z, lon, lat, A) => { const h = (typeof clubOf === 'function' && clubOf()?.home) || null; const hx = (s) => { const n = parseInt(String(s || '#ffffff').slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+    return [A ? hx(h?.j || '#e8e8e8') : hx(h ? (h.s === '#15171c' ? h.t : h.s) : '#2a5bd7'), null]; },
+};
 function makeBallTextures(kind = 'classic') {
   const W = 1024, H = 512;
   const col = document.createElement('canvas'); col.width = W; col.height = H;
@@ -2155,6 +2185,7 @@ function makeBallTextures(kind = 'classic') {
       else if (kind === 'podium') c = [[214, 162, 38], [206, 212, 220], [184, 115, 58]][(strip + face) % 3]; // gold, silver and bronze panels
       else if (kind === 'streak') c = (strip === 1) === (face === 1) || (face === 2 && strip !== 1) ? [255, 210, 63] : [222, 46, 30];
       else if (kind === 'sunset') c = (strip === 1) === (face === 1) || (face === 2 && strip !== 1) ? [255, 122, 60] : [92, 40, 140];
+      else if (BALL_KINDS[kind]) { const r = BALL_KINDS[kind](px, py, pz, lon, lat, (strip === 1) === (face === 1) || (face === 2 && strip !== 1), strip, face, seamEdge); c = r[0]; if (r[1] != null) seamEdge = r[1]; }
       if (seamEdge < 0.018) c = seam;
       const o = (y * W + x) * 4;
       ci.data[o] = c[0]; ci.data[o + 1] = c[1]; ci.data[o + 2] = c[2]; ci.data[o + 3] = 255;
@@ -2195,7 +2226,8 @@ scene.add(ballMesh);
 function setMatchBall(i) { // the ball in play (and on the Locker room bench): your choice, if it's unlocked
   const b = BALLS[i] && owned('ball-' + BALLS[i].id) ? BALLS[i] : BALLS[0], t = ballTexOf(b.id), m = ballMesh.material;
   if (m.map === t.map) return;
-  m.map = m.emissiveMap = t.map; m.normalMap = t.normalMap; m.metalness = b.id === 'gold' ? 0.35 : b.id === 'podium' ? 0.25 : 0; m.needsUpdate = true;
+  m.map = m.emissiveMap = t.map; m.normalMap = t.normalMap; m.metalness = b.id === 'gold' ? 0.35 : b.id === 'podium' ? 0.25 : 0;
+  m.roughness = b.id === 'ice' ? 0.2 : 0.48; m.needsUpdate = true;
 }
 const blob = new THREE.Mesh(new THREE.CircleGeometry(0.26, 24), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45, depthWrite: false }));
 blob.rotation.x = -Math.PI / 2; blob.position.y = 0.012; scene.add(blob);
@@ -2321,7 +2353,7 @@ const ME_DEFAULT = { on: true, name: '', num: null, ball: 0, sex: 'F', slot: 1, 
   body: { height: 0.5, weight: 0.5, muscle: 0.5, chest: 0.5, shoulders: 0.5, hips: 0.5, butt: 0.5 },
   wear: { indoor: { ...WEAR_DEFAULT }, beach: { ...WEAR_DEFAULT } }, shoe: 0, shoeDesign: 0, shoeSize: 2, brows: 0, browCol: -1,
   extras: { hat: 0, hatCol: 0, shades: 1, shadesCol: 0, tattoo: 0, tattooSide: 1, ears: 0, nose: 0, navel: 0, metal: 0,
-    armSleeve: 0, tape: 0, fingers: 0, legSleeve: 0, accCol: 0, kneeBrace: 0, kneeTape: 0, shadesStyle: 0 },
+    armSleeve: 0, tape: 0, fingers: 0, legSleeve: 0, accCol: 0, kneeBrace: 0, kneeTape: 0, shadesStyle: 0, bands: 0, armband: 0, chain: 0, whistle: 0 },
   face: { eyes: 0.5, nose: 0.5, lips: 0.5, smile: 0.5, cheeks: 0.5, jaw: 0.5, chin: 0.5 }, eyeCol: 0, facial: 0,
   tat: { la: 0, ra: 0, ll: 0, rl: 0, ch: 0, bk: 0, nk: 0 } };
 // ---- tattoos: seven places, each with its own design. ME.tat[place] = design + 32 × position (0 = none). Designs are
@@ -2424,11 +2456,39 @@ const UNLOCKS = {
   'ink-16': { name: 'Club crest tattoo', any: [{ k: 'member' }] },
   'ink-10': { name: 'Stars tattoo', any: [{ k: 'teamGames', n: 25 }] },
   'ink-3': { name: 'Compass tattoo', any: [{ k: 'teamGames', n: 50 }] },
+  // balls and gear for playing the game
+  'ball-retro': { name: 'Retro ball', any: [{ k: 'days', n: 7 }] },
+  'ball-pixel': { name: 'Pixel ball', any: [{ k: 'quickWins', n: 5 }] },
+  'ball-neon': { name: 'Neon ball', any: [{ k: 'bounce', n: 1 }] },
+  'ball-galaxy': { name: 'Galaxy ball', any: [{ k: 'rally', n: 20 }] },
+  'ball-lava': { name: 'Lava ball', any: [{ k: 'kills', n: 250 }] },
+  'ball-rainbow': { name: 'Rainbow ball', any: [{ k: 'everyCourt' }] },
+  'neck-chain': { name: 'Gold chain', any: [{ k: 'unbeaten' }] },
+  'hc-14': { name: 'Neon pink hair', any: [{ k: 'practice', n: 20 }] },
+  'hc-15': { name: 'Neon green hair', any: [{ k: 'practice', n: 20 }] },
+  'hc-16': { name: 'Electric blue hair', any: [{ k: 'practice', n: 20 }] },
+  'hc-17': { name: 'Neon orange hair', any: [{ k: 'practice', n: 20 }] },
+  // …and for your club life
+  'ball-camo': { name: 'Camo ball', any: [{ k: 'dropIns', n: 10 }] },
+  'ball-ice': { name: 'Ice ball', any: [{ k: 'clutch', n: 3 }] },
+  'ball-melon': { name: 'Watermelon ball', any: [{ k: 'years', n: 3 }] },
+  'ball-club': { name: 'Club colours ball', any: [{ k: 'teamGames', n: 100 }] },
+  'bands-1': { name: 'Sweatbands', any: [{ k: 'hustle', n: 3 }] },
+  'bands--1': { name: 'Sweatbands', any: [{ k: 'hustle', n: 3 }] },
+  'bands-2': { name: 'Sweatbands', any: [{ k: 'hustle', n: 3 }] },
+  'armband-1': { name: 'Captain’s armband', any: [{ k: 'captain' }, { k: 'mvp', n: 5 }] },
+  'armband-2': { name: 'Captain’s armband', any: [{ k: 'captain' }, { k: 'mvp', n: 5 }] },
+  'neck-whistle': { name: 'Scorekeeper’s whistle', any: [{ k: 'scorekeeper' }] },
+  'shst-5': { name: 'Sport goggles', any: [{ k: 'photos', n: 1 }] },
 };
 const UNLOCKED = new Set(store.get('rallypoint-unlocks', []));
 // this device's own record: wins against the computer (cpu, hard, beach), your side's most aces in one match (aceMatch), digs,
 // jousts won, sets won by 10 or more (rose), a Friends Cup won (fcup), a tournament or league won with the opponent on Hard (cupHard)
-const PROG = Object.assign({ cpu: 0, hard: 0, beach: 0, aceMatch: 0, digs: 0, joust: 0, rose: 0, fcup: 0, cupHard: 0 }, store.get('rallypoint-prog', {}));
+// …and your career on this device: matches played (played) and won (won; inW/bW indoors and on the sand), kills, aces,
+// blocks, the longest rally (rally, net crossings), bounce kills, Find-a-match wins (quickWins), times your side had the
+// match's MVP (mvp), days you've played on (days, lastDay), an unbeaten league season (unbeaten)
+const PROG = Object.assign({ cpu: 0, hard: 0, beach: 0, aceMatch: 0, digs: 0, joust: 0, rose: 0, fcup: 0, cupHard: 0, played: 0, won: 0, inW: 0, bW: 0,
+  kills: 0, aces: 0, blocks: 0, rally: 0, bounce: 0, quickWins: 0, mvp: 0, days: 0, lastDay: '', unbeaten: 0 }, store.get('rallypoint-prog', {}));
 const MEDAL_RANK = { bronze: 1, silver: 2, gold: 3, tier_champion: 3 };
 const clubOf = () => (typeof ACCT !== 'undefined' && ACCT?.signedIn && ACCT.club) || null;
 const medalsOf = () => (typeof ACCT !== 'undefined' && ACCT?.signedIn && Array.isArray(ACCT.medals) ? ACCT.medals : []);
@@ -2441,7 +2501,11 @@ function unlockHave(a) { // [have, need] for one way in
       case 'card': return [clubOf()?.cardDone ? 1 : 0, 1];
       case 'member': return [clubOf()?.home ? 1 : 0, 1];
       case 'online': return [acctWins(), a.n];
-      case 'cpu': case 'hard': case 'beach': case 'aceMatch': case 'digs': case 'joust': case 'rose': return [PROG[a.k] | 0, a.n];
+      case 'cpu': case 'hard': case 'beach': case 'aceMatch': case 'digs': case 'joust': case 'rose': case 'days': case 'quickWins': case 'bounce': case 'rally': case 'kills': case 'mvp': return [PROG[a.k] | 0, a.n];
+      case 'everyCourt': return [(PROG.inW > 0) + (PROG.bW > 0), 2];
+      case 'unbeaten': return [PROG.unbeaten ? 1 : 0, 1];
+      case 'clutch': case 'hustle': case 'photos': case 'dropIns': case 'years': return [clubOf()?.[a.k] | 0, a.n];
+      case 'captain': case 'scorekeeper': return [clubOf()?.[a.k] ? 1 : 0, 1];
       case 'fcup': case 'cupHard': return [PROG[a.k] ? 1 : 0, 1];
       case 'drills': return [new Set(Object.entries(PRACTICE).filter(([, v]) => (v | 0) >= 10).map(([k]) => k.split(':')[0])).size, a.n];
       case 'teamGames': return [clubOf()?.teamGames | 0, a.n];
@@ -2454,7 +2518,7 @@ function unlockHave(a) { // [have, need] for one way in
 }
 const unlockMet = (u) => u.any.some((a) => { const [h, n] = unlockHave(a); return h >= n; });
 const owned = (it) => { const id = typeof it === 'string' ? it : it.id, u = UNLOCKS[id]; return !u || UNLOCKED.has(id) || unlockMet(u); };
-const CLUB_WAYS = new Set(['medal', 'medals', 'seasons', 'kudos', 'goodSport', 'streak', 'card', 'member', 'teamGames']);
+const CLUB_WAYS = new Set(['medal', 'medals', 'seasons', 'kudos', 'goodSport', 'streak', 'card', 'member', 'teamGames', 'clutch', 'hustle', 'captain', 'scorekeeper', 'photos', 'dropIns', 'years']);
 const isClubWay = (a) => CLUB_WAYS.has(a.k);
 function wayText(a) {
   switch (a.k) {
@@ -2481,6 +2545,21 @@ function wayText(a) {
     case 'fcup': return 'Win a Friends Cup';
     case 'cupHard': return 'Win a tournament or the KABOOM League with the opponent on Hard';
     case 'teamGames': return `Play ${a.n} games with your team at your club`;
+    case 'days': return `Play on ${a.n} different days`;
+    case 'quickWins': return `Win ${a.n} matches from Find a match`;
+    case 'bounce': return 'Bounce a spike off the floor for a kill';
+    case 'rally': return `Play a rally that crosses the net ${a.n} times`;
+    case 'kills': return `Get ${a.n} kills`;
+    case 'everyCourt': return 'Win a match indoors and a match on the sand';
+    case 'unbeaten': return 'Win the KABOOM League without losing a match';
+    case 'mvp': return `Have the match’s MVP on your side ${a.n} times`;
+    case 'clutch': return `Get ${a.n} “Clutch” kudos at your club`;
+    case 'hustle': return `Get ${a.n} “Hustle” kudos at your club`;
+    case 'captain': return 'Captain or coach a team at your club';
+    case 'scorekeeper': return 'Keep score for an event at your club';
+    case 'photos': return 'Share a photo that goes up on an event at your club';
+    case 'dropIns': return `Play ${a.n} drop-in sessions at your club`;
+    case 'years': return `Play at your club in ${a.n} different years`;
   }
   return '';
 }
@@ -2544,7 +2623,8 @@ const HAIR_ORDER = [0, 7, 8, 9, 1, 10, 6, 2, 3, 4, 5];
 const hairDefault = (sex) => (sex === 'M' ? 3 : 0);
 const HAIR_PALETTE = [['Dark brown', 0x2a1a10, 1], ['Black', 0x0f0d0c, 1], ['Brown', 0x5a3a20, 1.15], ['Auburn', 0x7a3218, 1.35], ['Light brown', 0x8a5a30, 1.3],
   ['Dark blond', 0xcfa25e, 1.8], ['Golden', 0xf0cf86, 1.9], ['Platinum', 0xf6e6b8, 1.3], ['Grey', 0xb8b8b8, 1.6], ['Red', 0xc0281e, 1.7],
-  ['Pink', 0xff6fae, 1.8], ['Blue', 0x2f6fe0, 1.7], ['Green', 0x2fae6a, 1.6], ['Purple', 0x7d4ad8, 1.7]];
+  ['Pink', 0xff6fae, 1.8], ['Blue', 0x2f6fe0, 1.7], ['Green', 0x2fae6a, 1.6], ['Purple', 0x7d4ad8, 1.7],
+  ['Neon pink', 0xff2fd0, 2.3], ['Neon green', 0x5dff3a, 2.1], ['Electric blue', 0x00c8ff, 2.2], ['Neon orange', 0xff8a00, 2.1]]; // (the neon ones unlock: UNLOCKS 'hc-14'…)
 const tintMeHair = (mat, me) => { const [, hex, gain] = HAIR_PALETTE[me.hairCol % HAIR_PALETTE.length]; mat.color.setHex(hex).multiplyScalar(gain); };
 const EYE_COLS = [['As modelled', null], ['Brown', 0x5a3a1e], ['Dark', 0x2b1d14], ['Hazel', 0x7a6a2a], ['Green', 0x3d8a4a], ['Blue', 0x2f74c8], ['Grey', 0x7d8a96], ['Amber', 0xb07a1a]];
 const FACIAL = [WI('fh-none', 'None', 0), WI('fh-stubble', 'Stubble', 1, { sex: 'M' }), WI('fh-mous', 'Moustache', 2, { sex: 'M' }), WI('fh-goatee', 'Goatee', 3, { sex: 'M' }), WI('fh-beard', 'Full beard', 4, { sex: 'M' })];
@@ -2840,7 +2920,7 @@ const KITS = [
 ];
 // your club's own kit (ACCT.club.home, the club's brand colours and logo): added when the account says you're registered
 // there, and kept on the device (`rallypoint-club`) so a saved team wearing it still has it before the account loads
-function setClubKit(h) {
+function setClubKit(h) { delete BALL_TEX.club; // (the Club colours ball is redrawn in the club's colours)
   const i = KITS.findIndex((k) => k.id === 'club'); if (i >= 0) KITS.splice(i, 1);
   if (!h) return;
   KITS.push({ id: 'club', name: h.short, j: parseInt(h.j.slice(1), 16), s: parseInt(h.s.slice(1), 16), t: parseInt(h.t.slice(1), 16), org: h.org, logo: h.logo });
@@ -3329,6 +3409,34 @@ const KIT_GLSL = `
     float f = ax - wristX - (fem ? 0.088 : 0.128);
     if ((f > 0.006 && f < 0.03) || (f > 0.044 && f < 0.06)) { kc = vec3(0.93, 0.93, 0.9); on = 1.0; }
   }
+  // sweatbands round the wrists (uGear4.x: side), in the sleeve & tape colour, terry towelling ridges
+  if (sideOn(uGear4.x, vBind.x)) { float w = wristX - ax; if (w > 0.03 && w < 0.075) { kc = uSleeve * (0.9 + 0.1 * step(0.5, fract(w * 260.0))); on = 1.0; } }
+  // the captain's armband on the upper arm (uGear4.y: side): yellow, with a C on the outside
+  if (sideOn(uGear4.y, vBind.x)) {
+    float aa = ax - shX;
+    if (aa > 0.13 && aa < 0.172) {
+      float t = aa / max(wristX - shX, 0.01); vec2 q = vec2(y - mix(uTatA.x, uTatA.y, t), vBind.z - mix(shZ, uTatA.z, t));
+      float r = length(q), arc = atan(q.y, q.x) * r; vec2 cp = vec2(arc * (vBind.x > 0.0 ? -1.0 : 1.0), aa - 0.151);
+      float cr = length(cp), cang = atan(cp.y, cp.x);
+      kc = vec3(1.0, 0.82, 0.12); on = 1.0;
+      if (abs(cr - 0.0105) < 0.0028 && abs(cang) > 0.75) kc = vec3(0.07, 0.08, 0.1);
+      if (abs(aa - 0.1325) < 0.0018 || abs(aa - 0.1695) < 0.0018) kc = vec3(0.07, 0.08, 0.1);
+    }
+  }
+  // a gold chain round the neck (uGear4.z), dipping onto the chest at the front, in links
+  if (uGear4.z > 0.5 && ax < 0.075 && y > neckY - 0.11 && y < neckY + 0.01) {
+    bool front = vBind.z > uTatL.w; float cyy = neckY - 0.012 - (front ? 0.085 * (1.0 - pow(ax / 0.075, 2.0)) : 0.0);
+    if (abs(y - cyy) < 0.0038) { float link = step(0.5, fract((vBind.x * 1.3 + vBind.z) * 160.0)); kc = mix(vec3(0.5, 0.33, 0.06), vec3(0.95, 0.7, 0.18), link); on = 1.0; }
+  }
+  // a scorekeeper's whistle on a cord (uGear4.w): round the back of the neck, a V down the chest to a silver whistle
+  if (uGear4.w > 0.5 && ax < 0.08 && y > neckY - 0.2 && y < neckY + 0.012) {
+    bool front = vBind.z > zMid + 0.02; float bot = neckY - 0.17;
+    if (front) {
+      float tt = clamp((neckY - 0.01 - y) / (neckY - 0.01 - bot), 0.0, 1.0), cx = mix(0.052, 0.0, tt);
+      if (y > bot && y < neckY - 0.01 && abs(ax - cx) < 0.0026) { kc = vec3(0.75, 0.08, 0.1); on = 1.0; }
+      if (y < bot + 0.004 && y > bot - 0.03 && ax < 0.011) { kc = vec3(0.82, 0.84, 0.88) * (0.85 + 0.15 * step(bot - 0.012, y)); on = 1.0; }
+    } else if (vBind.z < uTatL.w && abs(y - (neckY - 0.008)) < 0.0026) { kc = vec3(0.75, 0.08, 0.1); on = 1.0; }
+  }
   // tattoos, on bare skin only: seven places (uTat: left arm, right arm, left leg, right leg; uTat2: chest, back, neck),
   // each a design + 32 × position, drawn from the tattoo atlas (uTatTex, tatInk). Limbs: a ring round the limb's own axis
   // (shoulder → hand, hip → knee → ankle), so a motif wraps the arm or leg; u runs round it so the drawing reads the right
@@ -3711,7 +3819,7 @@ function kitMaterial(base, team, sex, tone, lm, gear = null) {
     uTat: { value: new THREE.Vector4(gear?.tat?.la || 0, gear?.tat?.ra || 0, gear?.tat?.ll || 0, gear?.tat?.rl || 0) }, uTat2: { value: new THREE.Vector4(gear?.tat?.ch || 0, gear?.tat?.bk || 0, gear?.tat?.nk || 0, 0) },
     uTatA: { value: new THREE.Vector4(lm.armY ?? 0, lm.handY ?? 0, lm.handZ ?? 0, 0) }, uTatL: { value: new THREE.Vector4(lm.thighX ?? 0, lm.kneeX ?? 0, lm.footX ?? 0, lm.neckZ ?? 0) },
     uTatL2: { value: new THREE.Vector4(lm.thighZ ?? 0, lm.kneeZ ?? 0, lm.footZ ?? 0, 0) }, uTatTex: { value: gear?.tatTex || tatShared() },
-    uNum: { value: gear?.numTex || BLANK_TEX }, uMark: { value: team.kitLogo ? logoTex(team.kitLogo) : team.kitFlag ? flagTex(team.kitFlag) : team.idx === 0 ? (lum > 0.55 ? KABOOM_KIT_MARK_DARK : KABOOM_KIT_MARK) : KIT_MARK }, uName: { value: gear?.nameTex || BLANK_TEX }, uGear: { value: new THREE.Vector4(gear?.sleeve || 0, gear?.tape || 0, gear?.tights || 0, team.kitTrim != null ? 1 : 0) }, uGear2: { value: new THREE.Vector4(gear?.fingers || 0, 0, 0, 0) }, uBeach: KIT_BEACH,
+    uNum: { value: gear?.numTex || BLANK_TEX }, uMark: { value: team.kitLogo ? logoTex(team.kitLogo) : team.kitFlag ? flagTex(team.kitFlag) : team.idx === 0 ? (lum > 0.55 ? KABOOM_KIT_MARK_DARK : KABOOM_KIT_MARK) : KIT_MARK }, uName: { value: gear?.nameTex || BLANK_TEX }, uGear: { value: new THREE.Vector4(gear?.sleeve || 0, gear?.tape || 0, gear?.tights || 0, team.kitTrim != null ? 1 : 0) }, uGear2: { value: new THREE.Vector4(gear?.fingers || 0, 0, 0, 0) }, uGear4: { value: new THREE.Vector4(gear?.bands || 0, gear?.armband || 0, gear?.chain || 0, gear?.whistle || 0) }, uBeach: KIT_BEACH,
     uSleeve: { value: new THREE.Color(gear?.sleeveCol ?? 0) }, uTape: { value: new THREE.Color(gear?.tapeCol ?? 0) }, uTight: { value: new THREE.Color(gear?.tightCol ?? 0) },
     uBody: { value: new THREE.Vector4(0, 0, 0, 0) }, uBody2: { value: new THREE.Vector4(0, 0, 0, 0) },
     uStyle: { value: new THREE.Vector4(0, 0, 0, 0) }, uStyle2: { value: new THREE.Vector4(0, 0, 0, 0) }, // your player's wardrobe (0 = team standard)
@@ -3724,7 +3832,7 @@ function kitMaterial(base, team, sex, tone, lm, gear = null) {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBind;\n' + SCULPT_GLSL)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position;\ntransformed += objectNormal * sculpt(position) + faceShape(position);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBind;\nuniform vec3 uJersey;\nuniform vec3 uShorts;\nuniform vec4 uLm1;\nuniform vec4 uLm2;\nuniform float uMode;\n'
-      + 'uniform vec4 uLm3;\nuniform vec4 uGear3;\nuniform vec4 uSkin;\nuniform vec3 uHalter[24];\nuniform vec4 uStyle;\nuniform vec4 uStyle2;\nuniform vec4 uFace;\nuniform vec4 uBeard;\nuniform sampler2D uNum;\nuniform sampler2D uMark;\nuniform sampler2D uName;\nuniform vec3 uTrim;\nuniform vec3 uNumFill;\nuniform vec4 uGear;\nuniform vec4 uGear2;\nuniform float uBeach;\nuniform vec3 uSleeve;\nuniform vec3 uTape;\nuniform vec3 uTight;\n'
+      + 'uniform vec4 uLm3;\nuniform vec4 uGear3;\nuniform vec4 uSkin;\nuniform vec3 uHalter[24];\nuniform vec4 uStyle;\nuniform vec4 uStyle2;\nuniform vec4 uFace;\nuniform vec4 uBeard;\nuniform sampler2D uNum;\nuniform sampler2D uMark;\nuniform sampler2D uName;\nuniform vec3 uTrim;\nuniform vec3 uNumFill;\nuniform vec4 uGear;\nuniform vec4 uGear2;\nuniform vec4 uGear4;\nuniform float uBeach;\nuniform vec3 uSleeve;\nuniform vec3 uTape;\nuniform vec3 uTight;\n'
       + 'bool sideOn(float s, float x) { return s > 1.5 || (abs(s) > 0.5 && sign(x) == s); }\n' + TAT_HEAD)
       .replace('#include <map_fragment>', `#include <map_fragment>\nfloat kitOn = 0.0;\nfloat kitGm = 0.0;\nif (uMode > 0.5) {${OFFICIAL_GLSL}} else {${KIT_GLSL}}`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + CLOTH_NORMAL_GLSL + '\nnormal = normalize(mix(normal, nonPerturbedNormal, kitOn * 0.85));');
@@ -4022,7 +4130,7 @@ function makeModelPlayer(team, i, me = lookOf(team, i)) {
   const gear = playerGear(team, i);
   if (me) { // your player wears what you chose in the Locker room (the shader styles are set by applyMeLook)
     const x = me.extras, acc = teamCol(team, ACC_COLS[x.accCol % ACC_COLS.length]), sw = SHOE_WAYS[me.shoe % SHOE_WAYS.length];
-    Object.assign(gear, { sleeve: x.armSleeve, tape: x.tape, tights: x.legSleeve, fingers: x.fingers, tat: me.tat || ME_DEFAULT.tat, tatTex: meTatTex(me),
+    Object.assign(gear, { sleeve: x.armSleeve, tape: x.tape, tights: x.legSleeve, fingers: x.fingers, tat: me.tat || ME_DEFAULT.tat, tatTex: meTatTex(me), bands: x.bands | 0, armband: x.armband | 0, chain: x.chain | 0, whistle: x.whistle | 0,
       sleeveCol: acc, tapeCol: acc, tightCol: acc, pierce: (x.ears ? 1 : 0) | (x.nose ? 2 : 0), belly: !!x.navel,
       shoe: sw.map((c) => teamCol(team, c)), shoeDesign: me.shoeDesign | 0, shoeSize: SHOE_SIZES[me.shoeSize ?? 2]?.[1] ?? 1 });
   }
@@ -4083,7 +4191,7 @@ function applyMeLook(mesh, me, beach = BEACH) {
     u.uBody.value.set(0, sv(b.weight), sv(b.muscle), 0); // chest and butt aren't adjustable any more (on request): saved values are ignored u.uBody2.value.set(sv(b.hips), sv(b.shoulders), 0, 0);
     u.uStyle.value.set(w.top, w.bottom, w.socks, 0); u.uStyle2.value.set(0, w.knee, w.feet, 0);
     u.uGear.value.x = x.armSleeve; u.uGear.value.y = x.tape; u.uGear.value.z = x.legSleeve;
-    u.uGear2.value.x = x.fingers; u.uGear2.value.y = 0; u.uGear2.value.z = 0;
+    u.uGear2.value.x = x.fingers; u.uGear2.value.y = 0; u.uGear2.value.z = 0; u.uGear4.value.set(x.bands | 0, x.armband | 0, x.chain | 0, x.whistle | 0);
     const tt = me.tat || ME_DEFAULT.tat; u.uTat.value.set(tt.la, tt.ra, tt.ll, tt.rl); u.uTat2.value.set(tt.ch, tt.bk, tt.nk, 0); u.uTatTex.value = meTatTex(me);
     const kn = kneeLm(mesh.rig.tpl); u.uGear3.value.set(x.kneeBrace, x.kneeTape, kn.x, kn.z);
     const sk = skinSample(mesh.rig.tpl, me.sex, tex); if (sk) u.uSkin.value.set(sk.r, sk.g, sk.b, 1);
@@ -6016,8 +6124,9 @@ function lensGeo(R, side) { // one lens on a cylinder of radius R round the head
   geo.computeVertexNormals(); LENS_GEO.set(key, geo); return geo;
 }
 // sunglasses styles (your player picks; everyone else wears the sport wrap): 0 sport wrap, 1 aviator, 2 round, 3 classic, 4 shield
-const SHADES_STYLES = ['Sport wrap', 'Aviator', 'Round', 'Classic', 'Shield'];
+const SHADES_STYLES = ['Sport wrap', 'Aviator', 'Round', 'Classic', 'Shield', 'Sport goggles'];
 const SHADES_METAL = new THREE.MeshStandardMaterial({ color: 0xd8b25a, roughness: 0.25, metalness: 1 });
+const GOGGLE_LENS = new THREE.MeshPhysicalMaterial({ color: 0xdfe8f0, transparent: true, opacity: 0.18, roughness: 0.05, clearcoat: 1, depthWrite: false });
 function addSunglasses(inner, bones, k, style = 0) {
   inner.updateMatrixWorld(true);
   // sit them on the eyes: the model's own eye mesh (bind pose) says where they are
@@ -6029,7 +6138,15 @@ function addSunglasses(inner, bones, k, style = 0) {
     const add = (geo, mat, x, y, zz, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, zz); m.rotation.z = rz; g.add(m); return m; };
     const disc = (r) => new THREE.CylinderGeometry(r, r, 0.003, 28).rotateX(Math.PI / 2);
     const frameMat = style === 1 || style === 2 ? SHADES_METAL : SHADES_FRAME;
-    if (style === 4) { // shield: one lens wrapped round from temple to temple, deep in the middle with a notch for the nose
+    if (style === 5) { // sport goggles: clear lenses in a thick black frame that wraps to the temples, on a strap round the head
+      for (const sx of [-1, 1]) {
+        add(new THREE.BoxGeometry(0.046, 0.032, 0.002), GOGGLE_LENS, sx * ex, cy - 0.001, z + 0.001);
+        for (const [w, h, x, y2] of [[0.056, 0.007, 0, 0.0195], [0.056, 0.007, 0, -0.0195], [0.007, 0.046, -0.0255, 0], [0.007, 0.046, 0.0255, 0]]) add(new THREE.BoxGeometry(w, h, 0.008), SHADES_FRAME, sx * ex + x, cy - 0.001 + y2, z);
+        const side = add(new THREE.BoxGeometry(0.008, 0.03, 0.03), SHADES_FRAME, sx * (ex + 0.03), cy, z - 0.014); side.rotation.y = sx * 0.5;
+      }
+      add(new THREE.BoxGeometry(ex * 2 - 0.05, 0.008, 0.008), SHADES_FRAME, 0, cy + 0.006, z);
+      const strap = add(new THREE.TorusGeometry(R * 0.98, 0.005, 6, 40), SHADES_FRAME, 0, cy + 0.004, cz - 0.012); strap.rotation.x = Math.PI / 2; strap.scale.set(0.8, 1.12, 1);
+    } else if (style === 4) { // shield: one lens wrapped round from temple to temple, deep in the middle with a notch for the nose
       const geo = new THREE.CylinderGeometry(R, R, 0.046, 40, 4, true, -1.05, 2.1), pp = geo.attributes.position;
       for (let i = 0; i < pp.count; i++) {
         const th = Math.atan2(pp.getX(i), pp.getZ(i)), u = Math.min(1, Math.abs(th) / 1.05), yy = pp.getY(i);
@@ -8348,6 +8465,7 @@ function endRally(winner, reason) {
       const dz = Math.sign(v.z || -teams[lastAction.team].side);
       ball.dv.set(v.x * 0.08 + gauss() * 0.25, rand(BOUNCE_UP[0], BOUNCE_UP[1]), dz * rand(0.5, 1.1)); shake = Math.max(shake, 0.5);
       cheer = 1.4; crowdReact('oohaah', 1); bounceUp = now;
+      if (lastAction.team === 0 && !demo && !TUT.on) PROG.bounce = (PROG.bounce | 0) + 1;
       if (NET.role === 'host' && NET.lastPoint) NET.lastPoint.bu = 1; // friends' cameras ride it up too
     }
   }
@@ -8425,6 +8543,7 @@ function endRally(winner, reason) {
     if (winner === 0 && !demo) pyroFire(0.7, 'both'); // PYRO: your set
   }
   pointRun[winner]++; pointRun[1 - winner] = 0;
+  if (!demo && !TUT.on) PROG.rally = Math.max(PROG.rally | 0, highlight.crossings | 0); // (the longest rally, for the Galaxy ball)
   if (!BEACH && !demo && !TUT.on && !NET.on && !afterDead && pointRun[winner] >= POINT_RUN && toAvail(1 - winner) && W_.score + L_.score >= 6) {
     afterDead = 'timeout'; timeoutTeam = 1 - winner; useTimeout(timeoutTeam); pointRun = [0, 0]; // their coach stops the run
   }
@@ -10588,7 +10707,9 @@ function seasonRecord(sa, sb) {
   } else if (nx.stage === 'final') { t.place = won ? 1 : 2; t.stage = 'done'; }
   if (t.place === 1) {
     const me = t.teams[0];
-    if (settings.diff === 'hard') { PROG.cupHard = 1; store.set('rallypoint-prog', PROG); }
+    if (settings.diff === 'hard') PROG.cupHard = 1;
+    if (t.games.filter((g) => g.a === 0).every((g) => g.sa > g.sb)) PROG.unbeaten = 1; // not a match lost all season
+    store.set('rallypoint-prog', PROG);
     CUPS = [{ placement: 'gold', color: kitHex(me.kit), team: me.name, event: seasonTitle(t), org: `${t.court === 'beach' ? 'Beach' : 'Indoor'} · season champions`, year: t.year }, ...CUPS].slice(0, 6);
     store.set('rallypoint-cups', CUPS); acctSave({ cups: CUPS }); hangChampionBanners(bannerList()); if (LK.mine) dressMyLocker();
   }
@@ -10901,6 +11022,7 @@ function newMatch() {
   celebClear();
   audioInit(); voxPrefetch(); // (names nobody recorded: asked for now, ready for the intro or the next match)
   demo = false; paused = false;
+  if (!TUT.on) { const dd = new Date().toDateString(); if (PROG.lastDay !== dd) { PROG.lastDay = dd; PROG.days = (PROG.days | 0) + 1; store.set('rallypoint-prog', PROG); } } // days played (the Retro ball)
   $('#menu').hidden = true; $('#endMenu').hidden = true; $('#pauseMenu').hidden = true; $('#hud').hidden = false;
   resetStats();
   reel.length = 0; rec.frames.length = 0; rec.contacts.length = 0; pendingClip = null;
@@ -10971,7 +11093,13 @@ function endMatch() {
     PROG.cpu++; if ((TOUR.live ? TOUR.live.lvl : settings.diff) === 'hard') PROG.hard++; if (BEACH) PROG.beach++;
     store.set('rallypoint-prog', PROG);
   }
-  if (!demo && !TUT.on) { PROG.aceMatch = Math.max(PROG.aceMatch | 0, stats[0].aces); PROG.digs = (PROG.digs | 0) + stats[0].digs; store.set('rallypoint-prog', PROG); }
+  if (!demo && !TUT.on) {
+    PROG.aceMatch = Math.max(PROG.aceMatch | 0, stats[0].aces); PROG.digs = (PROG.digs | 0) + stats[0].digs;
+    PROG.kills = (PROG.kills | 0) + stats[0].kills; PROG.aces = (PROG.aces | 0) + stats[0].aces; PROG.blocks = (PROG.blocks | 0) + stats[0].blocks; PROG.played = (PROG.played | 0) + 1;
+    if (won) { PROG.won = (PROG.won | 0) + 1; if (BEACH) PROG.bW = (PROG.bW | 0) + 1; else PROG.inW = (PROG.inW | 0) + 1; if (NET.on && NET.quick) PROG.quickWins = (PROG.quickWins | 0) + 1; }
+    if (!NET.on) { const mv = pickMvp(won); if (mv && mv.pl.team.idx === 0) PROG.mvp = (PROG.mvp | 0) + 1; }
+    store.set('rallypoint-prog', PROG);
+  }
   showEndUnlocks(demo || TUT.on ? [] : checkUnlocks());
   if (won) crowdCheer(1.4); else crowdVoice('aww', 0.9); cheer = won ? 1.2 : 0.4;
   hideSetCard();
@@ -11859,9 +11987,12 @@ function renderLockerTabs() {
   lkChoices(xb, 'Shoulder tape', WARDROBE.gearSide, () => x.tape, live((v) => { x.tape = v; }));
   lkChoices(xb, 'Finger tape', WARDROBE.gearSide, () => x.fingers, live((v) => { x.fingers = v; }));
   lkChoices(xb, 'Leg sleeve', WARDROBE.gearSide, () => x.legSleeve, live((v) => { x.legSleeve = v; }));
+  lkChoices(xb, 'Sweatbands', WARDROBE.gearSide.map((it) => (it.v ? { ...it, id: 'bands-' + it.v } : it)), () => x.bands | 0, live((v) => { x.bands = v; }), null, 0);
+  lkChoices(xb, 'Captain’s armband', [WI('armband-0', 'None', 0), WI('armband-1', 'Left arm', 1), WI('armband-2', 'Right arm', -1)], () => x.armband | 0, live((v) => { x.armband = v; }), null, 0);
+  lkChoices(xb, 'Neck', [WI('neck-0', 'None', 0), WI('neck-chain', 'Gold chain', 1), WI('neck-whistle', 'Whistle', 2)], () => (x.chain ? 1 : x.whistle ? 2 : 0), live((v) => { x.chain = v === 1 ? 1 : 0; x.whistle = v === 2 ? 1 : 0; }), null, 0);
   lkChoices(xb, 'Knee brace', WARDROBE.gearSide, () => x.kneeBrace, live((v) => { x.kneeBrace = v; }), null, 0);
   lkChoices(xb, 'Knee tape', WARDROBE.gearSide, () => x.kneeTape, live((v) => { x.kneeTape = v; }), null, 0);
-  if (x.armSleeve || x.tape || x.fingers || x.legSleeve || x.kneeTape) lkChoices(xb, 'Sleeve & tape colour', ACC_COLS.map((c, i) => WI('acc-' + i, ACC_NAMES[i], i)), () => x.accCol, rebuild((v) => { x.accCol = v; }), (it) => cssHex(home, ACC_COLS[it.v]));
+  if (x.armSleeve || x.tape || x.fingers || x.legSleeve || x.kneeTape || x.bands) lkChoices(xb, 'Sleeve & tape colour', ACC_COLS.map((c, i) => WI('acc-' + i, ACC_NAMES[i], i)), () => x.accCol, rebuild((v) => { x.accCol = v; }), (it) => cssHex(home, ACC_COLS[it.v]));
 }
 // ---- your locker: the one beside the turntable opens (tap it, or the Trophies tab) on your achievements — medals
 // earned from your confirmed online record (ACCT.record), bronze → silver → gold at each kind's three marks
@@ -11881,6 +12012,15 @@ function renderAch() {
   const box = $('#lkAch'); box.replaceChildren();
   const p = (text, cls) => { const e = document.createElement('p'); e.className = cls || 'net-lead'; e.textContent = text; box.append(e); return e; };
   renderUnlocks(box);
+  if (PROG.played) { // your career on this device (PROG)
+    const h = document.createElement('div'); h.className = 'lbl'; h.textContent = 'Your career · this device'; box.append(h);
+    const row = document.createElement('div'); row.className = 'stats career';
+    for (const [k, v] of [['Matches', PROG.played], ['Wins', PROG.won], ['Kills', PROG.kills], ['Aces', PROG.aces], ['Blocks', PROG.blocks], ['Digs', PROG.digs],
+      ['Longest rally', PROG.rally], ['Jousts won', PROG.joust], ['Days played', PROG.days]]) {
+      const d = document.createElement('div'); d.className = 'stat'; const b = document.createElement('b'); b.textContent = v | 0; const sp = document.createElement('span'); sp.textContent = k; d.append(b, sp); row.append(d);
+    }
+    box.append(row);
+  }
   if (!ACCT) { p('Achievements come from your online record, which needs the game at fielddayapp.ca/rally-point.'); return; }
   if (!ACCT.signedIn) {
     p('Sign in with your Fieldday account and every confirmed online match fills this locker: medals for wins, aces, kills, blocks and more.');
@@ -16791,7 +16931,8 @@ function cleanClub(v) {
   const n = (x) => (Number.isFinite(x) ? Math.max(0, Math.min(9999, x | 0)) : 0), h = v.home;
   const home = h && typeof h === 'object' && isTeamId(h.org) && HEX6.test(h.j) && HEX6.test(h.s) && HEX6.test(h.t) && typeof h.short === 'string'
     ? { org: h.org, name: String(h.name || h.short).slice(0, 40), short: String(h.short).replace(/[^\p{L}\p{N} '&.-]/gu, '').trim().slice(0, 16) || 'Club', j: h.j, s: h.s, t: h.t, logo: h.logo === true } : null;
-  return { seasons: n(v.seasons), kudos: n(v.kudos), goodSport: n(v.goodSport), streak: n(v.streak), cardDone: v.cardDone === true, home };
+  return { seasons: n(v.seasons), kudos: n(v.kudos), goodSport: n(v.goodSport), clutch: n(v.clutch), hustle: n(v.hustle), streak: n(v.streak), cardDone: v.cardDone === true,
+    captain: v.captain === true, scorekeeper: v.scorekeeper === true, photos: n(v.photos), teamGames: n(v.teamGames), dropIns: n(v.dropIns), years: n(v.years), home };
 }
 // "The Real": medals from Fieldday leagues, as the server sends them (shown as text only)
 const REAL_PLACES = ['gold', 'silver', 'bronze', 'tier_champion'];
@@ -17204,6 +17345,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [12, '2026-12-07', 'Ten new balls (Galaxy, Lava, Pixel, Rainbow and more), sweatbands, a captain’s armband, a gold chain, sport goggles and neon hair, plus your career numbers on the Trophies tab. Earn them by playing and at your club.'],
   [11, '2026-12-07', 'Tattoos everywhere: ink both arms, both legs, your chest, back and neck, with 16 designs including your number, your name and your club’s crest. Some you earn by playing (Locker room → Extras).'],
   [10, '2026-12-07', 'Setting is easier: while the ball comes to your setter, the stick only picks your hitter. Your setter gets under the ball on their own.'],
   [9, '2026-12-07', 'Your club unlocks more: wear your club’s own kit, and earn gear for seasons played, kudos, playing weeks in a row and finishing your player card (Locker room → Trophies).'],
