@@ -7801,7 +7801,7 @@ function resolveContact(team, a, q) {
   touches = lastTeam === team.idx ? touches + 1 : 1;
   lastTeam = team.idx; lastPlayer = pl; serveInFlight = false;
   const err = ERR[q];
-  let v, strength = 0.6;
+  let v, strength = 0.6, acc = null;
   const scatter = (p, e, keepSide) => {
     p.x += gauss() * e * 0.6; p.z += gauss() * e * 0.6;
     if (keepSide) p.z = s * Math.max(0.45, p.z * s);
@@ -7919,9 +7919,14 @@ function resolveContact(team, a, q) {
     setAnim(pl, 'tip'); pl.hitP = from.clone(); strength = 0.3;
   } else if (a.type === 'spike' && ball.shot === 'bounce') {
     // as steep as the net allows (bounceSpot: just over the tape), so fast nobody can get there
-    const d = bounceSpot(from), to = new V3(clamp(from.x + gauss() * 0.5, -HALF_W + 0.6, HALF_W - 0.6), BALL_R, -s * (d + rand(0, 0.35)));
-    let T = 0.24; v = launchTime(from, to, T);
-    for (let i = 0; i < 12 && !clearsNet(from, v); i++) { to.z -= s * 0.15; v = launchTime(from, to, T); }
+    // heavy topspin (BOUNCE_DIP): just over the tape, then it dives, so it comes down nearly straight
+    const dip = bounceDip(from, s);
+    if (dip) { v = dip.v; acc = dip.acc; }
+    else {
+      const d = bounceSpot(from), to = new V3(clamp(from.x + gauss() * 0.5, -HALF_W + 0.6, HALF_W - 0.6), BALL_R, -s * (d + rand(0, 0.35)));
+      let T = 0.24; v = launchTime(from, to, T);
+      for (let i = 0; i < 12 && !clearsNet(from, v); i++) { to.z -= s * 0.15; v = launchTime(from, to, T); }
+    }
     setAnim(pl, 'swing'); pl.hitP = from.clone(); strength = 1.25; shake = 0.55;
     crowdEx = Math.min(1, crowdEx + 0.3);
   } else if (a.type === 'spike') {
@@ -7941,14 +7946,14 @@ function resolveContact(team, a, q) {
     shake = (q === 'perfect' ? 0.35 : 0.2) * (human ? 0.6 + 0.6 * pw : 1);
   }
   if (NET.applyingRemote && NET.flight) { // the host: a friend's touch goes where their screen sent it (netGuestTouch)
-    const f = NET.flight; v = f.v.clone();
+    const f = NET.flight; v = f.v.clone(); acc = f.ay ? new V3(0, f.ay, 0) : null;
     if (a.type === 'set' || a.type === 'bumpset') {
       if (f.ls) team.lastSet = f.ls;
       if (a.type === 'set') { team.quickSet = f.qT ? { at: NET.contactAt ?? now, t: (NET.contactAt ?? now) + f.qT } : null; for (const p of team.players) { const qq = quickOf(p); if (qq) qq.real = !!f.qT; } }
     }
     if (a.type === 'pass' && v.y > 11) skyBall = now;
   }
-  setBall(from, v);
+  setBall(from, v, acc);
   if (NET.predicting) { // the guest: this flight now, and to the host with the touch
     if (a.type !== 'spike') ball.shot = null;
     if (Math.abs(pl.anim.t0 - now) < 1e-9) pl.anim.t0 = a.tc; // (the host's copy starts at the contact too, so it doesn't restart)
@@ -8023,7 +8028,26 @@ function bounceSpot(from) {
   const past = Math.max(1.1, D - dz);
   return past <= BOUNCE_PAST ? past : null;
 }
-const BOUNCE_NET = 1.3, BOUNCE_PAST = 5.5; // how close to the net the hand must be, how far past it the ball may land
+const BOUNCE_NET = 1.3, BOUNCE_PAST = 5.5;
+// The bounce's flight (BOUNCE_DIP): a hammer comes down nearly straight because of its topspin, not because it was hit at
+// that angle. It skims the tape (`over` above it) and dives under heavy topspin (extra downward acceleration, at most
+// `max` m/s²) to land `past` m beyond the net, `T` s after contact. Solved from those two points; if the spin needed is
+// more than `max`, it lands a little further on. Measured: off the hand ~10–12 m/s, into the floor at ~19–23 m/s and 59–66° below level (the straight line it replaced: ~40°).
+const BOUNCE_DIP = { over: 0.06, past: [1.2, 1.9], T: 0.24, max: 60 };
+function bounceDip(from, s) {
+  const dz = Math.abs(from.z), yN = NET_H + BALL_R + BOUNCE_DIP.over, x = clamp(from.x + gauss() * 0.5, -HALF_W + 0.6, HALF_W - 0.6);
+  for (let past = rand(BOUNCE_DIP.past[0], BOUNCE_DIP.past[1]); past <= BOUNCE_PAST; past += 0.3) {
+    const D = dz + past, T = BOUNCE_DIP.T * Math.sqrt(D / 2.2), t1 = T * dz / D;
+    // y0 + vy·t − ½g′t² through the tape at t1 and the floor at T: two equations in vy and g′
+    const a1 = yN - from.y, a2 = BALL_R - from.y, det = t1 * (-0.5 * T * T) - T * (-0.5 * t1 * t1);
+    if (Math.abs(det) < 1e-6) return null;
+    const vy = (a1 * (-0.5 * T * T) - a2 * (-0.5 * t1 * t1)) / det, g2 = (t1 * a2 - T * a1) / det;
+    if (g2 < G) return null; // (no topspin needed: the straight line already clears)
+    if (g2 - G > BOUNCE_DIP.max) continue;
+    return { v: new V3((x - from.x) / T, vy, -s * D / T), acc: new V3(0, -(g2 - G), 0) };
+  }
+  return null;
+} // how close to the net the hand must be, how far past it the ball may land
 // would a block in the air stop a bounce from `from`? The ball's straight line to bounceSpot crosses the net at `y`; any
 // blocker up and in front of it (handHeight within 0.15 m of that line, or above it) gets a hand on it
 function bounceBlocked(team, from) {
@@ -16965,7 +16989,8 @@ function netFlightOf(m, a, from) {
   const shot = ['hit', 'tip', 'roll', 'bounce', 'cut', 'tool'].includes(m.fs) ? m.fs : null;
   const ls = typeof m.ls === 'string' && (NET_SETS.has(m.ls) || Object.values(SET_TYPES).flat().some((t) => t.name === m.ls)) ? m.ls : null;
   const qT = Number.isFinite(m.qT) && m.qT >= 0.1 && m.qT <= 0.9 ? m.qT : null;
-  return { v, shot: a.type === 'spike' ? shot : null, ls, qT };
+  const ay = a.type === 'spike' && shot === 'bounce' && Number.isFinite(m.fa) && m.fa < 0 && m.fa >= -BOUNCE_DIP.max ? m.fa : 0; // (the bounce's topspin)
+  return { v, shot: a.type === 'spike' ? shot : null, ls, qT, ay };
 }
 // The ball on screen doesn't jump when a flight arrives late (a friend's touch reaching the host, the host's flight
 // reaching a guest). When it was waiting where the new flight starts, it CATCHES UP along that flight — shown a little
@@ -17217,7 +17242,7 @@ function netGuestTouch(team, a, q, from, v) { // the guest's judged touch, sent 
   const st = stick(), sx = NET.flip ? -1 : 1, r4 = (n) => +n.toFixed(4);
   const fl = from && v ? { fv: [r4(sx * v.x), r4(v.y), r4(sx * v.z)], fp: [r4(sx * from.x), r4(from.y), r4(sx * from.z)],
     fs: a.type === 'spike' ? ball.shot : null, ls: (a.type === 'set' || a.type === 'bumpset') ? team.lastSet : null,
-    qT: a.type === 'set' && team.quickSet && team.quickSet.at === a.tc ? r4(team.quickSet.t - a.tc) : null } : {};
+    qT: a.type === 'set' && team.quickSet && team.quickSet.at === a.tc ? r4(team.quickSet.t - a.tc) : null, fa: ball.acc.y ? r4(ball.acc.y) : null } : {};
   if (from && v) NET.pred = { t0: a.tc, at: performance.now() }; // applySnap keeps this flight until the host's copy of it arrives
   netSend({ t: 'touch', p: a.player.idx, tc: a.tc, q, power: a.power ?? null, late: !!a.late, early: !!a.early, st: { x: +st.x.toFixed(2), y: +st.y.toFixed(2) }, pick: pickKey,
     shot: a.pick || shotHeld() || 'hit', ...fl });
@@ -17867,6 +17892,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [22, '2026-12-07', 'A bounced spike now comes down almost straight: it skims the tape and dives under heavy topspin.'],
   [21, '2026-12-07', 'Your setter can now dump the ball or hit it on two from a tight pass: Shift or swipe left to dump, E or swipe up to hit. Practise both under Learn & practise → Sets.'],
   [20, '2026-12-07', 'Online, the room now shows everyone who joined as a card with their player, and a versus card shows both sides before the first serve.'],
   [19, '2026-12-07', 'Players grunt on jump serves and big spikes, and you can hear tired players breathing hard between points.'],
