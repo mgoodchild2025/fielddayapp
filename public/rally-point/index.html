@@ -136,6 +136,37 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .rt-bar { display: block; height: 8px; border-radius: 4px; background: rgba(255,255,255,.14); overflow: hidden; }
 .rt-bar b { display: block; height: 100%; background: var(--gold); border-radius: 4px; }
 .rt-lvl { font-family: var(--display); font-weight: 800; text-align: right; }
+/* PERSON CARDS (the online room) and the VERSUS card */
+.net-card { display: grid; grid-template-columns: 52px 1fr; grid-template-rows: auto auto; column-gap: 9px; align-items: center; min-height: 64px; padding: 6px 9px 6px 6px;
+  border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,.07); color: var(--fg); text-align: left; font: inherit; }
+.net-card .nc-pic { grid-row: 1 / 3; width: 52px; height: 65px; border-radius: 7px; overflow: hidden; background: rgba(255,255,255,.08); display: grid; place-items: center; }
+.net-card .nc-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.net-card .nc-pic b { font-family: var(--display); font-weight: 800; font-size: 20px; color: var(--muted); }
+.net-card strong { font-weight: 700; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: end; }
+.net-card small { color: var(--muted); font-size: 12px; align-self: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.net-card.cpu { border-style: dashed; background: transparent; }
+button.net-card strong::after { content: ' ⇄'; color: var(--muted); }
+.net-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+#netVs { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 20px;
+  background: radial-gradient(ellipse at center, rgba(15,22,44,.92), rgba(4,6,14,.96)); transition: opacity .4s; cursor: pointer; }
+#netVs.out { opacity: 0; }
+#netVs .vs-kick { font-family: var(--display); font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: var(--gold); font-size: 15px; }
+#netVs .vs-row { display: flex; align-items: center; gap: clamp(10px, 3vw, 36px); max-width: 100%; }
+#netVs .vs-side { display: flex; flex-direction: column; gap: 10px; min-width: 0; width: min(40vw, 230px); animation: vsIn .45s var(--ease-snap, ease-out) both; }
+#netVs .vs-side:last-child { animation-name: vsInR; }
+#netVs .vs-team { font-family: var(--display); font-weight: 800; font-size: 18px; text-transform: uppercase; letter-spacing: .06em; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#netVs .vs-x { font-family: var(--display); font-weight: 900; font-size: clamp(34px, 8vw, 64px); color: var(--gold); text-shadow: 0 0 18px rgba(255,168,0,.55); }
+#netVs .vs-tap { color: var(--muted); font-size: 12px; }
+.net-card.big { grid-template-columns: 1fr; grid-template-rows: auto auto auto; justify-items: center; text-align: center; padding: 8px; }
+.net-card.big .nc-pic { grid-row: auto; width: 100%; height: auto; aspect-ratio: 4 / 5; max-height: 34vh; }
+.net-card.big .nc-pic b { font-size: 40px; }
+.net-card.big strong { font-size: 17px; max-width: 100%; }
+.net-card.big small { max-width: 100%; }
+.net-card.big.cpu .nc-pic { aspect-ratio: auto; height: 56px; }
+@media (max-height: 520px) { #netVs { gap: 6px; padding: 8px; } #netVs .vs-side { gap: 6px; } .net-card.big { padding: 5px; } .net-card.big .nc-pic { max-height: 26vh; } .net-card.big.cpu .nc-pic { height: 34px; } #netVs .vs-team { font-size: 15px; } }
+@keyframes vsIn { from { opacity: 0; transform: translateX(-30px); } }
+@keyframes vsInR { from { opacity: 0; transform: translateX(30px); } }
+@media (prefers-reduced-motion: reduce) { #netVs .vs-side { animation: none; } }
 #chatBtn { position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); right: calc(60px + env(safe-area-inset-right, 0px)); pointer-events: auto; width: 40px; height: 40px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); font-size: 18px; }
 /* the chat lives in the bottom-left corner, see-through: the last messages always (touches go through them to the
    joystick), and with 💬 open one line to type in and a row of emojis under them. It stays open while you play */
@@ -812,6 +843,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
 
 <p id="netWait" role="status" aria-live="polite" hidden></p>
 <div id="netFound" class="net-found" role="status" aria-live="assertive" hidden><small></small><b></b><span></span></div>
+<div id="netVs" role="status" aria-live="assertive" hidden><div class="vs-kick"></div><div class="vs-row"></div><div class="vs-tap">Tap to start</div></div>
 <div id="netGone" class="overlay" hidden>
   <div class="panel">
     <div class="kicker">Online</div>
@@ -4164,7 +4196,7 @@ function addBellyPiercing(inner, bones, lm, k) {
   inner.add(g); g.updateMatrixWorld(true); bones.spine_01.attach(g); g.visible = BEACH;
   return g;
 }
-function makeModelPlayer(team, i, me = lookOf(team, i)) {
+function makeModelPlayer(team, i, me = lookOf(team, i), print = null) { // (print: { num, name } on the kit, for a portrait)
   const sex = me ? me.sex : genderOf(i, team), tpl = MODELS[sex], M = sex === 'M';
   const inner = SkeletonUtils.clone(tpl.scene);
   const g = new THREE.Group(); g.add(inner);
@@ -4173,6 +4205,7 @@ function makeModelPlayer(team, i, me = lookOf(team, i)) {
   const j = pidx(team, i); // the roster row: the same person looks the same indoors and on the sand
   const baseTone = (j * 2 + team.idx * 3) % BASE_TONES;
   const gear = playerGear(team, i);
+  if (print) { if (Number.isInteger(print.num)) gear.numTex = numberTexture(print.num); if (print.name) gear.nameTex = nameTexture(print.name); }
   if (me) { // your player wears what you chose in the Locker room (the shader styles are set by applyMeLook)
     const x = me.extras, acc = teamCol(team, ACC_COLS[x.accCol % ACC_COLS.length]), sw = SHOE_WAYS[me.shoe % SHOE_WAYS.length];
     Object.assign(gear, { sleeve: x.armSleeve, tape: x.tape, tights: x.legSleeve, fingers: x.fingers, tat: me.tat || ME_DEFAULT.tat, tatTex: meTatTex(me), bands: x.bands | 0, armband: x.armband | 0, chain: x.chain | 0, whistle: x.whistle | 0,
@@ -11991,6 +12024,63 @@ function lockerTarget(pose) {
 }
 const lkBeach = () => LK.court === 'beach';
 const lkLook = () => { LK.beachU.value = lkBeach() ? 1 : 0; applyMeLook(LK.pl.mesh, LK.draft, lkBeach()); };
+// ---- PORTRAITS of online players (the room's cards, the versus card): someone's Locker room player in a jersey, arms
+// folded, head and shoulders, drawn once in the Locker room scene with its own camera straight to the screen (so it's
+// tone-mapped like the game), copied off the canvas into a small picture and the frame put back before the browser shows
+// it. Cached by look + kit + number + name. Null when there's no look (no Locker room player): the card shows initials.
+const PORTRAIT = { cache: new Map(), W: 200, H: 250, cam: null };
+function portraitOf(look, kitId, num, name) {
+  if (!look || !modelsReady) return null;
+  const key = JSON.stringify([look, kitId, num, name]); if (PORTRAIT.cache.has(key)) return PORTRAIT.cache.get(key);
+  let url = null;
+  try {
+    if (!LK.scene) buildLockerScene();
+    const k = KITS.find((x) => x.id === kitId) || kitOf(home);
+    const team = { ...home, idx: 0, kitJersey: k.j, kitShorts: k.s, kitTrim: k.t, kitFlag: FLAGS[k.id] ? k.id : null, kitLogo: null };
+    const mesh = makeModelPlayer(team, clamp(look.slot | 0, 0, 5), look, { num: Number.isInteger(num) ? num : undefined, name: name ? String(name).toUpperCase().slice(0, 12) : undefined });
+    const bU = { value: 0 };
+    mesh.g.removeFromParent(); LK.scene.add(mesh.g); mesh.g.position.set(0, 0.06, 0); mesh.g.rotation.y = 0.3;
+    mesh.g.traverse((o) => { const u = o.material?.userData?.kit; if (u) u.uBeach = bU; });
+    applyMeLook(mesh, look, false);
+    const { T, CT } = lockerTarget('fold');
+    const pl = { mesh, cur: { ...T, py: 1 }, vel: new V3(), pos: new V3(), jumpY: 0, anim: { type: 'locker', t0: 0 }, team: { idx: -1, active: null }, clipT: CT, trig: null, handPose: 'relaxed', idx: look.slot | 0 };
+    pl.cur.py = Math.max(legHeight(T.hipL, T.kneeL), legHeight(T.hipR, T.kneeR));
+    for (let i = 0; i < 18; i++) animateActor(pl, 0.08); // (the folded-arms clip blends in)
+    const was = LK.pl?.mesh.g.visible; if (LK.pl) LK.pl.mesh.g.visible = false;
+    const cv = renderer.domElement, W = cv.width, H = cv.height;
+    const cam = PORTRAIT.cam || (PORTRAIT.cam = new THREE.PerspectiveCamera(26, 1, 0.1, 60)); cam.aspect = W / H; cam.updateProjectionMatrix();
+    mesh.g.updateMatrixWorld(true);
+    const head = new V3(), hb = mesh.rig?.bones?.Head; if (hb) hb.getWorldPosition(head); else head.set(0, 1.62, 0);
+    const aim = head.clone().add(new V3(0, -0.2, 0)), yaw = 0.3, d = 2.1 / Math.tan((cam.fov * Math.PI) / 360) * 0.33; // head to waist fills the height
+    cam.position.set(aim.x + Math.sin(yaw) * d, aim.y + 0.08, aim.z + Math.cos(yaw) * d); cam.lookAt(aim);
+    renderer.setRenderTarget(null); renderer.render(LK.scene, cam);
+    // the middle of the frame, at the card's shape, into a small canvas
+    const ch = H * 0.62, cw = ch * (PORTRAIT.W / PORTRAIT.H), out = document.createElement('canvas'); out.width = PORTRAIT.W; out.height = PORTRAIT.H;
+    out.getContext('2d').drawImage(cv, (W - cw) / 2, (H - ch) / 2 - H * 0.03, cw, ch, 0, 0, PORTRAIT.W, PORTRAIT.H);
+    url = out.toDataURL('image/jpeg', 0.85);
+    if (LK.pl) LK.pl.mesh.g.visible = was;
+    disposeMesh(mesh);
+    if (!LK.open) composer.render(); // (the game's frame back before anything is shown)
+  } catch (e) { console.warn('[portrait]', e); url = null; }
+  PORTRAIT.cache.set(key, url);
+  return url;
+}
+// a person card: their picture (or initials), name, number · position · record
+function personCard(p, opts = {}) {
+  const el = document.createElement(opts.button ? 'button' : 'div'); el.className = 'net-card' + (opts.cpu ? ' cpu' : '') + (opts.big ? ' big' : '');
+  if (opts.button) el.type = 'button';
+  const pic = document.createElement('span'); pic.className = 'nc-pic';
+  const url = opts.cpu ? null : portraitOf(p.me, p.kit, p.num, p.nm);
+  if (url) pic.append(Object.assign(document.createElement('img'), { src: url, alt: '' }));
+  else pic.append(Object.assign(document.createElement('b'), { textContent: opts.cpu ? '🤖' : initials(p.nm || '?') }));
+  const nm = Object.assign(document.createElement('strong'), { textContent: opts.cpu ? 'Computer' : (p.id === NET.id ? `${p.nm} (you)` : p.nm) });
+  const bits = opts.cpu ? [] : [Number.isInteger(p.num) ? `#${p.num}` : '', p.pos || '', Array.isArray(p.rec) ? `${p.rec[0]}–${p.rec[1]} online` : ''].filter(Boolean);
+  el.append(pic, nm, Object.assign(document.createElement('small'), { textContent: bits.join(' · ') }));
+  return el;
+}
+const myRec = () => (ACCT?.signedIn && ACCT.record ? [ACCT.record.wins | 0, ACCT.record.losses | 0] : null);
+const cleanRec = (r) => (Array.isArray(r) && r.length === 2 ? r.map((n) => clamp(Math.floor(+n || 0), 0, 99999)) : null);
+const lookPos = (me, beach) => (me ? (beach ? posName(clamp(me.beachSlot | 0, 0, 1), true) : POS_LABELS[clamp(me.slot | 0, 0, 5)]?.replace(/ \d$/, '')) : '');
 function makeLockerPlayer() {
   const cur = LK.pl?.cur, pose = LK.pl;
   // the old player is taken off now but freed only after the new one has been drawn (lockerFrame): freeing it first
@@ -16197,7 +16287,7 @@ async function netCreate(fixed) {
   const code = typeof fixed === 'string' ? fixed : genCode();
   try { await netOpenTry(code, 'Opening a room'); } catch (e) { netClose(); if (CUP.playing) { cupBack(e.message); return; } if (NET.quick) { quickAgain(); return; } netStatus(e.message); netButtons(true); return; }
   NET.code = code; NET.waiting = true; NET.mine = myTeamPayload(); chatReset();
-  NET.lobby = [{ id: NET.id, nm: netWho(), num: netNum(), team: 0, me: ME && ME.on ? ME : null, host: true }];
+  NET.lobby = [{ id: NET.id, nm: netWho(), num: netNum(), team: 0, me: ME && ME.on ? ME : null, host: true, rec: myRec(), payload: NET.mine }];
   if (NET.quick) { // they should arrive within seconds; if not, back to looking
     NET.quickAt = performance.now(); quickUI(true);
     setTimeout(() => { if (NET.quick && NET.waiting && performance.now() - NET.quickAt >= 14000) { netClose(); NET.waiting = false; quickAgain(); } }, 14500);
@@ -16219,14 +16309,23 @@ async function netJoin(fixed) {
   const hello = () => { // until the host answers; then it's how the host knows you're still here
     if (!NET.joining) return;
     if (!NET.inLobby && ++tries > (CUP.playing ? 80 : 12)) { NET.joining = false; netClose(); if (CUP.playing) { cupBack('Your opponent never arrived.'); return; } if (NET.quick) { quickAgain(); return; } netStatus('No room with that code. Check the letters, or ask your friend to create the room again.'); netButtons(true); return; }
-    netSend({ t: 'hello', team: NET.mine, me: ME && ME.on ? ME : null, nm: netWho(), num: netNum() });
+    netSend({ t: 'hello', team: NET.mine, me: ME && ME.on ? ME : null, nm: netWho(), num: netNum(), rec: myRec() });
   };
   hello(); netHelloTimer = setInterval(hello, 1500);
 }
 function netLobby() { // host: send the list round and show it
   netLobAt = performance.now();
   netSend({ t: 'lob', mode: NET.mode, players: NET.lobby.map((e) => ({ id: e.id, nm: e.nm, team: e.team })) });
+  const key = NET.lobby.map((e) => e.id).join(','); // everyone's look, number, kit and record (the cards), when the room changes
+  if (key !== NET.lksKey || performance.now() - (NET.lksAt || 0) > 10000) { NET.lksKey = key; NET.lksAt = performance.now();
+    netSend({ t: 'lks', p: NET.lobby.map((e) => ({ id: e.id, me: e.me || null, num: e.num ?? null, kit: e.payload?.kit || null, rec: e.rec || null })) }); }
   renderLobby();
+}
+// a lobby entry with the details the cards show (the host knows them; a guest has them from the host's `lks`)
+function lobbyPerson(e, beach) {
+  const d = NET.waiting ? e : (e.id === NET.id ? { me: ME && ME.on ? ME : null, num: netNum(), kit: NET.mine?.kit, rec: myRec() } : NET.lks?.get(e.id) || {});
+  const me = d.me || null;
+  return { id: e.id, nm: e.nm, me, num: d.num ?? null, kit: d.kit ?? d.payload?.kit ?? null, rec: d.rec || null, pos: lookPos(me, beach) };
 }
 function renderLobby() {
   queueMicrotask(chatPlace);
@@ -16236,7 +16335,7 @@ function renderLobby() {
     box.hidden = false; box.replaceChildren();
     const col = document.createElement('div'); col.className = 'net-side';
     const h = document.createElement('span'); h.className = 'lbl'; h.textContent = 'In the cup'; col.append(h);
-    for (let i = 0; i < 4; i++) { const e = view.players[i], c = document.createElement('span'); c.className = 'net-chip' + (e ? '' : ' cpu'); c.textContent = e ? (e.id === NET.id ? `${e.nm} (you)` : e.nm) : 'Computer'; col.append(c); }
+    for (let i = 0; i < 4; i++) { const e = view.players[i]; col.append(e ? personCard(lobbyPerson(e, false)) : personCard({}, { cpu: true })); }
     box.append(col); $('#netStartRow').hidden = !host; $('#netStart').disabled = view.players.length < 2; $('#netStart').textContent = 'Start the cup';
     return;
   }
@@ -16250,12 +16349,11 @@ function renderLobby() {
     const on = view.players.filter((e) => e.team === t);
     for (const e of on) {
       const mover = host && !e.host && view.players.filter((x) => x.team === 1 - t).length < 2; // the host can move a friend across
-      const c = document.createElement(mover ? 'button' : 'span'); c.className = 'net-chip';
-      c.textContent = e.id === NET.id ? `${e.nm} (you)` : e.nm;
-      if (mover) { c.type = 'button'; c.title = 'Move to the other team'; c.setAttribute('aria-label', `${e.nm}: move to the other team`); c.addEventListener('click', () => { e.team = 1 - e.team; netLobby(); }); }
+      const c = personCard(lobbyPerson(e, true), { button: mover });
+      if (mover) { c.title = 'Move to the other team'; c.setAttribute('aria-label', `${e.nm}: move to the other team`); c.addEventListener('click', () => { e.team = 1 - e.team; netLobby(); }); }
       col.append(c);
     }
-    for (let i = on.length; i < 2; i++) { const c = document.createElement('span'); c.className = 'net-chip cpu'; c.textContent = 'Computer'; col.append(c); }
+    for (let i = on.length; i < 2; i++) col.append(personCard({}, { cpu: true }));
     box.append(col);
   }
   $('#netStartRow').hidden = !host; $('#netStart').disabled = view.players.length < 2;
@@ -16269,12 +16367,16 @@ function hostLobbyMsg(m) {
       if (team < 0) { netSend({ t: 'full', to: m.f }); return; }
       e = { id: String(m.f).slice(0, 12), team }; NET.lobby.push(e); e.isNew = true;
     }
-    e.nm = cleanName(String(m.nm || '')) || 'FRIEND'; e.num = cleanNum(m.num); e.me = cleanMe(m.me); e.payload = cleanTeam(m.team); e.lastRx = performance.now();
+    e.nm = cleanName(String(m.nm || '')) || 'FRIEND'; e.num = cleanNum(m.num); e.me = cleanMe(m.me); e.payload = cleanTeam(m.team); e.rec = cleanRec(m.rec); e.lastRx = performance.now();
     if (NET.mode === '1v1') { netStartMatch(); return; }
     if (e.isNew) { e.isNew = false; netLobby(); }
   } else if (m.t === 'bye') { NET.lobby = NET.lobby.filter((x) => x.id !== m.f || x.host); netLobby(); }
 }
 function guestLobbyMsg(m) {
+  if (m.t === 'lks' && Array.isArray(m.p)) { // the cards' details from the host
+    NET.lks = new Map(m.p.slice(0, 4).filter((x) => x && typeof x.id === 'string').map((x) => [x.id, { me: cleanMe(x.me), num: cleanNum(x.num), kit: typeof x.kit === 'string' ? x.kit.slice(0, 20) : null, rec: cleanRec(x.rec) }]));
+    if (NET.inLobby) renderLobby(); return;
+  }
   if (m.t === 'full' && m.to === NET.id) { NET.joining = false; netClose(); netStatus('That room is full.'); netButtons(true); return; }
   if (m.t === 'lob' && Array.isArray(m.players)) {
     const players = m.players.slice(0, 4).filter((e) => e && typeof e.id === 'string').map((e) => ({ id: e.id, nm: cleanName(String(e.nm || '')) || 'FRIEND', team: e.team === 1 ? 1 : 0 }));
@@ -16291,7 +16393,7 @@ function guestLobbyMsg(m) {
     const s = { mode, court: mode === '2v2' || m.court === 'beach' ? 'beach' : 'indoor', match: MATCH[m.match] ? m.match : 'quick',
       teams: [cleanTeam(m.teams?.[0]), cleanTeam(m.teams?.[1])],
       seats: m.seats.slice(0, 4).filter((x) => x && typeof x.id === 'string').map((x) => ({ id: x.id, team: x.team === 1 ? 1 : 0,
-        seat: mode === '2v2' ? (x.seat === 1 ? 1 : 0) : null, nm: cleanName(String(x.nm || '')) || 'FRIEND', me: x.id === NET.id ? null : cleanMe(x.me) })) };
+        seat: mode === '2v2' ? (x.seat === 1 ? 1 : 0) : null, nm: cleanName(String(x.nm || '')) || 'FRIEND', me: x.id === NET.id ? null : cleanMe(x.me), num: cleanNum(x.num), rec: cleanRec(x.rec) })) };
     NET.host = m.f; NET.joining = NET.inLobby = false; clearInterval(netHelloTimer); netHelloTimer = null;
     netBegin('guest', s);
     return;
@@ -16305,7 +16407,7 @@ function netStartMatch() {
   if (!NET.waiting || L.length < 2) return;
   NET.waiting = false;
   const hostSeat = two ? (ME && ME.on ? clamp(ME.beachSlot, 0, 1) : 0) : null, open = [[0, 1].filter((i) => i !== hostSeat), [0, 1]];
-  const seats = L.map((e) => ({ id: e.id, team: e.team, seat: !two ? null : e.host ? hostSeat : open[e.team].shift(), nm: e.nm, num: e.num, me: e.me }));
+  const seats = L.map((e) => ({ id: e.id, team: e.team, seat: !two ? null : e.host ? hostSeat : open[e.team].shift(), nm: e.nm, num: e.num, me: e.me, rec: e.rec || null }));
   const opp = L.find((e) => e.team === 1);
   const t0 = JSON.parse(JSON.stringify(NET.mine));
   const t1 = opp ? JSON.parse(JSON.stringify(opp.payload)) : cleanTeam({ name: teamName(1), kit: kitOf(1).id, players: away.roster.map((pl, i) => ({ name: nameOf(away, i), num: numOf(away, i) })) });
@@ -16378,13 +16480,33 @@ function netBegin(role, s) {
   if (role === 'host') newMatch(); else guestNewMatch(true);
   netAnnounce(s);
 }
-function netAnnounce(s) { // "Match found · vs Sam L." for a few seconds as it starts
+function netAnnounce(s) { // the VERSUS card: everyone's picture, name, number, position and record, yours on the left
+  try { netVersus(s); return; } catch (e) { console.warn('[versus]', e); } // (the small card if anything goes wrong)
   const mine = s.seats.find((x) => x.id === NET.id), opp = s.seats.filter((x) => x.team !== mine.team).map((x) => x.nm);
   const mates = s.seats.filter((x) => x.team === mine.team && x.id !== NET.id).map((x) => x.nm), el = $('#netFound');
   el.querySelector('small').textContent = NET.quick ? 'Match found' : 'Game on';
   el.querySelector('b').textContent = opp.length ? `vs ${opp.join(' & ')}` : 'vs the computer';
   el.querySelector('span').textContent = [mates.length ? `With ${mates.join(' & ')}` : '', `${teamName(0)} v ${teamName(1)}`].filter(Boolean).join(' · ');
   el.hidden = false; clearTimeout(NET.foundT); NET.foundT = setTimeout(() => { el.hidden = true; }, 3800);
+}
+function netVersus(s) {
+  const mine = s.seats.find((x) => x.id === NET.id), K = (k) => (NET.flip ? 1 - k : k), beach = s.mode === '2v2';
+  const side = (t) => { // a team's people: friends' cards, the computer for an empty 2 v 2 place
+    const ppl = s.seats.filter((x) => x.team === t).map((x) => {
+      const me = x.id === NET.id ? (ME && ME.on ? ME : null) : x.me;
+      return personCard({ id: x.id, nm: x.nm, me, num: x.id === NET.id ? netNum() : x.num, kit: s.teams[t]?.kit, rec: x.id === NET.id ? myRec() : x.rec, pos: lookPos(me, beach) }, { big: true });
+    });
+    while (beach && ppl.length < 2) ppl.push(personCard({}, { cpu: true, big: true }));
+    if (!ppl.length) ppl.push(personCard({}, { cpu: true, big: true }));
+    const col = document.createElement('div'); col.className = 'vs-side';
+    const tn = Object.assign(document.createElement('div'), { className: 'vs-team', textContent: teamName(K(t)) });
+    col.append(tn, ...ppl); return col;
+  };
+  const el = $('#netVs'), box = el.querySelector('.vs-row'); box.replaceChildren(side(mine.team), Object.assign(document.createElement('b'), { className: 'vs-x', textContent: 'VS' }), side(1 - mine.team));
+  el.querySelector('.vs-kick').textContent = NET.quick ? 'Match found' : 'Game on';
+  el.hidden = false; el.classList.remove('out'); clearTimeout(NET.vsT); clearTimeout(NET.vsT2);
+  const close = () => { el.classList.add('out'); NET.vsT2 = setTimeout(() => { el.hidden = true; }, 400); };
+  NET.vsT = setTimeout(close, 4200); el.onclick = close;
 }
 function guestNewMatch(first) { // the guest's screen: a match is starting (the host's snapshots fill it in)
   audioInit(); voxPrefetch(); demo = false; paused = false; resetStats(); NET.voted = false;
@@ -17668,6 +17790,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [20, '2026-12-07', 'Online, the room now shows everyone who joined as a card with their player, and a versus card shows both sides before the first serve.'],
   [19, '2026-12-07', 'Players grunt on jump serves and big spikes, and you can hear tired players breathing hard between points.'],
   [18, '2026-12-07', 'Your player now levels up as you play: Attack, Serve, Set, Pass & dig, Block and Stamina, with advanced sets unlocking as your Set level grows (Locker room → You).'],
   [17, '2026-12-07', 'Players now get tired in long rallies: slower, lower jumps and hands on knees between points. Your energy shows at the bottom of the screen.'],
