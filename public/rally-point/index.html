@@ -433,6 +433,22 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
 .hero .play small { font-family: var(--body, inherit); font-size: 13px; font-weight: 600; letter-spacing: .02em; text-transform: none; opacity: .75; margin-top: 3px; }
 .hero .play small:empty { display: none; }
 .hero .ghost { flex: 1 1 140px; min-height: 60px; }
+.venue-card { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 12px 8px 8px; min-height: 64px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.06); color: inherit; text-align: left; font: inherit; }
+.venue-card .vtxt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.venue-card b { font-size: 16px; } .venue-card small { font-size: 12px; color: var(--muted); }
+.venue-card .vgo { font-weight: 700; font-size: 13px; color: var(--home); white-space: nowrap; }
+.vart { flex: none; width: 64px; height: 48px; border-radius: 8px; display: block; background-size: cover; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+.vart.arena { background: radial-gradient(ellipse 60% 30% at 50% 78%, #e8742c 0 60%, transparent 62%), linear-gradient(#0d1430 0 40%, #1a2550 40% 62%, #0b1024 62%); }
+.vart.sar { background: radial-gradient(ellipse 46% 40% at 42% 92%, #f4f2ec 0 70%, #c9c4b8 71% 99%, transparent 100%), linear-gradient(90deg, transparent 0 76%, #e7dfc8 76% 80%, transparent 80%), linear-gradient(#7fb2e5, #cfe3f2 70%, #8f969c 70%); }
+.vart.beach { background: radial-gradient(circle at 78% 24%, #ffe48a 0 9%, transparent 10%), linear-gradient(#8fd0f2 0 44%, #2f8fb8 44% 58%, #e9d29a 58%); }
+.vgroup { display: flex; flex-direction: column; gap: 8px; }
+.vgroup > .lbl { font-family: var(--display); font-weight: 700; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.vgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+.vtile { display: flex; flex-direction: column; gap: 6px; padding: 6px 6px 10px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.05); color: inherit; text-align: left; font: inherit; }
+.vtile .vart { width: 100%; height: 72px; }
+.vtile b { font-size: 15px; padding-inline: 4px; } .vtile small { font-size: 12px; color: var(--muted); padding-inline: 4px; line-height: 1.3; }
+.vtile[aria-pressed="true"] { border-color: var(--home); box-shadow: 0 0 0 2px var(--home) inset; background: rgba(255,255,255,.1); }
+.vnone { margin: 0; color: var(--muted); font-size: 14px; }
 .menu-sec { display: flex; flex-direction: column; gap: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
 .sec-h { margin: 0; font-family: var(--display); font-weight: 800; font-size: 20px; letter-spacing: .06em; text-transform: uppercase; color: var(--fg); }
 .menu-more { border-top: 1px solid var(--line); padding-top: 12px; }
@@ -756,35 +772,8 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
     </div>
     <section class="menu-sec" aria-labelledby="secMatch">
       <h2 class="sec-h" id="secMatch">Match</h2>
-    <div class="opt"><span class="lbl" id="courtLbl">Court</span>
-      <div class="seg" role="group" aria-labelledby="courtLbl" data-key="court">
-        <button id="court-indoor" data-val="indoor">Indoor<small>6 v 6</small></button><button id="court-beach" data-val="beach">Beach<small>2 v 2 on sand</small></button>
-      </div>
-    <div class="opt" id="venueOpt"><span class="lbl" id="venueLbl">Venue</span>
-      <div class="seg" role="group" aria-labelledby="venueLbl" data-key="venue">
-        <button id="venue-arena" data-val="arena">KABOOM Arena<small>The home of volleyball</small></button><button id="venue-sar" data-val="sar">Sar Centre<small>Toronto's domed stadium</small></button>
-      </div>
-    </div>
-    <div class="opt" id="roofOpt"><span class="lbl" id="roofLbl">Roof</span>
-      <div class="seg" role="group" aria-labelledby="roofLbl" data-key="roof">
-        <button id="roof-closed" data-val="closed">Closed<small>Under the dome</small></button><button id="roof-open" data-val="open">Open<small>Sky and the CN Tower</small></button>
-      </div>
-    </div>
-    <div class="opt" id="sarTodOpt"><span class="lbl" id="sarTodLbl">Time</span>
-      <div class="seg" role="group" aria-labelledby="sarTodLbl" data-key="sarTod">
-        <button id="sarTod-day" data-val="day">Day<small>An afternoon game</small></button><button id="sarTod-sunset" data-val="sunset">Sunset<small>The sun going down over the city</small></button><button id="sarTod-night" data-val="night">Night<small>The city and the tower lit up</small></button>
-      </div>
-    </div>
-    <div class="opt" id="todOpt"><span class="lbl" id="todLbl">Time</span>
-      <div class="seg" role="group" aria-labelledby="todLbl" data-key="tod">
-        <button id="tod-day" data-val="day">Day<small>Afternoon into evening</small></button><button id="tod-sunset" data-val="sunset">Sunset<small>Lights on the pier</small></button><button id="tod-night" data-val="night">Night<small>Under the lights</small></button>
-      </div>
-    </div>
-    <div class="opt" id="weatherOpt"><span class="lbl" id="weatherLbl">Weather</span>
-      <div class="seg" role="group" aria-labelledby="weatherLbl" data-key="weather">
-        <button id="weather-clear" data-val="clear">Clear<small>Sun all day</small></button><button id="weather-showers" data-val="showers">Showers<small>Rain now and then</small></button>
-      </div>
-    </div>
+    <div class="opt"><span class="lbl" id="venueLbl">Venue</span>
+      <button class="venue-card" id="venueCard" type="button" aria-haspopup="dialog" aria-labelledby="venueLbl venueName venueSub"><i class="vart" id="venueArt" aria-hidden="true"></i><span class="vtxt"><b id="venueName"></b><small id="venueSub"></small></span><span class="vgo" aria-hidden="true">Change ›</span></button>
       <p class="install-hint" id="beachNote" hidden><b>New to the sand?</b> It's two of you against two: three touches a side, and a block counts as one of them. Try the <b>Skyball</b> serve<span class="kb-only"> (4)</span>: underhand, twenty metres up, dropping almost straight down on them.</p>
     </div>
     <div class="opt"><span class="lbl" id="diffLbl">Opponent</span>
@@ -880,6 +869,38 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
     <h2>Match over</h2>
     <p class="net-lead" id="netGoneMsg"></p>
     <div class="actions"><button class="play" id="netGoneQuick" type="button">Find another match</button><button class="ghost" id="netGoneMenu" type="button">Menu</button></div>
+  </div>
+</div>
+<div id="venueMenu" class="overlay" hidden role="dialog" aria-labelledby="venueH">
+  <div class="panel">
+    <div class="kicker">Match</div>
+    <h2 id="venueH">Venue</h2>
+    <div id="venueGroups"></div>
+    <section class="menu-sec" aria-labelledby="condH">
+      <h2 class="sec-h" id="condH">Conditions</h2>
+      <div class="opt" id="roofOpt"><span class="lbl" id="roofLbl">Roof</span>
+        <div class="seg" role="group" aria-labelledby="roofLbl" data-key="roof">
+          <button id="roof-closed" data-val="closed">Closed<small>Under the dome</small></button><button id="roof-open" data-val="open">Open<small>Sky and the CN Tower</small></button>
+        </div>
+      </div>
+      <div class="opt" id="sarTodOpt"><span class="lbl" id="sarTodLbl">Time</span>
+        <div class="seg" role="group" aria-labelledby="sarTodLbl" data-key="sarTod">
+          <button id="sarTod-day" data-val="day">Day<small>An afternoon game</small></button><button id="sarTod-sunset" data-val="sunset">Sunset<small>The sun going down over the city</small></button><button id="sarTod-night" data-val="night">Night<small>The city and the tower lit up</small></button>
+        </div>
+      </div>
+      <div class="opt" id="todOpt"><span class="lbl" id="todLbl">Time</span>
+        <div class="seg" role="group" aria-labelledby="todLbl" data-key="tod">
+          <button id="tod-day" data-val="day">Day<small>Afternoon into evening</small></button><button id="tod-sunset" data-val="sunset">Sunset<small>Lights on the pier</small></button><button id="tod-night" data-val="night">Night<small>Under the lights</small></button>
+        </div>
+      </div>
+      <div class="opt" id="weatherOpt"><span class="lbl" id="weatherLbl">Weather</span>
+        <div class="seg" role="group" aria-labelledby="weatherLbl" data-key="weather">
+          <button id="weather-clear" data-val="clear">Clear<small>Sun all day</small></button><button id="weather-showers" data-val="showers">Showers<small>Rain now and then</small></button>
+        </div>
+      </div>
+      <p class="vnone" id="venueNone" hidden>Same lights, same floor, every night.</p>
+    </section>
+    <div class="actions"><button class="play" id="venueDone" type="button">Done</button></div>
   </div>
 </div>
 <div id="lbMenu" class="overlay" hidden>
@@ -1128,7 +1149,7 @@ let BEACH = false; // settings.court === 'beach', applied between rallies by app
 // a domed baseball stadium with a roof that opens (SAR, built the first time it's picked). settings.venue / settings.roof,
 // per device and cosmetic (not sent online). VENUE is what's showing ('arena' on the sand too).
 const BOWL = { cheer: { value: 0 }, t: { value: 0 }, wave: { value: -99 }, waveT0: -99, waveRally: null, waveSet: -1, waveA0: 0, burst: 0 }; // the Sar Centre's painted crowd (bowlFans)
-let VENUE = 'arena', ARENA_BLDG = [], SAR = null, SARIN = false, SAR_OUT = false; // SARIN: the Sar Centre's intro is on; SAR_OUT: its drone is outside
+let SAR_SCR = null, VENUE = 'arena', ARENA_BLDG = [], SAR = null, SARIN = false, SAR_OUT = false; // SARIN: the Sar Centre's intro is on; SAR_OUT: its drone is outside
 const tagBldg = (from) => { for (let i = from; i < scene.children.length; i++) if (!scene.children[i].isLight) scene.children[i].userData.bldg = true; };
 let INDOOR_ONLY = [], COURT_EDGE = [], beachVenue = null, indoorEnv = null, beachEnv = null; // filled once the arena is built
 // the beach's sea breeze: a clock in seconds for the palm sway (SWAY_GLSL) and the way it blows (off the sea, far end)
@@ -9791,8 +9812,10 @@ function endIndoorIntro() {
 // roof (closed: round to the dome, then a cut to under it), circling down to the serve shot, while the PA welcomes
 // everyone to the Sar Centre and brings the teams on. Outside a closed roof the sky is the city's (SAR_OUT, applyLight).
 // No locker room, tunnel or light show here.
-const SAR_IN = { water: 5, orbit: 12, fly: 17.5, end: 24.5, R: 650, a0: 0.25, a1: -0.95, h: 200 };
-let sarCurve = null, sarSaid = 0;
+const SAR_IN = { water: 5, orbit: 12, fly: 17.5, end: 24.5, R: 650, a0: 0.25, a1: -0.95, h: 200, inside: 24.5, round: 32, endC: 36 };
+// the closed roof's intro is longer: in by the gate, the concourse, the tunnel, round the dome (sarIn, SAR_IN.inside/round)
+const sarEnd = () => (settings.roof === 'open' ? SAR_IN.end : SAR_IN.endC);
+let sarCurve = null, sarIn = null, sarSaid = 0;
 const SAR_TOWER = new V3(190, 0, 0);
 const sarOrbitAt = (a, h) => new V3(SAR_TOWER.x + Math.sin(a) * SAR_IN.R, h, SAR_TOWER.z + Math.cos(a) * SAR_IN.R);
 const sarFrame = (w) => new V3(190, 255, 0).lerp(new V3(0, 30, -18), w); // between the tower and the stadium
@@ -9803,7 +9826,13 @@ function startSarIntro() {
   ball.pos.set(0, -2, 0);
   // open: down to the opening over the infield; closed: to the dome's south-west side, then the cut inside
   const p0 = sarOrbitAt(SAR_IN.a1, SAR_IN.h);
-  sarCurve = new THREE.CatmullRomCurve3([p0, ...(settings.roof === 'open' ? [[-210, 175, 230], [-70, 140, 95], [4, 120, 26]] : [[-240, 165, 300], [-120, 125, 220], [-45, 104, 172]]).map(([x, y, z]) => new V3(x, y, z))], false, 'centripetal');
+  const PS = (r, a, y) => new V3(SAR_C.x + Math.sin(a) * r, y, SAR_C.z + Math.cos(a) * r), D = SAR_DOOR, V = SAR_VOM;
+  sarCurve = new THREE.CatmullRomCurve3([p0, ...(settings.roof === 'open' ? [[-210, 175, 230], [-70, 140, 95], [4, 120, 26]].map(([x, y, z]) => new V3(x, y, z))
+    : [new V3(-250, 125, 290), new V3(-150, 52, 200), PS(205, D, 32), PS(168, D, 24), PS(143, D, 10), PS(125, D, 5)])], false, 'centripetal'); // closed: over the expressway deck (z 117–143, 14 m up), down to the gate
+  // closed: in at the gate, left along the concourse, into the tunnel, out over the seats and up onto a circle round the dome
+  sarIn = settings.roof === 'open' ? null : new THREE.CatmullRomCurve3([PS(125, D, 5), PS(110, D, 4.7), PS(102, D, 4.5), PS(97, D + 0.04, 4.4), PS(94, D + 0.17, 4.4), PS(93.8, D + 0.36, 4.4),
+    PS(93.4, D + 0.55, 4.4), PS(91.4, V - 0.075, 4.4), PS(88, V - 0.012, 4.5), PS(84.5, V, 4.8), PS(80, V, 5.4), PS(75.5, V, 7.4), PS(66, V, 13), PS(54, V + 0.08, 22), PS(44, V + 0.2, 29), PS(42, V + 0.3, 30)], false, 'centripetal');
+  if (sarIn) { sarIn.L = sarIn.getLength(); sarCurve.L = sarCurve.getLength(); }
   SAR_OUT = true; applyLight();
 }
 function sarDrone(k) {
@@ -9817,16 +9846,44 @@ function sarDrone(k) {
     const e = smooth01((k - I.water) / (I.orbit - I.water)), a = lerp(I.a0, I.a1, e) - 0.01 * holdDrift()[0];
     return { tp: sarOrbitAt(a, I.h - 25 * e), tl: sarFrame(lerp(0.3, 0.55, e)), fov: 62 };
   }
+  const closed = !!sarIn && settings.roof !== 'open';
+  if (closed && k < I.inside) return sarInside(k);
   if (k < I.fly) { // over to the stadium, turning to the field
     const u = (k - I.orbit) / (I.fly - I.orbit), e = smooth01(u);
     const tp = sarCurve.getPoint(e); if (SAR?.clearY) tp.y = Math.max(tp.y, SAR.clearY(tp.x, tp.z)); // never through a building
     return { tp, tl: sarFrame(0.55).lerp(mid, smooth01(u * 1.3)), fov: lerp(62, 58, e) };
   }
+  if (closed) return sarRound(k);
   // inside: high over the infield, circling down, then easing into exactly the serve shot
   const u = clamp((k - I.fly) / (I.end - I.fly), 0, 1), e = smooth01(u), sv = serveShotPose(), open = settings.roof === 'open';
   const a = lerp(0.2, 1.9, Math.pow(e, 0.8)), r = lerp(open ? 26 : 34, 14, e);
   const orb = new V3(Math.sin(a) * r, lerp(open ? 120 : 62, 9, Math.pow(e, 0.7)), 4 + Math.cos(a) * r), w = smooth01((u - 0.62) / 0.38);
   return { tp: orb.lerp(sv.tp, w), tl: new V3(0, 0.8, -2).lerp(sv.tl, w), fov: lerp(lerp(60, 56, e), sv.fov, w) };
+}
+// the closed roof's way in (pass 10): one Hermite-timed run along sarCurve (outside: from a standstill at the orbit's
+// end, arriving at the gate at the inside's speed) then sarIn at a steady speed — through the gate, along the concourse,
+// up the tunnel and out over the seats — so the speed never jumps where the two curves meet
+const SAR_V = () => sarIn.L / (SAR_IN.inside - SAR_IN.fly); // m/s inside
+const herm = (t, L, m0, m1) => L * (3 * t ** 2 - 2 * t ** 3) + m0 * (t ** 3 - 2 * t ** 2 + t) + m1 * (t ** 3 - t ** 2); // 0→L over t 0..1, slopes m0, m1
+function sarInside(k) {
+  const I = SAR_IN;
+  if (k < I.fly) { // outside: down over the expressway to the gate, climbing over anything in the way until the last stretch
+    const T = I.fly - I.orbit, t = (k - I.orbit) / T, L = sarCurve.L, f = clamp(herm(t, L, 0, SAR_V() * T) / L, 0, 1);
+    const tp = sarCurve.getPointAt(f), w = 1 - smooth01((f - 0.5) / 0.3); if (SAR?.clearY && w > 0) tp.y = Math.max(tp.y, lerp(tp.y, SAR.clearY(tp.x, tp.z), w));
+    const ahead = sarCurve.getPointAt(Math.min(1, f + 0.06)); ahead.y -= 4 * (1 - f);
+    return { tp, tl: sarFrame(0.55).lerp(ahead, smooth01(f * 1.6)), fov: lerp(62, 72, smooth01((f - 0.6) / 0.4)) };
+  }
+  const f = clamp((k - I.fly) / (I.inside - I.fly), 0, 1), tp = sarIn.getPointAt(f), ahead = sarIn.getPointAt(Math.min(1, f + 7 / sarIn.L)); // look ~7 m ahead
+  const rr = Math.hypot(tp.x - SAR_C.x, tp.z - SAR_C.z); ahead.lerp(new V3(0, 6, -40), 0.85 * smooth01((80 - rr) / 16)); // out of the tunnel: the court, the field and the board ahead
+  return { tp, tl: ahead, fov: lerp(72, 64, smooth01((f - 0.7) / 0.3)) };
+}
+function sarRound(k) { // round the inside of the dome (r 42, 30 m up, looking across at the stands and the roof), then down to the serve
+  const I = SAR_IN, T = I.round - I.inside, sv = serveShotPose(), A = 4.6, a0 = SAR_VOM + 0.3;
+  const t = clamp((k - I.inside) / T, 0, 1), a = a0 + herm(t, A, (SAR_V() / 42) * T, 0);
+  const pos = (aa, r, y) => new V3(SAR_C.x + Math.sin(aa) * r, y, SAR_C.z + Math.cos(aa) * r);
+  const u = clamp((k - I.round) / (I.endC - I.round), 0, 1), e = smooth01(u);
+  const tp = pos(a, lerp(42, 30, e), lerp(30, 20, e)), tl = pos(a + Math.PI, 40, lerp(26 - 10 * Math.sin(t * Math.PI), 4, e)).lerp(new V3(0, 1, 0), e * 0.5);
+  return { tp: tp.lerp(sv.tp, e), tl: tl.lerp(sv.tl, e), fov: lerp(lerp(64, 60, t), sv.fov, e) };
 }
 // the PA's welcome at the Sar Centre: a friendly names the place; a tournament or league night adds "live from" it
 function sarWelcome() {
@@ -9842,7 +9899,7 @@ function updateSarIntro() {
     [SAR_IN.fly + 3.4, () => `Visiting today, ${teamCall(away)}.`, () => ['intro.away', voxTeam('pa', away)]]];
   const L = line[sarSaid];
   if (L && k >= L[0] && !(actx && voxBusy > actx.currentTime + 0.05 && k < L[0] + 1.5)) { paSay(L[1](), true, L[2]()); sarSaid++; introCheer([0.7, 1.2, 0.6][sarSaid - 1] ?? 0.6); }
-  if (k >= SAR_IN.end) endSarIntro();
+  if (k >= sarEnd()) endSarIntro();
 }
 function endSarIntro() {
   introHold = 0; holdRel = -99; SARIN = false; if (SAR_OUT) { SAR_OUT = false; applyLight(); }
@@ -11308,14 +11365,50 @@ function syncControls() {
   });
   document.querySelectorAll('.toggle[data-key]').forEach((t) => t.setAttribute('aria-checked', String(!!settings[t.dataset.key])));
   $('#beachNote').hidden = settings.court !== 'beach' || !!store.get('rallypoint-beach-seen', false); // until your first match on the sand
-  const tod = $('#todOpt'); if (tod) tod.style.display = settings.court === 'beach' ? '' : 'none'; // sunset is a beach thing
-  const wx = $('#weatherOpt'); if (wx) wx.style.display = settings.court === 'beach' ? '' : 'none'; // and so are passing showers
-  const vo = $('#venueOpt'); if (vo) vo.style.display = settings.court === 'beach' ? 'none' : ''; // indoor venues
-  const ro = $('#roofOpt'); if (ro) ro.style.display = settings.court !== 'beach' && settings.venue === 'sar' ? '' : 'none';
-  const st = $('#sarTodOpt'); if (st) st.style.display = settings.court !== 'beach' && settings.venue === 'sar' ? '' : 'none';
+  renderVenueCard();
   const sum = $('#playSum'); // what Play match will start: court · opponent · length
   if (sum) sum.textContent = [settings.court === 'beach' ? (({ sunset: 'Beach 2 v 2 at sunset', night: 'Beach 2 v 2 at night' }[settings.tod] || 'Beach 2 v 2') + (settings.weather === 'showers' ? ', showers' : '')) : settings.venue === 'sar' ? `Sar Centre 6 v 6, roof ${settings.roof === 'open' ? 'open' : 'closed'}${settings.sarTod === 'night' ? ', at night' : settings.sarTod === 'sunset' ? ', at sunset' : ''}` : 'Indoor 6 v 6', { easy: 'Easy', normal: 'Normal', hard: 'Hard' }[settings.diff] || '', { quick: 'Quick', standard: 'Standard', full: 'Full' }[settings.match] || ''].filter(Boolean).join(' · ');
 }
+// ---- venues (VENUES): ONE list drives the Match menu's Venue card and the Venue screen (#venueMenu). A venue sets the
+// court (indoor 6 v 6 / beach 2 v 2) and, indoors, `settings.venue`; its own conditions (`conds`: the ids of the
+// condition rows in #venueMenu) show under the tiles. A new venue = an entry here (+ its art class `.vart.<id>`).
+var VENUES = [
+  { id: 'arena', court: 'indoor', venue: 'arena', group: 'Indoor · 6 v 6', name: 'KABOOM Arena', sub: 'The home of volleyball', conds: [] },
+  { id: 'sar', court: 'indoor', venue: 'sar', group: 'Indoor · 6 v 6', name: 'Sar Centre', sub: "Toronto's domed stadium", conds: ['roofOpt', 'sarTodOpt'] },
+  { id: 'beach', court: 'beach', group: 'Beach · 2 v 2 on sand', name: 'KABOOM Beach', sub: 'Sand, sea and the pier', conds: ['todOpt', 'weatherOpt'] },
+];
+function venueNow() { return VENUES.find((v) => (settings.court === 'beach' ? v.court === 'beach' : v.court === 'indoor' && v.venue === settings.venue)) || VENUES[0]; }
+function venueLine(v) { // the card's second line: this venue's conditions as picked
+  if (v.id === 'sar') return [`Roof ${settings.roof === 'open' ? 'open' : 'closed'}`, { day: 'Day', sunset: 'Sunset', night: 'Night' }[settings.sarTod] || 'Day'].join(' · ');
+  if (v.court === 'beach') return [{ day: 'Afternoon', sunset: 'Sunset', night: 'Night' }[settings.tod] || 'Afternoon', settings.weather === 'showers' ? 'Showers' : 'Clear'].join(' · ');
+  return v.group;
+};
+function renderVenueCard() {
+  if (!VENUES) return; // (syncControls can run before the list is defined)
+  const v = venueNow(), art = $('#venueArt'); if (!art) return;
+  art.className = 'vart ' + v.id; $('#venueName').textContent = v.name; $('#venueSub').textContent = venueLine(v);
+  const all = new Set(VENUES.flatMap((x) => x.conds)); for (const id of all) { const el = $('#' + id); if (el) el.hidden = !v.conds.includes(id); }
+  $('#venueNone').hidden = v.conds.length > 0;
+  document.querySelectorAll('.vtile').forEach((t) => t.setAttribute('aria-pressed', String(t.dataset.venue === v.id)));
+}
+function pickVenue(v) {
+  const oldCourt = settings.court, oldVenue = settings.venue;
+  settings.court = v.court; if (v.venue) settings.venue = v.venue;
+  store.set('rallypoint-settings', settings); syncControls();
+  if (settings.court !== oldCourt) { applyCourt(); if (demo && state !== 'replay') { placeTeams(true); startServe(); } }
+  if (v.venue && v.venue !== oldVenue) { applyVenue(); applyLight(); }
+}
+{ const box = $('#venueGroups'), groups = [...new Set(VENUES.map((v) => v.group))];
+  for (const g of groups) { const sec = document.createElement('div'); sec.className = 'vgroup'; const l = document.createElement('span'); l.className = 'lbl'; l.textContent = g; sec.append(l);
+    const grid = document.createElement('div'); grid.className = 'vgrid'; grid.setAttribute('role', 'group'); grid.setAttribute('aria-label', g);
+    for (const v of VENUES.filter((x) => x.group === g)) { const b = document.createElement('button'); b.type = 'button'; b.className = 'vtile'; b.dataset.venue = v.id;
+      const art = document.createElement('i'); art.className = 'vart ' + v.id; art.setAttribute('aria-hidden', 'true'); const n = document.createElement('b'); n.textContent = v.name; const sm = document.createElement('small'); sm.textContent = v.sub;
+      b.append(art, n, sm); b.addEventListener('click', () => pickVenue(v)); grid.append(b); }
+    sec.append(grid); box.append(sec); } }
+const closeVenues = () => { $('#venueMenu').hidden = true; $('#menu').hidden = false; $('#venueCard').focus({ preventScroll: true }); };
+$('#venueCard').addEventListener('click', () => { $('#menu').hidden = true; $('#venueMenu').hidden = false; renderVenueCard(); $(`.vtile[data-venue="${venueNow().id}"]`)?.focus(); });
+$('#venueDone').addEventListener('click', closeVenues);
+$('#venueMenu').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeVenues(); } });
 document.querySelectorAll('.seg[data-key] button').forEach((b) => b.addEventListener('click', () => {
   const key = b.parentElement.dataset.key, changed = settings[key] !== b.dataset.val;
   settings[key] = b.dataset.val; store.set('rallypoint-settings', settings); syncControls();
@@ -14666,7 +14759,7 @@ function hlPick(list, n) { return list.filter(hlReady).sort((a, b) => b.score - 
 function hlClipSeg(r, n, N) { r.frames = r.frames.filter((f) => f.b); const D = r.frames.at(-1).t, rate = Math.max(1, D / HL.clipMax); return { kind: 'clip', r, n, N, rate, len: D / rate + 0.2 }; }
 const hlSum = (segs) => segs.reduce((a, g) => a + g.len, 0);
 function hlFinalPlan() {
-  if (NET.on || demo || TUT.on || REELS.mv || !(BEACH ? BIG_SCREEN : VENUE === 'arena' && venue.cube)) return null;
+  if (NET.on || demo || TUT.on || REELS.mv || !(BEACH ? BIG_SCREEN : VENUE === 'arena' ? venue.cube : VENUE === 'sar' && SAR)) return null; // the Sar Centre's board shares the cube's screen material
   const list = hlPick(HL.clips, HL.max); if (!list.length) return null;
   const segs = [{ kind: 'intro', len: 2.0 }];
   list.forEach((r, n) => segs.push({ kind: 'card', r, n, N: list.length, len: 1.0 }, hlClipSeg(r, n, list.length)));
@@ -14694,7 +14787,7 @@ function hlBegin(q) {
     if (CUBECAM.on) cubeCamStop();
     venue.screenMat.map = HL.cubeTex; venue.screenMat.needsUpdate = true; for (const o of venue.camOver) o.visible = false;
   }
-  FAN_LOOK = BEACH ? new V3(0, 5.6, 19.6) : new V3(0, 15.5, 0);
+  FAN_LOOK = BEACH ? new V3(0, 5.6, 19.6) : VENUE === 'sar' ? new V3(0, 22.5, SAR_C.z - 84) : new V3(0, 15.5, 0);
   if (q.kind === 'final') {
     $('#callout').className = ''; $('#hlSkip').hidden = false; // the screen says TOP PLAYS itself: a callout here sat over it
     if (BEACH) djSay("Check out the big screen! Here are today's top plays!", true, ['hl.1']);
@@ -14773,6 +14866,7 @@ function hlDraw(seg, bm) {
 function hlCam(k) { // the camera on the screen: beach from the court looking at the big screen; indoors up at the cube
   const t = now - HL.show.t0;
   if (BEACH) return { tp: new V3(-3.2 + 0.06 * t, lerp(2.6, 2.9, k), 4.2 + 0.1 * t), tl: new V3(0, lerp(4.9, 5.2, k), 19.6), fov: lerp(74, 40, k) };
+  if (VENUE === 'sar') return { tp: new V3(7 - 0.08 * t, lerp(8, 9, k), 22 + 0.12 * t), tl: new V3(0, 22.5, SAR_C.z - 83.4), fov: lerp(Math.max(30, 2 * Math.atan(19 / (124 * Math.max(0.4, camera.aspect))) * 57.3), Math.max(13, 2 * Math.atan(19 / (124 * Math.max(0.4, camera.aspect))) * 57.3), k) }; // (the whole board across, portrait too) // from behind the near end, up the field to the board
   const a = 0.25 + 0.012 * t; // (from the near end, nearly level with the cube: lower, you only see its underside)
   return { tp: new V3(Math.sin(a) * 13, 10.6, Math.cos(a) * 13), tl: new V3(0, 14.2, 0), fov: lerp(44, 32, k) };
 }
@@ -17697,6 +17791,7 @@ function rakerTick(dt, replaying) {
 // stadium (+x), over the right-field side. The roof's four panels stack over centre field when it's open. Sizes are
 // estimates from photos and aerial views (field circle r ≈ 71 m about SAR_C, building r ≈ 102 m, roof crown 86 m).
 // Built the first time the venue is picked (buildSar); SAR.roofOpen(open) swaps the roof. Phase 1: the shell.
+const SAR_DOOR = -0.5, SAR_VOM = 0.25, SAR_GV = 0.045; // the gate the closed-roof intro flies in by, and the tunnel up into the 100 level (angles round SAR_C)
 const SAR_C = new V3(0, 0, -18); // the bowl's centre: home plate at z +34, centre field's wall at −89
 function buildSar() {
   const G = new THREE.Group(); G.visible = false; scene.add(G);
@@ -17762,7 +17857,7 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
     const m = add(new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(r0, y), new THREE.Vector2(r1, y)], 120, phi0, phiL), mat)); m.position.set(C.x, 0, C.z); return m; };
   const CF = 0.5, up0 = Math.PI + CF, upL = Math.PI * 2 - CF * 2; // the upper decks stop either side of the hotel in centre field
   const soffit = std({ color: 0x1b1e25, roughness: 0.95, side: THREE.DoubleSide });
-  deck(R_FIELD + 0.5, 2.6, 85, 12.5); // the 100 level, right round (in centre field it runs under the board)
+  deck(R_FIELD + 0.5, 2.6, 85, 12.5, SAR_VOM + SAR_GV, Math.PI * 2 - SAR_GV * 2); // the 100 level, right round (in centre field it runs under the board) but for the tunnel the intro flies up
   const boxTex = canvasTex(512, 64, (g, w, h) => { // the private boxes: dark glass, a few lit
     g.fillStyle = '#0b0e14'; g.fillRect(0, 0, w, h);
     for (let x = 0; x < w; x += 16) { g.fillStyle = Math.random() < 0.55 ? '#c8b98a' : '#1a2232'; g.fillRect(x + 2, 14, 12, 34); g.fillStyle = '#2b2f36'; g.fillRect(x, 0, 2, h); }
@@ -17792,7 +17887,7 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
   // hotel is set back above that, warm stone with continuous glass per floor, so it reads as a building, not a screen.
   // The upper decks stop wider of it (CF 0.5) so they no longer cut the board's corners.
   const housing = new THREE.Mesh(new THREE.BoxGeometry(70, 17, 2.4), std({ color: 0x0b0d11, roughness: 0.6 })); housing.position.set(0, 22.5, -0.6); board.add(housing);
-  const scr = new THREE.Mesh(new THREE.PlaneGeometry(33.6, 13.4), new THREE.MeshBasicMaterial({ map: venue.cubeTex, toneMapped: false })); scr.position.set(0, 22.5, 0.62); board.add(scr);
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(33.6, 13.4), venue.screenMat || new THREE.MeshBasicMaterial({ color: 0x000000 })); SAR_SCR = scr; /* the arena cube's screen material: the live score, and the top plays at the end (hlBegin); SAR.tick picks it up if the Sar Centre was built before the arena (a saved venue at load) */ scr.position.set(0, 22.5, 0.62); board.add(scr);
   const sideTex = canvasTex(256, 128, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#1f6fe0'); gr.addColorStop(1, '#0a2a6e'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
     g.fillStyle = '#ffffff'; g.font = 'bold 34px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('SAR CENTRE', w / 2, h / 2 - 14); g.font = '22px sans-serif'; g.fillText('VOLLEYBALL NIGHT', w / 2, h / 2 + 22); });
   for (const sx of [-1, 1]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(15, 9), new THREE.MeshBasicMaterial({ map: sideTex, toneMapped: false })); p.position.set(sx * 26, 22.5, 0.62); board.add(p); }
@@ -17871,7 +17966,76 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
     g.fillStyle = '#2f3742'; g.fillRect(0, h * 0.82, w, h * 0.13); // the concourse glazing
     for (let x = 4; x < w; x += 16) { g.fillStyle = '#3b4350'; g.fillRect(x, h * 0.45, 9, h * 0.05); g.fillRect(x, h * 0.3, 9, h * 0.04); }
   }, [26, 1]);
-  ring(R_OUT, 0, RIM_Y, std({ map: extTex, roughness: 0.9 }));
+  { // the outer wall, with the open gate the closed-roof intro flies in by (SAR_DOOR): the wall round it, then over it
+    const GD = 6.2 / R_OUT, DH = 8, wallM = (rx, oy, ry) => { const t = extTex.clone(); t.needsUpdate = true; t.wrapS = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.offset.y = oy; return std({ map: t, roughness: 0.9 }); };
+    ring(R_OUT, 0, RIM_Y, wallM(26 * (1 - GD / Math.PI), 0, 1), 120, SAR_DOOR + GD, Math.PI * 2 - GD * 2);
+    ring(R_OUT, DH, RIM_Y, wallM(26 * GD / Math.PI, DH / RIM_Y, 1 - DH / RIM_Y), 6, SAR_DOOR - GD, GD * 2);
+    const out = (r, y = 0) => new V3(C.x + Math.sin(SAR_DOOR) * r, y, C.z + Math.cos(SAR_DOOR) * r);
+    const gate = new THREE.Group(); gate.position.copy(out(R_OUT)); gate.rotation.y = SAR_DOOR; add(gate); // +z = out of the stadium
+    const can = new THREE.Mesh(new THREE.BoxGeometry(17, 0.8, 6), std({ color: 0x2c3138, metalness: 0.5, roughness: 0.4 })); can.position.set(0, DH + 0.6, 2.6); gate.add(can);
+    const signT = canvasTex(512, 64, (g, w, h) => { g.fillStyle = '#1d3f8f'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.font = 'bold 40px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('GATE 5', w / 2, h / 2 + 2); });
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.15), new THREE.MeshBasicMaterial({ map: signT, toneMapped: false })); sign.position.set(0, DH + 1.6, 5.4); gate.add(sign);
+    const glassM = new THREE.MeshStandardMaterial({ color: 0x9fc0d4, metalness: 0.2, roughness: 0.1, transparent: true, opacity: 0.45, side: THREE.DoubleSide });
+    for (const sx of [-1, 1]) { // the doors, swung wide open (outward), and the frame
+      const leaf = new THREE.Group(); leaf.position.set(sx * 6, 0, 0.3); leaf.rotation.y = sx * 1.35; gate.add(leaf);
+      const gl = new THREE.Mesh(new THREE.PlaneGeometry(5.6, DH - 0.6), glassM); gl.position.set(-sx * 2.8, (DH - 0.6) / 2, 0); leaf.add(gl);
+      const fr = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.25, 0.2), std({ color: 0x2c3138 })); fr.position.set(-sx * 2.8, 0.15, 0); leaf.add(fr);
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.5, DH, 0.6), std({ color: 0x2c3138 })); post.position.set(sx * 6.2, DH / 2, 0); gate.add(post); }
+    const mat = new THREE.Mesh(new THREE.PlaneGeometry(12, 10), std({ color: 0x3a3e45, roughness: 1 })); mat.rotation.x = -Math.PI / 2; mat.position.set(0, 0.03, 4); gate.add(mat);
+  }
+  // the concourse behind the 100 level (r 86–101.6, 8 m high) and the tunnel up into the seats at SAR_VOM: unlit
+  // materials with the light painted in (nothing lights them under the roof), food stands and their queues, columns,
+  // the windows out to the plaza. The closed-roof intro flies through it all (sarIn).
+  { const CI = 86, CO = 101.6, CH = 8, b = (o) => new THREE.MeshBasicMaterial(Object.assign({ side: THREE.DoubleSide }, o));
+    const STANDS = [['POUTINE', '#c8202e'], ['HOT DOGS', '#f2b632'], ['PIZZA', '#e26a2c'], ['BEER', '#1f6fe0'], ['TEAM SHOP', '#0a2a6e'], ['TACOS', '#3f9b4a'], ['COFFEE', '#6b4a32'], ['ICE CREAM', '#d264a6']];
+    const standTex = canvasTex(1024, 128, (g, w, h) => { const sw = w / 4;
+      for (let k = 0; k < 4; k++) { const [name, col] = STANDS[(k * 3) % 8], x = k * sw; g.fillStyle = '#2a2d33'; g.fillRect(x, 0, sw, h);
+        g.fillStyle = col; g.fillRect(x + 6, 8, sw - 12, 26); g.fillStyle = '#fff'; g.font = 'bold 18px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(name, x + sw / 2, 22);
+        g.fillStyle = '#11141a'; g.fillRect(x + 10, 38, sw - 20, 22); for (let i = 0; i < 5; i++) { g.fillStyle = 'rgba(255,240,200,.85)'; g.fillRect(x + 16 + i * 46, 42, 38, 4); g.fillRect(x + 16 + i * 46, 50, 28, 3); }
+        const gr = g.createLinearGradient(0, 60, 0, 100); gr.addColorStop(0, '#fff1c8'); gr.addColorStop(1, '#a8875a'); g.fillStyle = gr; g.fillRect(x + 10, 60, sw - 20, 40);
+        g.fillStyle = '#8b8f96'; g.fillRect(x + 6, 100, sw - 12, 28); g.fillStyle = '#5b5f66'; g.fillRect(x, 0, 6, h); } }, [1, 1]);
+    standTex.wrapS = THREE.RepeatWrapping;
+    const ceilTex = canvasTex(256, 128, (g, w, h) => { g.fillStyle = '#3a3d44'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff6dc'; g.fillRect(0, 54, w, 6); g.fillStyle = '#31343a'; for (let x = 0; x < w; x += 32) g.fillRect(x, 0, 3, h); }, [1, 1]);
+    ceilTex.wrapS = ceilTex.wrapT = THREE.RepeatWrapping;
+    const floorTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#b9b5ac'; g.fillRect(0, 0, w, h); for (let k = 0; k < 900; k++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '60,55,50'},.08)`; g.fillRect(Math.random() * w, Math.random() * h, 3, 3); }
+      g.fillStyle = 'rgba(90,85,78,.5)'; g.fillRect(0, 0, w, 2); g.fillRect(0, 0, 2, h); const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,240,210,.0)'); gr.addColorStop(0.5, 'rgba(255,240,210,.25)'); gr.addColorStop(1, 'rgba(255,240,210,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }, [1, 1]);
+    floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
+    const winTex = canvasTex(256, 128, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#dcecf6'); gr.addColorStop(0.7, '#b6c9d4'); gr.addColorStop(0.7, '#8f9590'); gr.addColorStop(1, '#7c827d'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#2c3138'; for (let x = 0; x < w; x += 64) g.fillRect(x, 0, 5, h); g.fillRect(0, 0, w, 6); g.fillRect(0, h * 0.84, w, h * 0.16); }, [1, 1]);
+    winTex.wrapS = THREE.RepeatWrapping;
+    const lathe = (pts, mat, phi0 = 0, phiL = Math.PI * 2, segs = 160) => { const m = add(new THREE.Mesh(new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), segs, phi0, phiL), mat)); m.position.set(C.x, 0, C.z); return m; };
+    const fl = floorTex.clone(); fl.needsUpdate = true; fl.repeat.set(120, 3); lathe([[CO, 0.04], [CI, 0.04]], b({ map: fl }));
+    const cl = ceilTex.clone(); cl.needsUpdate = true; cl.repeat.set(160, 1); lathe([[CI, CH], [CO, CH]], b({ map: cl }));
+    const GV = SAR_GV, vom = SAR_VOM; // the concourse's inner wall (food stands), open at the tunnel
+    const st = standTex.clone(); st.needsUpdate = true; st.repeat.set(Math.round((Math.PI * 2 * CI) / 64), 1);
+    ring(CI, 0, CH, b({ map: st }), 160, vom + GV, Math.PI * 2 - GV * 2);
+    const wt = winTex.clone(); wt.needsUpdate = true; wt.repeat.set(Math.round((Math.PI * 2 * CO) / 12), 1);
+    const GD = 6.2 / R_OUT; ring(CO, 0, CH, b({ map: wt, side: THREE.BackSide }), 160, SAR_DOOR + GD, Math.PI * 2 - GD * 2);
+    const P = (r, a, y = 0) => new V3(C.x + Math.sin(a) * r, y, C.z + Math.cos(a) * r);
+    { const cg = new THREE.BoxGeometry(0.9, CH, 0.9), cm = b({ color: 0x8c8a84 }), n = 96, cols = new THREE.InstancedMesh(cg, cm, n), mm = new THREE.Matrix4(), q = new THREE.Quaternion();
+      for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2; q.setFromAxisAngle(new V3(0, 1, 0), a); mm.compose(P(99.2, a, CH / 2), q, new V3(1, 1, 1)); cols.setMatrixAt(k, mm); } cols.frustumCulled = false; add(cols); }
+    { // people: queues at the stands and walkers (instanced bodies in shirts, heads in skin tones)
+      const bg = new THREE.CylinderGeometry(0.24, 0.3, 1.25, 8).translate(0, 0.62, 0), hg = new THREE.SphereGeometry(0.15, 10, 8).translate(0, 1.47, 0), n = 220;
+      const bodies = new THREE.InstancedMesh(bg, new THREE.MeshLambertMaterial(), n), heads = new THREE.InstancedMesh(hg, new THREE.MeshLambertMaterial(), n), mm = new THREE.Matrix4(), q = new THREE.Quaternion();
+      const SH = [0x1f5fd6, 0xe9edf5, 0x1f5fd6, 0xc43d58, 0x111318, 0xe9edf5, 0x3f9b4a, 0xf2b632], SK = [0xf1c9a5, 0xd9a47a, 0xa86b45, 0x6b4128, 0xe8b894];
+      for (let k = 0; k < n; k++) { const a = Math.random() * Math.PI * 2, r = k < 120 ? CI + 1.2 + Math.random() * 3 : 89 + Math.random() * 9, sc = 0.9 + Math.random() * 0.2;
+        q.setFromAxisAngle(new V3(0, 1, 0), Math.random() * 6.28); mm.compose(P(r, a, 0), q, new V3(sc, sc, sc)); bodies.setMatrixAt(k, mm); heads.setMatrixAt(k, mm);
+        bodies.setColorAt(k, new THREE.Color(SH[k % 8])); heads.setColorAt(k, new THREE.Color(SK[k % 5])); }
+      bodies.frustumCulled = heads.frustumCulled = false; add(bodies); add(heads); }
+    // the tunnel up into the 100 level: a notch through the seats, its floor a ramp up to the front, walls to the seats'
+    // edge, and the seats carried over its back part as a roof
+    const dY = (r) => 2.6 + clamp((r - (R_FIELD + 0.5)) / (85 - R_FIELD - 0.5), 0, 1) * 9.9;
+    lathe([[CI + 0.5, 0.05], [R_FIELD + 0.6, 2.4]], b({ color: 0x8a8d93 }), vom - GV, GV * 2, 6);
+    const wallM = b({ color: 0x5c6068 });
+    for (const sg of [-1, 1]) { const a = vom + sg * GV, pos = [], N = 8; for (let i = 0; i <= N; i++) { const r = lerp(R_FIELD + 0.5, CI, i / N), y = Math.min(dY(r), CH + 4.5); pos.push(...P(r, a, 0).toArray(), ...P(r, a, y).toArray()); }
+      const g = new THREE.BufferGeometry(), idx = []; for (let i = 0; i < N; i++) idx.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); add(new THREE.Mesh(g, wallM)); }
+    deck(79, dY(79), 85, 12.5, vom - GV, GV * 2); // the seats over the tunnel's back half
+    lathe([[79, dY(79) - 0.35], [85, 12.15], [CI, 12.15]], b({ color: 0x3a3d44 }), vom - GV, GV * 2, 6); // its ceiling
+    lathe([[CI, CH], [CI, 12.2]], b({ color: 0x2a2d33 }), vom - GV, GV * 2, 6); // over the mouth
+    const sec = canvasTex(256, 64, (g, w, h) => { g.fillStyle = '#0a2a6e'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.font = 'bold 30px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('SECTIONS 112–114', w / 2, h / 2 + 2); });
+    const sm = new THREE.Mesh(new THREE.PlaneGeometry(5, 1.25), new THREE.MeshBasicMaterial({ map: sec, toneMapped: false, side: THREE.DoubleSide })); sm.position.copy(P(CI + 0.15, vom, CH - 1.1)); sm.rotation.y = vom; add(sm);
+  }
   { // the name, in red letters high on the wall, four times round
     const nameTex = canvasTex(1024, 128, (g, w, h) => { g.fillStyle = '#c8202e'; g.font = 'bold 96px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('SAR CENTRE', w / 2, h / 2 + 4); });
     const nm = new THREE.MeshBasicMaterial({ map: nameTex, transparent: true, toneMapped: true });
@@ -17943,11 +18107,12 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
     taken.push([x, z, Math.max(w, d) * (y0 ? 0.8 : 0.6)]);
   };
   // the intro's flight in from the lake (both roof paths, sarCurve): how far a point is from it on the ground
-  const CORR = [[[-344, 378], [-240, 300], [-120, 220], [-45, 172]], [[-344, 378], [-210, 230], [-70, 95], [4, 26]]];
+  const CORR = [[[-344, 378], [-250, 290], [-150, 200], [-95, 140], [-60, 92]], [[-344, 378], [-210, 230], [-70, 95], [4, 26]]];
   const corridor = (x, z) => { let best = 1e9; for (const P of CORR) for (let i = 1; i < P.length; i++) { const [ax, az] = P[i - 1], [bx, bz] = P[i], dx = bx - ax, dz = bz - az;
     const u = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1); best = Math.min(best, Math.hypot(x - ax - u * dx, z - az - u * dz)); } return best; };
   const free = (x, z, r) => {
     if (Math.hypot(x - C.x, z - C.z) < R_OUT + 30 + r) return false; // the stadium and its plaza
+    if (corridor(x, z) < 28 + r) return false; // nothing at all right under the intro drone's way in (pass 10: it comes down low to the gate)
     if (Math.hypot(x - TX, z - TZ) < 45 + r) return false; // the tower
     if (z < -175 && z > -235 && x > -500) return false; // the rail corridor
     if (z > 110 && z < 150) return false; // the expressway
@@ -17983,7 +18148,7 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
   // trees: along the streets near the stadium and in the gaps
   { const tg = new THREE.IcosahedronGeometry(3.2, 0), tm = std({ color: 0x55783f, roughness: 1, flatShading: true }), pts = [];
     for (let k = 0; k < 4000 && pts.length < 420; k++) { const a = Math.random() * Math.PI * 2, rr = R_OUT + 14 + Math.random() * 420, x = C.x + Math.sin(a) * rr, z = C.z + Math.cos(a) * rr;
-      if (z > 245 || (z > 110 && z < 150) || (z < -175 && z > -235)) continue; let ok = true; for (const [tx, tz, tr] of taken) if (Math.hypot(x - tx, z - tz) < tr + 3) { ok = false; break; } if (ok) pts.push([x, z, 0.7 + Math.random() * 0.7]); }
+      if (z > 245 || (z > 110 && z < 150) || (z < -175 && z > -235) || corridor(x, z) < 14) continue; let ok = true; for (const [tx, tz, tr] of taken) if (Math.hypot(x - tx, z - tz) < tr + 3) { ok = false; break; } if (ok) pts.push([x, z, 0.7 + Math.random() * 0.7]); }
     const trees = new THREE.InstancedMesh(tg, tm, pts.length), mm = new THREE.Matrix4();
     pts.forEach(([x, z, k], i) => trees.setMatrixAt(i, mm.compose(new V3(x, 3.6 * k, z), new THREE.Quaternion(), new V3(k, k * 1.25, k)))); trees.frustumCulled = false; add(trees); }
   // pass 9: small parks in the gaps (grass, paths, a few trees) and tower cranes over building sites — a yellow lattice
@@ -18170,7 +18335,7 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
       glass.emissive = new THREE.Color(on ? 0xffc98a : 0x000000); glass.emissiveIntensity = on ? 0.9 : 0;
       if (!on) { conc.emissive.setHex(0x000000); podMat.emissive.setHex(0x000000); } },
     tick(t) {
-      const dt = clamp(t - lastT, 0, 0.1); lastT = t; moveAll(dt, t); if (nightOnly.visible) nightTick(); for (const c of cranes) c.jib.rotation.y = c.a0 + 0.9 * Math.sin(t * c.v + c.ph); avMat.opacity = t % 1.6 < 0.8 ? 1 : 0.12; // the aviation lights blink
+      const dt = clamp(t - lastT, 0, 0.1); lastT = t; if (venue.screenMat && SAR_SCR.material !== venue.screenMat) SAR_SCR.material = venue.screenMat; moveAll(dt, t); if (nightOnly.visible) nightTick(); for (const c of cranes) c.jib.rotation.y = c.a0 + 0.9 * Math.sin(t * c.v + c.ph); avMat.opacity = t % 1.6 < 0.8 ? 1 : 0.12; // the aviation lights blink
       // the painted crowd: cheering (eased), and the wave — after a long rally, in a set break, now and then after a point
       BOWL.t.value = t; BOWL.cheer.value += (clamp((cheer - 0.35) / 0.6, 0, 1) - BOWL.cheer.value) * (1 - Math.exp(-4 * dt));
       if (state === 'rally' && highlight.crossings >= 7 && BOWL.waveRally !== serveSeq && t - BOWL.waveT0 > 20) { BOWL.waveRally = serveSeq; BOWL.waveT0 = t; }
@@ -19935,6 +20100,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [56, '2026-12-08', "Picking where to play is simpler: the Match menu has one Venue button that opens every venue as a picture, with that venue's own settings (roof, time of day, weather) underneath. With the Sar Centre roof closed, the intro drone now flies in through Gate 5, along the concourse, up a tunnel into the stands and round the dome. The Sar Centre board also shows the top plays after the match."],
   [55, '2026-12-08', "Toronto at night at the Sar Centre: lit streets, car headlights and taillights, lamps along the expressway, lit tower tops, lit trains and boats, and the city's lights on the lake. By day there are parks, roof gardens and tower cranes, and the intro drone now flies over the buildings instead of through them."],
   [54, '2026-12-08', 'The Sar Centre scoreboard stands out now: one black board with a blue light trim and the SAR CENTRE sign above it, the hotel set back over that, and the stands no longer cut off its corners. Around the stadium, towers get stepped, pointed and slanted tops, and there are cars on the expressway, trains on the rail lines and boats on the lake.'],
   [53, '2026-12-08', 'The Sar Centre intro now comes in over the lake and swings wide round the CN Tower with the stadium in view, the PA welcomes you to the Sar Centre, and Toronto has far more detail: glass, concrete and condo towers in their real colours, rooftops, landmark towers downtown, streets, trees and blinking lights on the tall ones at night.'],
