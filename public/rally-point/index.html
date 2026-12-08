@@ -1117,10 +1117,11 @@ let BEACH_SEATS = [[], []], BM = null, NAME_SIGNS = [], BEACH_TAPE_MAT = null, C
 const DJ_SPOT = { x: 4.2, z: -12.35 }; // where the beach DJ stands, behind the far end line
 // aSway = (how much of the tree's lean this vertex takes, how far along a frond it is, the tree's phase, the frond's)
 const SWAY_GLSL = `
+  float wk = uWK; // the breeze's strength 0..1 (WFX): a calm barely stirs them, a strong wind streams the fronds out and thrashes them
   float gust = 0.55 + 0.3 * sin(uWind * 0.37 + aSway.z) + 0.15 * sin(uWind * 1.13 + aSway.z * 2.1);
-  transformed += uWindDir * (aSway.x * 0.16 * gust * (1.0 + 0.2 * sin(uWind * 1.7 + aSway.z)));
-  float flap = sin(uWind * 2.4 + aSway.w) * 0.5 + sin(uWind * 5.1 + aSway.w * 1.7 + position.y * 3.0) * 0.2;
-  transformed += (uWindDir * (0.4 * gust + 0.14 * flap) + vec3(0.0, 0.18 * flap - 0.1 * gust, 0.0)) * aSway.y;
+  transformed += uWindDir * (aSway.x * 0.16 * gust * (0.55 + 1.3 * wk) * (1.0 + 0.2 * sin(uWP * 1.7 + aSway.z)));
+  float flap = sin(uWP * 2.4 + aSway.w) * 0.5 + sin(uWP * 5.1 + aSway.w * 1.7 + position.y * 3.0) * 0.2 + sin(uWP * 9.0 + aSway.w * 3.1 + position.x * 4.0) * 0.12 * wk;
+  transformed += (uWindDir * (0.4 * gust * (0.45 + 1.4 * wk) + 0.14 * flap * (0.4 + 1.9 * wk)) + vec3(0.0, 0.18 * flap * (0.4 + 1.5 * wk) - 0.1 * gust * (0.7 + 1.2 * wk), 0.0)) * aSway.y;
 `;
 const CX = () => HALF_W / 4.5, CZ = () => HALF_L / 9; // scale indoor-tuned widths/depths to the court in play
 const REACH = 1.0, DIVE_REACH = 1.55, SPEED = 5.8;
@@ -1984,7 +1985,8 @@ function bcBallStep(t, dt) {
 // (updateNet) and ponytails swing downwind (swingTail). Out there: whitecaps on the sea (a shader sheet over it, with
 // fog), the sailboats heel over and the clouds drift faster. The crowd: fans in a hat hold it on in a gust (bcTick) and
 // now and then a paper cup tumbles across the sand outside the court. Cosmetic; nothing is sent online.
-const WFX = { t: { value: 0 }, k: { value: 0 }, dir: { value: new THREE.Vector3(1, 0, 0) }, kv: 0, gust: 0, built: false,
+const WFX = { t: { value: 0 }, k: { value: 0 }, ph: { value: 0 }, // ph: the palms' flutter clock, running faster the harder it blows
+  dir: { value: new THREE.Vector3(1, 0, 0) }, kv: 0, gust: 0, built: false,
   feathers: null, fl: [], pennants: [], sock: null, umb: [], cups: null, cupList: [], cupNext: 4, sand: null, caps: null };
 // a flag's flutter, in the vertex shader. mode 0: flies from its edge at local x = 0 toward +x (`len` long);
 // mode 1: hangs from its top edge (`len` tall, centred) and blows out along its own normal by the wind across it
@@ -2090,6 +2092,7 @@ function windFx(dt) {
   const t = (WFX.t.value += dt), sp = wind.length(), k = clamp(sp / BREEZE.max, 0, 1);
   WFX.gust = 0.5 + 0.5 * Math.sin(t * 0.31) * Math.sin(t * 0.83 + 1.7);
   const kv = WFX.kv = clamp(k * (0.8 + 0.4 * WFX.gust), 0, 1); WFX.k.value = kv;
+  WFX.ph.value += dt * (0.7 + 2.0 * kv); // (a clock, not a rate, so a gust never jumps the fronds)
   if (sp > 0.2) WFX.dir.value.set(wind.x / sp, 0, wind.z / sp);
   const D = WFX.dir.value, down = Math.atan2(-D.z, D.x); // the yaw that points a flag's +x downwind
   const f = 1 - Math.exp(-dt * 1.6);
@@ -16061,8 +16064,8 @@ freezeStatics();
     for (const nm of names) out.setAttribute(nm, new THREE.Float32BufferAttribute(data[nm], list[0].attributes[nm].itemSize));
     out.setIndex(idx); return out;
   };
-  const swayMat = (mat) => { mat.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, { uWind: WIND, uWindDir: WIND_DIR });
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aSway;\nuniform float uWind;\nuniform vec3 uWindDir;')
+  const swayMat = (mat) => { mat.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, { uWind: WIND, uWindDir: WIND_DIR, uWK: WFX.k, uWP: WFX.ph });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aSway;\nuniform float uWind;\nuniform vec3 uWindDir;\nuniform float uWK;\nuniform float uWP;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + SWAY_GLSL); };
     mat.customProgramCacheKey = () => 'rp-sway-' + mat.type + (mat.map ? 'm' : ''); return mat; };
   const swayMesh = (list, mat, depthMap) => {
@@ -19193,6 +19196,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [44, '2026-12-08', 'Palm trees on the beach now move with the wind: nearly still on a calm day, fronds streaming and thrashing when it blows.'],
   [43, '2026-12-08', 'You can see the wind on the beach now: flags and a windsock on the referee’s stand fly with it, sand blows across the court, umbrellas and towels flap, whitecaps show on the sea, and fans hold their hats in the gusts.'],
   [42, '2026-12-08', 'On the beach your partner calls the open shot as you go up to hit: “Line!”, “Angle!” or “No one!”, shown on screen too. The other side calls theirs.'],
   [41, '2026-12-08', 'A Day match on the beach starts in the afternoon and turns golden toward sunset as it goes on; the boardwalk lamps come on in a long deciding set.'],
