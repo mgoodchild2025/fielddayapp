@@ -7,6 +7,12 @@
  *   kudos     — kudos you've received; goodSport — how many of them were "Good sport"
  *   streak    — weeks in a row played at your home club right now (lib/attendance-streak.ts)
  *   cardDone  — your newest player card has a number, a position and a photo (lib/player-card-gaps.ts)
+ *   clutch / hustle — how many of your kudos were "Clutch" / "Hustle"
+ *   captain   — you've captained or coached a team (any club)
+ *   scorekeeper — you've kept score for an event as a volunteer (any club)
+ *   photos    — photos or videos you've shared that went up on an event (any club)
+ *   teamGames / dropIns / years — at your home club: your teams' confirmed games, drop-in sessions played, and
+ *               calendar years you've played there (the same counts as your milestones, lib/career.ts)
  *   home      — your home club's kit: the club you're on (the site you opened the game on, if you play there),
  *               else the one you last registered with. Its name, brand colours and whether it has a logo
  *               (drawn from /api/rally-point/logo/<orgId>). Only for players registered there.
@@ -16,13 +22,20 @@ import type { createServiceRoleClient } from '@/lib/supabase/service'
 import { loadAttendanceStreak } from '@/lib/attendance-streak-load'
 import { isCardDone } from '@/lib/player-card-gaps'
 import { shortAppName } from '@/lib/app-icon'
+import { getPlayerCareer } from '@/lib/career'
 
 type Db = ReturnType<typeof createServiceRoleClient>
 
 export interface ClubKit { org: string; name: string; short: string; j: string; s: string; t: string; logo: boolean }
-export interface ClubStats { seasons: number; kudos: number; goodSport: number; streak: number; cardDone: boolean; home: ClubKit | null }
+export interface ClubStats {
+  seasons: number; kudos: number; goodSport: number; clutch: number; hustle: number; streak: number; cardDone: boolean
+  captain: boolean; scorekeeper: boolean; photos: number; teamGames: number; dropIns: number; years: number; home: ClubKit | null
+}
 
-export const EMPTY_CLUB: ClubStats = { seasons: 0, kudos: 0, goodSport: 0, streak: 0, cardDone: false, home: null }
+export const EMPTY_CLUB: ClubStats = {
+  seasons: 0, kudos: 0, goodSport: 0, clutch: 0, hustle: 0, streak: 0, cardDone: false,
+  captain: false, scorekeeper: false, photos: 0, teamGames: 0, dropIns: 0, years: 0, home: null,
+}
 
 const HEX = /^#[0-9a-f]{6}$/i
 const lum = (hex: string) => {
@@ -50,13 +63,19 @@ export function pickHomeOrg(regOrgsNewestFirst: string[], hostOrgId: string | nu
 
 export async function loadClubStats(db: Db, userId: string, hostOrgId: string | null): Promise<ClubStats> {
   try {
-    const [regs, kudos, good, bio, prof] = await Promise.all([
+    const kudosOf = (kind: string) => db.from('kudos').select('id', { count: 'exact', head: true }).eq('to_user_id', userId).eq('kind', kind)
+    const [regs, kudos, good, bio, prof, clutch, hustle, lead, keeper, photos] = await Promise.all([
       db.from('registrations').select('league_id, organization_id, created_at').eq('user_id', userId).eq('status', 'active')
         .order('created_at', { ascending: false }).limit(500),
       db.from('kudos').select('id', { count: 'exact', head: true }).eq('to_user_id', userId),
       db.from('kudos').select('id', { count: 'exact', head: true }).eq('to_user_id', userId).eq('kind', 'good_sport'),
       db.from('player_bios').select('jersey_number, position, hero_photo_url').eq('user_id', userId).order('updated_at', { ascending: false }).limit(1),
       db.from('profiles').select('avatar_url').eq('id', userId).maybeSingle(),
+      kudosOf('clutch'),
+      kudosOf('hustle'),
+      db.from('team_members').select('id').eq('user_id', userId).in('role', ['captain', 'coach']).limit(1),
+      db.from('event_scorekeepers').select('id').eq('user_id', userId).eq('status', 'active').limit(1),
+      db.from('event_media').select('id', { count: 'exact', head: true }).eq('uploaded_by', userId).eq('status', 'approved'),
     ])
     const rows = regs.data ?? []
     const seasons = new Set(rows.map((r) => r.league_id)).size
@@ -64,8 +83,10 @@ export async function loadClubStats(db: Db, userId: string, hostOrgId: string | 
     const b = bio.data?.[0]
     const cardDone = !!b && isCardDone({ jerseyNumber: b.jersey_number, position: b.position, photoUrl: b.hero_photo_url || prof.data?.avatar_url })
     const homeId = pickHomeOrg(orgs, hostOrgId)
-    let home: ClubKit | null = null, streak = 0
+    let home: ClubKit | null = null, streak = 0, teamGames = 0, dropIns = 0, years = 0
     if (homeId) {
+      const career = await getPlayerCareer(db, homeId, userId).catch(() => null)
+      teamGames = career?.milestoneStats?.games ?? 0; dropIns = career?.milestoneStats?.sessions ?? 0; years = career?.milestoneStats?.years ?? 0
       const [{ data: org }, { data: br }] = await Promise.all([
         db.from('organizations').select('name').eq('id', homeId).maybeSingle(),
         db.from('org_branding').select('primary_color, secondary_color, logo_url, timezone').eq('organization_id', homeId).maybeSingle(),
@@ -75,7 +96,11 @@ export async function loadClubStats(db: Db, userId: string, hostOrgId: string | 
       const st = await loadAttendanceStreak(db, homeId, userId, br?.timezone || 'America/Toronto')
       streak = st?.weeks ?? 0
     }
-    return { seasons, kudos: kudos.count ?? 0, goodSport: good.count ?? 0, streak, cardDone, home }
+    return {
+      seasons, kudos: kudos.count ?? 0, goodSport: good.count ?? 0, clutch: clutch.count ?? 0, hustle: hustle.count ?? 0, streak, cardDone,
+      captain: (lead.data?.length ?? 0) > 0, scorekeeper: (keeper.data?.length ?? 0) > 0, photos: photos.count ?? 0,
+      teamGames, dropIns, years, home,
+    }
   } catch {
     return EMPTY_CLUB
   }
