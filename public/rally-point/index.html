@@ -16095,6 +16095,7 @@ freezeStatics();
     SKY_LIFE = (dt) => {
       skyT += dt;
       for (const b of boats) { // sail along the lane, come about at each end (a slow turn), roll and pitch on the swell
+        b.m.visible = !NIGHT; // (nobody sails at night)
         if (b.turn > 0) { b.turn -= dt; b.yaw += (-b.dir * Math.PI / 2 - b.yaw) * Math.min(1, dt * 0.8); }
         else { b.x += b.dir * b.speed * dt; if ((b.dir > 0 && b.x > b.x1) || (b.dir < 0 && b.x < b.x0)) { b.dir = -b.dir; b.turn = 6; } }
         b.m.position.set(b.x, Math.sin(skyT * 0.9 + b.ph) * 0.12 - 0.05, b.z + Math.sin(b.x * 0.05 + b.ph) * 1.5);
@@ -16388,6 +16389,7 @@ freezeStatics();
         for (const c of CLOUDS) { // sunset: gold toward the sun, pink elsewhere; night: faint grey-blue
           const f = Math.max(0, new V3(c.position.x, 0, c.position.z).normalize().dot(sh));
           c.material.color.set(sunset ? new THREE.Color(0xd7a0b4).lerp(new THREE.Color(0xffc68a), f) : night ? new THREE.Color(0x2a3350) : new THREE.Color(0xffffff));
+          c.userData.col = c.material.color.clone(); // (what a shower greys from: beachLife)
         }
         if (wallMesh) { const m = wallMesh.material; m.emissiveMap = night ? winLit : null; m.emissive.setHex(night ? 0xffffff : 0x000000); m.emissiveIntensity = night ? 1.1 : 1; m.needsUpdate = true; }
         if (towerFaces) towerFaces.material = night ? faceNight : faceDay;
@@ -16854,7 +16856,7 @@ function blWeather(dt) {
   scene.background.copy(SKY_BASE.bg).lerp(_blc.setHex(grey), 0.6 * k); scene.fog.color.copy(SKY_BASE.fog).lerp(_blc, 0.6 * k);
   scene.fog.near = SKY_BASE.near * (1 - 0.35 * k); scene.fog.far = SKY_BASE.far * (1 - 0.3 * k);
   BL.overcast.visible = k > 0.01; BL.overcast.material.opacity = 0.72 * k; BL.overcast.material.color.setHex(NIGHT ? 0x0d121b : DUSK ? 0x8e8a94 : 0x9ea6b0);
-  for (const c of CLOUDS) c.material.color.setRGB(1, 1, 1).lerp(_blc.setHex(0x737b86), 0.8 * k);
+  for (const c of CLOUDS) { if (c.userData.col) c.material.color.copy(c.userData.col); else c.material.color.setRGB(1, 1, 1); c.material.color.lerp(_blc.setHex(NIGHT ? 0x1c2233 : 0x737b86), 0.8 * k); } // from the time of day's tint
   if (SAND_MAT) { SAND_MAT.color.setRGB(1 - 0.36 * w, 1 - 0.38 * w, 1 - 0.4 * w); SAND_MAT.roughness = 1 - 0.25 * w; printMesh.material.color.copy(SAND_MAT.color); }
   // the hiss
   if (actx && BUS && noise) {
@@ -16865,6 +16867,9 @@ function blWeather(dt) {
 const _blc = new THREE.Color(), SKY_BASE = { bg: new THREE.Color(), fog: new THREE.Color(), near: 70, far: 190, sun: 3, hemi: 1 };
 function blSea(dt) {
   const t = BL.t;
+  // nobody out on the water at night: no swimmers, paddleboard, kite, jet ski or surfer
+  for (const o of BL.sea) for (const m of [o.g, o.kite, o.lines, o.wave]) if (m && (NIGHT || o.kind !== 'surf')) m.visible = !NIGHT;
+  if (NIGHT) { for (const o of BL.sea) if (o.kind === 'surf') o.t = -1; return; }
   for (const o of BL.sea) {
     if (o.kind === 'swim') {
       o.g.position.x += o.v * dt; if (Math.abs(o.g.position.x) > 55) o.v = -o.v;
@@ -18754,6 +18759,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [38, '2026-12-08', 'At night on the beach the water is empty: no sailboats, jet ski, kitesurfer, paddleboarder, surfer or swimmers. The night clouds are back to their dim blue too.'],
   [37, '2026-12-08', 'The sand rakers on the beach now wait with their rakes stood up beside them, a hand on the handle.'],
   [36, '2026-12-08', 'In the arena intro the visitors now run out of a far entrance you can see, and the floor moppers no longer stand on the court during replays.'],
   [35, '2026-12-08', "The beach comes alive: rakers smooth the sand between sets, cloud shadows drift across the court, swimmers, a paddleboarder, a kitesurfer, a jet ski and a surfer out at sea, a dog chasing gulls along the water, and sandy players brushing off after a dive. On a hot day fans fan harder and players pour water over their heads. Pick Showers under Match → Weather for passing rain."],
