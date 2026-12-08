@@ -220,6 +220,8 @@ body.net-on #keysHint { display: none; } /* (the chat has its corner) */
   pointer-events: auto; width: 40px; height: 40px; border-radius: 8px; border: 1px solid var(--line);
   background: var(--panel); font-family: var(--display); font-weight: 800; font-size: 16px; letter-spacing: .05em;
 }
+#hlSkip { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30; padding: 5px 12px; border-radius: 999px; background: rgba(0,0,0,.45); color: rgba(255,255,255,.85); font: 600 12px/1.2 system-ui, sans-serif; pointer-events: none; }
+#hlSkip[hidden] { display: none; }
 #callout {
   position: absolute; left: 0; right: 0; top: 24%; text-align: center; font-family: var(--display);
   font-weight: 800; font-style: italic; font-size: clamp(46px, 10vw, 104px); letter-spacing: .01em;
@@ -232,6 +234,10 @@ body.net-on #keysHint { display: none; } /* (the chat has its corner) */
   font-weight: 800; font-style: italic; font-size: clamp(26px, 5vw, 40px); text-transform: uppercase; opacity: 0;
   letter-spacing: .04em; text-shadow: 0 3px 0 rgba(0,0,0,.35);
 }
+#shotCall { position: absolute; left: 0; right: 0; top: 17%; text-align: center; font-family: var(--display); font-weight: 800; font-style: italic;
+  font-size: clamp(24px, 4.4vw, 38px); text-transform: uppercase; opacity: 0; letter-spacing: .04em; text-shadow: 0 3px 0 rgba(0,0,0,.4); color: #ffd23f; pointer-events: none; }
+#shotCall small { display: block; font-size: .42em; font-style: normal; letter-spacing: .14em; color: var(--fg); opacity: .85; }
+#shotCall.show { animation: pop 1.3s cubic-bezier(.2,.9,.2,1) forwards; }
 #feedback.show { animation: pop .9s cubic-bezier(.2,.9,.2,1) forwards; }
 @keyframes pop {
   0% { opacity: 0; transform: scale(.7); }
@@ -241,7 +247,7 @@ body.net-on #keysHint { display: none; } /* (the chat has its corner) */
   100% { opacity: 0; transform: translateY(-14px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  #callout.show, #feedback.show { animation: fade 1.4s linear forwards; }
+  #callout.show, #feedback.show, #shotCall.show { animation: fade 1.4s linear forwards; }
   @keyframes fade { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
 }
 .c-home { color: var(--home); } .c-away { color: var(--away); } .c-gold { color: var(--gold); } .c-bad { color: var(--bad); }
@@ -662,6 +668,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
 <div id="game"></div>
 <div id="loading">LOADING ARENA…</div>
 
+<div id="hlSkip" hidden>Tap to skip</div>
 <div id="hud" hidden>
   <div id="scorebug" aria-label="Score">
     <div class="sb-row home"><span class="sb-chev"></span><span class="sb-flag"></span><span class="sb-code">You</span><span class="sb-serve" id="homeServe"></span><span class="sb-sets" id="homeSets">0</span><span class="sb-pts" id="homePts">0</span></div>
@@ -685,6 +692,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
   </div></div>
   <div id="callout" role="status" aria-live="polite"></div>
   <div id="feedback"></div>
+  <div id="shotCall" aria-live="polite"></div>
   <div id="setCard" hidden aria-live="polite"></div>
   <div id="tip" hidden></div>
   <div id="tutCard" hidden role="region" aria-label="Learn to play">
@@ -754,7 +762,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
       </div>
     <div class="opt" id="todOpt"><span class="lbl" id="todLbl">Time</span>
       <div class="seg" role="group" aria-labelledby="todLbl" data-key="tod">
-        <button id="tod-day" data-val="day">Day<small>Midday sun</small></button><button id="tod-sunset" data-val="sunset">Sunset<small>Lights on the pier</small></button><button id="tod-night" data-val="night">Night<small>Under the lights</small></button>
+        <button id="tod-day" data-val="day">Day<small>Afternoon into evening</small></button><button id="tod-sunset" data-val="sunset">Sunset<small>Lights on the pier</small></button><button id="tod-night" data-val="night">Night<small>Under the lights</small></button>
       </div>
     </div>
     <div class="opt" id="weatherOpt"><span class="lbl" id="weatherLbl">Weather</span>
@@ -1965,6 +1973,67 @@ function bcBallStep(t, dt) {
   } else if (b.mode === 'sand') { // lying outside the court, rolling to a stop, then thrown back up into the stands
     if (t > b.sandUntil || state === 'rally') { const nx = bcPickFan(b.mesh.position, 2, 12); bcBallFly(bcHand(nx), t, 1.3, 3.2, nx); b.toSand = false; }
   }
+}
+// ---- the day goes by (DAY_PASS): a Day match on the beach starts in the afternoon and slides toward sunset as it's
+// played — DAY_G 0 → up to `max`, from how far through the match it is (sets done + this set's points against what a set
+// usually takes, over the longest the match could go), so a deciding set is the most golden. applyLight blends the beach-day
+// light toward the sunset values by DAY_G (sky dome, sea, clouds, sun colour/height/direction, fog, exposure) and the lamps
+// come on past `lamps`. Eased, applied at most every `every` s. Back to the afternoon at each new match and the menu.
+const DAY_PASS = { max: 0.8, lamps: 0.62, quick: 0.5, ease: 0.02, every: 0.6, perPt: 1.7 };
+let DAY_G = 0, dayPassAt = 0;
+function dayPassTarget() {
+  if (!BEACH || settings.tod !== 'day' || demo || TUT.on || state === 'menu') return 0;
+  const m = MATCH[settings.match]; if (!m) return 0;
+  const pts = (home.score || 0) + (away.score || 0), k = (Math.max(0, setNo - 1) + Math.min(1, pts / (DAY_PASS.perPt * curTarget()))) / m.sets;
+  return clamp(k, 0, 1) * DAY_PASS.max * (m.sets === 1 ? DAY_PASS.quick : 1);
+}
+function dayPassTick(dt) {
+  const t = dayPassTarget(), g = t < DAY_G - 0.05 ? t : DAY_G + clamp(t - DAY_G, -DAY_PASS.ease * dt, DAY_PASS.ease * dt);
+  if (Math.abs(g - DAY_G) < 1e-4) return;
+  DAY_G = g;
+  const tt = performance.now() / 1000;
+  if (tt - dayPassAt > DAY_PASS.every || g === t) { dayPassAt = tt; applyLight(); }
+}
+function dayPassReset() { if (DAY_G) { DAY_G = 0; applyLight(); } }
+// ---- calling the shot (SHOT_CALL): on the sand the hitter's partner, watching the other side's blocker, shouts the open
+// shot as the hitter goes up — "Line!" when the block takes the angle, "Angle!" / "Cut!" when it takes the line, "No one!"
+// when the blocker pulls off. Read from the block plan (the shift BSIG gave it, or where the blocker sets up). A computer
+// hitter usually takes the call; yours is up to you, with the call shown on screen (your side only). Their side's call is
+// heard too, quieter. Voices from the `voice-court` sprite (Kokoro: three men's and three women's voices, two takes each).
+const SHOT_CALL = { lead: 0.55, follow: 0.65, far: 0.45, words: { line: ['Line!', 'Line, line!'], angle: ['Angle!', 'Cut!'], none: ['No one!', 'Nobody!'] } };
+let shotCall = null;
+function shotCallPlan(a, b, call) {
+  shotCall = null;
+  if (NET.on || TUT.on || !a?.player) return;
+  const att = a.player.team, caller = att.players.find((p) => p !== a.player); if (!caller) return;
+  let open;
+  if (call === 'none' || !b.attempt) open = 'none';
+  else {
+    const out = Math.sign(a.P.x || 0.001), d = (b.x - a.P.x) * out; // + = the blocker stands toward the hitter's sideline: the line is taken
+    open = d > 0.12 ? 'angle' : d < -0.12 ? 'line' : call === 'line' ? 'angle' : call === 'angle' ? 'line' : Math.random() < 0.5 ? 'line' : 'angle';
+  }
+  if (a.hitDir && open !== 'none' && Math.random() < SHOT_CALL.follow) a.hitDir = open === 'line' ? 'line' : 'cross'; // the computer listens
+  const ti = Math.random() < 0.5 ? 0 : 1, sx = sexOf(att, caller.idx) === 'M' ? 'M' : 'F', vi = (att.idx * 2 + caller.idx) % 3;
+  shotCall = { at: Math.max(now + 0.05, a.tc - SHOT_CALL.lead), pl: caller, team: att, key: `${open}:${sx}${vi}.${ti}`, word: SHOT_CALL.words[open][ti] };
+}
+function shotCallTick() {
+  const c = shotCall; if (!c || now < c.at) return;
+  shotCall = null;
+  if (state !== 'rally' || !BEACH) return;
+  const mine = c.team === home, you = c.pl === lockedPl();
+  if (!you) courtSay(c.key, c.pl.pos, mine ? 1 : SHOT_CALL.far);
+  if (mine && !demo) {
+    const el = $('#shotCall'); el.className = ''; el.textContent = c.word;
+    const sm = document.createElement('small'); sm.textContent = you ? 'the open shot' : `${nameOf(c.team, c.pl.idx)} calls it`; el.append(sm);
+    void el.offsetWidth; el.className = 'show';
+  }
+}
+// a player's own voice on the court (the voice-court sprite), placed where they stand; false when it isn't loaded
+function courtSay(key, pos, level = 1) {
+  if (!audible() || !VOX.court || !voxHas('court', key)) return false;
+  const [st, len] = VOX_MAP.court[key], src = actx.createBufferSource(); src.buffer = VOX.court;
+  const g = actx.createGain(); g.gain.value = 0.9 * level; src.connect(g).connect(outAt(pos, 0.05));
+  src.start(actx.currentTime, Math.max(0, st - 0.02), len + 0.05); return true;
 }
 // a point (from crowdPoint): that side's supporters get up, the others groan; the kids at the fence jump
 function bcPoint(winner, big) { BC.win = { team: winner, t: performance.now() / 1000, big }; }
@@ -7548,6 +7617,7 @@ function planBlock(def, a) {
       window.__rp?.log.push('call:' + call);
     }
     def.blockPlan = { blocker: bl, blockers, n: 1, x: a.P.x, tc: a.tc, offset: 0, call };
+    shotCallPlan(a, blockers[0], call);
     return;
   }
   const sk = def.idx === 1 && !demo ? diff().block : 0.55;
@@ -11533,6 +11603,7 @@ $('#clipsBtn').addEventListener('click', openClips);
 $('#clipsBack').addEventListener('click', () => { for (const u of REELS.urls) URL.revokeObjectURL(u); REELS.urls = []; $('#clipsList').replaceChildren(); $('#clipsMenu').hidden = true; $('#menu').hidden = false; $('#clipsBtn').focus({ preventScroll: true }); });
 if (REELS.can) { $('#clipsBtn').hidden = false; }
 function showMenu() {
+  dayPassReset();
   celebClear(); hideSetCard(); mvpShot = null; hlStop(); raiseFinish(); tourLeave(); $('#tourMenu').hidden = true; $('#seasonMenu').hidden = true; syncTourSum(); syncSeasonSum(); hangChampionBanners(bannerList());
   tutExit(); $('#tutOffer').hidden = true; $('#learnMenu').hidden = true; $('#drillHow').hidden = true;
   if (REELS.mv) mvStop(true);
@@ -11583,6 +11654,7 @@ function renderUnlockNext() {
 }
 $('#unlockNext').addEventListener('click', () => { openLocker(); if (!LK.open) return; LK.tab = 'trophies'; renderLockerTabs(); $('.lk-panel').scrollTop = 0; });
 function newMatch() {
+  dayPassReset(); // a new match starts in the afternoon again
   celebClear();
   audioInit(); voxPrefetch(); // (names nobody recorded: asked for now, ready for the intro or the next match)
   demo = false; paused = false; lostFirst = false; xpAtStart = levelsNow();
@@ -13718,7 +13790,7 @@ const VOX_GAP = { dj: 0.15 }; // the breath between a line's pieces ("Today, it'
 const DJ_PA_GAIN = 0.57; // the loudspeaker chain's level, matched to the dry DJ
 let VOX_SLAP = null, DJ_PA = null, voxBusy = 0, voxGen = 0, voxSrcs = [];
 function loadVoices() {
-  for (const v of ['pa', 'dj', 'pbp', 'col', 'crowd', 'fans']) {
+  for (const v of ['pa', 'dj', 'pbp', 'col', 'crowd', 'fans', 'court']) {
     if (VOX[v]) continue;
     Promise.all([fetch(`sounds/voice-${v}.json?v=${VOX_VER}`).then((r) => (r.ok ? r.json() : Promise.reject(new Error(v)))),
       fetch(`sounds/voice-${v}.mp4?v=${VOX_VER}`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(v))))
@@ -14317,7 +14389,7 @@ function hlBegin(q) {
   }
   FAN_LOOK = BEACH ? new V3(0, 5.6, 19.6) : new V3(0, 15.5, 0);
   if (q.kind === 'final') {
-    callout('Top plays', 'c-gold', 'On the big screen · tap to skip');
+    $('#callout').className = ''; $('#hlSkip').hidden = false; // the screen says TOP PLAYS itself: a callout here sat over it
     if (BEACH) djSay("Check out the big screen! Here are today's top plays!", true, ['hl.1']);
     else { const k = Math.random() < 0.5 ? 'hl.0' : 'hl.1'; paSay(k === 'hl.0' ? "Let's take a look back at tonight's best plays!" : "Here are tonight's top plays, on the big screen!", true, [k]); }
   } else djSay("Let's see that again, on the big screen!", true, ['hl.0']);
@@ -14325,6 +14397,7 @@ function hlBegin(q) {
 }
 function hlStop(reveal = false) {
   const s = HL.show; HL.next = null;
+  $('#hlSkip').hidden = true;
   if (!s) return;
   HL.show = null; FAN_LOOK = null;
   for (const g of s.segs) if (g.r) for (const f of g.r.frames) hlFree(f);
@@ -15419,6 +15492,8 @@ function stamHud() { // your player's energy (the one you're steering; online, y
 }
 function updateVisuals(dt) {
   stamHud();
+  shotCallTick();
+  dayPassTick(dt);
   practiceGym();
   try { arenaLife(dt); } catch (e) { if (!arenaLife.warned) { arenaLife.warned = true; console.warn(e); } }
   try { celebStep(dt); } catch (e) { if (!celebStep.warned) { celebStep.warned = true; console.warn(e); } }
@@ -16552,16 +16627,18 @@ freezeStatics();
         FIREWORKS.watch = () => BEACH && NIGHT && performance.now() / 1000 < showUntil; // the camera turns to the show (updateCamera)
         FIREWORKS.at = new V3(BX - 4, 47, BZ);
       }
-      DUSK_SET = (mode) => { // 'day' | 'sunset' | 'night'; returns the environment map for sunset/night (null by day)
+      const goldCol = new Float32Array(dayCol.length);
+      DUSK_SET = (mode, g = 0) => { // 'day' | 'sunset' | 'night'; returns the environment map for sunset/night (null by day). g: a day's slide toward sunset (DAY_PASS)
         const sunset = mode === 'sunset', night = mode === 'night', lit = sunset || night;
-        skyGeo.attributes.color.array.set(sunset ? duskCol : night ? nightCol : dayCol); skyGeo.attributes.color.needsUpdate = true;
-        for (const o of DUSK_OBJ) o.visible = lit;
+        if (!lit && g > 0) { for (let i = 0; i < dayCol.length; i++) goldCol[i] = dayCol[i] + (duskCol[i] - dayCol[i]) * g; }
+        skyGeo.attributes.color.array.set(sunset ? duskCol : night ? nightCol : g > 0 ? goldCol : dayCol); skyGeo.attributes.color.needsUpdate = true;
+        for (const o of DUSK_OBJ) o.visible = lit || g > DAY_PASS.lamps; // late on, the boardwalk lamps come on
         sunSp.visible = glit.visible = sunset;
         for (const o of NIGHT_OBJ) o.visible = night;
-        sea.material.color.setHex(sunset ? 0x3e4c7c : night ? 0x0b1830 : seaDay);
+        sea.material.color.setHex(sunset ? 0x3e4c7c : night ? 0x0b1830 : seaDay); if (!lit && g > 0) sea.material.color.lerp(new THREE.Color(0x3e4c7c), g * 0.8);
         for (const c of CLOUDS) { // sunset: gold toward the sun, pink elsewhere; night: faint grey-blue
           const f = Math.max(0, new V3(c.position.x, 0, c.position.z).normalize().dot(sh));
-          c.material.color.set(sunset ? new THREE.Color(0xd7a0b4).lerp(new THREE.Color(0xffc68a), f) : night ? new THREE.Color(0x2a3350) : new THREE.Color(0xffffff));
+          c.material.color.set(sunset ? new THREE.Color(0xd7a0b4).lerp(new THREE.Color(0xffc68a), f) : night ? new THREE.Color(0x2a3350) : new THREE.Color(0xffffff).lerp(new THREE.Color(0xd7a0b4).lerp(new THREE.Color(0xffc68a), f), g));
           c.userData.col = c.material.color.clone(); // (what a shower greys from: beachLife)
         }
         if (wallMesh) { const m = wallMesh.material; m.emissiveMap = night ? winLit : null; m.emissive.setHex(night ? 0xffffff : 0x000000); m.emissiveIntensity = night ? 1.1 : 1; m.needsUpdate = true; }
@@ -18793,8 +18870,10 @@ setMatchBall(ME?.ball | 0); // your ball in play from the start // only where on
 function applyLight() {
   const tod = BEACH ? settings.tod : 'day', S = tod === 'sunset', N = tod === 'night';
   DUSK = S || N; NIGHT = N;
-  const env = DUSK_SET ? DUSK_SET(tod) : null;
-  const pick = (night, sunset, beach, indoor) => (N ? night : S ? sunset : BEACH ? beach : indoor);
+  const G = BEACH && tod === 'day' ? DAY_G : 0; // a beach day sliding toward sunset (DAY_PASS)
+  const env = DUSK_SET ? DUSK_SET(tod, G) : null;
+  const _c = new THREE.Color(), mixHex = (a, b) => _c.setHex(a).lerp(new THREE.Color(b), G).getHex();
+  const pick = (night, sunset, beach, indoor) => (N ? night : S ? sunset : BEACH ? (G > 0 ? (typeof beach === 'number' && beach > 255 ? mixHex(beach, sunset) : beach + (sunset - beach) * G) : beach) : indoor);
   scene.background.setHex(pick(0x0a1222, 0xe6a48c, 0xbfe0f5, 0x05070d));
   scene.fog.color.setHex(pick(0x0c1528, 0xe8ad92, 0xcfe6f5, 0x05070d)); scene.fog.near = pick(28, 95, 70, 38); scene.fog.far = pick(125, 190, 190, 95); // at night the dark closes in past the venue (lights shine through: fog off on them)
   scene.environment = DUSK && env ? env : BEACH ? beachEnv : indoorEnv;
@@ -18802,7 +18881,7 @@ function applyLight() {
   sun.color.setHex(pick(0xeef3ff, 0xffa45c, 0xfff1dc, 0xfff4e6)); sun.intensity = pick(3.0, 2.6, 3.3, 2.6);
   if (N) sun.position.set(3, 30, 9); // the stadium lights: high and cool, short shadows
   else if (S) sun.position.set(-3, 9, -26); // at sunset: low, from the sea
-  else sun.position.set(BEACH ? -9 : 4, BEACH ? 28 : 26, BEACH ? 13 : 8);
+  else sun.position.set(BEACH ? -9 : 4, BEACH ? 28 : 26, BEACH ? 13 : 8).lerp(new V3(-3, 9, -26), G); // the afternoon sun sinking toward the sea
   faceLight.intensity = pick(0.75, 0.95, 0.55, 0.55); faceLight.color.setHex(pick(0xe6eeff, 0xffd6c0, 0xfff1e6, 0xfff1e6)); // into the sun, players' fronts would be in shadow
   renderer.toneMappingExposure = expoBase = pick(1.0, 1.0, 0.95, 0.92);
   SKY_BASE.bg.copy(scene.background); SKY_BASE.fog.copy(scene.fog.color); SKY_BASE.near = scene.fog.near; SKY_BASE.far = scene.fog.far; SKY_BASE.sun = sun.intensity; SKY_BASE.hemi = hemi ? hemi.intensity : 1; // what a shower and cloud shadows (beachLife) start from
@@ -18932,6 +19011,8 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [42, '2026-12-08', 'On the beach your partner calls the open shot as you go up to hit: “Line!”, “Angle!” or “No one!”, shown on screen too. The other side calls theirs.'],
+  [41, '2026-12-08', 'A Day match on the beach starts in the afternoon and turns golden toward sunset as it goes on; the boardwalk lamps come on in a long deciding set.'],
   [40, '2026-12-08', 'At night on the beach the banner plane flies with its lights on, and the banner it tows is lit up.'],
   [39, '2026-12-08', 'After a match the best plays come up on the big screen (the video cube indoors) with the crowd watching, and on the beach each set break shows that set’s best play. Tap to skip.'],
   [38, '2026-12-08', 'At night on the beach the water is empty: no sailboats, jet ski, kitesurfer, paddleboarder, surfer or swimmers. The night clouds are back to their dim blue too.'],

@@ -17,7 +17,7 @@ const PRECACHE = [
     'm_dark.jpg', 'm_light.jpg', 'm_normal.png', 'male.json'].map((f) => `/rally-point/models/${f}`),
   // the short recordings (the two music tracks are left to stream: offline, the synthesised beach music plays instead)
   ...['hit.wav', 'floor1.wav', 'floor2.wav', 'floor3.wav', 'sand.wav', 'whistle.wav', 'cheer1.mp4', 'cheer2.mp4', 'cheer3.mp4', 'cheer4.mp4', 'waves.mp4', 'crowd-murmur.mp4', 'crowd-excite.mp4', 'squeak1.wav', 'squeak2.wav', 'squeak3.wav', 'squeak4.wav', 'squeak5.wav', 'grunt-m1.wav', 'grunt-m2.wav', 'grunt-m3.wav', 'grunt-m4.wav', 'grunt-m5.wav', 'grunt-m6.wav', 'grunt-m7.wav', 'grunt-m8.wav', 'grunt-f1.wav', 'grunt-f2.wav', 'grunt-f3.wav', 'grunt-f4.wav', 'grunt-f5.wav',
-    ...['pa', 'dj', 'pbp', 'col', 'crowd', 'fans'].flatMap((v) => [`voice-${v}.mp4?v=${VOX_VER}`, `voice-${v}.json?v=${VOX_VER}`])] // the announcers and the crowd's chants (VOX)
+    ...['pa', 'dj', 'pbp', 'col', 'crowd', 'fans', 'court'].flatMap((v) => [`voice-${v}.mp4?v=${VOX_VER}`, `voice-${v}.json?v=${VOX_VER}`])] // the announcers and the crowd's chants (VOX)
     .map((f) => `/rally-point/sounds/${f}`),
 ];
 
