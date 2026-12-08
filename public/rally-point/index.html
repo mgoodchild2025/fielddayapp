@@ -2355,7 +2355,7 @@ const ME_DEFAULT = { on: true, name: '', num: null, ball: 0, sex: 'F', slot: 1, 
   extras: { hat: 0, hatCol: 0, shades: 1, shadesCol: 0, tattoo: 0, tattooSide: 1, ears: 0, nose: 0, navel: 0, metal: 0,
     armSleeve: 0, tape: 0, fingers: 0, legSleeve: 0, accCol: 0, kneeBrace: 0, kneeTape: 0, shadesStyle: 0, bands: 0, armband: 0, chain: 0, whistle: 0 },
   face: { eyes: 0.5, nose: 0.5, lips: 0.5, smile: 0.5, cheeks: 0.5, jaw: 0.5, chin: 0.5 }, eyeCol: 0, facial: 0,
-  tat: { la: 0, ra: 0, ll: 0, rl: 0, ch: 0, bk: 0, nk: 0 } };
+  tat: { la: 0, ra: 0, ll: 0, rl: 0, ch: 0, bk: 0, nk: 0 }, cel: 0, trail: 0 };
 // ---- tattoos: seven places, each with its own design. ME.tat[place] = design + 32 × position (0 = none). Designs are
 // drawings in one atlas (TAT_DESIGNS, makeTatAtlas: 4 × 4 cells, design d in cell d − 1), wrapped round a limb or laid flat
 // on the chest, back or neck by the kit shader (TAT_GLSL); only bare skin shows them. 14–16 (your number, your name, your
@@ -2363,6 +2363,9 @@ const ME_DEFAULT = { on: true, name: '', num: null, ball: 0, sex: 'F', slot: 1, 
 const TAT_PLACES = [['la', 'Left arm', 'arm'], ['ra', 'Right arm', 'arm'], ['ll', 'Left leg', 'leg'], ['rl', 'Right leg', 'leg'], ['ch', 'Chest', 'flat'], ['bk', 'Back', 'flat'], ['nk', 'Neck', 'neck']];
 const TAT_POS = { arm: ['Upper arm', 'Forearm', 'Full sleeve', 'Wrist'], leg: ['Calf', 'Thigh', 'Ankle'], neck: ['Side', 'Back of neck'], flat: [] };
 const TAT_DESIGNS = ['None', 'Tribal', 'Rose', 'Compass', 'Lightning', 'Wave', 'Anchor', 'Mandala', 'Volleyball', 'Maple leaf', 'Stars', 'KABOOM script', 'Wings', 'Dragon', 'Your number', 'Your name', 'Club crest'];
+// your own celebration when you win the point (ME.cel, Locker room → You; 0 = the usual mix). Saved by index: new ones go on the end.
+const CELEBS = [['', 'Surprise me'], ['bolt', 'Lightning bolt'], ['flex', 'Double flex'], ['plane', 'Airplane'], ['wall', 'The Wall'], ['comeback', 'Comeback']];
+const TRAILS = ['None', 'Fire'];
 const TAT_WRAP = [1, 10, 13]; // designs that tile sideways, so they can wrap a limb
 const tatD = (v) => (v | 0) % 32, tatP = (v) => ((v | 0) / 32) | 0;
 // the old single tattoo (extras.tattoo 1 armband, 2 upper-arm sleeve, 3 calf piece, 4 wrist script, 5 chest; tattooSide
@@ -2480,6 +2483,11 @@ const UNLOCKS = {
   'armband-2': { name: 'Captain’s armband', any: [{ k: 'captain' }, { k: 'mvp', n: 5 }] },
   'neck-whistle': { name: 'Scorekeeper’s whistle', any: [{ k: 'scorekeeper' }] },
   'shst-5': { name: 'Sport goggles', any: [{ k: 'photos', n: 1 }] },
+  // celebrations and the fire trail
+  'cel-3': { name: 'Airplane celebration', any: [{ k: 'won', n: 3 }] },
+  'cel-4': { name: 'The Wall celebration', any: [{ k: 'blocks', n: 25 }] },
+  'cel-5': { name: 'Comeback celebration', any: [{ k: 'comeback', n: 1 }] },
+  'trail-1': { name: 'Fire trail', any: [{ k: 'kills', n: 50 }] },
 };
 const UNLOCKED = new Set(store.get('rallypoint-unlocks', []));
 // this device's own record: wins against the computer (cpu, hard, beach), your side's most aces in one match (aceMatch), digs,
@@ -2488,7 +2496,7 @@ const UNLOCKED = new Set(store.get('rallypoint-unlocks', []));
 // blocks, the longest rally (rally, net crossings), bounce kills, Find-a-match wins (quickWins), times your side had the
 // match's MVP (mvp), days you've played on (days, lastDay), an unbeaten league season (unbeaten)
 const PROG = Object.assign({ cpu: 0, hard: 0, beach: 0, aceMatch: 0, digs: 0, joust: 0, rose: 0, fcup: 0, cupHard: 0, played: 0, won: 0, inW: 0, bW: 0,
-  kills: 0, aces: 0, blocks: 0, rally: 0, bounce: 0, quickWins: 0, mvp: 0, days: 0, lastDay: '', unbeaten: 0 }, store.get('rallypoint-prog', {}));
+  kills: 0, aces: 0, blocks: 0, rally: 0, bounce: 0, quickWins: 0, mvp: 0, days: 0, lastDay: '', unbeaten: 0, comeback: 0 }, store.get('rallypoint-prog', {}));
 const MEDAL_RANK = { bronze: 1, silver: 2, gold: 3, tier_champion: 3 };
 const clubOf = () => (typeof ACCT !== 'undefined' && ACCT?.signedIn && ACCT.club) || null;
 const medalsOf = () => (typeof ACCT !== 'undefined' && ACCT?.signedIn && Array.isArray(ACCT.medals) ? ACCT.medals : []);
@@ -2501,7 +2509,7 @@ function unlockHave(a) { // [have, need] for one way in
       case 'card': return [clubOf()?.cardDone ? 1 : 0, 1];
       case 'member': return [clubOf()?.home ? 1 : 0, 1];
       case 'online': return [acctWins(), a.n];
-      case 'cpu': case 'hard': case 'beach': case 'aceMatch': case 'digs': case 'joust': case 'rose': case 'days': case 'quickWins': case 'bounce': case 'rally': case 'kills': case 'mvp': return [PROG[a.k] | 0, a.n];
+      case 'cpu': case 'hard': case 'beach': case 'aceMatch': case 'digs': case 'joust': case 'rose': case 'days': case 'quickWins': case 'bounce': case 'rally': case 'kills': case 'mvp': case 'blocks': case 'comeback': case 'won': return [PROG[a.k] | 0, a.n];
       case 'everyCourt': return [(PROG.inW > 0) + (PROG.bW > 0), 2];
       case 'unbeaten': return [PROG.unbeaten ? 1 : 0, 1];
       case 'clutch': case 'hustle': case 'photos': case 'dropIns': case 'years': return [clubOf()?.[a.k] | 0, a.n];
@@ -2550,6 +2558,9 @@ function wayText(a) {
     case 'bounce': return 'Bounce a spike off the floor for a kill';
     case 'rally': return `Play a rally that crosses the net ${a.n} times`;
     case 'kills': return `Get ${a.n} kills`;
+    case 'blocks': return `Get ${a.n} stuff blocks`;
+    case 'comeback': return 'Lose the first set, then win the match';
+    case 'won': return `Win ${a.n} matches`;
     case 'everyCourt': return 'Win a match indoors and a match on the sand';
     case 'unbeaten': return 'Win the KABOOM League without losing a match';
     case 'mvp': return `Have the match’s MVP on your side ${a.n} times`;
@@ -7008,6 +7019,7 @@ function callPick(team, opts) {
 }
 
 let pstats = null; // your player's numbers when playing as one player
+let lostFirst = false; // your side lost this match's first set
 function resetStats() {
   stats = [0, 1].map(() => ({ aces: 0, kills: 0, blocks: 0, errors: 0, perfects: 0, digs: 0 }));
   plStats.clear(); // online: each player's own numbers (a 2 v 2 record is yours, not your team's)
@@ -8502,6 +8514,7 @@ function endRally(winner, reason) {
   const CELS = ['pump', 'clap', 'double', 'raise', 'clap', 'hops', 'point'];
   for (const pl of W_.players) {
     pl.cel = pl === reactActor ? (Math.random() < 0.5 ? 'hops' : Math.random() < 0.5 ? 'pump' : 'double') : CELS[Math.floor(Math.random() * CELS.length)];
+    if (pl === reactActor) { const lk = lookOf(pl.team, pl.idx), c = lk?.cel | 0; if (c > 0 && CELEBS[c] && (NET.on || owned('cel-' + c))) pl.cel = CELEBS[c][0]; } // your own celebration
     pl.celPh = Math.random() * 0.25;
     if (pl.jumpT0 < 0) setAnim(pl, W_.huddle ? 'huddle' : 'celebrate');
   }
@@ -8539,6 +8552,7 @@ function endRally(winner, reason) {
   if (W_.score >= target && W_.score - L_.score >= 2) {
     W_.sets++;
     if (winner === 0 && !demo && !TUT.on && W_.score - L_.score >= 10) PROG.rose++;
+    if (setNo === 1 && winner === 1) lostFirst = true; // (a win from here is a comeback)
     afterDead = W_.sets >= Math.ceil(m.sets / 2) ? 'match' : 'set';
     if (winner === 0 && !demo) pyroFire(0.7, 'both'); // PYRO: your set
   }
@@ -9955,6 +9969,24 @@ function pose(pl, dt, team) {
           Object.assign(T, { shL: -1.25, shR: -1.25, shLz: 0.15 + 0.3 * b, shRz: -0.15 - 0.3 * b, elL: -1.1 + 0.25 * b, elR: -1.1 + 0.25 * b, headX: -0.1, lean: 0.06 });
           rate = 30;
         } break;
+        case 'bolt': { Object.assign(T, BOLT_POSE); rate = 12; } break; // the lightning bolt (the Locker room's pose)
+        case 'flex': { Object.assign(T, FLEX_POSE, { shR: -0.2, shRz: 1.9, elR: -1.75, hrR: 1.3, headY: 0 }); rate = 14; } break; // both arms flexed
+        case 'plane': { // arms out wide like wings, banking from side to side
+          const bk = Math.sin(q * 4.2) * smooth01(q / 0.3);
+          Object.assign(T, { shL: 0, shR: 0, shLz: -1.5, shRz: 1.5, elL: -0.05, elR: -0.05, lean: 0.25, roll: 0.35 * bk, twist: 0.2 * bk, headX: -0.15, kneeL: 0.3, kneeR: 0.3, hipL: -0.3, hipR: -0.3 });
+          rate = 12;
+        } break;
+        case 'wall': { // both hands up high and wide, pressing like a block, three times
+          const b = 0.5 - 0.5 * Math.cos(Math.min(q, 1.2) * Math.PI * 5);
+          Object.assign(T, { shL: -2.75 + 0.3 * b, shR: -2.75 + 0.3 * b, shLz: -0.4, shRz: 0.4, elL: -0.05, elR: -0.05, headX: -0.25, lean: -0.05 + 0.1 * b, kneeL: 0.2, kneeR: 0.2 });
+          rate = 20;
+        } break;
+        case 'comeback': { // arms spread wide, palms up ("who else?"), then both fists to the chest
+          const b = smooth01((q - 0.7) / 0.2);
+          Object.assign(T, { shL: lerp(-0.6, -0.12, b), shR: lerp(-0.6, -0.12, b), shLz: lerp(-1.1, 0.22, b), shRz: lerp(1.1, -0.22, b), elL: lerp(-0.3, -2.0, b), elR: lerp(-0.3, -2.0, b),
+            lean: lerp(-0.12, 0.08, b), headX: lerp(-0.4, 0.1, b), spine: -0.06 });
+          rate = 16;
+        } break;
         case 'point': { // a finger to the sky
           Object.assign(T, { shR: -3.0, shRz: 0.15, elR: -0.08, shL: -0.3, shLz: -0.25, elL: -0.9, headX: -0.55, lean: -0.08 });
           rate = 14;
@@ -11021,7 +11053,7 @@ $('#unlockNext').addEventListener('click', () => { openLocker(); if (!LK.open) r
 function newMatch() {
   celebClear();
   audioInit(); voxPrefetch(); // (names nobody recorded: asked for now, ready for the intro or the next match)
-  demo = false; paused = false;
+  demo = false; paused = false; lostFirst = false;
   if (!TUT.on) { const dd = new Date().toDateString(); if (PROG.lastDay !== dd) { PROG.lastDay = dd; PROG.days = (PROG.days | 0) + 1; store.set('rallypoint-prog', PROG); } } // days played (the Retro ball)
   $('#menu').hidden = true; $('#endMenu').hidden = true; $('#pauseMenu').hidden = true; $('#hud').hidden = false;
   resetStats();
@@ -11096,6 +11128,7 @@ function endMatch() {
   if (!demo && !TUT.on) {
     PROG.aceMatch = Math.max(PROG.aceMatch | 0, stats[0].aces); PROG.digs = (PROG.digs | 0) + stats[0].digs;
     PROG.kills = (PROG.kills | 0) + stats[0].kills; PROG.aces = (PROG.aces | 0) + stats[0].aces; PROG.blocks = (PROG.blocks | 0) + stats[0].blocks; PROG.played = (PROG.played | 0) + 1;
+    if (won && lostFirst && MATCH[settings.match].sets > 1) PROG.comeback = (PROG.comeback | 0) + 1;
     if (won) { PROG.won = (PROG.won | 0) + 1; if (BEACH) PROG.bW = (PROG.bW | 0) + 1; else PROG.inW = (PROG.inW | 0) + 1; if (NET.on && NET.quick) PROG.quickWins = (PROG.quickWins | 0) + 1; }
     if (!NET.on) { const mv = pickMvp(won); if (mv && mv.pl.team.idx === 0) PROG.mvp = (PROG.mvp | 0) + 1; }
     store.set('rallypoint-prog', PROG);
@@ -11966,6 +11999,8 @@ function renderLockerTabs() {
   if (LK.tab !== 'extras') return;
   lkChoices(xb, 'Match ball', BALLS.map((b, i) => WI('ball-' + b.id, b.label, i)), () => d.ball | 0,
     (v) => { d.ball = v; setMatchBall(v); }, null, undefined, (it) => `<img class="ballpic" src="${ballTexOf(BALLS[it.v].id).thumb}" alt="">`);
+  lkChoices(xb, 'Celebration', CELEBS.map(([, label], i) => WI('cel-' + i, label, i)), () => d.cel | 0, (v) => { d.cel = v; }); // (when you win the point)
+  lkChoices(xb, 'Spike trail', TRAILS.map((label, i) => WI('trail-' + i, label, i)), () => d.trail | 0, (v) => { d.trail = v; });
   lkChoices(xb, 'Hat', WARDROBE.hat, () => x.hat, rebuild((v) => { x.hat = v; }), null, undefined, (it) => LKI.of(it.id));
   if (x.hat) lkChoices(xb, 'Hat colour', HAT_COLS.map((c, i) => WI('hatc-' + i, HAT_NAMES[i], i)), () => x.hatCol, rebuild((v) => { x.hatCol = v; }), (it) => cssHex(home, HAT_COLS[it.v]));
   lkChoices(xb, 'Sunglasses', WARDROBE.shades, () => x.shades, rebuild((v) => { x.shades = v; }));
@@ -13624,6 +13659,25 @@ function partSystem(max, additive) {
   const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; pts.renderOrder = 3; scene.add(pts);
   return { pts, geo, pos, col, a, sz, max, n: 0, p: [] };
 }
+// the fire trail (ME.trail 1, unlocked by kills: UNLOCKS 'trail-1'): flames stream off the ball after a hard spike by you
+// (your own player, or your side when you play the whole team). Additive sparks in one partSystem, flushed every frame.
+const TRAIL = { S: null, last: new V3(), on: false };
+function fireTrail(dt) {
+  const T = TRAIL; if (!T.S && !(ME?.trail)) return;
+  if (!T.S) T.S = partSystem(500, true);
+  const p = ballMesh.position, sp = dt > 0 ? p.distanceTo(T.last) / dt : 0; T.last.copy(p);
+  const by = lastActor, mine = by && by.team?.idx === 0 && (!lookOf(by.team, by.idx) ? !ME?.on || NET.on : true);
+  const go = (ME?.trail | 0) === 1 && owned('trail-1') && !demo && !TUT.on && (state === 'rally' || state === 'dead') && lastAction?.type === 'spike' && mine && sp > 11 && sp < 60;
+  if (go) for (let k = 0; k < 4; k++) T.S.p.push({ x: p.x + gauss() * 0.04, y: p.y + gauss() * 0.04, z: p.z + gauss() * 0.04, vx: gauss() * 0.4, vy: 0.6 + Math.random() * 0.6, vz: gauss() * 0.4, t: 0, life: 0.28 + Math.random() * 0.18, r: 1, g: 0.7, b: 0.2, al: 1, s: 0.2 });
+  for (let i = T.S.p.length - 1; i >= 0; i--) {
+    const q = T.S.p[i]; q.t += dt; const u = q.t / q.life;
+    if (u >= 1) { T.S.p[i] = T.S.p[T.S.p.length - 1]; T.S.p.pop(); continue; }
+    q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt;
+    q.r = 1.6; q.g = 1.1 * (1 - u) + 0.15; q.b = 0.35 * (1 - u); q.al = (1 - u) * 0.9; q.s = 0.22 * (1 - 0.5 * u);
+  }
+  if (T.S.p.length > T.S.max) T.S.p.length = T.S.max;
+  partFlush(T.S);
+}
 function partFlush(S) {
   const n = S.p.length; S.n = n;
   for (let i = 0; i < n; i++) { const q = S.p[i]; S.pos[i * 3] = q.x; S.pos[i * 3 + 1] = q.y; S.pos[i * 3 + 2] = q.z; S.col[i * 3] = q.r; S.col[i * 3 + 1] = q.g; S.col[i * 3 + 2] = q.b; S.a[i] = q.al; S.sz[i] = q.s; }
@@ -14469,6 +14523,7 @@ function frame(t) {
   if (BEACH && WHEEL) WHEEL(rdt); // the pier's Ferris wheel turns
   if (BEACH && SKY_LIFE) SKY_LIFE(rdt); // boats, the banner plane, gulls
   if (FIREWORKS) FIREWORKS(rdt); // over the pier at night (clears itself otherwise)
+  fireTrail(rdt);
   if (BEACH && CLOUDS.length) for (const c of CLOUDS) { c.userData.a += rdt * 0.0025; c.position.x = Math.cos(c.userData.a) * c.userData.r; c.position.z = Math.sin(c.userData.a) * c.userData.r; } // clouds drift
   if (NET.want) netTick();
   if (NET_TAGS.length || NET.on) updateNetTags();
@@ -15876,6 +15931,7 @@ function cleanMe(m) {
   for (const c of ['indoor', 'beach']) for (const k in o.wear[c]) o.wear[c][k] = int(m.wear?.[c]?.[k], -1, 12, 0);
   for (const k in o.extras) o.extras[k] = int(m.extras?.[k], -1, 10, o.extras[k]);
   o.tat = cleanTat(m.tat, m.extras?.tattoo, m.extras?.tattooSide);
+  o.cel = int(m.cel, 0, CELEBS.length - 1, 0); o.trail = int(m.trail, 0, TRAILS.length - 1, 0);
   if (typeof m.at === 'number' && m.at > 0 && Number.isFinite(m.at)) o.at = m.at; // when it was last saved (the newer copy wins)
   return o;
 }
@@ -17345,6 +17401,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [13, '2026-12-07', 'Pick your own celebration for the points you win (Lightning bolt, Double flex, Airplane, The Wall, Comeback) and earn a fire trail for your spikes (Locker room → Extras).'],
   [12, '2026-12-07', 'Ten new balls (Galaxy, Lava, Pixel, Rainbow and more), sweatbands, a captain’s armband, a gold chain, sport goggles and neon hair, plus your career numbers on the Trophies tab. Earn them by playing and at your club.'],
   [11, '2026-12-07', 'Tattoos everywhere: ink both arms, both legs, your chest, back and neck, with 16 designs including your number, your name and your club’s crest. Some you earn by playing (Locker room → Extras).'],
   [10, '2026-12-07', 'Setting is easier: while the ball comes to your setter, the stick only picks your hitter. Your setter gets under the ball on their own.'],
