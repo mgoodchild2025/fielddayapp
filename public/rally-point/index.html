@@ -17902,8 +17902,9 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
   // The upper decks stop wider of it (CF 0.5) so they no longer cut the board's corners.
   const housing = new THREE.Mesh(new THREE.BoxGeometry(70, 17, 2.4), std({ color: 0x0b0d11, roughness: 0.6 })); housing.position.set(0, 22.5, -0.6); board.add(housing);
   const scr = new THREE.Mesh(new THREE.PlaneGeometry(33.6, 13.4), venue.screenMat || new THREE.MeshBasicMaterial({ color: 0x000000 })); SAR_SCR = scr; /* the arena cube's screen material: the live score, and the top plays at the end (hlBegin); SAR.tick picks it up if the Sar Centre was built before the arena (a saved venue at load) */ scr.position.set(0, 22.5, 0.62); board.add(scr);
-  const sideTex = canvasTex(256, 128, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#1f6fe0'); gr.addColorStop(1, '#0a2a6e'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
-    g.fillStyle = '#ffffff'; g.font = 'bold 34px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('SAR CENTRE', w / 2, h / 2 - 14); g.font = '22px sans-serif'; g.fillText('VOLLEYBALL NIGHT', w / 2, h / 2 + 22); });
+  const sideTex = canvasTex(512, 256, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#1f6fe0'); gr.addColorStop(1, '#0a2a6e'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    // (fitted to the screen: at 256 px the words ran past both edges, "AR CENTR")
+    g.fillStyle = '#ffffff'; g.font = 'bold 64px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('SAR CENTRE', w / 2, h / 2 - 28, w * 0.86); g.font = '38px sans-serif'; g.fillText('VOLLEYBALL NIGHT', w / 2, h / 2 + 44, w * 0.86); });
   for (const sx of [-1, 1]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(15, 9), new THREE.MeshBasicMaterial({ map: sideTex, toneMapped: false })); p.position.set(sx * 26, 22.5, 0.62); board.add(p); }
   const trimMat = new THREE.MeshBasicMaterial({ color: 0x3d8bff, toneMapped: false });
   for (const y of [14.1, 30.9]) { const t = new THREE.Mesh(new THREE.BoxGeometry(70.4, 0.45, 0.3), trimMat); t.position.set(0, y, 0.75); board.add(t); }
@@ -17924,7 +17925,12 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
     g.fillStyle = '#e9e2d3'; g.fillRect(0, y(HY1), w, y(HY1 - 1.4) - y(HY1)); // the parapet
     g.fillStyle = '#26323e'; g.fillRect(0, y(31.6), w, y(30.4) - y(31.6)); }, [3, 1]);
   { const hm = std({ map: hotelFac, emissive: 0xffffff, emissiveMap: hotelFac, emissiveIntensity: 0.14, side: THREE.BackSide, roughness: 0.8 });
-    ring(89, HY0, HY1, hm, 48, Math.PI - HA, HA * 2); // (seen from inside the bowl: its back faces)
+    // pass 13: the flat board (and the sign band) reach ~92.7 m out at their ends, past the curved facade, which cut
+    // both ends off; below the top of the sign the hotel steps back to 93.8 m (dark, with a soffit), the rooms stay at 89
+    const HK = (35.2 - HY0) / (HY1 - HY0), hfU = hotelFac.clone(); hfU.repeat.set(3, 1 - HK); hfU.offset.set(0, HK); hfU.needsUpdate = true;
+    const hmU = hm.clone(); hmU.map = hmU.emissiveMap = hfU; ring(89, 35.2, HY1, hmU, 48, Math.PI - HA, HA * 2); // (seen from inside the bowl: its back faces)
+    ring(93.8, HY0, 35.2, std({ color: 0x16191e, roughness: 0.9, side: THREE.BackSide }), 48, Math.PI - HA, HA * 2);
+    flat(89, 93.8, 35.2, std({ color: 0x8f8679, roughness: 0.8, side: THREE.DoubleSide }), Math.PI - HA, HA * 2);
     const roofM = std({ color: 0x9a958c, side: THREE.DoubleSide }); flat(89, R_OUT, HY1, roofM, Math.PI - HA, HA * 2); // its roof, out to the wall
     for (const sg of [-1, 1]) { const a = Math.PI + sg * HA, sideG = new THREE.PlaneGeometry(R_OUT - 89, HY1 - HY0); const side = new THREE.Mesh(sideG, roofM); // its ends, closing the gap behind the decks
       side.position.set(C.x + Math.sin(a) * (89 + R_OUT) / 2, (HY0 + HY1) / 2, C.z + Math.cos(a) * (89 + R_OUT) / 2); side.rotation.y = a + Math.PI / 2; add(side); } }
@@ -18321,7 +18327,7 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
     ferry.position.set(-160, 0, 300); add(ferry); boats.push({ g: ferry, kind: 'ferry', t: 0 });
     for (let k = 0; k < 9; k++) { const b = new THREE.Group(); const h = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1, 8), hullM); h.position.y = 0.5; b.add(h);
       const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute([0, 1.2, -2.5, 0, 12, -0.8, 0, 1.2, 2.5], 3)); sg.computeVertexNormals(); b.add(new THREE.Mesh(sg, sailM));
-      b.position.set(-700 + Math.random() * 1400, 0, 340 + Math.random() * 520); b.rotation.y = Math.random() < 0.5 ? Math.PI / 2 : -Math.PI / 2; add(b); boats.push({ g: b, kind: 'sail', v: 3 + Math.random() * 3, dir: Math.sign(b.rotation.y) }); } }
+      b.position.set(-700 + Math.random() * 1400, 0, 450 + Math.random() * 420); /* (out past the marina's breakwater) */ b.rotation.y = Math.random() < 0.5 ? Math.PI / 2 : -Math.PI / 2; add(b); boats.push({ g: b, kind: 'sail', v: 3 + Math.random() * 3, dir: Math.sign(b.rotation.y) }); } }
   const _mm = new THREE.Matrix4(), _mp = new V3(), _mq = new THREE.Quaternion(), _ms = new V3(1, 1, 1);
   const moveAll = (dt, t) => {
     for (const o of movers) { o.x += o.dir * o.v * dt; if (o.x > o.L) o.x -= 2 * o.L; else if (o.x < -o.L) o.x += 2 * o.L; o.m.setMatrixAt(o.i, _mm.compose(_mp.set(o.x, o.y, o.z), _mq, _ms)); }
@@ -18334,7 +18340,91 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
   const moverMeshes = [...new Set(movers.map((o) => o.m))]; moveAll(0, 0);
   // the lake, the shore, and the islands low on the horizon with the island airport
   const lake = add(new THREE.Mesh(new THREE.PlaneGeometry(3000, 1600), std({ color: 0x2f6f8c, roughness: 0.15, metalness: 0.1 }))); lake.rotation.x = -Math.PI / 2; lake.position.set(0, -0.3, 1050);
-  const shore = add(new THREE.Mesh(new THREE.PlaneGeometry(2600, 24), std({ color: 0x9b9d97, roughness: 1 }))); shore.rotation.x = -Math.PI / 2; shore.position.set(0, -0.06, 255);
+  // pass 13 — the waterfront: a raised promenade (pavers, a stone coping, a steel railing, lamps, trees in planters,
+  // benches) ending in a seawall with foam at its foot; a ferry terminal and its dock; two long wooden piers with a tall
+  // ship and a two-deck tour boat; and in the west a marina — a rock breakwater with a little lighthouse at its end,
+  // floating docks with finger piers, and sailboats and motorboats in the slips, bobbing (wfTick, from SAR.tick)
+  const SEA = 262, PROM = 0.7, wfLamps = [], wfDock = [], wfMasts = []; let wfTick = () => {};
+  { const pav = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#b4aa9b'; g.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 16) for (let x = (y / 16) % 2 ? 8 : 0; x < w; x += 32) { g.fillStyle = `rgb(${165 + Math.random() * 25},${155 + Math.random() * 22},${140 + Math.random() * 20})`; g.fillRect(x + 1, y + 1, 30, 14); } }, [300, 3]);
+    pav.wrapS = pav.wrapT = THREE.RepeatWrapping;
+    const wallT = canvasTex(256, 64, (g, w, h) => { g.fillStyle = '#9c9a93'; g.fillRect(0, 0, w, h); for (let x = 0; x < w; x += 32) { g.fillStyle = '#87857f'; g.fillRect(x, 0, 2, h); } const gr = g.createLinearGradient(0, h * 0.55, 0, h); gr.addColorStop(0, 'rgba(60,70,60,0)'); gr.addColorStop(1, 'rgba(40,55,45,.7)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }, [240, 1]);
+    wallT.wrapS = THREE.RepeatWrapping;
+    const pm = std({ map: pav, roughness: 0.95 }), wm = std({ map: wallT, roughness: 1 });
+    const prom = add(new THREE.Mesh(new THREE.BoxGeometry(2600, PROM + 0.6, SEA - 243), [wm, wm, pm, wm, wm, wm])); prom.position.set(0, (PROM - 0.6) / 2, (SEA + 243) / 2);
+    const cop = add(new THREE.Mesh(new THREE.BoxGeometry(2600, 0.22, 0.7), std({ color: 0xd8d4cb }))); cop.position.set(0, PROM + 0.1, SEA - 0.35);
+    const foamT = canvasTex(256, 32, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,255,255,.75)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(0,0,0,.4)'; for (let k = 0; k < 60; k++) g.fillRect(Math.random() * w, Math.random() * h, 6 + Math.random() * 20, 2); }, [80, 1]);
+    foamT.wrapS = THREE.RepeatWrapping; const foam = add(new THREE.Mesh(new THREE.PlaneGeometry(2600, 2.4), new THREE.MeshBasicMaterial({ map: foamT, transparent: true, depthWrite: false, opacity: 0.6 }))); foam.rotation.x = -Math.PI / 2; foam.position.set(0, -0.27, SEA + 1.2);
+    const steel = std({ color: 0x5b6168, metalness: 0.6, roughness: 0.4 }), mm = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new V3(0, 1, 0), one = new V3(1, 1, 1);
+    const gaps = [-620, -560, -500, -440, -160, 60, 220]; // where docks and piers leave the promenade: no railing there
+    const inGap = (x) => gaps.some((g) => Math.abs(x - g) < (g === 60 || g === 220 ? 5 : 2.5));
+    { const posts = []; for (let x = -1290; x <= 1290; x += 2.5) if (!inGap(x)) posts.push(x);
+      const pg = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.04, 0.04, 1.1, 6).translate(0, 0.55, 0), steel, posts.length); posts.forEach((x, i) => pg.setMatrixAt(i, mm.makeTranslation(x, PROM + 0.2, SEA - 0.5))); pg.frustumCulled = false; add(pg);
+      for (const y of [1.1, 0.6]) { const r = add(new THREE.Mesh(new THREE.BoxGeometry(2580, 0.05, 0.05), steel)); r.position.set(0, PROM + 0.2 + y, SEA - 0.5); } }
+    { const lg = mergeGeos([new THREE.CylinderGeometry(0.08, 0.11, 5.5, 8).translate(0, 2.75, 0), new THREE.BoxGeometry(0.9, 0.1, 0.18).translate(0.4, 5.5, 0), new THREE.CylinderGeometry(0.22, 0.12, 0.35, 10).translate(0.8, 5.35, 0)]);
+      const xs = []; for (let x = -1280; x <= 1280; x += 24) xs.push(x); const lp = new THREE.InstancedMesh(lg, std({ color: 0x2c3138, metalness: 0.5, roughness: 0.4 }), xs.length);
+      q.setFromAxisAngle(Y, -Math.PI / 2); xs.forEach((x, i) => { lp.setMatrixAt(i, mm.compose(new V3(x, PROM, SEA - 1.6), q, one)); wfLamps.push(new V3(x, PROM + 5.25, SEA - 0.8)); }); lp.frustumCulled = false; add(lp); }
+    { const tg = new THREE.IcosahedronGeometry(2.6, 0), pl = new THREE.BoxGeometry(2.2, 0.55, 2.2), xs = []; for (let x = -1276; x <= 1276; x += 16) xs.push(x + (Math.random() - 0.5) * 3);
+      const tr = new THREE.InstancedMesh(tg, std({ color: 0x4f7a3a, roughness: 1, flatShading: true }), xs.length), pt = new THREE.InstancedMesh(pl, std({ color: 0x8d8a82 }), xs.length), tk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.15, 0.2, 2.6, 6), std({ color: 0x5a4632 }), xs.length);
+      xs.forEach((x, i) => { const k = 0.8 + Math.random() * 0.5; tr.setMatrixAt(i, mm.compose(new V3(x, PROM + 3.9 * k, 248), q.identity(), new V3(k, k * 1.2, k))); pt.setMatrixAt(i, mm.makeTranslation(x, PROM + 0.27, 248)); tk.setMatrixAt(i, mm.makeTranslation(x, PROM + 1.3, 248)); });
+      for (const m of [tr, pt, tk]) { m.frustumCulled = false; add(m); } }
+    { const bg = mergeGeos([new THREE.BoxGeometry(1.8, 0.08, 0.5).translate(0, 0.45, 0), new THREE.BoxGeometry(1.8, 0.45, 0.06).translate(0, 0.72, -0.24), new THREE.BoxGeometry(0.08, 0.45, 0.45).translate(-0.8, 0.22, 0), new THREE.BoxGeometry(0.08, 0.45, 0.45).translate(0.8, 0.22, 0)]);
+      const xs = []; for (let x = -1268; x <= 1268; x += 24) if (!inGap(x)) xs.push(x); const bn = new THREE.InstancedMesh(bg, std({ color: 0x6b4f36, roughness: 0.9 }), xs.length);
+      q.setFromAxisAngle(Y, Math.PI); xs.forEach((x, i) => bn.setMatrixAt(i, mm.compose(new V3(x, PROM, 253), q, one))); bn.frustumCulled = false; add(bn); }
+    // the ferry terminal: a glass pavilion on the promenade and its dock (the ferry runs from here to the islands)
+    { const term = add(new THREE.Mesh(new THREE.BoxGeometry(26, 6, 10), std({ color: 0x8fb3c4, roughness: 0.15, metalness: 0.4 }))); term.position.set(-160, PROM + 3, 249);
+      const roofT = add(new THREE.Mesh(new THREE.BoxGeometry(30, 0.5, 13), std({ color: 0xe9e6df }))); roofT.position.set(-160, PROM + 6.25, 249.5);
+      const dk = add(new THREE.Mesh(new THREE.BoxGeometry(14, 0.8, 26), std({ color: 0x8e8b84 }))); dk.position.set(-160, 0.2, SEA + 13);
+      for (const sx of [-8, 8]) for (const dz of [4, 14, 24]) { const pl2 = add(new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 3, 8), std({ color: 0x3b3027 }))); pl2.position.set(-160 + sx, 0.4, SEA + dz); } }
+    // two wooden piers in the east: a tall ship along one, a two-deck tour boat along the other
+    const wood = canvasTex(64, 256, (g, w, h) => { g.fillStyle = '#7a5f45'; g.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 8) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '40,25,15' : '160,130,100'},.35)`; g.fillRect(0, y, w, 1.5); } }, [1, 10]);
+    wood.wrapS = wood.wrapT = THREE.RepeatWrapping; const woodM = std({ map: wood, roughness: 0.95 });
+    for (const x of [60, 220]) { const pr = add(new THREE.Mesh(new THREE.BoxGeometry(9, 0.6, 80), woodM)); pr.position.set(x, PROM - 0.2, SEA + 40);
+      const pg = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.3, 0.3, 2.2, 6), std({ color: 0x3b3027 }), 34); for (let k = 0; k < 17; k++) for (const sx of [-1, 1]) pg.setMatrixAt(k * 2 + (sx > 0), mm.makeTranslation(x + sx * 4.3, -0.4, SEA + 3 + k * 4.6)); pg.frustumCulled = false; add(pg);
+      wfDock.push(...[0, 1, 2, 3].map((k) => new V3(x, PROM + 1.6, SEA + 10 + k * 20))); }
+    { const ship = new THREE.Group(); ship.position.set(234, -0.3, SEA + 44); add(ship); // the tall ship, moored along the east pier
+      const hull = new THREE.BoxGeometry(7, 4, 34, 1, 1, 6); { const P = hull.attributes.position; for (let i = 0; i < P.count; i++) { const z = P.getZ(i), y = P.getY(i); let k = z > 11 ? 1 - ((z - 11) / 6) * 0.9 : 1; if (y < 0) k *= 0.7; P.setX(i, P.getX(i) * k); } hull.computeVertexNormals(); }
+      const hm = new THREE.Mesh(hull, std({ color: 0x1b1d22, roughness: 0.7 })); hm.position.y = 1.4; ship.add(hm);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(7.08, 0.5, 28), std({ color: 0xf2efe6 })); stripe.position.set(0, 2.6, -2); ship.add(stripe);
+      const deckM = std({ color: 0xa08560 }); const dkk = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.2, 30), deckM); dkk.position.set(0, 3.45, -1.5); ship.add(dkk);
+      const spar = std({ color: 0x5a4632 });
+      for (const [z, h] of [[9, 24], [-1, 27], [-11, 22]]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.3, h, 8), spar); m.position.set(0, 3.4 + h / 2, z); ship.add(m);
+        for (const f of [0.45, 0.68, 0.88]) { const yd = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 11 - f * 6, 6), spar); yd.rotation.z = Math.PI / 2; yd.position.set(0, 3.4 + h * f, z); ship.add(yd);
+          const furl = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 10 - f * 6, 6), std({ color: 0xe8e2d2 })); furl.rotation.z = Math.PI / 2; furl.position.set(0, 3.2 + h * f, z); ship.add(furl); }
+        wfMasts.push(new V3(234, 3.1 + h, SEA + 44 + z)); }
+      const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 12, 6), spar); bow.rotation.x = Math.PI / 2 - 0.35; bow.position.set(0, 5, 19); ship.add(bow); }
+    { const tb = new THREE.Group(); tb.position.set(73, -0.3, SEA + 40); add(tb); // the tour boat
+      const h1 = new THREE.Mesh(new THREE.BoxGeometry(7, 2.2, 26), std({ color: 0xf4f2ec })); h1.position.y = 1.1; tb.add(h1);
+      const d1 = new THREE.Mesh(new THREE.BoxGeometry(6.4, 2.2, 20), std({ color: 0x2f4f6e, roughness: 0.2, metalness: 0.4 })); d1.position.set(0, 3.3, -1); tb.add(d1);
+      const d2 = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.3, 21), std({ color: 0xf4f2ec })); d2.position.set(0, 4.55, -1); tb.add(d2);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(5, 1.8, 7), std({ color: 0x2f4f6e, roughness: 0.2, metalness: 0.4 })); top.position.set(0, 5.6, 3); tb.add(top);
+      const band = new THREE.Mesh(new THREE.BoxGeometry(7.05, 0.35, 26.05), std({ color: 0xc8202e })); band.position.y = 1.9; tb.add(band); }
+    // the marina: breakwater, docks, slips and boats
+    { const rocks = [], line = [[-672, SEA], [-672, 430], [-440, 430]], rg = new THREE.DodecahedronGeometry(1, 0);
+      for (let i = 1; i < line.length; i++) { const [ax, az] = line[i - 1], [bx, bz] = line[i], L = Math.hypot(bx - ax, bz - az); for (let d = 0; d < L; d += 1.6) for (let k = 0; k < 3; k++) { const u = d / L, nx = -(bz - az) / L, nz = (bx - ax) / L, off = (Math.random() - 0.5) * 9;
+        rocks.push([ax + (bx - ax) * u + nx * off, az + (bz - az) * u + nz * off, (1.4 + Math.random() * 1.6) * (1 - Math.abs(off) / 7)]); } }
+      const rk = new THREE.InstancedMesh(rg, std({ color: 0x8b8780, roughness: 1, flatShading: true }), rocks.length); const e = new THREE.Euler();
+      rocks.forEach(([x, z, sc], i) => { e.set(Math.random() * 3, Math.random() * 3, Math.random() * 3); q.setFromEuler(e); rk.setMatrixAt(i, mm.compose(new V3(x, 0.2 * sc - 0.6, z), q, new V3(sc * 1.3, sc, sc * 1.2))); rk.setColorAt(i, new THREE.Color().setHSL(0.08, 0.06, 0.42 + Math.random() * 0.15)); }); rk.frustumCulled = false; add(rk);
+      const lh = add(new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.7, 9, 12), std({ color: 0xf2f0ea }))); lh.position.set(-440, 4.5, 430);
+      const lt = add(new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.3, 2.2, 12), std({ color: 0xc22a2a }))); lt.position.set(-440, 10.1, 430); wfMasts.push(new V3(-440, 11.6, 430));
+      const dockM = std({ color: 0x9a9184, roughness: 0.95 }), fg = new THREE.BoxGeometry(1.2, 0.35, 10), walks = [-620, -560, -500, -440], fingers = [], slips = [];
+      for (const wx of walks) { const wd = add(new THREE.Mesh(new THREE.BoxGeometry(3, 0.4, 138), dockM)); wd.position.set(wx, -0.05, SEA + 69);
+        const ramp = add(new THREE.Mesh(new THREE.BoxGeometry(2, 0.15, 7), dockM)); ramp.position.set(wx, PROM * 0.5, SEA - 1.5); ramp.rotation.x = 0.1;
+        for (let k = 0; k < 15; k++) { const z = SEA + 6 + k * 9; for (const sd of [-1, 1]) { fingers.push([wx + sd * 6.5, z]); if (k < 14) slips.push([wx + sd * 6.5, z + 4.5, sd]); } if (k % 3 === 0) wfDock.push(new V3(wx, 0.9, z)); } }
+      const fm = new THREE.InstancedMesh(fg.clone().rotateY(Math.PI / 2), dockM, fingers.length); fingers.forEach(([x, z], i) => fm.setMatrixAt(i, mm.makeTranslation(x, -0.08, z))); fm.frustumCulled = false; add(fm);
+      // boats: hull (tapered box, white or a colour), cabin, mast, boom with its sail cover; motorboats get no mast
+      const hullG = new THREE.BoxGeometry(2.6, 1.1, 8.5, 1, 1, 8); { const P = hullG.attributes.position; for (let i = 0; i < P.count; i++) { const z = P.getZ(i), y = P.getY(i); let k = z > 1.8 ? 1 - ((z - 1.8) / 2.45) * 0.92 : 1; if (y < 0) k *= 0.62; P.setX(i, P.getX(i) * k); if (y > 0 && z > 1.8) P.setY(i, y + (z - 1.8) * 0.12); } hullG.computeVertexNormals(); }
+      const cabG = new THREE.BoxGeometry(1.7, 0.75, 3.2).translate(0, 0.9, -0.6), mastG = new THREE.CylinderGeometry(0.055, 0.075, 1, 6).translate(0, 0.5, 0), coverG = new THREE.CylinderGeometry(0.2, 0.2, 3.4, 6).rotateX(Math.PI / 2).translate(0, 2.2, -1.9);
+      const sail = slips.filter(() => Math.random() < 0.82), N = sail.length, motor = sail.map(() => Math.random() < 0.28);
+      const H = new THREE.InstancedMesh(hullG, std({ roughness: 0.45 }), N), CB = new THREE.InstancedMesh(cabG, std({ color: 0xf6f5f0, roughness: 0.5 }), N), MS = new THREE.InstancedMesh(mastG, std({ color: 0xd7d9db, metalness: 0.6, roughness: 0.35 }), N), CV = new THREE.InstancedMesh(coverG, std({ roughness: 0.8 }), N);
+      const HC = [0xf6f5f0, 0xf6f5f0, 0xf6f5f0, 0x1f3a5f, 0xf6f5f0, 0xb22a2a, 0xf6f5f0, 0x2e5d3a], CC = [0x1f4f8a, 0x2a2d33, 0x8a1f2a, 0x1f6a6a], zero = new THREE.Matrix4().makeScale(0, 0, 0);
+      const boats2 = sail.map(([x, z, sd], i) => ({ x, z, yaw: sd > 0 ? -Math.PI / 2 : Math.PI / 2, ph: Math.random() * 6.28, mh: 9 + Math.random() * 6, motor: motor[i] }));
+      boats2.forEach((b, i) => { H.setColorAt(i, new THREE.Color(HC[i % HC.length])); CV.setColorAt(i, new THREE.Color(CC[i % CC.length])); if (!b.motor) wfMasts.push(new V3(b.x, b.mh + 0.6, b.z)); });
+      const place = (t) => { const e2 = new THREE.Euler(); boats2.forEach((b, i) => { e2.set(0.02 * Math.sin(t * 0.9 + b.ph), b.yaw, 0.04 * Math.sin(t * 0.7 + b.ph * 1.3)); q.setFromEuler(e2); const p = new V3(b.x, -0.15 + 0.06 * Math.sin(t * 1.1 + b.ph), b.z);
+        mm.compose(p, q, b.motor ? new V3(1, 1, 0.8) : one); H.setMatrixAt(i, mm); CB.setMatrixAt(i, mm);
+        if (b.motor) { MS.setMatrixAt(i, zero); CV.setMatrixAt(i, zero); } else { CV.setMatrixAt(i, mm); const m2 = new THREE.Matrix4().compose(new V3(0, 0.5, 0.6), new THREE.Quaternion(), new V3(1, b.mh, 1)); MS.setMatrixAt(i, mm.clone().multiply(m2)); } });
+        for (const m of [H, CB, MS, CV]) m.instanceMatrix.needsUpdate = true; };
+      place(0); for (const m of [H, CB, MS, CV]) { m.frustumCulled = false; add(m); }
+      let acc = 0; wfTick = (dt, t) => { acc += dt; if (acc < 1 / 20) return; acc = 0; place(t); }; } }
   for (const [x, z, sx, sz, hex] of [[-420, 620, 260, 70, 0x6c8a55], [-120, 700, 180, 60, 0x5f7f4c], [180, 760, 220, 55, 0x6c8a55], [-440, 600, 150, 18, 0xa9aba6]]) {
     const isl = add(new THREE.Mesh(new THREE.CircleGeometry(1, 32), std({ color: hex, roughness: 1 }))); isl.rotation.x = -Math.PI / 2; isl.scale.set(sx, sz, 1); isl.position.set(x, -0.2, z);
   }
@@ -18400,6 +18490,8 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
         for (let y = 0; y < len; y += 2 + Math.random() * 3) { g.fillStyle = `rgba(${c},${0.9 * (1 - y / len) * (0.4 + 0.6 * Math.random())})`; g.fillRect(x + (Math.random() - 0.5) * 3, y, 1 + Math.random() * 2, 1.5); } } });
     const refl = new THREE.Mesh(new THREE.PlaneGeometry(1900, 190), new THREE.MeshBasicMaterial({ map: rt, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, opacity: 0.9 }));
     refl.rotation.x = -Math.PI / 2; refl.position.set(-50, -0.22, 255 + 12 + 95); nightOnly.add(refl); }
+  { const all = [[wfLamps, [1, 0.78, 0.45], 8], [wfDock, [0.85, 0.9, 1], 7], [wfMasts, [1, 1, 1], 4]];
+    for (const [list, [r, g, b], size] of all) { if (!list.length) continue; const lp = glowPts(list.length, size), P = lp.geometry.attributes.position, c = lp.geometry.attributes.color; list.forEach((v, i) => { P.setXYZ(i, v.x, v.y, v.z); c.setXYZ(i, r, g, b); }); } }
   const nightTick = () => { const P = carPts.geometry.attributes.position; carMovers.forEach((o, i) => { P.setXYZ(i * 2, o.x + o.dir * 2.3, o.y + 0.1, o.z); P.setXYZ(i * 2 + 1, o.x - o.dir * 2.3, o.y + 0.2, o.z); }); P.needsUpdate = true; };
   // the sky: a dome of vertex colours drawn first, like a background (depthTest off, renderOrder −10), recoloured by
   // SAR.time — day blue, a sunset burning low in the west (−x) over the city, night with a faint glow over the city — and
@@ -18437,7 +18529,7 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
       const lit = on ? 1 : dusk ? 0.35 : 0; mainGlass.emissiveIntensity = 1.3 * lit; skyMat.emissiveIntensity = 0.9 * lit; antM.emissiveIntensity = antD.emissiveIntensity = 0.1 * lit; baseTopM.emissiveIntensity = 1.4 * lit;
       if (!on) { conc.emissive.setHex(0x000000); lobeM.emissive.setHex(0x000000); podMat.emissive.setHex(0x000000); stripM.emissive.setHex(0x000000); } },
     tick(t) {
-      const dt = clamp(t - lastT, 0, 0.1); lastT = t; if (venue.screenMat && SAR_SCR.material !== venue.screenMat) { SAR_SCR.material = venue.screenMat; for (const tv of concTVs) tv.material = venue.screenMat; } if (SARIN && concTick) concTick(dt, t); moveAll(dt, t); if (nightOnly.visible) nightTick(); for (const c of cranes) c.jib.rotation.y = c.a0 + 0.9 * Math.sin(t * c.v + c.ph); avMat.opacity = t % 1.6 < 0.8 ? 1 : 0.12; // the aviation lights blink
+      const dt = clamp(t - lastT, 0, 0.1); lastT = t; if (venue.screenMat && SAR_SCR.material !== venue.screenMat) { SAR_SCR.material = venue.screenMat; for (const tv of concTVs) tv.material = venue.screenMat; } if (SARIN && concTick) concTick(dt, t); moveAll(dt, t); wfTick(dt, t); if (nightOnly.visible) nightTick(); for (const c of cranes) c.jib.rotation.y = c.a0 + 0.9 * Math.sin(t * c.v + c.ph); avMat.opacity = t % 1.6 < 0.8 ? 1 : 0.12; // the aviation lights blink
       // the painted crowd: cheering (eased), and the wave — after a long rally, in a set break, now and then after a point
       BOWL.t.value = t; BOWL.cheer.value += (clamp((cheer - 0.35) / 0.6, 0, 1) - BOWL.cheer.value) * (1 - Math.exp(-4 * dt));
       if (state === 'rally' && highlight.crossings >= 7 && BOWL.waveRally !== serveSeq && t - BOWL.waveT0 > 20) { BOWL.waveRally = serveSeq; BOWL.waveT0 = t; }
@@ -20202,6 +20294,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [59, '2026-12-08', "The Sar Centre's lakefront is busier: a stone promenade with lamps, trees and benches, a marina full of sailboats and motorboats behind a breakwater with a lighthouse, wooden piers with a tall ship and a tour boat, and the ferry terminal, all lit up at night. The side screens on the scoreboard now show SAR CENTRE in full."],
   [58, '2026-12-08', "The Sar Centre concourse is busier: people with arms, legs and hair queue at every food stand, chat round tables with drinks and walk the concourse both ways, under hanging signs, TVs showing the game, banners and downlights. The court no longer flickers as the drone comes in over the field, and with the roof closed the announcer's intro now finishes just as the drone settles behind the server."],
   [57, '2026-12-08', "At the Sar Centre the hotel now fills centre field above and behind the scoreboard, so you no longer see the city through the back of the stadium. The CN Tower looks like the real one: tan fluted concrete, a disc-shaped pod with its window bands and white rings, and a pale antenna. At night a blue light strip runs up the shaft, the pod's windows glow in a rainbow under a crown of lights, and the SkyPod glows."],
   [56, '2026-12-08', "Picking where to play is simpler: the Match menu has one Venue button that opens every venue as a picture, with that venue's own settings (roof, time of day, weather) underneath. With the Sar Centre roof closed, the intro drone now flies in through Gate 5, along the concourse, up a tunnel into the stands and round the dome. The Sar Centre board also shows the top plays after the match."],
