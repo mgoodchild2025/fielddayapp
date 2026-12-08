@@ -770,6 +770,11 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
         <button id="roof-closed" data-val="closed">Closed<small>Under the dome</small></button><button id="roof-open" data-val="open">Open<small>Sky and the CN Tower</small></button>
       </div>
     </div>
+    <div class="opt" id="sarTodOpt"><span class="lbl" id="sarTodLbl">Time</span>
+      <div class="seg" role="group" aria-labelledby="sarTodLbl" data-key="sarTod">
+        <button id="sarTod-day" data-val="day">Day<small>An afternoon game</small></button><button id="sarTod-night" data-val="night">Night<small>The city and the tower lit up</small></button>
+      </div>
+    </div>
     <div class="opt" id="todOpt"><span class="lbl" id="todLbl">Time</span>
       <div class="seg" role="group" aria-labelledby="todLbl" data-key="tod">
         <button id="tod-day" data-val="day">Day<small>Afternoon into evening</small></button><button id="tod-sunset" data-val="sunset">Sunset<small>Lights on the pier</small></button><button id="tod-night" data-val="night">Night<small>Under the lights</small></button>
@@ -1122,7 +1127,7 @@ let BEACH = false; // settings.court === 'beach', applied between rallies by app
 // Arena (the bowl, video cube, rafters, tunnel: tagged userData.bldg as they're built, ARENA_BLDG); 'sar' = the Sar Centre,
 // a domed baseball stadium with a roof that opens (SAR, built the first time it's picked). settings.venue / settings.roof,
 // per device and cosmetic (not sent online). VENUE is what's showing ('arena' on the sand too).
-let VENUE = 'arena', ARENA_BLDG = [], SAR = null;
+let VENUE = 'arena', ARENA_BLDG = [], SAR = null, SARIN = false, SAR_OUT = false; // SARIN: the Sar Centre's intro is on; SAR_OUT: its drone is outside
 const tagBldg = (from) => { for (let i = from; i < scene.children.length; i++) if (!scene.children[i].isLight) scene.children[i].userData.bldg = true; };
 let INDOOR_ONLY = [], COURT_EDGE = [], beachVenue = null, indoorEnv = null, beachEnv = null; // filled once the arena is built
 // the beach's sea breeze: a clock in seconds for the palm sway (SWAY_GLSL) and the way it blows (off the sea, far end)
@@ -1178,7 +1183,7 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
 const TOUR = { live: null, t: store.get('rallypoint-tour', null), endAt: store.get('rallypoint-tour-end', 0) || 0, confirmNew: 0 }; // the tournament (see TOUR_NATIONS)
-const settings = Object.assign({ commentary: true, court: 'indoor', venue: 'arena', roof: 'closed', tod: 'day', weather: 'clear', gfx: 'auto', diff: 'normal', match: 'quick', squad: 'mixed', assist: true, sound: true, zoom: true, replays: true, serveType: 'float', hints: true, pracLevel: 'easy', pracHelp: true, view: 'tv' }, store.get('rallypoint-settings', {}));
+const settings = Object.assign({ commentary: true, court: 'indoor', venue: 'arena', roof: 'closed', sarTod: 'day', tod: 'day', weather: 'clear', gfx: 'auto', diff: 'normal', match: 'quick', squad: 'mixed', assist: true, sound: true, zoom: true, replays: true, serveType: 'float', hints: true, pracLevel: 'easy', pracHelp: true, view: 'tv' }, store.get('rallypoint-settings', {}));
 // volume of each kind of sound, 0..1 (the Sound screen); merged so older saved settings pick up new channels
 settings.vol = Object.assign({ master: 1, fx: 1, crowd: 1, whistle: 1, music: 1, voice: 1, ocean: 1 }, settings.vol || {});
 const hot = window.claude?.hot;
@@ -9777,6 +9782,52 @@ function endIndoorIntro() {
   callout('Game on', 'c-gold', `First to ${MATCH[settings.match].points}`);
   startServe();
 }
+// The Sar Centre's intro (SARIN): a drone round the CN Tower's pod, across the city to the stadium and down through the
+// open roof (closed: over the dome, then a cut to under it), circling down to the serve shot, while the PA brings the
+// teams on. Outside a closed roof the sky is the city's (SAR_OUT, applyLight). No locker room, tunnel or light show here.
+const SAR_IN = { orbit: 4.5, fly: 10.5, end: 17.5 };
+let sarCurve = null, sarSaid = 0;
+function startSarIntro() {
+  startServe(); officialQueue.length = 0; aiServeAt = Infinity; serveRoutine = null; setAnim(server, 'idle');
+  state = 'intro'; introT0 = now; introPhase = -1; introList = []; SARIN = true; sarSaid = 0; inCalled = false; holdH = 0; holdRel = -99; BPASS.on = false;
+  introHold = introVoicesReady('pa') ? 0 : now;
+  ball.pos.set(0, -2, 0);
+  // open: down to the opening over the infield; closed: round to the home-plate side, the dome and the city in view, then the cut inside
+  sarCurve = new THREE.CatmullRomCurve3((settings.roof === 'open' ? [[116, 346, 18], [80, 262, 48], [40, 178, 58], [4, 120, 26]] : [[116, 346, 18], [112, 250, 96], [92, 160, 160], [58, 104, 176]]).map(([x, y, z]) => new V3(x, y, z)), false, 'centripetal');
+  SAR_OUT = true; applyLight();
+}
+function sarDrone(k) {
+  const pod = new V3(190, 344, 0), mid = new V3(0, 18, -14);
+  if (k < SAR_IN.orbit) { // round the pod, from the city side to the stadium side (over the lake)
+    const e = smooth01(k / SAR_IN.orbit), a = lerp(1.7, -1.25, e) - 0.04 * holdDrift()[0], r = lerp(96, 74, e);
+    return { tp: new V3(190 + Math.sin(a) * r, lerp(372, 346, e), Math.cos(a) * r), tl: pod.clone().setY(lerp(352, 338, e)), fov: 52 };
+  }
+  if (k < SAR_IN.fly) { // across to the stadium, turning from the tower to the field
+    const u = (k - SAR_IN.orbit) / (SAR_IN.fly - SAR_IN.orbit), e = smooth01(u);
+    return { tp: sarCurve.getPoint(e), tl: pod.clone().lerp(mid, smooth01(u * 1.6)), fov: lerp(50, 58, e) };
+  }
+  // inside: high over the infield, circling down, then easing into exactly the serve shot
+  const u = clamp((k - SAR_IN.fly) / (SAR_IN.end - SAR_IN.fly), 0, 1), e = smooth01(u), sv = serveShotPose(), open = settings.roof === 'open';
+  const a = lerp(0.2, 1.9, Math.pow(e, 0.8)), r = lerp(open ? 26 : 34, 14, e);
+  const orb = new V3(Math.sin(a) * r, lerp(open ? 120 : 62, 9, Math.pow(e, 0.7)), 4 + Math.cos(a) * r), w = smooth01((u - 0.62) / 0.38);
+  return { tp: orb.lerp(sv.tp, w), tl: new V3(0, 0.8, -2).lerp(sv.tl, w), fov: lerp(lerp(60, 56, e), sv.fov, w) };
+}
+function updateSarIntro() {
+  if (introHolding('pa')) return;
+  const k = now - introT0;
+  if (SAR_OUT && k >= SAR_IN.fly) { SAR_OUT = false; applyLight(); } // under the roof
+  if (!inCalled && k > 1.2) { inCalled = true; callout('The Sar Centre', 'c-gold', `${teamName(home)} vs ${teamName(away)} · Toronto`); }
+  const line = [[SAR_IN.fly - 0.4, () => `And now, please welcome, your ${teamCall(home)}!`, () => ['intro.home', voxTeam('pa', home)]],
+    [SAR_IN.fly + 3.4, () => `Visiting today, ${teamCall(away)}.`, () => ['intro.away', voxTeam('pa', away)]]];
+  const L = line[sarSaid];
+  if (L && k >= L[0] && !(actx && voxBusy > actx.currentTime + 0.05 && k < L[0] + 1.5)) { paSay(L[1](), true, L[2]()); sarSaid++; introCheer(sarSaid === 1 ? 1.2 : 0.6); }
+  if (k >= SAR_IN.end) endSarIntro();
+}
+function endSarIntro() {
+  introHold = 0; holdRel = -99; SARIN = false; if (SAR_OUT) { SAR_OUT = false; applyLight(); }
+  callout('Game on', 'c-gold', `First to ${MATCH[settings.match].points}`);
+  startServe();
+}
 function inParam(k) { // time → the curve's parameter, segment by segment, so each stretch takes the time it's given
   const n = IN_KEYS.length;
   for (let i = 0; i < n - 1; i++) if (k < IN_KEYS[i + 1][0]) return (i + clamp((k - IN_KEYS[i][0]) / (IN_KEYS[i + 1][0] - IN_KEYS[i][0]), 0, 1)) / (n - 1);
@@ -10992,7 +11043,7 @@ function actionDown() {
   if (state === 'over' && hlBusy() && !paused) { hlStop(true); return; } // skip the highlights
   if (demo || paused) return;
   if (state === 'break') { endBreak(true); return; } // skip the rest
-  if (state === 'intro') { if (BEACH) endIntro(); else endIndoorIntro(); return; }     // skip the introductions
+  if (state === 'intro') { if (BEACH) endIntro(); else if (SARIN) endSarIntro(); else endIndoorIntro(); return; }     // skip the introductions
   $('#actionBtn').classList.add('down');
   if (state === 'serve' && youServe() && !charging && !serveSeq && !(NET.role === 'guest' && now - (NET.served ?? -9) < 2)) { charging = true; chargeT0 = now; $('#power').hidden = false; return; }
   if (state !== 'rally') return;
@@ -11240,8 +11291,9 @@ function syncControls() {
   const wx = $('#weatherOpt'); if (wx) wx.style.display = settings.court === 'beach' ? '' : 'none'; // and so are passing showers
   const vo = $('#venueOpt'); if (vo) vo.style.display = settings.court === 'beach' ? 'none' : ''; // indoor venues
   const ro = $('#roofOpt'); if (ro) ro.style.display = settings.court !== 'beach' && settings.venue === 'sar' ? '' : 'none';
+  const st = $('#sarTodOpt'); if (st) st.style.display = settings.court !== 'beach' && settings.venue === 'sar' ? '' : 'none';
   const sum = $('#playSum'); // what Play match will start: court · opponent · length
-  if (sum) sum.textContent = [settings.court === 'beach' ? (({ sunset: 'Beach 2 v 2 at sunset', night: 'Beach 2 v 2 at night' }[settings.tod] || 'Beach 2 v 2') + (settings.weather === 'showers' ? ', showers' : '')) : settings.venue === 'sar' ? `Sar Centre 6 v 6, roof ${settings.roof === 'open' ? 'open' : 'closed'}` : 'Indoor 6 v 6', { easy: 'Easy', normal: 'Normal', hard: 'Hard' }[settings.diff] || '', { quick: 'Quick', standard: 'Standard', full: 'Full' }[settings.match] || ''].filter(Boolean).join(' · ');
+  if (sum) sum.textContent = [settings.court === 'beach' ? (({ sunset: 'Beach 2 v 2 at sunset', night: 'Beach 2 v 2 at night' }[settings.tod] || 'Beach 2 v 2') + (settings.weather === 'showers' ? ', showers' : '')) : settings.venue === 'sar' ? `Sar Centre 6 v 6, roof ${settings.roof === 'open' ? 'open' : 'closed'}${settings.sarTod === 'night' ? ', at night' : ''}` : 'Indoor 6 v 6', { easy: 'Easy', normal: 'Normal', hard: 'Hard' }[settings.diff] || '', { quick: 'Quick', standard: 'Standard', full: 'Full' }[settings.match] || ''].filter(Boolean).join(' · ');
 }
 document.querySelectorAll('.seg[data-key] button').forEach((b) => b.addEventListener('click', () => {
   const key = b.parentElement.dataset.key, changed = settings[key] !== b.dataset.val;
@@ -11249,7 +11301,7 @@ document.querySelectorAll('.seg[data-key] button').forEach((b) => b.addEventList
   if (key === 'squad' && changed) rebuildPlayers();
   if (key === 'court' && changed) { applyCourt(); if (demo && state !== 'replay') { placeTeams(true); startServe(); } }
   if (key === 'gfx' && changed) applyGfx(...gfxStart());
-  if (key === 'tod' && changed) applyLight();
+  if ((key === 'tod' || key === 'sarTod') && changed) applyLight();
   if ((key === 'venue' || key === 'roof') && changed) { applyVenue(); applyLight(); }
   if (key === 'pracLevel') renderLearn();
 }));
@@ -11799,6 +11851,7 @@ $('#clipsBack').addEventListener('click', () => { for (const u of REELS.urls) UR
 if (REELS.can) { $('#clipsBtn').hidden = false; }
 function showMenu() {
   dayPassReset();
+  if (SARIN || SAR_OUT) { SARIN = SAR_OUT = false; applyLight(); } // left mid-intro at the Sar Centre: under its roof again
   celebClear(); hideSetCard(); mvpShot = null; hlStop(); raiseFinish(); tourLeave(); $('#tourMenu').hidden = true; $('#seasonMenu').hidden = true; syncTourSum(); syncSeasonSum(); hangChampionBanners(bannerList());
   tutExit(); $('#tutOffer').hidden = true; $('#learnMenu').hidden = true; $('#drillHow').hidden = true;
   if (REELS.mv) mvStop(true);
@@ -11868,6 +11921,7 @@ function newMatch() {
   if (BEACH && !NET.on) store.set('rallypoint-beach-seen', true);
   if (TUT.on) tutDrill(); // Learn to play: the first lesson's drill
   else if (BEACH && !NET.on) startIntro(); // on the sand the players are introduced first (not online: straight to it)
+  else if (!NET.on && VENUE === 'sar') startSarIntro(); // the Sar Centre: the drone from the CN Tower (SAR_IN)
   else if (!NET.on && VENUE === 'arena') startIndoorIntro(); // indoors: the drone from the locker room (IN_INTRO; the arena's tunnel)
   else { callout('Game on', 'c-gold', `First to ${MATCH[settings.match].points}`); startServe(); }
   abtn.focus?.({ preventScroll: true });
@@ -14305,7 +14359,7 @@ function updateCamera(dt) {
     tl = m.clone().setY(0.05); fov = lerp(40, 30, k2); rate = 4;
   } else if (shot.startsWith('intro')) {
     if (!BEACH) { // indoors: locker room, tunnel, the bowl (while the voices load, a slow drift along the lockers and back)
-      const c = indoorDrone(now - introT0); tp = c.tp; tl = c.tl; fov = c.fov;
+      const c = SARIN ? sarDrone(now - introT0) : indoorDrone(now - introT0); tp = c.tp; tl = c.tl; fov = c.fov;
       const [h, w] = holdDrift(); if (w > 0 && h > 0) { const s = Math.sin(h * 0.42), q = 1 - Math.cos(h * 0.42);
         tp = tp.clone().add(new V3(-0.8 * s * w, 0.1 * Math.sin(h * 0.7) * w, -0.3 * q * w)); tl = tl.clone().add(new V3(-1.6 * Math.sin(h * 0.3) * w, 0, 0)); }
     }
@@ -14366,7 +14420,7 @@ function updateCamera(dt) {
       zoomFov = lerp(director.fov, Math.min(director.fov, 50), ww);
     }
   }
-  const farW = state === 'intro' && introPhase < 0 ? 460 : !BEACH && VENUE === 'sar' ? 1600 : 200; // the drone sees the far side of the sky and the sea
+  const farW = SARIN ? 2400 : state === 'intro' && introPhase < 0 ? 460 : !BEACH && VENUE === 'sar' ? 1600 : 200; // the drone sees the far side of the sky and the sea
   if (Math.abs(camera.fov - zoomFov) > 0.01 || camera.far !== farW) { camera.fov = zoomFov; camera.far = farW; camera.updateProjectionMatrix(); }
   if (shake > 0 && !reduceMotion) camera.position.add(new V3(gauss() * shake * 0.06, gauss() * shake * 0.06, 0));
   camera.lookAt(look);
@@ -15638,13 +15692,14 @@ function crewTick(dt) {
   }
 }
 function arenaLife(dt) {
+  if (SAR && VENUE === 'sar' && !BEACH) SAR.tick(now);
   try { crewTick(dt); } catch (e) { if (!crewTick.warned) { crewTick.warned = true; console.warn(e); } }
   if (BEACH) { if (TEE.on) TEE.on = false; if (CUBECAM.on) cubeCamStop(); if (PYRO.fire) pyroStep(dt); if (AL.mesh) arenaLights(dt, false, 0); return; }
   teeStep(dt); cubeCamStep(); pyroStep(dt); photogTick(dt);
   if (!VEND.built && benchPeople.length && !TUT.on) vendorsBuild();
   if (VEND.list.length && !TUT.on && (vendTick++ % 2 === 0 || HIGH)) for (const v of VEND.list) vendorStep(v, HIGH ? dt : dt * 2);
   // the house lights: down as the home team runs out of the tunnel, phone lights up all round, back up for the spiral's end
-  const intro = state === 'intro' && !TUT.on, k = now - introT0;
+  const intro = state === 'intro' && !TUT.on && !SARIN, k = now - introT0;
   if (intro && !inPyro && k > ARENA_DROP) { inPyro = true; pyroFire(0, 'co2'); }
   if (intro && !SHOW.upPyro && k > inUpAt()) { SHOW.upPyro = true; pyroFire(0, 'both'); crowdCheer(BPASS.raise ? 1.45 : 1.2); cheer = Math.max(cheer, 0.9); if (BPASS.raise) crowdChant('kaboom', 0.9, 0.8, true); }
   if (intro && !SHOW.waveCheer && k > 8.1) { SHOW.waveCheer = true; crowdCheer(0.8); cheer = Math.max(cheer, 0.5); } // the phones come on
@@ -15830,7 +15885,7 @@ function step(dt) {
       }
     }
   } else if (state === 'intro') {
-    if (BEACH) updateIntro(); else updateIndoorIntro();
+    if (BEACH) updateIntro(); else if (SARIN) updateSarIntro(); else updateIndoorIntro();
   } else if (state === 'break') {
     if (now >= breakEnd) endBreak(false);
   } else if (state === 'dead') {
@@ -17731,6 +17786,7 @@ function buildSar() {
   }
   // the CN Tower: a Y-shaped concrete shaft (three lobes round a hexagonal core) tapering to the main pod, a slimmer shaft
   // to the SkyPod, a red-and-white mast to 553 m; a red light on top
+  const outFrom = G.children.length; // (everything from here on is outside the stadium: dimmed at night, SAR.night)
   const TX = 190, TZ = 0, tower = new THREE.Group(); tower.position.set(TX, 0, TZ); add(tower);
   const conc = std({ color: 0xd9d1c2, roughness: 0.85 });
   { const core = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 8.5, 335, 6), conc); core.position.y = 167.5; tower.add(core); }
@@ -17808,7 +17864,33 @@ function buildSar() {
   const city = add(new THREE.Mesh(mergeGeos(bGeos), std({ map: wins, vertexColors: true, roughness: 0.35, metalness: 0.35 }))); city.frustumCulled = false;
   if (flatGeos.length) add(new THREE.Mesh(mergeGeos(flatGeos), std({ vertexColors: true, roughness: 0.9 })));
   for (const o of G.children) { o.castShadow = false; o.receiveShadow = o === turf; }
-  SAR = { G, dome, stack, tower, roofOpen(open) { dome.visible = !open; stack.visible = open; } };
+  // night: lit windows across the city (an emissive map of random lit panes, tiled like the window map), the tower washed
+  // in slowly changing colour with its pod's windows glowing and a ring of lights, stars over an open roof
+  // (256 px over four tiles of the day map, repeat 0.25: 16 × 16 panes lined up with its 4 × 4, varying from tile to tile)
+  const nightWins = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const r = Math.random(); if (r < 0.45) continue;
+      g.fillStyle = r < 0.8 ? '#ffd9a0' : r < 0.93 ? '#fff4dc' : '#a9c8ff'; g.globalAlpha = 0.5 + Math.random() * 0.5; g.fillRect(x * 16 + 2, y * 16 + 4, 12, 8); }
+    g.globalAlpha = 1; });
+  nightWins.wrapS = nightWins.wrapT = THREE.RepeatWrapping; nightWins.repeat.set(0.25, 0.25);
+  const cityMat = city.material; cityMat.emissive = new THREE.Color(0xffffff); cityMat.emissiveMap = nightWins; cityMat.emissiveIntensity = 0;
+  const ringMat = new THREE.SpriteMaterial({ map: flashTex, color: 0xffffff, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false });
+  const podRing = new THREE.Group(); podRing.visible = false; tower.add(podRing);
+  for (let k = 0; k < 36; k++) { const a = (k / 36) * Math.PI * 2, sp = new THREE.Sprite(ringMat); sp.scale.setScalar(5); sp.position.set(Math.sin(a) * 21.5, 330 + 25.5, Math.cos(a) * 21.5); podRing.add(sp); }
+  for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2, sp = new THREE.Sprite(ringMat); sp.scale.setScalar(3.4); sp.position.set(Math.sin(a) * 7, 443 + 9.5, Math.cos(a) * 7); podRing.add(sp); }
+  const stars = (() => { const n = 700, pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, e = 0.12 + Math.pow(Math.random(), 0.7) * 1.4, r = 1500; pos.set([Math.cos(e) * Math.sin(a) * r, Math.sin(e) * r, Math.cos(e) * Math.cos(a) * r], i * 3); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const m = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xdfe8ff, size: 2, sizeAttenuation: false, fog: false, depthWrite: false })); m.visible = false; m.frustumCulled = false; return m; })();
+  add(stars);
+  const _hue = new THREE.Color(), outMats = new Map(); // the outside's materials and their day colours
+  for (const o of G.children.slice(outFrom)) o.traverse((m) => { if (!m.isMesh) return; for (const mt of [].concat(m.material)) if (mt.color && !outMats.has(mt)) outMats.set(mt, mt.color.clone()); });
+  SAR = { G, dome, stack, tower, isNight: false,
+    roofOpen(open) { dome.visible = !open; stack.visible = open; },
+    night(on) { this.isNight = on; for (const [mt, c] of outMats) mt.color.copy(c).multiplyScalar(on ? 0.22 : 1); cityMat.emissiveIntensity = on ? 1.15 : 0; podRing.visible = stars.visible = on;
+      glass.emissive = new THREE.Color(on ? 0xffc98a : 0x000000); glass.emissiveIntensity = on ? 0.9 : 0;
+      if (!on) { conc.emissive.setHex(0x000000); podMat.emissive.setHex(0x000000); } },
+    tick(t) { if (!this.isNight) return; // the tower's colour wash drifts round the wheel (about a minute a turn)
+      _hue.setHSL((t / 60) % 1, 0.75, 0.5); conc.emissive.copy(_hue).multiplyScalar(0.55); podMat.emissive.copy(_hue).multiplyScalar(0.35); ringMat.color.copy(_hue).lerp(new THREE.Color(0xffffff), 0.5); } };
 }
 // what's showing indoors: the arena's building or the Sar Centre (settings.venue), and the Sar Centre's roof
 function applyVenue() {
@@ -19408,11 +19490,21 @@ function applyLight() {
   faceLight.intensity = pick(0.75, 0.95, 0.55, 0.55); faceLight.color.setHex(pick(0xe6eeff, 0xffd6c0, 0xfff1e6, 0xfff1e6)); // into the sun, players' fronts would be in shadow
   renderer.toneMappingExposure = expoBase = pick(1.0, 1.0, 0.95, 0.92);
   if (!BEACH && VENUE === 'sar') { // the Sar Centre: the stadium's far walls need a long fog; open, a day sky over the field
-    const op = settings.roof === 'open';
-    scene.background.setHex(op ? 0x9cc3e6 : 0x0b0d12); scene.fog.color.setHex(op ? 0xc3d8ea : 0x0b0d12); scene.fog.near = op ? 380 : 140; scene.fog.far = op ? 2600 : 700;
-    if (hemi) { hemi.color.setHex(op ? 0xcfe4ff : 0xdfe8ff); hemi.groundColor.setHex(op ? 0x5d7a45 : 0x3a2414); hemi.intensity = op ? 0.85 : 0.45; }
-    if (op) { sun.color.setHex(0xfff2dc); sun.intensity = 3.0; sun.position.set(-8, 28, 12); }
-    renderer.toneMappingExposure = expoBase = op ? 0.95 : 0.92;
+    // (SAR_OUT: the intro's drone outside a closed roof sees the city's sky too). At night the sky is dark, the city's
+    // windows and the tower are lit (SAR.night) and the "sun" is the stadium's floodlights, high and cool.
+    const op = settings.roof === 'open', sky = op || SAR_OUT, nt = settings.sarTod === 'night';
+    if (SAR) SAR.night(nt);
+    if (nt) {
+      scene.background.setHex(sky ? 0x060a16 : 0x0b0d12); scene.fog.color.setHex(sky ? 0x0a1020 : 0x0b0d12); scene.fog.near = sky ? 420 : 140; scene.fog.far = sky ? 2600 : 700;
+      if (hemi) { hemi.color.setHex(0x8fa4d8); hemi.groundColor.setHex(0x2a2a30); hemi.intensity = sky ? 0.5 : 0.45; }
+      sun.color.setHex(0xeef3ff); sun.intensity = 2.8; sun.position.set(3, 30, 9);
+      renderer.toneMappingExposure = expoBase = 0.95;
+    } else {
+      scene.background.setHex(sky ? 0x9cc3e6 : 0x0b0d12); scene.fog.color.setHex(sky ? 0xc3d8ea : 0x0b0d12); scene.fog.near = sky ? 380 : 140; scene.fog.far = sky ? 2600 : 700;
+      if (hemi) { hemi.color.setHex(sky ? 0xcfe4ff : 0xdfe8ff); hemi.groundColor.setHex(sky ? 0x5d7a45 : 0x3a2414); hemi.intensity = sky ? 0.85 : 0.45; }
+      if (sky) { sun.color.setHex(0xfff2dc); sun.intensity = 3.0; sun.position.set(-8, 28, 12); }
+      renderer.toneMappingExposure = expoBase = sky ? 0.95 : 0.92;
+    }
   }
   SKY_BASE.bg.copy(scene.background); SKY_BASE.fog.copy(scene.fog.color); SKY_BASE.near = scene.fog.near; SKY_BASE.far = scene.fog.far; SKY_BASE.sun = sun.intensity; SKY_BASE.hemi = hemi ? hemi.intensity : 1; // what a shower and cloud shadows (beachLife) start from
 }
@@ -19542,6 +19634,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [49, '2026-12-08', 'Matches at the Sar Centre now open with a drone shot from the CN Tower, across the city and down into the stadium as the teams are called. And you can play there at night: the city and the tower light up (Match → Time).'],
   [48, '2026-12-08', 'The Sar Centre gets a closer look: the roof now slides open in stacked panels over centre field, the CN Tower is its real shape with the pod and SkyPod, and the city round it has the rail lines, the expressway, the roundhouse and the lake. Open the roof under Match → Roof to see the tower from the court.'],
   [47, '2026-12-08', 'A new indoor venue: the Sar Centre, Toronto’s domed stadium, with the CN Tower outside and a roof you can open. Pick it under Match → Venue (first look: more detail is on the way).'],
   [46, '2026-12-08', 'The beach now runs on past the venue: palm groves, umbrellas by the water and more of the town along the shore, with a green headland and a lighthouse at the ends of the bay. And the rain now blows the same way as the flags and palms.'],
