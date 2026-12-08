@@ -6824,8 +6824,9 @@ const TWO = { share: 0.22, to: [2.5, 3.2], feed: 0.65 };
 // of its chances, times `watched` when the other side's middle is watching the setter, `unwatched` when not. The middle
 // watches (`setterWatch`: jumps with the setter, blocks a dump or a swing) by `watch` [base, + block skill] + `seen` for
 // each dump/swing that side's setter has already done this set — so dumping every time stops working.
-const SET2 = { z: 1.3, over: 0.25, aiDump: 0.1, aiSwing: 0.06, watched: 0.3, unwatched: 1.5, watch: [0.12, 0.22], seen: 0.08 };
+const SET2 = { z: 1.3, over: 0.25, fool: 0.32, arc: 0.22, aiDump: 0.1, aiSwing: 0.06, watched: 0.3, unwatched: 1.5, watch: [0.12, 0.22], seen: 0.08 };
 const set2Seen = [{ set: 0, n: 0 }, { set: 0, n: 0 }];
+let set2Last = null; // the last dump / swing on two: { team, kind, at } (crowdPoint)
 const set2Count = (t) => { const c = set2Seen[t.idx]; if (c.set !== setNo + matchNo * 100) { c.set = setNo + matchNo * 100; c.n = 0; } return c; };
 // may this set be dumped or hit instead?
 function twoOk(a) {
@@ -7548,7 +7549,7 @@ function buildPlan(sideIdx, deadline) {
     return { player: best, type, tc, P, h, n, outBy, chase, press: null, done: false, inSpeed: velAt(tc).length(), jumpSet: !!jumpSet, pancake: flag === 'pancake', freeBall: n === 1 && lastAction.type === 'free',
       jumpAt: jumpSet ? tc - JUMP_T * 0.9 : tc - JUMP_T + gauss() * 0.03, readErr: gauss() * 0.9,
       suggested: type === 'set' || type === 'bumpset' ? (drillOpt(team, hitterOptions(team, best)) || callPick(team, hitterOptions(team, best)) || aiPickHitter(hitterOptions(team, best), type === 'bumpset')) : null,
-      reactAt: now + (lastTeam === sideIdx ? 0.05 : (team.idx === 1 && !demo ? lerp(0.3, 0.08, diff().skill) : 0.22) + Math.random() * 0.08) };
+      reactAt: now + (lastTeam !== sideIdx && set2Last?.kind === 'dump' && now - set2Last.at < 0.1 ? SET2.fool : 0) + (lastTeam === sideIdx ? 0.05 : (team.idx === 1 && !demo ? lerp(0.3, 0.08, diff().skill) : 0.22) + Math.random() * 0.08) };
   }
   return null;
 }
@@ -7799,6 +7800,7 @@ function resolveContact(team, a, q) {
     return;
   }
   ball.floatKicks = null;
+  if (set2Last && set2Last.team === team.idx) set2Last = null; // (SET2: the dumping side played on; the dump didn't win it)
   lastActor = a.player;
   const pl = a.player, s = team.side, human = isHuman(pl);
   const from = ball.pos.clone();
@@ -7845,10 +7847,11 @@ function resolveContact(team, a, q) {
     if (a.freeBall) pl.anim.free = 1; // a free ball: pushed up with a long follow-through (the 'pass' anim)
   } else if (a.type === 'set' && (a.twoDone = setTwoPick(team, a, q, human))) {
     // the setter on two (SET2): a dump tipped over with one hand into the open short court, or a swing at it
-    set2Count(team).n++;
+    set2Count(team).n++; set2Last = { team: team.idx, kind: a.twoDone, at: now };
     if (a.twoDone === 'dump') {
+      crowdReact('ooh', 0.7); // the building sees it a moment before the defence does
       const to = emptySpot(team, 1.0, 3.0); to.x += gauss() * err * 0.5;
-      v = launchApex(from, to, from.y + 0.45);
+      v = launchApex(from, to, from.y + SET2.arc); if (!clearsNet(from, v)) v = launchApex(from, to, from.y + 0.45);
       setAnim(pl, 'set'); strength = 0.3; team.lastSet = 'Dump'; pl.dumpT = now; // (setReach: one hand pushes it over)
     } else {
       const to = emptySpot(team, 4.2, 7.6); to.x += gauss() * err * 0.5; to.z -= s * gauss() * err * 0.4;
@@ -8737,7 +8740,7 @@ function endRally(winner, reason) {
     if (lastAction?.shot === 'bounce' && reason === 'kill') { // the bounce, as in match footage: almost straight up to the
       // rafters (9–11.5 m, about three seconds in the air), drifting on a little the way it was hit, and back down near the net
       const dz = Math.sign(v.z || -teams[lastAction.team].side);
-      ball.dv.set(v.x * 0.08 + gauss() * 0.25, rand(BOUNCE_UP[0], BOUNCE_UP[1]), dz * rand(0.5, 1.1)); shake = Math.max(shake, 0.5);
+      ball.dv.set(v.x * 0.08 + gauss() * 0.25, rand(BOUNCE_UP[0], BOUNCE_UP[1]), dz * rand(1.2, 2.0)); shake = Math.max(shake, 0.5); // (forward on the way it was hit: ~4–6 m by the time it's down)
       cheer = 1.4; crowdReact('oohaah', 1); bounceUp = now;
       if (lastAction.team === 0 && !demo && !TUT.on) PROG.bounce = (PROG.bounce | 0) + 1;
       if (NET.role === 'host' && NET.lastPoint) NET.lastPoint.bu = 1; // friends' cameras ride it up too
@@ -13206,7 +13209,9 @@ function sfxCheer(level) { crowdCheer(level); }
 // after a point: the home crowd's reaction (most of the building is for the home side)
 function crowdPoint(winner, reason) {
   try { alPoint(winner, reason); } catch {}
-  const big = ['ace', 'stuff', 'kill'].includes(reason) || highlight.crossings >= 5;
+  const dump = set2Last && set2Last.kind === 'dump' && set2Last.team === winner && now - set2Last.at < 8; // SET2: the dump won it (clean, or the other side's scramble after it); cleared when the dumping side touches the ball again
+  const big = ['ace', 'stuff', 'kill'].includes(reason) || highlight.crossings >= 5 || dump;
+  if (dump && audible()) { if (!(BEACH && fanSay('ooh', 1))) crowdVoice('oohaah', 1, 0.05); if (BEACH) fanSay(winner === 0 ? 'nice' : 'ball', 0.9, null, 0.9); }
   if (!BEACH && !TUT.on) crowdFlashes(big ? 9 : winner === 0 ? 3 : 1); // the cameras go off
   if (!audible()) return;
   const epic = clamp((highlight.crossings - 5) * 0.07, 0, 0.3); // a long rally: the whole building, both ends, louder the longer it went
@@ -17906,6 +17911,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [26, '2026-12-07', 'Setter dumps catch defences out more often, the crowd gasps when one goes over and roars when it wins the point, and a bounced spike now carries further forward after it hits the floor.'],
   [25, '2026-12-07', 'Women players now have five different recorded grunts, so each sounds like herself.'],
   [24, '2026-12-07', 'Your libero now sets overhand from in front of the 3 m line too. As in the rules, that ball can\'t be attacked above the net, so it goes over as a free ball.'],
   [23, '2026-12-07', 'Players now grunt with real recorded voices on big spikes and jump serves, each with their own voice.'],
