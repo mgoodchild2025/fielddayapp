@@ -18087,7 +18087,7 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
     for (let i = -8; i <= 8; i++) { g.beginPath(); g.moveTo((i * w) / 8, 0); g.lineTo(((i + 8) * w) / 8, h); g.stroke(); g.beginPath(); g.moveTo(((i + 8) * w) / 8, 0); g.lineTo((i * w) / 8, h); g.stroke(); }
     g.strokeStyle = '#7a818c'; g.lineWidth = 5; g.beginPath(); g.moveTo(0, 2); g.lineTo(w, 2); g.stroke(); g.beginPath(); g.moveTo(2, 0); g.lineTo(2, h); g.stroke();
   }, [40, 8]);
-  const shellOut = std({ color: 0xf3f4f2, roughness: 0.55 }), shellIn = std({ map: latTex, side: THREE.BackSide, roughness: 0.9, emissive: 0xffffff, emissiveMap: latTex, emissiveIntensity: 0.22 });
+  const shellOut = std({ color: 0xf3f4f2, roughness: 0.55, emissive: 0x4a5cff, emissiveIntensity: 0 }), shellIn = std({ map: latTex, side: THREE.BackSide, roughness: 0.9, emissive: 0xffffff, emissiveMap: latTex, emissiveIntensity: 0.22 });
   const edgeMat = std({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.18 });
   const SPAN = 100, BH = 34; // the arches span the bowl east–west, rising from the rim to the crown
   const arcR = (top) => (SPAN * SPAN + (top - RIM_Y) ** 2) / (2 * (top - RIM_Y)); // an arch's radius for its crown height
@@ -18117,14 +18117,27 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
   // ---- outside: the drum (ribbed concrete, a tall dark glazing band at the concourse, small windows higher up, the name
   // in red letters at the top), the CN Tower to the east, the rail corridor north, the elevated expressway, the roundhouse
   // and condos south, the lake and the islands
-  const extTex = canvasTex(512, 256, (g, w, h) => {
-    g.fillStyle = '#d3cdc1'; g.fillRect(0, 0, w, h);
-    for (let x = 0; x < w; x += 32) { g.fillStyle = '#c1baac'; g.fillRect(x, 0, 7, h); g.fillStyle = '#e2ddd3'; g.fillRect(x + 7, 0, 2, h); }
-    g.fillStyle = '#2f3742'; g.fillRect(0, h * 0.82, w, h * 0.13); // the concourse glazing
-    for (let x = 4; x < w; x += 16) { g.fillStyle = '#3b4350'; g.fillRect(x, h * 0.45, 9, h * 0.05); g.fillRect(x, h * 0.3, 9, h * 0.04); }
-  }, [26, 1]);
+  // pass 17, from photos: cream concrete piers, belt courses, slit windows high up, and round the bottom a tall band of
+  // blue glass in big panes (2.6–13.5 m) between the piers; a night map lights the glass and the slits (extGlow)
+  const GL0 = 0.74, GL1 = 0.95; // the glazing band, as fractions of the canvas from the top (the wall is 52 m)
+  const extDraw = (night) => (g, w, h) => {
+    g.fillStyle = night ? '#000' : '#d6d0c4'; g.fillRect(0, 0, w, h);
+    if (!night) { for (let x = 0; x < w; x += 32) { g.fillStyle = '#c4bdaf'; g.fillRect(x, 0, 5, h); g.fillStyle = '#e4dfd5'; g.fillRect(x + 5, 0, 2, h); }
+      g.fillStyle = '#bdb6a8'; for (const y of [0.15, 0.57, 0.72]) g.fillRect(0, h * y, w, 4); g.fillStyle = '#ebe6dc'; for (const y of [0.15, 0.57, 0.72]) g.fillRect(0, h * y + 4, w, 1); }
+    for (let x = 4; x < w; x += 16) { g.fillStyle = night ? 'rgba(255,214,150,.55)' : '#3b4350'; g.fillRect(x, h * 0.45, 9, h * 0.05); g.fillRect(x, h * 0.3, 9, h * 0.04); }
+    const y0 = h * GL0, y1 = h * GL1, gr = g.createLinearGradient(0, y0, 0, y1);
+    if (night) { gr.addColorStop(0, '#8fb6ff'); gr.addColorStop(1, '#ffe2b0'); } else { gr.addColorStop(0, '#5f86b8'); gr.addColorStop(0.45, '#2f5a94'); gr.addColorStop(1, '#22406c'); }
+    g.fillStyle = gr; g.fillRect(0, y0, w, y1 - y0);
+    if (!night) { g.fillStyle = 'rgba(255,255,255,.18)'; for (let x = 0; x < w; x += 64) { g.beginPath(); g.moveTo(x + 6, y0); g.lineTo(x + 26, y0); g.lineTo(x + 10, y1); g.lineTo(x - 10, y1); g.fill(); } }
+    g.fillStyle = night ? '#000' : '#26303a'; for (let x = 0; x < w; x += 32) g.fillRect(x, y0, 3, y1 - y0); g.fillRect(0, (y0 + y1) / 2, w, 3); g.fillRect(0, y0, w, 4);
+    g.fillStyle = night ? '#000' : '#d6d0c4'; for (let x = 0; x < w; x += 128) g.fillRect(x, y0, 12, y1 - y0); // the piers carry on down through the glass
+  };
+  const extTex = canvasTex(512, 256, extDraw(false), [26, 1]), extNightTex = canvasTex(512, 256, extDraw(true), [26, 1]);
+  const extGlow = []; // [material, night, sunset] emissive intensities, set by SAR.time
+  const extNightG = new THREE.Group(); extNightG.visible = false; add(extNightG); // lamp glows round the plaza (sunset and night)
   { // the outer wall, with the open gate the closed-roof intro flies in by (SAR_DOOR): the wall round it, then over it
-    const GD = 6.2 / R_OUT, DH = 8, wallM = (rx, oy, ry) => { const t = extTex.clone(); t.needsUpdate = true; t.wrapS = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.offset.y = oy; return std({ map: t, roughness: 0.9 }); };
+    const GD = 6.2 / R_OUT, DH = 8, wallM = (rx, oy, ry) => { const [t, e] = [extTex, extNightTex].map((x) => { const c = x.clone(); c.needsUpdate = true; c.wrapS = THREE.RepeatWrapping; c.repeat.set(rx, ry); c.offset.y = oy; return c; });
+      const m = std({ map: t, roughness: 0.9, emissive: 0xffffff, emissiveMap: e, emissiveIntensity: 0 }); extGlow.push([m, 0.85, 0.3]); return m; };
     ring(R_OUT, 0, RIM_Y, wallM(26 * (1 - GD / Math.PI), 0, 1), 120, SAR_DOOR + GD, Math.PI * 2 - GD * 2);
     ring(R_OUT, DH, RIM_Y, wallM(26 * GD / Math.PI, DH / RIM_Y, 1 - DH / RIM_Y), 6, SAR_DOOR - GD, GD * 2);
     const out = (r, y = 0) => new V3(C.x + Math.sin(SAR_DOOR) * r, y, C.z + Math.cos(SAR_DOOR) * r);
@@ -18139,6 +18152,53 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
       const fr = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.25, 0.2), std({ color: 0x2c3138 })); fr.position.set(-sx * 2.8, 0.15, 0); leaf.add(fr);
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.5, DH, 0.6), std({ color: 0x2c3138 })); post.position.set(sx * 6.2, DH / 2, 0); gate.add(post); }
     const mat = new THREE.Mesh(new THREE.PlaneGeometry(12, 10), std({ color: 0x3a3e45, roughness: 1 })); mat.rotation.x = -Math.PI / 2; mat.position.set(0, 0.03, 4); gate.add(mat);
+  }
+  { // pass 17: twelve more gates round the bottom (Gate 5 is the intro's, above), tall pylons between them, two cornices,
+    // banners, the plaza with its lamps. Gate k sits at SAR_DOOR + (k − 5)·2π/14; pylons halfway between every other pair
+    const NG = 14, gA = (k) => SAR_DOOR + ((k - 5) * Math.PI * 2) / NG, at = (a, r) => new V3(C.x + Math.sin(a) * r, 0, C.z + Math.cos(a) * r);
+    const cream = std({ color: 0xd8d2c6, roughness: 0.9 }), steel = std({ color: 0x2c3138, metalness: 0.5, roughness: 0.45 });
+    const box = (list, w, hgt, d, x, y, z, a, r) => { const gm = new THREE.BoxGeometry(w, hgt, d); const o = new THREE.Object3D(); o.position.copy(at(a, r)); o.rotation.y = a; o.updateMatrix();
+      gm.translate(x, y + hgt / 2, z); gm.applyMatrix4(o.matrix); list.push(gm); };
+    const doorDraw = (night) => (g, w, h) => {
+      g.fillStyle = night ? '#000' : '#2c3138'; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 6; i++) { const x = 10 + i * 82, gr = g.createLinearGradient(0, 70, 0, h);
+        if (night) { gr.addColorStop(0, '#ffe0a8'); gr.addColorStop(1, '#ffc472'); } else { gr.addColorStop(0, '#6d7d8c'); gr.addColorStop(0.5, '#4a5763'); gr.addColorStop(1, '#3a434c'); }
+        g.fillStyle = gr; g.fillRect(x, 70, 74, h - 78); if (!night) { g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(x + 8, 74, 14, h - 86); }
+        g.fillStyle = night ? 'rgba(0,0,0,.6)' : '#9aa3ab'; g.fillRect(x + 6, 150, 62, 5); }
+      const gr = g.createLinearGradient(0, 8, 0, 62); if (night) { gr.addColorStop(0, '#b9d0ff'); gr.addColorStop(1, '#ffe7bd'); } else { gr.addColorStop(0, '#7fa1c6'); gr.addColorStop(1, '#3d5f88'); }
+      g.fillStyle = gr; g.fillRect(10, 8, w - 20, 54); g.fillStyle = night ? '#000' : '#2c3138'; for (let x = 10; x < w; x += 41) g.fillRect(x, 8, 3, 54); };
+    const doorT = canvasTex(512, 256, doorDraw(false), [1, 1]), doorN = canvasTex(512, 256, doorDraw(true), [1, 1]);
+    const doorM = std({ map: doorT, emissive: 0xffffff, emissiveMap: doorN, emissiveIntensity: 0, roughness: 0.3, metalness: 0.2 }); extGlow.push([doorM, 1.1, 0.5]);
+    const signM = (n) => new THREE.MeshBasicMaterial({ map: canvasTex(256, 64, (g, w, h) => { g.fillStyle = '#1d3f8f'; g.fillRect(0, 0, w, h); g.fillStyle = '#c8202e'; g.fillRect(0, h - 6, w, 6);
+      g.fillStyle = '#fff'; g.font = 'bold 38px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(`GATE ${n}`, w / 2, h / 2 - 2); }), toneMapped: false });
+    const underM = new THREE.MeshBasicMaterial({ color: 0xfff1d6 }); // the canopy's lit underside
+    const creamG = [], steelG = [], doorG = [], underG = [];
+    for (let k = 1; k <= NG; k++) { if (k === 5) continue; const a = gA(k), R = R_OUT;
+      const dg = new THREE.PlaneGeometry(11, 5.6), o = new THREE.Object3D(); o.position.copy(at(a, R + 0.14)); o.rotation.y = a; o.updateMatrix(); dg.translate(0, 2.8, 0); dg.applyMatrix4(o.matrix); doorG.push(dg);
+      box(creamG, 1.1, 7.2, 1.6, -6.1, 0, 0.6, a, R); box(creamG, 1.1, 7.2, 1.6, 6.1, 0, 0.6, a, R); box(creamG, 13.3, 1.2, 1.6, 0, 6.0, 0.6, a, R); // the frame
+      box(steelG, 14, 0.45, 4.2, 0, 7.2, 2.4, a, R); box(steelG, 0.22, 7.2, 0.22, -6.6, 0, 4.3, a, R); box(steelG, 0.22, 7.2, 0.22, 6.6, 0, 4.3, a, R); // the canopy on two posts
+      const ug = new THREE.PlaneGeometry(13.6, 3.8); ug.rotateX(Math.PI / 2); ug.translate(0, 7.17, 2.4); ug.applyMatrix4(o.matrix); underG.push(ug);
+      const mat = new THREE.Mesh(new THREE.PlaneGeometry(12, 6), std({ color: 0x3a3e45, roughness: 1 })); mat.rotation.x = -Math.PI / 2; mat.position.copy(at(a, R + 3)); mat.position.y = 0.035; mat.rotation.z = a; add(mat);
+      const sg = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.5), signM(k)); sg.position.copy(at(a, R + 4.53)); sg.position.y = 7.42; sg.rotation.y = a; add(sg); }
+    const BAN = [['SAR CENTRE', 'TORONTO', '#0a2a6e', '#c8202e'], ['KABOOM', 'VOLLEYBALL', '#141518', '#ffa800'], ['SAR CENTRE', 'LIVE', '#c8202e', '#ffffff']].map(([t1, t2, bg, fg]) =>
+      new THREE.MeshStandardMaterial({ roughness: 0.8, side: THREE.DoubleSide, map: canvasTex(128, 512, (g, w, h) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.fillStyle = fg; g.fillRect(0, 0, w, 10); g.fillRect(0, h - 10, w, 10);
+        g.save(); g.translate(w / 2, h / 2); g.rotate(-Math.PI / 2); g.font = 'bold 58px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText(t1, 0, -20, h * 0.86); g.font = '30px sans-serif'; g.fillStyle = fg; g.fillText(t2, 0, 30, h * 0.86); g.restore(); }) }));
+    for (let k = 1; k <= NG; k += 2) { const a = gA(k + 0.5), R = R_OUT; // a pylon: wide at the bottom, slimmer up to the cornice, a banner on its face
+      box(creamG, 8, 15, 4.6, 0, 0, 1.1, a, R); box(creamG, 6, 35.5, 3.4, 0, 15, 0.6, a, R); box(creamG, 7, 1, 4, 0, 50.5, 0.8, a, R);
+      box(steelG, 0.25, 15, 0.25, -1.1, 0, 4.0, a, R); box(steelG, 0.25, 15, 0.25, 1.1, 0, 4.0, a, R);
+      const bn = new THREE.Mesh(new THREE.PlaneGeometry(4, 14), BAN[((k - 1) / 2) % 3]); bn.position.copy(at(a, R + 2.45)); bn.position.y = 31; bn.rotation.y = a; add(bn); }
+    const plazaA = (a) => { const d = Math.abs((((a - SAR_DOOR) % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2) - Math.PI); return d; };
+    const lampGlow = new THREE.SpriteMaterial({ map: flashTex, color: 0xffe2b0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false });
+    for (let k = 0; k < 28; k++) { const a = SAR_DOOR + Math.PI / NG + (k * Math.PI * 2) / 28, R = R_OUT + 15; if (plazaA(a) < 0.12) continue; // lamps round the plaza, clear of the intro's way in
+      box(steelG, 0.25, 7, 0.25, 0, 0, 0, a, R); box(steelG, 1.6, 0.2, 0.35, 0, 7, 0, a, R);
+      const sp = new THREE.Sprite(lampGlow); sp.scale.setScalar(3.2); sp.position.copy(at(a, R)); sp.position.y = 6.9; extNightG.add(sp); }
+    const cornice = (y, d) => { const gm = new THREE.LatheGeometry([[R_OUT - 0.1, y], [R_OUT + d, y], [R_OUT + d, y + 0.7], [R_OUT - 0.1, y + 0.7]].map(([r, yy]) => new THREE.Vector2(r, yy)), 160); gm.translate(C.x, 0, C.z); creamG.push(gm); };
+    cornice(13.7, 1.0); cornice(29.4, 0.7);
+    add(new THREE.Mesh(mergeGeos(creamG), cream)); add(new THREE.Mesh(mergeGeos(steelG), steel)); add(new THREE.Mesh(mergeGeos(doorG), doorM)); add(new THREE.Mesh(mergeGeos(underG), underM));
+    const paveT = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#a9a59d'; g.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 32) for (let x = 0; x < w; x += 64) { g.fillStyle = `rgb(${160 + Math.random() * 18 | 0},${156 + Math.random() * 16 | 0},${148 + Math.random() * 14 | 0})`; g.fillRect(x + ((y / 32) % 2) * 32 + 1, y + 1, 62, 30); } }, [1, 1]);
+    paveT.wrapS = paveT.wrapT = THREE.RepeatWrapping; paveT.repeat.set(180, 6);
+    const plaza = new THREE.Mesh(new THREE.RingGeometry(R_OUT, R_OUT + 22, 160, 1), std({ map: paveT, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+    plaza.rotation.x = -Math.PI / 2; plaza.position.set(C.x, 0.02, C.z); add(plaza);
   }
   let concTick = null; const concTVs = []; // (pass 12: the walkers; the hanging TVs, re-pointed at the board's picture like SAR_SCR)
   // the concourse behind the 100 level (r 86–101.6, 8 m high) and the tunnel up into the seats at SAR_VOM: unlit
@@ -18654,6 +18714,8 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
     clearY(x, z) { let y = -1e9; for (const [bx, bz, r, t] of tops) { const v = t + 28 - Math.max(0, Math.hypot(x - bx, z - bz) - r) * 0.55; if (v > y) y = v; } return y; },
     roofOpen(open) { dome.visible = !open; stack.visible = open; },
     time(mode) { if (mode === this.mode) return; this.mode = mode; paintSky(mode); const on = mode === 'night', dusk = mode === 'sunset'; this.isNight = on;
+      for (const [m, n, d] of extGlow) { m.emissiveIntensity = on ? n : dusk ? d : 0; m.color.setScalar(on ? 0.6 : 1); } extNightG.visible = on || dusk; // the outside lit up
+      shellOut.color.setHex(on ? 0x6f76a8 : dusk ? 0xe4e2ea : 0xf3f4f2); shellOut.emissiveIntensity = on ? 0.95 : dusk ? 0.15 : 0; // the roof washed blue after dark
       for (const [mt, c] of outMats) mt.color.copy(c).multiplyScalar(on ? 0.22 : dusk ? 0.8 : 1); for (const m of cityMats) m.emissiveIntensity = on ? 1.15 : dusk ? 0.3 : 0; ground.material.emissiveIntensity = on ? 0.9 : dusk ? 0.25 : 0; if (trainMat) trainMat.emissiveIntensity = on ? 1 : dusk ? 0.3 : 0;
       nightOnly.visible = on || dusk; for (const l of boatLights) l.visible = on || dusk; podRing.visible = stars.visible = avLights.visible = on || dusk;
       glass.emissive = new THREE.Color(on ? 0xffc98a : 0x000000); glass.emissiveIntensity = on ? 0.9 : 0;
@@ -20426,6 +20488,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [65, '2026-12-08', "The outside of the Sar Centre has more detail: a band of blue glass round the bottom, twelve more gates with canopies and signs, tall pylons with banners, a paved plaza with lamps, and after dark the doors glow and the roof is lit blue."],
   [64, '2026-12-08', "At the Sar Centre the announcer now calls your starting six, and the drone flies in for a close-up of each player before settling behind the server."],
   [63, '2026-12-08', "At the Sar Centre the announcer now speaks in one smooth run, finishing just as the camera settles behind the server (with the roof closed he starts once you're inside)."],
   [62, '2026-12-08', "Picking a venue answers straight away on phones (the Sar Centre shows Loading… while it's built), the announcers load before you press Play, and if an intro still has to wait for them the drone keeps flying and says so."],
