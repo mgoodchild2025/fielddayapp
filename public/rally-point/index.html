@@ -772,7 +772,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
     </div>
     <div class="opt" id="sarTodOpt"><span class="lbl" id="sarTodLbl">Time</span>
       <div class="seg" role="group" aria-labelledby="sarTodLbl" data-key="sarTod">
-        <button id="sarTod-day" data-val="day">Day<small>An afternoon game</small></button><button id="sarTod-night" data-val="night">Night<small>The city and the tower lit up</small></button>
+        <button id="sarTod-day" data-val="day">Day<small>An afternoon game</small></button><button id="sarTod-sunset" data-val="sunset">Sunset<small>The sun going down over the city</small></button><button id="sarTod-night" data-val="night">Night<small>The city and the tower lit up</small></button>
       </div>
     </div>
     <div class="opt" id="todOpt"><span class="lbl" id="todLbl">Time</span>
@@ -11295,7 +11295,7 @@ function syncControls() {
   const ro = $('#roofOpt'); if (ro) ro.style.display = settings.court !== 'beach' && settings.venue === 'sar' ? '' : 'none';
   const st = $('#sarTodOpt'); if (st) st.style.display = settings.court !== 'beach' && settings.venue === 'sar' ? '' : 'none';
   const sum = $('#playSum'); // what Play match will start: court · opponent · length
-  if (sum) sum.textContent = [settings.court === 'beach' ? (({ sunset: 'Beach 2 v 2 at sunset', night: 'Beach 2 v 2 at night' }[settings.tod] || 'Beach 2 v 2') + (settings.weather === 'showers' ? ', showers' : '')) : settings.venue === 'sar' ? `Sar Centre 6 v 6, roof ${settings.roof === 'open' ? 'open' : 'closed'}${settings.sarTod === 'night' ? ', at night' : ''}` : 'Indoor 6 v 6', { easy: 'Easy', normal: 'Normal', hard: 'Hard' }[settings.diff] || '', { quick: 'Quick', standard: 'Standard', full: 'Full' }[settings.match] || ''].filter(Boolean).join(' · ');
+  if (sum) sum.textContent = [settings.court === 'beach' ? (({ sunset: 'Beach 2 v 2 at sunset', night: 'Beach 2 v 2 at night' }[settings.tod] || 'Beach 2 v 2') + (settings.weather === 'showers' ? ', showers' : '')) : settings.venue === 'sar' ? `Sar Centre 6 v 6, roof ${settings.roof === 'open' ? 'open' : 'closed'}${settings.sarTod === 'night' ? ', at night' : settings.sarTod === 'sunset' ? ', at sunset' : ''}` : 'Indoor 6 v 6', { easy: 'Easy', normal: 'Normal', hard: 'Hard' }[settings.diff] || '', { quick: 'Quick', standard: 'Standard', full: 'Full' }[settings.match] || ''].filter(Boolean).join(' · ');
 }
 document.querySelectorAll('.seg[data-key] button').forEach((b) => b.addEventListener('click', () => {
   const key = b.parentElement.dataset.key, changed = settings[key] !== b.dataset.val;
@@ -17833,7 +17833,7 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
   }
   // the CN Tower: a Y-shaped concrete shaft (three lobes round a hexagonal core) tapering to the main pod, a slimmer shaft
   // to the SkyPod, a red-and-white mast to 553 m; a red light on top
-  const outFrom = G.children.length; // (everything from here on is outside the stadium: dimmed at night, SAR.night)
+  const outFrom = G.children.length; // (everything from here on is outside the stadium: dimmed at night, SAR.time)
   const TX = 190, TZ = 0, tower = new THREE.Group(); tower.position.set(TX, 0, TZ); add(tower);
   const conc = std({ color: 0xd9d1c2, roughness: 0.85 });
   { const core = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 8.5, 335, 6), conc); core.position.y = 167.5; tower.add(core); }
@@ -17938,9 +17938,32 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
   let lastT = 0, nextFlash = 0;
   const _hue = new THREE.Color(), outMats = new Map(); // the outside's materials and their day colours
   for (const o of G.children.slice(outFrom)) o.traverse((m) => { if (!m.isMesh) return; for (const mt of [].concat(m.material)) if (mt.color && !outMats.has(mt)) outMats.set(mt, mt.color.clone()); });
-  SAR = { G, dome, stack, tower, isNight: false,
+  // the sky: a dome of vertex colours drawn first, like a background (depthTest off, renderOrder −10), recoloured by
+  // SAR.time — day blue, a sunset burning low in the west (−x) over the city, night with a faint glow over the city — and
+  // the sun itself at sunset, a sprite low in the west
+  const skyGeo = new THREE.SphereGeometry(1500, 48, 24), skyCol = new Float32Array(skyGeo.attributes.position.count * 3);
+  skyGeo.setAttribute('color', new THREE.BufferAttribute(skyCol, 3));
+  const sky = new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, depthTest: false, depthWrite: false, fog: false, toneMapped: false }));
+  sky.renderOrder = -10; sky.frustumCulled = false; add(sky);
+  const SKY_COLS = { // [zenith, horizon away from the sun, horizon under the sun]
+    day: [0x4f86c6, 0xcfe0ee, 0xe4eef5], sunset: [0x26345f, 0xc98f9a, 0xffa25a], night: [0x02040b, 0x141c30, 0x1c2238] };
+  const SUN_DIR = new V3(-1, 0.045, 0.3).normalize();
+  const sunSp = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: 0xffc27a, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false }));
+  sunSp.position.copy(SUN_DIR).multiplyScalar(1380); sunSp.scale.setScalar(240); sunSp.renderOrder = -9; sunSp.visible = false; add(sunSp);
+  const paintSky = (mode) => {
+    const [z, h, hs] = SKY_COLS[mode].map((x) => new THREE.Color(x)), P = skyGeo.attributes.position, c = new THREE.Color(), v = new V3();
+    for (let i = 0; i < P.count; i++) {
+      v.fromBufferAttribute(P, i).normalize(); const e = Math.max(0, v.y), toward = Math.max(0, v.dot(SUN_DIR));
+      const hz = h.clone().lerp(hs, Math.pow(toward, mode === 'sunset' ? 2.2 : 4));
+      c.copy(hz).lerp(z, Math.pow(Math.min(1, e / 0.55), 0.7)); if (v.y < 0) c.copy(hz).multiplyScalar(0.85);
+      skyCol.set([c.r, c.g, c.b], i * 3);
+    }
+    skyGeo.attributes.color.needsUpdate = true; sunSp.visible = mode === 'sunset';
+  };
+  SAR = { G, dome, stack, tower, isNight: false, mode: '',
     roofOpen(open) { dome.visible = !open; stack.visible = open; },
-    night(on) { this.isNight = on; for (const [mt, c] of outMats) mt.color.copy(c).multiplyScalar(on ? 0.22 : 1); cityMat.emissiveIntensity = on ? 1.15 : 0; podRing.visible = stars.visible = on;
+    time(mode) { if (mode === this.mode) return; this.mode = mode; paintSky(mode); const on = mode === 'night', dusk = mode === 'sunset'; this.isNight = on;
+      for (const [mt, c] of outMats) mt.color.copy(c).multiplyScalar(on ? 0.22 : dusk ? 0.8 : 1); cityMat.emissiveIntensity = on ? 1.15 : dusk ? 0.3 : 0; podRing.visible = stars.visible = on;
       glass.emissive = new THREE.Color(on ? 0xffc98a : 0x000000); glass.emissiveIntensity = on ? 0.9 : 0;
       if (!on) { conc.emissive.setHex(0x000000); podMat.emissive.setHex(0x000000); } },
     tick(t) {
@@ -19560,10 +19583,16 @@ function applyLight() {
   renderer.toneMappingExposure = expoBase = pick(1.0, 1.0, 0.95, 0.92);
   if (!BEACH && VENUE === 'sar') { // the Sar Centre: the stadium's far walls need a long fog; open, a day sky over the field
     // (SAR_OUT: the intro's drone outside a closed roof sees the city's sky too). At night the sky is dark, the city's
-    // windows and the tower are lit (SAR.night) and the "sun" is the stadium's floodlights, high and cool.
+    // windows and the tower are lit (SAR.time) and the "sun" is the stadium's floodlights, high and cool.
     const op = settings.roof === 'open', sky = op || SAR_OUT, nt = settings.sarTod === 'night';
-    if (SAR) SAR.night(nt);
-    if (nt) {
+    const ss = settings.sarTod === 'sunset';
+    if (SAR) SAR.time(nt ? 'night' : ss ? 'sunset' : 'day');
+    if (ss) { // sunset: the sun low in the west over the city, warm light, the city's first windows on
+      scene.background.setHex(sky ? 0x8a6a7a : 0x0b0d12); scene.fog.color.setHex(sky ? 0xc89a8c : 0x0b0d12); scene.fog.near = sky ? 400 : 140; scene.fog.far = sky ? 2600 : 700;
+      if (hemi) { hemi.color.setHex(sky ? 0xe0b4a0 : 0xdfe8ff); hemi.groundColor.setHex(sky ? 0x4a3a30 : 0x3a2414); hemi.intensity = sky ? 0.65 : 0.45; }
+      if (sky) { sun.color.setHex(0xffb072); sun.intensity = 2.6; sun.position.set(-26, 10, 7); }
+      renderer.toneMappingExposure = expoBase = sky ? 1.0 : 0.92;
+    } else if (nt) {
       scene.background.setHex(sky ? 0x060a16 : 0x0b0d12); scene.fog.color.setHex(sky ? 0x0a1020 : 0x0b0d12); scene.fog.near = sky ? 420 : 140; scene.fog.far = sky ? 2600 : 700;
       if (hemi) { hemi.color.setHex(0x8fa4d8); hemi.groundColor.setHex(0x2a2a30); hemi.intensity = sky ? 0.5 : 0.45; }
       sun.color.setHex(0xeef3ff); sun.intensity = 2.8; sun.position.set(3, 30, 9);
@@ -19703,6 +19732,7 @@ setTimeout(voxPrefetch, 2000); // a saved team's or player's new names get recor
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [51, '2026-12-08', 'A sky over the Sar Centre, and a new time to play there: Sunset, with the sun going down over the city (Match → Time).'],
   [50, '2026-12-08', 'The Sar Centre crowd comes alive: the stands jump when they cheer, a wave goes round the stadium after a long rally, cameras flash in the seats, the PA echoes round the bowl and the organ plays after a big home point. (The ad boards there no longer read backwards.)'],
   [49, '2026-12-08', 'Matches at the Sar Centre now open with a drone shot from the CN Tower, across the city and down into the stadium as the teams are called. And you can play there at night: the city and the tower light up (Match → Time).'],
   [48, '2026-12-08', 'The Sar Centre gets a closer look: the roof now slides open in stacked panels over centre field, the CN Tower is its real shape with the pod and SkyPod, and the city round it has the rail lines, the expressway, the roundhouse and the lake. Open the roof under Match → Roof to see the tower from the court.'],
