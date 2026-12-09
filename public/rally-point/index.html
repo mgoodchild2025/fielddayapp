@@ -14361,6 +14361,7 @@ function stripStep(i, t, s16) {
   if (s % 2 === 0) { const n = ch[0] - (s % 4 === 0 ? 24 : 12); tone(d, t, { type: 'sawtooth', f0: mtof(n), peak: 0.07, a: 0.004, d: s16 * 1.6 }); tone(d, t, { type: 'sine', f0: mtof(n), peak: 0.16, a: 0.004, d: s16 * 1.8 }); } // the octave bass
   if (full) { const n = ch[[0, 1, 2, 3, 2, 1, 3, 2][(s >> 1) % 8]] + 12; if (s % 2 === 0) tone(d, t, { type: 'square', f0: mtof(n), peak: 0.012, a: 0.003, d: s16 * 1.5 }); } // the arpeggio
   if (s === 0) musicPad(d, t, ch.map((n) => n + 12), s16 * 16); // the pad
+  { const k = now - introT0; if (k >= 8 && k < 24 && s === 0) { musicPad(d, t, ch.map((n) => n + 24), s16 * 16); if (k >= 13) musicPad(d, t, ch.map((n) => n + 24), s16 * 16); if (k >= 15) tone(b, t, { f0: mtof(ch[0] - 12), f1: mtof(ch[0] - 12) * 0.97, glide: 0.3, peak: 0.32, a: 0.005, d: 1.4 }); } } // (strings swell under the lake's fountain show, timpani into its finale)
 }
 // ---- the voices (VOX): recorded announcers instead of the device's speech. Kokoro (an open-source neural voice,
 // Apache-2.0) recorded every fixed line once — the arena PA (`pa`, am_michael), the beach DJ (`dj`, am_puck) and the
@@ -16120,7 +16121,7 @@ function arenaLife(dt) {
   LIGHTS.pts.visible = LIGHTS.on > 0.02; LIGHTS.pts.material.uniforms.opacity.value = Math.min(1, LIGHTS.on * 1.2); LIGHTS.pts.material.uniforms.uScale.value = renderer.domElement.height * camera.projectionMatrix.elements[5] / 2; LIGHTS.pts.material.uniforms.boost.value = 1.6 * expoBase / renderer.toneMappingExposure;
 }
 function practiceGym() {
-  const gym = TUT.on && !BEACH, crowd = !BEACH && !gym;
+  const gym = TUT.on && !BEACH, crowd = !BEACH && !gym && !(SARIN && SAR_OUT); // (not while an intro's drone is still outside the building: ~2 million triangles nobody can see)
   for (const m of CROWD_MESHES) m.visible = crowd;
   for (const m of CROWD_PROPS) if (!m.isSprite) m.visible = crowd; if (!crowd) for (const f of FLASH.pool) f.sp.visible = false;
   for (const p of PHOTOGS) p.visible = crowd;
@@ -19247,7 +19248,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
   const winDraw = (night) => (g, w, h) => { g.fillStyle = night ? '#000000' : '#f2eee6'; g.fillRect(0, 0, w, h); let i = 0;
     for (let y = 2; y < h; y += 8) for (let x = 2; x < w; x += 8) { const on = lit[i++]; g.fillStyle = night ? (on ? '#ffd9a0' : '#000000') : on ? '#9aa6b8' : '#8794a8'; g.fillRect(x, y, night ? 5 : 6, night ? 5 : 4); } }; // (by day pale walls, blue-grey glass)
   const winT = canvasTex(64, 64, winDraw(false), [1, 1]), winN = canvasTex(64, 64, winDraw(true), [1, 1]);
-  const floodN = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#6a4a22'; g.fillRect(0, 0, w, h); let i = 0; for (let y = 2; y < h; y += 8) for (let x = 2; x < w; x += 8) { g.fillStyle = lit[i++] ? '#ffe0a8' : '#3a2810'; g.fillRect(x, y, 5, 5); } }, [1, 1]);
+  const floodN = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#5c4a36'; g.fillRect(0, 0, w, h); let i = 0; for (let y = 2; y < h; y += 8) for (let x = 2; x < w; x += 8) { g.fillStyle = lit[i++] ? '#fff0d4' : '#2e2418'; g.fillRect(x, y, 5, 5); } }, [1, 1]); /* (floodlit stone, warm white windows: less orange than before, as the photos look) */
   for (const t of [winT, winN, floodN]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   const towerM = new THREE.MeshStandardMaterial({ map: winT, vertexColors: true, emissive: 0xffffff, emissiveMap: winN, emissiveIntensity: 0.9, roughness: 0.6 });
   const floodM = new THREE.MeshStandardMaterial({ map: winT, vertexColors: true, emissive: 0xffc27a, emissiveMap: floodN, emissiveIntensity: 0.6, roughness: 0.7 }); // (the resorts are floodlit gold at night)
@@ -20011,8 +20012,46 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     busS.forEach((b, i) => { b.s += b.dir * b.v * dt; if (b.s > 2650) b.s = -2100; if (b.s < -2100) b.s = 2650; q.setFromAxisAngle(up, b.dir > 0 ? Math.PI / 2 : -Math.PI / 2); m.compose(p.set(b.s, 0, SZ + b.dir * 46 * 0.36), q, one); bus.setMatrixAt(i, m); });
     bus.instanceMatrix.needsUpdate = true;
     peds.forEach((d, i) => { d.x += d.v * dt; if (d.x > 2650) d.x = -2100; if (d.x < -2100) d.x = 2650; m.makeTranslation(d.x, 0, d.z); ped.setMatrixAt(i, m); }); ped.instanceMatrix.needsUpdate = true; };
+  // ---- passes 16–17: the airport east of the south Strip (Harry Reid-style, made-up name on nothing): two pairs of
+  // runways (east–west along z, north–south along x) with edge lights after dark, the terminal and its concourse
+  // fingers with planes at the gates, the control tower; a jet takes off every 50 s and climbs out west over the south
+  // Strip, another comes in to land; tour helicopters circle the Strip with their beacons.
+  const AP = { rw: [] };
+  { const rwM = new THREE.MeshBasicMaterial({ color: 0x2a2a2e }), mk = [], rl = [];
+    for (const [x, z, w, L, along] of [[2350, -1000, 46, 1300, 'z'], [2520, -1000, 46, 1300, 'z'], [2550, -1380, 46, 1150, 'x'], [2550, -1520, 46, 1150, 'x']]) {
+      const g = new THREE.PlaneGeometry(along === 'z' ? w : L, along === 'z' ? L : w).rotateX(-Math.PI / 2).translate(x, 0.08, z); put(new THREE.Mesh(g, rwM));
+      for (let s2 = -L / 2 + 30; s2 < L / 2 - 30; s2 += 40) mk.push(along === 'z' ? new THREE.PlaneGeometry(1, 18).rotateX(-Math.PI / 2).translate(x, 0.12, z + s2) : new THREE.PlaneGeometry(18, 1).rotateX(-Math.PI / 2).translate(x + s2, 0.12, z));
+      for (let s2 = -L / 2; s2 <= L / 2; s2 += 30) for (const sd of [-1, 1]) rl.push(along === 'z' ? [x + sd * (w / 2 + 1), 0.6, z + s2] : [x + s2, 0.6, z + sd * (w / 2 + 1)]);
+      AP.rw.push({ x, z, L, along }); }
+    put(new THREE.Mesh(mergeGeos(mk), new THREE.MeshBasicMaterial({ color: 0xe8e8e0 })));
+    const el = glowPts(rl.length, 5, 0xfff2d8), ea = el.geometry.attributes.position; rl.forEach(([x, y, z], i) => ea.setXYZ(i, x, y, z)); nightPts.push(el);
+    { const ap = put(new THREE.Mesh(new THREE.PlaneGeometry(200, 420).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x9a9a98 }))); ap.position.set(2240, 0.06, -760); /* (the apron) */
+      const tw2 = put(new THREE.Mesh(new THREE.PlaneGeometry(24, 1300).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x3a3a3e }))); tw2.position.set(2435, 0.07, -1000); /* (the taxiway between the runways) */
+      const bl2 = glowPts(44, 3, 0x3a6aff), b2 = bl2.geometry.attributes.position; for (let i = 0; i < 44; i++) b2.setXYZ(i, 2435 + (i % 2 ? 13 : -13), 0.5, -1640 + (i >> 1) * 62); nightPts.push(bl2); }
+    box(pg, 2160, -720, 70, 320, 18, 0xdcdad4); box(pg, 2160, -720, 74, 324, 2, 0x9aa8b4, 18);
+    for (let k = 0; k < 5; k++) box(pg, 2215, -600 - k * 60, 70, 10, 8, 0xd0cec8);
+    const tw = []; tw.push(colGeo(new THREE.CylinderGeometry(3.5, 5, 90, 12).translate(2250, 45, -1040), 0xe6e4de), colGeo(new THREE.CylinderGeometry(9, 7, 7, 12).translate(2250, 93.5, -1040), 0x3a4a5a), colGeo(new THREE.CylinderGeometry(9.5, 9.5, 1.2, 12).translate(2250, 97.6, -1040), 0xe6e4de));
+    put(new THREE.Mesh(mergeGeos(tw), plainM)); }
+  const jetGeo = mergeGeos([new THREE.CylinderGeometry(2, 1.7, 36, 10).rotateX(Math.PI / 2), new THREE.BoxGeometry(36, 0.6, 6).translate(0, -0.6, 1.5), new THREE.BoxGeometry(13, 0.4, 3.2).translate(0, 0.6, -16), new THREE.BoxGeometry(0.5, 7, 4.5).translate(0, 3.8, -15.5), new THREE.ConeGeometry(2, 4, 10).rotateX(Math.PI / 2).translate(0, 0, 20)]);
+  const jetM = new THREE.MeshStandardMaterial({ color: 0xf2f4f6, roughness: 0.4 });
+  { const gates = new THREE.InstancedMesh(jetGeo, jetM, 10), m = new THREE.Matrix4(), q = new THREE.Quaternion(); for (let i = 0; i < 10; i++) { q.setFromAxisAngle(new V3(0, 1, 0), Math.PI / 2); m.compose(new V3(2268, 0, -590 - Math.floor(i / 2) * 60 + (i % 2 ? 22 : -22)), q, new V3(1, 1, 1)); gates.setMatrixAt(i, m); } put(gates); }
+  AP.dep = put(new THREE.Mesh(jetGeo, jetM)); AP.arr = put(new THREE.Mesh(jetGeo, jetM));
+  AP.lt = glowPts(6, 10, 0xffffff); AP.red = glowPts(2, 8, 0xff2a2a); nightPts.push(AP.lt, AP.red);
+  // tour helicopters circling the Strip
+  const heli = []; { const hb = mergeGeos([new THREE.SphereGeometry(1.6, 10, 8).scale(1, 0.9, 1.6), new THREE.CylinderGeometry(0.35, 0.2, 7, 6).rotateX(Math.PI / 2).translate(0, 0.3, -5), new THREE.BoxGeometry(0.2, 1.6, 1).translate(0, 1, -8.4), new THREE.BoxGeometry(2.6, 0.2, 0.3).translate(0, -1.5, 0)]);
+    const hm = new THREE.MeshStandardMaterial({ color: 0x2a3a5a, roughness: 0.4 }), rm = new THREE.MeshBasicMaterial({ color: 0x222222, transparent: true, opacity: 0.35, depthWrite: false });
+    for (let k = 0; k < 3; k++) { const g = new THREE.Group(); g.add(new THREE.Mesh(hb, hm)); const r = new THREE.Mesh(new THREE.CircleGeometry(5.2, 20).rotateX(-Math.PI / 2), rm); r.position.y = 1.7; g.add(r); put(g); heli.push({ g, cx: [1500, 600, -400][k], cz: SZ + [-60, 80, -40][k], R: 180 + k * 40, y: 170 + k * 25, w: 0.06 + k * 0.012, ph: k * 2 }); }
+    AP.hl = glowPts(3, 7, 0xff3030); nightPts.push(AP.hl); }
+  const airTick = (dt, t) => {
+    const e = new THREE.Euler(), dep = (t % 50) / 50, a2 = AP.lt.geometry.attributes.position, rd = AP.red.geometry.attributes.position;
+    { const s = dep, z0 = -1640, run = smooth01(s / 0.38), z = s < 0.38 ? z0 + run * 900 : z0 + 900 + (s - 0.38) * 3400, y = s < 0.38 ? 2.5 : 2.5 + Math.pow((s - 0.38) * 10, 1.55) * 26, x = 2350 + (s > 0.5 ? -(s - 0.5) * 900 : 0);
+      AP.dep.position.set(x, y, z); AP.dep.rotation.copy(e.set(s < 0.38 ? 0 : -0.16, s > 0.5 ? 0.3 : 0, 0)); a2.setXYZ(0, x, y, z + 20); a2.setXYZ(1, x, (t * 1.2) % 1 < 0.1 ? y + 4 : -999, z); }
+    { const s = ((t + 25) % 50) / 50, z = -2600 + s * 2400, y = Math.max(2.5, 260 * (1 - s / 0.62)), x = 2520;
+      AP.arr.position.set(x, y, z); AP.arr.rotation.set(s < 0.62 ? 0.05 : 0, 0, 0); a2.setXYZ(2, x, y, z + 20); a2.setXYZ(3, x - 2, y - 2, z + 22); a2.setXYZ(4, x + 2, y - 2, z + 22); a2.setXYZ(5, x, (t * 1.3) % 1 < 0.1 ? y + 4 : -999, z); }
+    rd.setXYZ(0, AP.dep.position.x, AP.dep.position.y - 2, AP.dep.position.z); rd.setXYZ(1, AP.arr.position.x, AP.arr.position.y - 2, AP.arr.position.z); a2.needsUpdate = true; rd.needsUpdate = true;
+    const ha = AP.hl.geometry.attributes.position; heli.forEach((h, k) => { const a = t * h.w + h.ph, x = h.cx + Math.cos(a) * h.R, z = h.cz + Math.sin(a) * h.R * 0.5; h.g.position.set(x, h.y + Math.sin(t * 0.3 + k) * 6, z); h.g.rotation.set(0.08, -a - Math.PI / 2 + Math.PI, 0.12); h.g.children[1].rotation.y = t * 40; ha.setXYZ(k, x, (t * 1.1 + k * 0.3) % 1 < 0.15 ? h.y - 2 : -999, z); }); ha.needsUpdate = true; };
   let stAcc = 0;
-  const ledTick = (dt, t) => { stAcc += dt; if (stAcc > 0.1) { streetTick(stAcc); stAcc = 0; } LED.t += dt; if (LED.t < 0.12) return; LED.t = 0; // (the LED faces: ~8 redraws a second)
+  const ledTick = (dt, t) => { airTick(dt, t); stAcc += dt; if (stAcc > 0.1) { streetTick(stAcc); stAcc = 0; } LED.t += dt; if (LED.t < 0.12) return; LED.t = 0; // (the LED faces: ~8 redraws a second)
     for (const e of LED.cvs) { e.draw(e.g, e.c.width, e.c.height, t); e.tex.needsUpdate = true; }
     if (LED.wfall) LED.wfall.offset.y = (t * 0.8) % 1; if (LED.ride) { const u = (t % 14) / 14; LED.ride.position.y = LED.rideY + (u < 0.15 ? 0 : u < 0.2 ? smooth01((u - 0.15) / 0.05) * 48 : u < 0.5 ? 48 - (u - 0.2) * 40 * Math.abs(Math.sin(u * 40)) * 0.3 - smooth01((u - 0.2) / 0.3) * 48 : 0); }
     if (LED.cosStr) LED.cosStr.color.setHSL((t * 0.05) % 1, 0.9, 0.55); if (LED.tube) LED.tube.color.setHSL(0.55 + 0.08 * Math.sin(t * 0.7), 0.85, 0.6 + 0.1 * Math.sin(t * 3)); };
@@ -22036,6 +22075,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [84, '2026-12-09', "The Orb's drive up the Strip: jets take off from the airport and climb out over the south end, tour helicopters circle, music swells with the fountain show, the hotels' night lighting is closer to life, and the drive runs smoother."],
   [83, '2026-12-09', "The south end of The Orb's Strip comes alive: the Tropicana Avenue crossing with its four walkways, the Tropicana- and MGM-style corners, the black stadium across the freeway, a white tower by the gold one, and double-decker buses and crowds of people along the Strip."],
   [82, '2026-12-09', "More of the Strip on The Orb's drive: the Colosseum-style theatre and the Roman palace's marquee, a pirate cove with two galleons, the Wynn-style towers behind their pine mountain and waterfall, the mall's floating disc, a curved LED wall, the big top, the white towers and the needle at the north end, and glass cabins on the big wheel."],
   [81, '2026-12-09', "The Orb's drive up the Strip: the lake's fountain show now plays as you fly past — swaying lines, chases and booming 100-metre shots, lit white at night — and more of the Strip is rebuilt from life: the CityCenter towers, the Cosmopolitan-style pair with its LED front, and the Flamingo, LINQ, Harrah's, Bally's and Planet Hollywood-style resorts with their neon."],
