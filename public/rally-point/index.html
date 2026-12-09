@@ -19565,17 +19565,27 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     const ironM = new THREE.MeshStandardMaterial({ color: 0x8a6448, map: lat, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.7, metalness: 0.3, emissive: 0xffa040, emissiveMap: lat }); lmEm.push([ironM, [0, 0.45, 1.15]]);
     const solidM = new THREE.MeshStandardMaterial({ color: 0x7a5a40, roughness: 0.7, metalness: 0.3, emissive: 0xffa040 }); lmEm.push([solidM, [0, 0.25, 0.6]]);
     const lg = [], sg = [], rep = (g, u, v) => { const t = g.attributes.uv; for (let i = 0; i < t.count; i++) t.setXY(i, t.getX(i) * u, t.getY(i) * v); return g; };
-    for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { lg.push(rep(toward(new THREE.CylinderGeometry(3.2, 5.5, 1, 4, 1).rotateY(Math.PI / 4), new V3(EX + sx * 31, 0, EZ + sz * 31), new V3(EX + sx * 14, 58, EZ + sz * 14)), 2, 14)); }
-    for (let k = 0; k < 4; k++) { const t = new THREE.TorusGeometry(19, 1.1, 4, 24, Math.PI).rotateY((k * Math.PI) / 2).translate(0, 0, 0); const a = (k * Math.PI) / 2; t.translate(EX + Math.sin(a) * 23, 24, EZ + Math.cos(a) * 23); sg.push(t); }
+    // the legs sweep in on a curve (as the real tower's do), the arches sit between them under the first platform
+    const off = (y) => 14 + 17 * Math.pow(Math.max(0, 1 - y / 58), 1.6);
+    for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const pts = []; for (let i = 0; i <= 10; i++) { const y = i * 5.8, o = off(y); pts.push(new V3(EX + sx * o, y, EZ + sz * o)); }
+      lg.push(rep(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 3.4, 4), 16, 2)); }
+    for (let k = 0; k < 4; k++) { const a = (k * Math.PI) / 2, o = off(36); sg.push(new THREE.TorusGeometry(o, 0.75, 6, 28, Math.PI).rotateY(a).translate(EX + Math.sin(a) * o, 36, EZ + Math.cos(a) * o)); }
     sg.push(new THREE.BoxGeometry(36, 4, 36).translate(EX, 58, EZ), new THREE.BoxGeometry(16, 2.6, 16).translate(EX, 116, EZ), new THREE.BoxGeometry(4.6, 6, 4.6).translate(EX, 161, EZ), new THREE.CylinderGeometry(0.3, 0.7, 12, 6).translate(EX, 170, EZ));
     lg.push(rep(new THREE.CylinderGeometry(8.5, 20, 56, 4, 1, true).rotateY(Math.PI / 4).translate(EX, 88, EZ), 6, 10), rep(new THREE.CylinderGeometry(2.2, 8, 44, 4, 1, true).rotateY(Math.PI / 4).translate(EX, 139.5, EZ), 3, 10));
     put(new THREE.Mesh(mergeGeos(lg), ironM)); put(new THREE.Mesh(mergeGeos(sg), solidM));
     const beacon = glowPts(1, 14, 0xffe8c0); beacon.geometry.attributes.position.setXYZ(0, EX, 176, EZ); nightPts.push(beacon);
-    box(fg, EX + 10, 480, 210, 80, 18, 0xdcccaa); // (the casino; the hotel is built with the Paris resort below)
-    const bt = canvasTex(512, 256, (g, w, h) => { const c = ['#f4e8d0', '#d8202a', '#f4e8d0', '#1a50b0']; for (let i = 0; i < 16; i++) { g.fillStyle = c[i % 4]; g.fillRect((i * w) / 16, 0, w / 16 + 1, h); }
-      g.fillStyle = 'rgba(20,20,40,.82)'; g.fillRect(0, h * 0.36, w, h * 0.26); g.fillStyle = '#ffd860'; g.font = 'bold 46px serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; for (const x of [w / 4, (3 * w) / 4]) g.fillText('LUMIÈRE', x, h * 0.49, w * 0.42); }, [1, 1]);
+    box(pg, EX + 10, 480, 210, 80, 18, 0xdcccaa); // (the casino; the hotel is built with the Paris resort below)
+    // the balloon (from photos): royal blue gores split by gold meridians, gold bands with a scalloped trim, and the name in
+    // pink-red neon script round its middle
+    const bt = canvasTex(1024, 512, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#1a3aa8'); gr.addColorStop(0.5, '#2a5ae0'); gr.addColorStop(1, '#16308c'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#f0c040'; for (let i = 0; i < 24; i++) g.fillRect((i * w) / 24 - 2, 0, 4, h);
+      for (const [y, t] of [[0.2, 10], [0.36, 16], [0.64, 16], [0.8, 10]]) g.fillRect(0, h * y - t / 2, w, t);
+      g.fillStyle = '#e83050'; for (let x = 0; x < w; x += 16) { g.beginPath(); g.arc(x + 8, h * 0.36 + 8, 6, 0, Math.PI); g.fill(); g.beginPath(); g.arc(x + 8, h * 0.64 - 8, 6, Math.PI, 0); g.fill(); }
+      g.font = 'italic bold 92px "Brush Script MT", "Segoe Script", cursive'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = '#ff4070'; g.shadowBlur = 22; g.fillStyle = '#ffe4ec';
+      for (const x of [w / 4, (3 * w) / 4]) g.fillText('Lumière', x, h * 0.5, w * 0.4); }, [1, 1]);
     const bm = new THREE.MeshStandardMaterial({ map: bt, emissive: 0xffffff, emissiveMap: bt, roughness: 0.5 }); lmEm.push([bm, [0, 0.35, 0.8]]);
-    const bal = put(new THREE.Mesh(new THREE.SphereGeometry(12, 32, 20).scale(1, 1.12, 1), bm)); bal.position.set(950, 38, 598);
+    const bg = new THREE.SphereGeometry(12, 32, 20).scale(1, 1.12, 1); { const a = bg.attributes.position; for (let i = 0; i < a.count; i++) { const y = a.getY(i); if (y < 0) { const k = 1 - 0.42 * Math.pow(-y / 13.44, 1.6); a.setX(i, a.getX(i) * k); a.setZ(i, a.getZ(i) * k); } } bg.computeVertexNormals(); } /* (narrowing to the basket, like a hot-air balloon) */
+    const bal = put(new THREE.Mesh(bg, bm)); bal.position.set(950, 38, 598);
     box(pg, 950, 598, 9, 9, 22, 0xd8c8a8); pg.push(colGeo(new THREE.CylinderGeometry(4, 2.4, 5, 12).translate(950, 24.5, 598), 0x8a6a3a));
     taken.push([EX, EZ, 46], [EX + 10, 470, 110], [950, 598, 16]); }
   // the Roman palace, from photos: three tall white towers, each with a cornice and attic under a red roof line, temple
@@ -19671,13 +19681,29 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
   // and centre pavilions under steep slate caps topped with gilt finials, floodlit at night; on the Strip an arch of
   // triumph (half size) and an opera-house front with a green copper dome
   { const pr = Object.assign([], { tile: true }), slate = [], gilt = [], arcG = [], A = (g, c = 0xeadcc4) => arcG.push(colGeo(g, c));
-    const HX = 1100, HZ = 432, HL = 150, HH = 92;
-    box(pr, HX, HZ, HL, 24, HH, 0xead9b6); for (const dx of [-HL / 2 + 13, 0, HL / 2 - 13]) box(pr, HX + dx, HZ + 2, 26, 30, HH + 12, 0xead9b6);
+    // (rebuilt from photos: a long gold-floodlit slab with return wings behind, end pavilions and a taller stepped centre
+    // pavilion with a clock, all under blue mansard roofs crowded with lit dormers and gilt cresting; cream quoins and
+    // string courses)
+    const HX = 1100, HZ = 432, HL = 176, HH = 104, stone = [], blueM = new THREE.MeshStandardMaterial({ color: 0x35558c, roughness: 0.45, metalness: 0.35 });
+    box(pr, HX, HZ, HL, 26, HH, 0xead9b6); for (const sx of [-1, 1]) box(pr, HX + sx * (HL / 2 - 13), HZ - 42, 26, 60, HH - 6, 0xead9b6);
+    const PAV = [[-HL / 2 + 15, 30, 32, HH + 10], [HL / 2 - 15, 30, 32, HH + 10], [0, 36, 34, HH + 16]];
+    for (const [dx, w, d, h] of PAV) { box(pr, HX + dx, HZ + 3, w, d, h, 0xead9b6);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) stone.push(new THREE.BoxGeometry(1.6, h - 2, 1.6).translate(HX + dx + sx * (w / 2 - 0.4), (h - 2) / 2, HZ + 3 + sz * (d / 2 - 0.4))); } // (quoins)
+    for (const y of [16, HH - 10]) stone.push(new THREE.BoxGeometry(HL + 1, 0.9, 0.8).translate(HX, y, HZ + 13.2)); // (string courses)
+    box(pr, HX, HZ + 3, 24, 24, 12, 0xead9b6, HH + 16); // (the centre pavilion's upper stage)
     const mans = (len, w, h, y0, x, z, yaw = 0) => { const s = new THREE.Shape(); s.moveTo(-w / 2, 0); s.lineTo(w / 2, 0); s.lineTo(w / 2 - h * 0.45, h); s.lineTo(-w / 2 + h * 0.45, h); s.closePath(); slate.push(new THREE.ExtrudeGeometry(s, { depth: len, bevelEnabled: false }).translate(0, 0, -len / 2).rotateY(Math.PI / 2 + yaw).translate(x, y0, z)); };
-    mans(HL - 50, 24, 9, HH, HX, HZ); for (const dx of [-HL / 2 + 13, 0, HL / 2 - 13]) { slate.push(new THREE.CylinderGeometry(4, 21, 14, 4, 1).rotateY(Math.PI / 4).scale(1, 1, 1.15).translate(HX + dx, HH + 19, HZ + 2)); gilt.push(new THREE.ConeGeometry(0.6, 6, 6).translate(HX + dx, HH + 29, HZ + 2)); }
-    for (let k = 0; k < 14; k++) { const x = HX - HL / 2 + 34 + k * 6.4; if (Math.abs(x - HX) < 15 || x > HX + HL / 2 - 30) continue; for (const sd of [-1, 1]) gilt.push(new THREE.BoxGeometry(2.2, 2.6, 1.6).translate(x, HH + 4, HZ + sd * 10.6)); } // (dormers, lit at night)
-    put(new THREE.Mesh(mergeGeos(pr), floodM)); put(new THREE.Mesh(mergeGeos(slate), new THREE.MeshStandardMaterial({ color: 0x46525e, roughness: 0.6, metalness: 0.2 })));
-    const giltM = new THREE.MeshStandardMaterial({ color: 0xe8c050, metalness: 0.4, roughness: 0.4, emissive: 0xffd080 }); lmEm.push([giltM, [0, 0.4, 0.9]]); put(new THREE.Mesh(mergeGeos(gilt), giltM));
+    mans(HL - 60, 26, 11, HH, HX, HZ); for (const sx of [-1, 1]) mans(62, 26, 10, HH - 6, HX + sx * (HL / 2 - 13), HZ - 42, -Math.PI / 2);
+    const cap = (x, z, w, rTop, h, y0) => { const rb = (w / 2) * Math.SQRT2 + 0.6; slate.push(new THREE.CylinderGeometry(rTop, rb, h, 4, 1).rotateY(Math.PI / 4).translate(x, y0 + h / 2, z)); gilt.push(new THREE.BoxGeometry(rTop * Math.SQRT2 + 0.4, 0.8, rTop * Math.SQRT2 + 0.4).translate(x, y0 + h + 0.4, z)); };
+    cap(HX - HL / 2 + 15, HZ + 3, 32, 6, 17, HH + 10); cap(HX + HL / 2 - 15, HZ + 3, 32, 6, 17, HH + 10); cap(HX, HZ + 3, 26, 9, 12, HH + 28); cap(HX, HZ + 3, 13, 2.2, 8, HH + 40.8);
+    for (const dx of [-HL / 2 + 15, HL / 2 - 15]) gilt.push(new THREE.ConeGeometry(0.7, 7, 6).translate(HX + dx, HH + 31.3, HZ + 3));
+    gilt.push(new THREE.CylinderGeometry(1.6, 1.6, 4, 8).translate(HX, HH + 51, HZ + 3), new THREE.ConeGeometry(0.6, 6, 6).translate(HX, HH + 56, HZ + 3));
+    { const ck = new THREE.CircleGeometry(4, 24).translate(HX, HH + 22, HZ + 15.3); gilt.push(ck, new THREE.TorusGeometry(4.3, 0.35, 6, 24).translate(HX, HH + 22, HZ + 15.3)); } // (the clock)
+    for (let x = HX - HL / 2 + 33; x <= HX + HL / 2 - 33; x += 5.2) { if (Math.abs(x - HX) < 21) continue; for (const sd of [-1, 1]) for (const [y, o] of [[HH + 2.6, 11.6], [HH + 7.2, 9.5]]) gilt.push(new THREE.BoxGeometry(2, 2.4, 1.4).translate(x, y, HZ + sd * o)); } // (two rows of dormers, lit at night)
+    for (const sx of [-1, 1]) for (let z = HZ - 66; z <= HZ - 18; z += 5.2) for (const [y, o] of [[HH - 3.4, 11.6], [HH + 1.2, 9.5]]) for (const sd of [-1, 1]) gilt.push(new THREE.BoxGeometry(1.4, 2.4, 2).translate(HX + sx * (HL / 2 - 13) + sd * o, y, z));
+    for (const [dx, w] of [[-HL / 2 + 15, 32], [HL / 2 - 15, 32], [0, 26]]) for (const k of [-1, 0, 1]) gilt.push(new THREE.BoxGeometry(2, 2.6, 1.4).translate(HX + dx + k * w * 0.26, HH + (dx ? 14 : 20), HZ + 3 + (dx ? 13.6 : 14.2)));
+    put(new THREE.Mesh(mergeGeos(pr), floodM)); put(new THREE.Mesh(mergeGeos(slate), blueM));
+    const stoneM = new THREE.MeshStandardMaterial({ color: 0xf6ecd6, roughness: 0.6, emissive: 0xffe6b0 }); lmEm.push([stoneM, [0, 0.3, 0.7]]); put(new THREE.Mesh(mergeGeos(stone), stoneM));
+    const giltM = new THREE.MeshStandardMaterial({ color: 0xe8c050, metalness: 0.4, roughness: 0.4, emissive: 0xffd080 }); lmEm.push([giltM, [0, 0.5, 1.1]]); put(new THREE.Mesh(mergeGeos(gilt), giltM));
     taken.push([HX, HZ, 80]);
     // the arch of triumph, facing the Strip: two piers under an attic, a cornice, small side arches, carved panels
     const AX = 1190, AZ = 598;
@@ -20518,7 +20544,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     [1492, 470, 60, 120, [1.08, 0.95, 0.8], [0.7, 0.5, 0.22]],       // the old slab: warm gold
     [1390, 930, 115, 210, [0.85, 0.95, 1.16], [0.3, 0.5, 0.9]],      // CityCenter: cool white, blue crowns
     [1100, 905, 150, 170, [1.1, 0.96, 0.78], [0.95, 0.78, 0.45]],    // the lake resort: gold floodlight
-    [1100, 432, 120, 115, [1.12, 0.9, 0.7], [0.95, 0.6, 0.26]],      // Paris: amber gold
+    [1100, 432, 120, 135, [1.18, 0.96, 0.66], [1.0, 0.76, 0.32]],    // Paris: floodlit gold
     [912, 530, 60, 105, [1.04, 0.92, 0.92], [0.95, 0.18, 0.3]],      // the Bally's-style pair: red
     [760, 530, 70, 95, [1.1, 0.88, 1], [1.0, 0.32, 0.68]],           // the flamingo resort: pink
     [700, 840, 140, 135, [0.9, 0.97, 1.12], [0.3, 0.5, 1.0]],        // the Roman palace: white towers, blue crowns
@@ -20582,7 +20608,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     const CROWNS = [['KINGSGATE', '#efe0ff', '#8a5cff', 'bold 84px Georgia, serif', [[1830, 872.6, 78, 0, -1, 120]]],
       ['EMPIRE HARBOR', '#ffffff', '#9ac8ff', 'bold 70px "Arial Black", Arial, sans-serif', 'auto', 1640, 780, 110],
       ["LAGO D'ORO", '#ffeec0', '#ffb040', 'italic bold 84px Georgia, serif', 'auto', 1100, 905, 150, [-0.17, 0.17]],
-      ['LUMIÈRE', '#ffe8b0', '#ff9a30', 'bold 88px Didot, Georgia, serif', [[1069, 445.4, 92, 0, 1, 36], [1131, 445.4, 92, 0, 1, 36]]],
+      ['LUMIÈRE', '#ffe8b0', '#ff9a30', 'bold 88px Didot, Georgia, serif', [[1061, 446.4, 104, 0, 1, 40], [1139, 446.4, 104, 0, 1, 40]]],
       ['HORSESHOE BAY', '#ffd8e0', '#ff2a4a', 'bold 64px Georgia, serif', [[926.4, 470, 106, 1, 0, 96]]],
       ['Pink Plume', '#ffe0f0', '#ff3a9a', 'italic bold 96px "Brush Script MT", "Snell Roundhand", cursive', [[785.4, 470, 92, 1, 0, 110]]],
       ['MARDI GRAS', '#fff0b0', '#ff4020', 'bold 76px Georgia, serif', [[486.4, 500, 110, 1, 0, 100]]],
