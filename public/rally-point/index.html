@@ -19417,10 +19417,10 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     const wm = new THREE.MeshStandardMaterial({ map: walkT, roughness: 0.9, emissive: 0xffd9a8, emissiveMap: walkT, emissiveIntensity: 0 }); lowMs.push([wm, 0xffffff]); lmEm.push([wm, [0, 0.12, 0.3]]); put(new THREE.Mesh(wg, wm));
     // shrubs and flowers along the median (instanced)
     const sh = []; for (const [a0, a1] of cut(-2150, 2700, 6)) for (let x = a0 + 3; x < a1 - 3; x += 2.6 + Math.random() * 2) if (Math.abs(x - 2450) > 14) sh.push([x, SZ + (Math.random() - 0.5) * 2]);
-    const shrub = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1).scale(0.75, 0.5, 0.75), new THREE.MeshStandardMaterial({ roughness: 1 }), sh.length); lowMs.push([shrub.material, 0xffffff]);
+    const shrub = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1).scale(0.75, 0.5, 0.75), new THREE.MeshStandardMaterial({ roughness: 1, emissive: 0x2a3a22, emissiveIntensity: 0 }), sh.length); lowMs.push([shrub.material, 0xffffff]);
     { const mm = new THREE.Matrix4(), c = new THREE.Color(), q = new THREE.Quaternion(); sh.forEach(([x, z], i) => { const k = 0.6 + Math.random() * 0.6; mm.compose(new V3(x, 0.3 + k * 0.3, z), q.setFromAxisAngle(new V3(0, 1, 0), Math.random() * 6), new V3(k, k, k)); shrub.setMatrixAt(i, mm);
       shrub.setColorAt(i, c.setHex(Math.random() < 0.12 ? [0xc0507a, 0xd8b84a, 0xd07040][i % 3] : [0x3e6a30, 0x4e7a38, 0x355a2a][i % 3])); }); }
-    put(shrub);
+    put(shrub); lmEm.push([shrub.material, [0, 0.6, 1.4]]); /* (catching the street lights) */
     // bus shelters on both sidewalks (glass, a roof, a lit ad panel at the end) and bins / newspaper boxes between them
     const ADS = ['MAGIC · NIGHTLY', 'BUFFET $29', 'COMEDY 9PM', 'SHOW TONIGHT', 'ACROBATS', 'POOL PARTY'], adT = canvasTex(512, 256, (g, w, h) => { const C = ['#c8204a', '#1a4ab0', '#e8a020', '#2a8a5a', '#6a2aa0', '#e05a2a'];
       ADS.forEach((t, i) => { const x = (i % 3) * (w / 3), y = Math.floor(i / 3) * (h / 2); g.fillStyle = C[i]; g.fillRect(x, y, w / 3, h / 2); g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(x + 8, y + 8, w / 3 - 16, h / 4);
@@ -19459,7 +19459,11 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
   { const PX = 2060, PZ = 830, PH = 106, PS = 90;
     const dots = canvasTex(256, 128, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); for (let y = 4; y < h; y += 6) for (let x = 0; x < w; x += 5) if (Math.random() < 0.22) { g.fillStyle = Math.random() < 0.7 ? 'rgba(255,214,150,.75)' : 'rgba(200,220,255,.7)'; g.fillRect(x, y, 2, 2); } }, [4, 1]);
     dots.wrapS = THREE.RepeatWrapping;
-    const blackM = new THREE.MeshStandardMaterial({ color: 0x15151c, roughness: 0.22, metalness: 0.25, emissive: 0xffffff, emissiveMap: dots }); lmEm.push([blackM, [0, 0.35, 0.8]]);
+    // (dark bronze-tinted glass in panels: a faint grid of mullions and a few panels lighter or darker, so by day the faces
+    // read as glass catching the sky rather than a black hole)
+    const panes = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#5a6270'; g.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 8) for (let x = 0; x < w; x += 8) { const v = Math.random(); g.fillStyle = v < 0.08 ? 'rgba(255,255,255,0.12)' : v < 0.16 ? 'rgba(0,0,0,0.18)' : 'rgba(0,0,0,0)'; g.fillRect(x, y, 8, 8); }
+      g.fillStyle = 'rgba(20,20,26,0.55)'; for (let y = 0; y < h; y += 8) g.fillRect(0, y, w, 1); for (let x = 0; x < w; x += 16) g.fillRect(x, 0, 1, h); }, [1, 1]); panes.wrapS = panes.wrapT = THREE.RepeatWrapping; panes.repeat.set(8, 4);
+    const blackM = new THREE.MeshStandardMaterial({ color: 0xa8b0bc, map: panes, roughness: 0.2, metalness: 0.3, emissive: 0xffffff, emissiveMap: dots }); lmEm.push([blackM, [0, 0.35, 0.8]]);
     const pyrG = new THREE.ConeGeometry(PS * Math.SQRT2, PH, 4, 1).toNonIndexed(); pyrG.computeVertexNormals(); const pyr = put(new THREE.Mesh(pyrG, blackM)); /* (flat faces: a 4-sided cone has smooth normals, which streaked its glass) */ pyr.rotation.y = Math.PI / 4; pyr.position.set(PX, PH / 2, PZ);
     const edgeM = new THREE.MeshStandardMaterial({ color: 0x9aa4b4, roughness: 0.4, emissive: 0xcfe0ff }); lmEm.push([edgeM, [0, 0.8, 1.6]]); const eg = [];
     for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) eg.push(toward(new THREE.CylinderGeometry(0.9, 0.9, 1, 4), new V3(PX + sx * PS, 0.2, PZ + sz * PS), new V3(PX, PH, PZ)));
@@ -19467,7 +19471,11 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     const zig = []; for (const zx of [1925, 2195]) for (let k = 0; k < 5; k++) { const g = new THREE.BoxGeometry(62 - k * 9, 19, 46 - k * 6), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 3, uv.getY(i)); zig.push(g.translate(zx + (zx < PX ? 1 : -1) * k * 4.5, 9.5 + k * 19, PZ + 70)); }
     put(new THREE.Mesh(mergeGeos(zig), blackM)); taken.push([PX, PZ, 128], [1925, 900, 40], [2195, 900, 40]);
     const sand = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, emissive: 0xffe4b8 }); lmEm.push([sand, [0, 0.12, 0.3]]); const sg2 = [], SD = (g, c = 0xe6cc9e) => sg2.push(colGeo(g, c));
-    SD(new THREE.CylinderGeometry(2, 3.4, 30, 4).rotateY(Math.PI / 4).translate(1985, 15, 688)); SD(new THREE.ConeGeometry(2.8, 4, 4).rotateY(Math.PI / 4).translate(1985, 32, 688), 0xe8c050); SD(new THREE.BoxGeometry(9, 2, 9).translate(1985, 1, 688));
+    { /* the obelisk: carved columns of glyphs down each face, uplit after dark */ const gt = canvasTex(64, 512, (g, w, h) => { g.fillStyle = '#e2c898'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(110,80,40,0.55)'; for (let y = 24; y < h - 10; y += 22) { const k = (y * 7) % 5; g.save(); g.translate(w / 2, y); if (k === 0) { g.beginPath(); g.ellipse(0, 0, 9, 5, 0, 0, 7); g.fill(); } else if (k === 1) g.fillRect(-10, -3, 20, 6); else if (k === 2) { g.beginPath(); g.moveTo(-9, 7); g.lineTo(0, -8); g.lineTo(9, 7); g.fill(); } else if (k === 3) { g.fillRect(-2, -9, 4, 18); g.fillRect(-8, -2, 16, 4); } else { g.beginPath(); g.arc(0, 0, 7, 0, 7); g.fill(); g.fillStyle = '#e2c898'; g.beginPath(); g.arc(0, 0, 3, 0, 7); g.fill(); g.fillStyle = 'rgba(110,80,40,0.55)'; } g.restore(); }
+      g.fillRect(6, 0, 2, h); g.fillRect(w - 8, 0, 2, h); }, [1, 1]); gt.wrapS = THREE.RepeatWrapping;
+    const om = new THREE.MeshStandardMaterial({ map: gt, roughness: 0.8, emissive: 0xffe0b0, emissiveMap: gt, emissiveIntensity: 0 }); lmEm.push([om, [0, 0.25, 0.5]]); const og = new THREE.CylinderGeometry(2, 3.4, 30, 4, 1, true); { const uv = og.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 4); }
+    put(new THREE.Mesh(og.rotateY(Math.PI / 4).translate(1985, 15, 688), om)); }
+    SD(new THREE.ConeGeometry(2.8, 4, 4).rotateY(Math.PI / 4).translate(1985, 32, 688), 0xe8c050); SD(new THREE.BoxGeometry(9, 2, 9).translate(1985, 1, 688));
     const S = new THREE.Group(); S.position.set(PX, 0, 712); S.rotation.y = Math.PI; put(S); // (built facing +z, turned to face the Strip)
     const loc = []; const L = (g, c = 0xe6cc9e) => loc.push(colGeo(g, c));
     L(new THREE.BoxGeometry(16, 10, 42).translate(0, 5, -21)); L(new THREE.CylinderGeometry(8, 8, 40, 16, 1).rotateX(Math.PI / 2).scale(1, 0.7, 1).translate(0, 9.5, -22)); // (the body, its rounded back)
@@ -20077,7 +20085,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     // the Forum-style shops' front: a long arcade of arches with a pediment, on the Strip north of the palace
     const fa = canvasTex(256, 64, (c, W, H) => { c.fillStyle = '#e8dcc6'; c.fillRect(0, 0, W, H); for (let i = 0; i < 8; i++) { const x = i * 32 + 6; c.fillStyle = '#3a2e24'; c.beginPath(); c.moveTo(x, H); c.lineTo(x, 28); c.arc(x + 10, 28, 10, Math.PI, 0); c.lineTo(x + 20, H); c.fill(); } c.fillStyle = '#cdbfa6'; c.fillRect(0, 0, W, 8); }, [4, 1]);
     const fm = new THREE.MeshStandardMaterial({ map: fa, roughness: 0.8, emissive: 0xffd8a0, emissiveIntensity: 0 }); lmEm.push([fm, [0, 0.2, 0.45]]);
-    const ff = put(new THREE.Mesh(new THREE.BoxGeometry(150, 16, 30), [plainM, plainM, plainM, plainM, plainM, fm])); ff.position.set(395, 8, 705); ff.material[5] = fm;
+    const fsM = new THREE.MeshStandardMaterial({ color: 0xe8dcc6, roughness: 0.85 }); lowMs.push([fsM, 0xe8dcc6]); const ff = put(new THREE.Mesh(new THREE.BoxGeometry(150, 16, 30), [fsM, fsM, fsM, fsM, fsM, fm])); /* (plainM needs vertex colours, which a bare box hasn't: it drew black) */ ff.position.set(395, 8, 705); ff.material[5] = fm;
     taken.push([395, 715, 76]); }
   { // the pirate cove in front of the Y tower
     const CX = -30, CZ = 712, lag = put(new THREE.Mesh(new THREE.PlaneGeometry(120, 30), new THREE.MeshStandardMaterial({ color: 0x1a5a7a, roughness: 0.1, metalness: 0.3 }))); lag.rotation.x = -Math.PI / 2; lag.position.set(CX, 0.14, CZ);
