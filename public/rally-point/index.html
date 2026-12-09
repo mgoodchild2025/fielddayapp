@@ -9858,7 +9858,7 @@ function keyAt(K, t) { // a Catmull-Rom through [t, x, y, z] keys, by time
   return out;
 }
 function orbDrone(k) {
-  const tp = keyAt(ORB_KEYS, k), tl = keyAt(ORB_LOOK, k), [dh, dk] = holdDrift(); tp.add(new V3(-26, 2, 0).multiplyScalar(dh * dk)); // waiting for the voices: keep gliding up the Strip
+  const tp = keyAt(ORB_KEYS, k), tl = keyAt(ORB_LOOK, k), [dh] = holdDrift(), dk = introHold ? 1 : 1 - smooth01((now - holdRel) / 5), off = new V3(-4, 0.8, 0).multiplyScalar(Math.min(dh, 8) * dk); tp.add(off); tl.add(off); /* waiting for the voices: creep slowly toward the sign, camera and its aim together so it never turns (moving the camera alone carried it past the sign and spun it round), and ease back over 5 s once they're ready */
   const fov = k < 38 ? 66 : k < 57 ? lerp(66, 58, smooth01((k - 38) / 8)) : k < 70.6 ? lerp(58, 72, smooth01((k - 57) / 3)) : lerp(72, 62, smooth01((k - 70.6) / 2));
   const w = smooth01((k - 76.5) / (ORB_IN.shot0 - 76.5)); if (w <= 0) return { tp, tl, fov };
   const sv = sarLand(); return { tp: tp.lerp(sv.tp, w), tl: tl.lerp(sv.tl, w), fov: lerp(fov, sv.fov, w) };
@@ -19161,13 +19161,13 @@ void main() {
   vec2 cs = vec2(2.0 * PI / 900.0, PI / 420.0), cell = vec2(az, el) / cs, q = (floor(cell) + 0.5) * cs;
   vec3 dq = vec3(cos(q.y) * sin(q.x), sin(q.y), cos(q.y) * cos(q.x));
   float a = uT * 0.1, t = 0.42; vec3 p = vec3(cos(a) * dq.x - sin(a) * dq.z, dq.y, sin(a) * dq.x + cos(a) * dq.z); p = vec3(p.x, p.y * cos(t) - p.z * sin(t), p.y * sin(t) + p.z * cos(t));
-  // a match ball in yellow and orange: eight curved panels whose edges spiral from pole to pole, a thin seam between them,
-  // and a lighter stripe along each panel (as on the modern eight-panel balls); no maker's marks
-  float twist = 2.3 * p.y * (1.0 - 0.3 * p.y * p.y), ang = atan(p.z, p.x) + twist, f = ang / (2.0 * PI) * 8.0, fr = fract(f), rr = sqrt(max(0.0, 1.0 - p.y * p.y));
-  float edge = min(fr, 1.0 - fr) * (2.0 * PI / 8.0) * rr;
-  vec3 col = mod(floor(f), 2.0) < 1.0 ? vec3(1.0, 0.8, 0.07) : vec3(1.0, 0.42, 0.03);
-  col = mix(col, vec3(1.0, 0.93, 0.62), smoothstep(0.035, 0.025, abs(fr - 0.72) * (2.0 * PI / 8.0) * rr) * 0.55);
-  col *= mix(0.22, 1.0, smoothstep(0.004, 0.02, edge)); col *= mix(0.3, 1.0, smoothstep(0.985, 0.96, abs(p.y)));
+  // a match ball in yellow and blue (on request, after photos of a modern eight-panel indoor ball): blue bands that swoop
+  // from pole to pole in an S, widening and narrowing as they go, between broad yellow panels, each split by a seam; no maker's marks
+  float tw = 2.2 * p.y + 0.75 * sin(PI * p.y), ang = atan(p.z, p.x) + tw, f = ang / (2.0 * PI) * 4.0, k4 = floor(f), fr = fract(f), rr = sqrt(max(0.0, 1.0 - p.y * p.y));
+  float bw = 0.31 + 0.13 * sin(2.8 * p.y + k4 * 1.7), lo = 0.16 * max(0.0, sin(3.4 * p.y - 0.8 + k4 * 1.7)), sp = 2.0 * PI / 4.0 * rr; /* (lo: the band reaching back into the panel behind it, which gives the swoosh its bulge) */ // (the band's width, as a share of a quarter round)
+  float inBlue = max(step(fr, bw), step(1.0 - lo, fr)), dB = min(abs(fr - bw), min(abs(fr - (1.0 - lo)), fr + 0.5 * step(0.001, lo))) * sp, dY = abs(fr - (bw + 1.0 - lo) * 0.5) * sp; // (to the band's edges; to the yellow panel's middle seam)
+  vec3 col = mix(vec3(1.0, 0.8, 0.04), vec3(0.06, 0.11, 0.52), inBlue);
+  col *= mix(0.45, 1.0, smoothstep(0.003, 0.014, dB)); col *= mix(0.62, 1.0, smoothstep(0.002, 0.01, dY) + inBlue); col *= mix(0.5, 1.0, smoothstep(0.985, 0.95, abs(p.y)));
   col *= 0.8 + 0.3 * dq.y;
   vec2 f2 = fract(cell) - 0.5; float fw = clamp(fwidth(cell.x) * 1.5, 0.0, 1.0); col *= mix(1.0 - 0.5 * smoothstep(0.28, 0.5, max(abs(f2.x), abs(f2.y))), 0.85, fw);
   gl_FragColor = vec4(col * uBri, 1.0);
@@ -19964,6 +19964,27 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     fg.push(...sh); box(pg, SX, SZ2 + 50, 120, 50, 16, 0xe8e0d4);
     signAt(neon(256, 64, (c, W, H, t) => { c.fillStyle = '#1a0a04'; c.fillRect(0, 0, W, H); c.fillStyle = '#ff8a3a'; c.font = 'bold 46px Georgia, serif'; c.textAlign = 'center'; c.fillText('SAHRA', W / 2, 48); }), 26, 6.5, SX, 104, SZ2 + 15.2, 0);
     taken.push([SX, SZ2, 70]); }
+  { // pass 21: the Fontainebleau-style tower (east side, north of the bronze towers, across from the curved LED wall): one
+    // slender curved slab of blue glass, 226 m, its concave face to the Strip, a white crown and a low white podium; name made up (BELLE AZUR)
+    const FX = -1330, FZ = 470, fm = litGlass('#2f6aa8', '#9ccaf0'), fl = [], cr = [];
+    mArc(fl, FX, FZ, 150, 24, 0.5, 226, FX + 400, SZ + 900); for (const g of fl) put(new THREE.Mesh(g, fm));
+    mArc(cr, FX, FZ, 150.6, 25.2, 0.51, 9, FX + 400, SZ + 900); const crM = new THREE.MeshStandardMaterial({ color: 0xf6f8fa, roughness: 0.5, emissive: 0xdfeeff, emissiveIntensity: 0 }); lmEm.push([crM, [0, 0.25, 0.7]]);
+    for (const g of cr) put(new THREE.Mesh(g.translate(0, 226, 0), crM));
+    box(pg, FX + 30, FZ + 95, 190, 70, 20, 0xeef2f6); box(pg, FX + 30, FZ + 131, 120, 4, 1.2, 0x6ab0e8, 14);
+    signAt(neon(512, 96, (c, W, H) => { c.fillStyle = '#06142a'; c.fillRect(0, 0, W, H); c.fillStyle = '#8ad4ff'; c.font = 'italic bold 62px Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('Belle Azur', W / 2, H / 2 + 4); }), 44, 8.2, FX + 30, 26, FZ + 130.3, 0);
+    taken.push([FX + 30, FZ + 95, 100]); }
+  { // pass 22: the Palazzo-style tower (east side, north of the Venetian-style resort, its sister): a tall sandstone slab with
+    // stepped wings, a cornice and a low red hip roof, over a podium with an arcade of columns along the Strip; name made up (MERCATO)
+    const PX2 = -150, PZ2 = 500, tw = [];
+    for (const [dx, w, h] of [[0, 70, 196], [-55, 40, 168], [55, 40, 168], [-95, 34, 132], [95, 34, 132]]) { const b = new THREE.BoxGeometry(w, h, 30); tileUV2(b, w, h); b.translate(PX2 + dx, h / 2, PZ2); tw.push(colGeo(b, 0xdcc49a));
+      tw.push(colGeo(new THREE.BoxGeometry(w + 2, 3, 32).translate(PX2 + dx, h - 1.5, PZ2), 0xf0e4c8)); pg.push(colGeo(new THREE.ConeGeometry(Math.hypot(w, 30) / 2 + 1, 9, 4, 1).rotateY(Math.PI / 4).scale(w / Math.hypot(w, 30) * 1.41, 1, 30 / Math.hypot(w, 30) * 1.41).translate(PX2 + dx, h + 4.5, PZ2), 0xa04a30)); }
+    fg.push(...tw);
+    box(pg, PX2, PZ2 + 58, 230, 70, 22, 0xe6d6b4); box(pg, PX2, PZ2 + 94, 230, 3, 2, 0xf2e8d0, 20);
+    for (let i = 0; i < 22; i++) box(pg, PX2 - 105 + i * 10, PZ2 + 94, 1.6, 1.6, 12, 0xf4ecd8); /* (the arcade's columns) */
+    box(pg, PX2 + 125, PZ2 + 110, 5, 5, 34, 0xc8a878);
+    signAt(neon(256, 128, (c, W, H, t) => { c.fillStyle = '#120a04'; c.fillRect(0, 0, W, H); c.fillStyle = '#f2c46a'; c.font = 'bold 44px Georgia, serif'; c.textAlign = 'center'; c.fillText('MERCATO', W / 2, 52);
+      c.fillStyle = `hsl(${(t * 30) % 360},70%,55%)`; c.font = '22px Arial'; c.fillText('SHOPS · SHOWS · DINING', W / 2, 96); }), 22, 11, PX2 + 125, 40, PZ2 + 112.6, 0);
+    taken.push([PX2, PZ2 + 20, 130]); }
   { // the Strat-style needle: tripod legs, a tiered pod, the mast and its ride (a ring that shoots up and drops)
     const nx = -2050, nz = 760, g = [];
     for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2 + 0.3; g.push(colGeo(toward(new THREE.CylinderGeometry(3.4, 5, 231, 8), new V3(nx + Math.cos(a) * 26, 0, nz + Math.sin(a) * 26), new V3(nx + Math.cos(a) * 6, 230, nz + Math.sin(a) * 6)), 0xeeece6)); }
@@ -22075,6 +22096,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [85, '2026-12-09', "The Orb is now a yellow-and-blue match ball, the Strip gains a slim blue-glass tower at the north end and a tall sandstone tower beside the Venetian-style resort, and The Orb's intro no longer spins round at the start."],
   [84, '2026-12-09', "The Orb's drive up the Strip: jets take off from the airport and climb out over the south end, tour helicopters circle, music swells with the fountain show, the hotels' night lighting is closer to life, and the drive runs smoother."],
   [83, '2026-12-09', "The south end of The Orb's Strip comes alive: the Tropicana Avenue crossing with its four walkways, the Tropicana- and MGM-style corners, the black stadium across the freeway, a white tower by the gold one, and double-decker buses and crowds of people along the Strip."],
   [82, '2026-12-09', "More of the Strip on The Orb's drive: the Colosseum-style theatre and the Roman palace's marquee, a pirate cove with two galleons, the Wynn-style towers behind their pine mountain and waterfall, the mall's floating disc, a curved LED wall, the big top, the white towers and the needle at the north end, and glass cabins on the big wheel."],
