@@ -19503,26 +19503,36 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
   // hall with green turrets, a cream station, the statue on a tall pedestal in a little harbour with fireboats, the bridge
   // along the Strip, and the red coaster on yellow supports looping round the towers
   { const NX = 1640, NZ = 790, nyGlass = (b, l) => { const m = glassM(b, l, 0.12); lmEm.push([m, [0, 0.3, 0.7]]); return m; };
-    box(fg, NX, NZ, 230, 120, 16, 0xc8a888);
+    box(pg, NX, NZ + 6, 230, 108, 13, 0xe6dac2); // (the casino under the towers: plain cream, as the photos have it)
     const tealG = [], greenG = [], gbx = (list, x, z, w, d, h, y0 = 0) => { const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w, uv.getY(i) * h); list.push(g.translate(x, y0 + h / 2, z)); };
     gbx(tealG, NX + 98, NZ + 10, 26, 26, 94); gbx(greenG, NX + 2, NZ - 34, 18, 18, 70);
     put(new THREE.Mesh(mergeGeos(tealG), nyGlass('#2a8a92', '#8adce4'))); put(new THREE.Mesh(mergeGeos(greenG), nyGlass('#2a8a58', '#8ae0b0')));
-    const EX = NX + 55, EZ = NZ; for (const [w, y0, h] of [[34, 0, 72], [28, 72, 32], [22, 104, 24], [16, 128, 14], [12, 142, 8]]) box(tg, EX, EZ, w, w, h, 0xf2ead8, y0); // (the white stepped tower)
+    const EX = NX + 55, EZ = NZ; for (const [w, y0, h] of [[40, 0, 22], [30, 22, 104], [26, 126, 12], [21, 138, 9], [16, 147, 6]]) box(tg, EX, EZ, w, w, h, 0xf2ead8, y0); // (the white stepped tower, from photos: a broad base, a tall slim shaft, setbacks near the top)
     const whiteM = new THREE.MeshStandardMaterial({ color: 0xf2ece0, roughness: 0.5, emissive: 0xffffff }); lmEm.push([whiteM, [0, 0.4, 0.95]]);
-    put(new THREE.Mesh(mergeGeos([new THREE.CylinderGeometry(4.2, 5.4, 10, 8).translate(EX, 155, EZ), new THREE.CylinderGeometry(1.8, 3, 8, 8).translate(EX, 164, EZ), new THREE.CylinderGeometry(0.25, 1.4, 22, 6).translate(EX, 179, EZ)]), whiteM));
+    put(new THREE.Mesh(mergeGeos([new THREE.CylinderGeometry(6.4, 7, 7, 8).translate(EX, 156.5, EZ), new THREE.CylinderGeometry(5, 5.6, 6, 8).translate(EX, 163, EZ), new THREE.CylinderGeometry(3.6, 4.2, 6, 8).translate(EX, 169, EZ), new THREE.CylinderGeometry(2, 2.8, 6, 8).translate(EX, 175, EZ), new THREE.CylinderGeometry(0.25, 1.4, 22, 6).translate(EX, 189, EZ)]), whiteM)); // (the lantern: four octagonal tiers, then the mast)
     for (const [dx, dz, w, d, h, c] of [[22, 25, 26, 22, 106, 0x8a2a4a], [-10, 0, 32, 24, 124, 0xf2b49a], [-42, 25, 22, 22, 112, 0xc8d8ec], [-62, -8, 24, 20, 98, 0xc89a6a], [-118, 18, 26, 22, 88, 0xd8c8a8], [-30, 55, 28, 22, 80, 0xd2b48c], [70, 52, 24, 24, 76, 0xb89878]]) box(tg, NX + dx, NZ + dz, w, d, h, c);
     box(tg, NX - 10, NZ, 24, 18, 10, 0xf2b49a, 124); box(tg, NX - 2, NZ, 10, 18, 8, 0xf2b49a, 134); // (the salmon tower's notched top)
-    const CRX = NX - 90, CRZ = NZ; box(tg, CRX, CRZ, 22, 22, 100, 0xe8e4dc);
+    const CRX = NX - 90, CRZ = NZ; box(tg, CRX, CRZ, 30, 30, 26, 0xe8e4dc); box(tg, CRX, CRZ, 22, 22, 112, 0xe8e4dc);
     const chev = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#e6e8ee'; g.fillRect(0, 0, w, h); g.fillStyle = '#2a2a34'; for (let x = 4; x < w; x += 16) { g.beginPath(); g.moveTo(x, 54); g.lineTo(x + 8, 20); g.lineTo(x + 8, 54); g.closePath(); g.fill(); } g.strokeStyle = '#8a8c94'; g.lineWidth = 3; for (let x = 0; x < w; x += 16) { g.beginPath(); g.moveTo(x, 64); g.quadraticCurveTo(x + 8, 0, x + 16, 64); g.stroke(); } }, [1, 1]);
     const crownM = new THREE.MeshStandardMaterial({ map: chev, metalness: 0.5, roughness: 0.3, emissive: 0xffffff, emissiveMap: chev }); lmEm.push([crownM, [0, 0.5, 1.1]]); const cr = [];
-    [[15.5, 13, 6], [12.4, 10.2, 6], [9.6, 7.6, 6], [7, 5, 6], [4.6, 2.4, 5]].forEach(([r0, r1, h], k) => { const g = new THREE.CylinderGeometry(r1, r0, h, 4, 1, true).rotateY(Math.PI / 4), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 4, uv.getY(i)); cr.push(g.translate(CRX, 100 + h / 2 + k * 6, CRZ)); });
-    cr.push(new THREE.CylinderGeometry(0.1, 1.5, 20, 6).translate(CRX, 139, CRZ)); put(new THREE.Mesh(mergeGeos(cr), crownM));
+    [[15.5, 13, 6], [12.4, 10.2, 6], [9.6, 7.6, 6], [7, 5, 6], [4.6, 2.4, 5]].forEach(([r0, r1, h], k) => { const g = new THREE.CylinderGeometry(r1, r0, h, 4, 1, true).rotateY(Math.PI / 4), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 4, uv.getY(i)); cr.push(g.translate(CRX, 112 + h / 2 + k * 6, CRZ)); });
+    cr.push(new THREE.CylinderGeometry(0.1, 1.5, 24, 6).translate(CRX, 153, CRZ)); put(new THREE.Mesh(mergeGeos(cr), crownM));
+    // (the smaller tower in the middle of the photos, in front of the others: tan, a colonnaded upper stage and a gilded cupola,
+    // lit gold at night)
+    { const MX = NX - 40, MZ = NZ - 24; box(tg, MX, MZ, 20, 16, 60, 0xe2cfa6); box(tg, MX, MZ, 14, 12, 10, 0xe8d8b4, 60);
+      const gm = new THREE.MeshStandardMaterial({ color: 0xe8c050, metalness: 0.5, roughness: 0.35, emissive: 0xffc860 }); lmEm.push([gm, [0, 0.5, 1.2]]);
+      const cg = [new THREE.CylinderGeometry(5, 5, 7, 16).translate(MX, 73.5, MZ), new THREE.SphereGeometry(5.2, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2).translate(MX, 77, MZ), new THREE.CylinderGeometry(1.4, 1.6, 4, 8).translate(MX, 83, MZ), new THREE.ConeGeometry(0.4, 5, 6).translate(MX, 87.5, MZ)];
+      for (let k = 0; k < 12; k++) { const t = (k / 12) * Math.PI * 2; cg.push(new THREE.CylinderGeometry(0.35, 0.35, 7, 6).translate(MX + Math.sin(t) * 5.3, 73.5, MZ + Math.cos(t) * 5.3)); }
+      put(new THREE.Mesh(mergeGeos(cg), gm)); taken.push([MX, MZ, 14]); }
     taken.push([NX, NZ, 120]);
     // the buildings along the front
     const fr = [], F = (g, c) => fr.push(colGeo(g, c));
     F(new THREE.CylinderGeometry(9, 9, 13, 20).translate(NX + 70, 6.5, 724), 0xf4f0e6); F(new THREE.SphereGeometry(9.3, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2).translate(NX + 70, 13, 724), 0xf4f0e6); F(new THREE.CylinderGeometry(1.4, 1.6, 4, 8).translate(NX + 70, 23.5, 724), 0xf4f0e6);
     F(new THREE.BoxGeometry(44, 15, 15).translate(NX - 30, 7.5, 728), 0xb8603a); for (let k = 0; k < 4; k++) F(new THREE.BoxGeometry(44.4, 0.8, 15.4).translate(NX - 30, 3 + k * 3.6, 728), 0xf0e6d0);
-    for (const tx of [NX - 46, NX - 14]) { F(new THREE.BoxGeometry(5.6, 22, 5.6).translate(tx, 11, 722), 0xb8603a); F(new THREE.CylinderGeometry(0.5, 3.8, 6, 8).translate(tx, 25, 722), 0x5aa88a); }
+    for (let k = 0; k < 6; k++) for (const y of [5.5, 10.5]) F(new THREE.BoxGeometry(2.4, 3, 0.4).translate(NX - 48 + 3.6 + k * 7, y, 720.3), 0x3a2a24); // (arched windows, dark)
+    for (const tx of [NX - 46, NX - 14]) { F(new THREE.BoxGeometry(6.4, 24, 6.4).translate(tx, 12, 722), 0xb8603a); for (const y of [8, 16, 23.5]) F(new THREE.BoxGeometry(6.8, 0.7, 6.8).translate(tx, y, 722), 0xf0e6d0);
+      F(new THREE.CylinderGeometry(1.4, 1.4, 0.3, 14).rotateX(Math.PI / 2).translate(tx, 19.6, 718.6), 0xf0e6d0);
+      F(new THREE.CylinderGeometry(3, 3, 3, 12).translate(tx, 25.5, 722), 0xf0e6d0); F(new THREE.SphereGeometry(3.4, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).translate(tx, 27, 722), 0x5aa88a); F(new THREE.CylinderGeometry(0.6, 0.8, 2.4, 8).translate(tx, 31.2, 722), 0x5aa88a); F(new THREE.ConeGeometry(0.3, 2.4, 6).translate(tx, 33.6, 722), 0xe8c050); } // (the towers' cream bands, a round window, a drum and a green copper dome)
     F(new THREE.BoxGeometry(40, 13, 15).translate(NX - 95, 6.5, 727), 0xeadfc6); F(new THREE.BoxGeometry(40.6, 2, 15.6).translate(NX - 95, 14, 727), 0x5aa88a);
     // the statue on her pedestal, in a little harbour with two fireboats
     const LX = NX - 30, LZ = 698, G = 0x7ab8a0;
@@ -19531,7 +19541,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     for (let k = 0; k < 7; k++) { const a = Math.PI + (k - 3) * 0.34; F(new THREE.ConeGeometry(0.3, 2.2, 4).translate(0, 1.1, 0).rotateX(-0.9).rotateY(a).translate(LX + Math.sin(a) * 1.4, 45.6, LZ + Math.cos(a) * 1.4), G); }
     F(toward(new THREE.CylinderGeometry(0.6, 0.8, 1, 6), new V3(LX + 1.8, 42.4, LZ), new V3(LX + 2.8, 52.5, LZ - 0.4)), G); F(new THREE.CylinderGeometry(0.9, 0.5, 2, 8).translate(LX + 2.9, 53.5, LZ - 0.4), 0xe8c050);
     F(new THREE.BoxGeometry(1.4, 4, 2.6).translate(LX - 2.6, 37, LZ - 1.2), G);
-    const frM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, emissive: 0xfff0d8 }); lmEm.push([frM, [0, 0.14, 0.32]]); put(new THREE.Mesh(mergeGeos(fr), frM)); // (floodlit at night)
+    const frM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, emissive: 0xffd8a0 }); lmEm.push([frM, [0, 0.1, 0.2]]); put(new THREE.Mesh(mergeGeos(fr), frM)); // (floodlit at night)
     const hb = put(new THREE.Mesh(new THREE.CircleGeometry(15, 32), new THREE.MeshStandardMaterial({ color: 0x1e6a86, roughness: 0.18, metalness: 0.1 }))); hb.rotation.x = -Math.PI / 2; hb.position.set(LX, 0.25, LZ);
     const boats = []; for (const [bx, bz] of [[LX - 10, LZ - 7], [LX + 10, LZ - 6]]) { boats.push(colGeo(new THREE.BoxGeometry(5, 1.4, 2).translate(bx, 0.9, bz), 0xd02a2a), colGeo(new THREE.BoxGeometry(2, 1.4, 1.6).translate(bx, 2.3, bz), 0xf0f0f0)); } put(new THREE.Mesh(mergeGeos(boats), plainM));
     const torch = glowPts(1, 12, 0xffc860); torch.geometry.attributes.position.setXYZ(0, LX + 2.9, 55, LZ - 0.4); nightPts.push(torch);
@@ -20640,7 +20650,16 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
   // [x, z, radius, top height, window tone, wash colour (premultiplied by strength)]
   const NZONES = [
     [1830, 830, 95, 90, [0.95, 0.92, 1.12], [0.55, 0.36, 1.0]],      // the castle: purple and blue
-    [1640, 780, 110, 140, [1, 0.97, 0.92], [0.5, 0.55, 0.62]],       // the skyline: floodlit white
+    [1695, 790, 30, 190, [1, 0.98, 0.94], [0.95, 0.95, 1.0]],         // the skyline (from the night photos): the stepped tower floodlit white,
+    [1550, 790, 26, 175, [1, 0.98, 0.94], [0.85, 0.88, 0.95]],        // the crown tower white,
+    [1630, 790, 26, 142, [1.15, 0.9, 0.7], [1.0, 0.55, 0.42]],        // the salmon one coral,
+    [1662, 815, 22, 106, [1.1, 0.85, 0.85], [0.9, 0.3, 0.5]],         // the maroon one magenta,
+    [1578, 782, 24, 98, [1.15, 0.92, 0.66], [1.0, 0.66, 0.28]],       // the tan ones amber gold,
+    [1522, 808, 24, 88, [1.15, 0.92, 0.66], [1.0, 0.7, 0.3]],
+    [1610, 845, 24, 80, [1.15, 0.92, 0.66], [1.0, 0.62, 0.3]],
+    [1710, 842, 24, 76, [1.15, 0.92, 0.66], [1.0, 0.72, 0.34]],
+    [1600, 766, 16, 90, [1.15, 0.95, 0.7], [1.0, 0.78, 0.36]],        // the cupola tower gold
+    [1640, 780, 110, 140, [1.08, 0.95, 0.82], [0.7, 0.6, 0.5]],       // and the rest warm
     [1870, 560, 80, 95, [0.9, 1, 1.08], [0.18, 0.72, 0.95]],         // the tropical resort: teal
     [1492, 470, 60, 120, [1.08, 0.95, 0.8], [0.7, 0.5, 0.22]],       // the old slab: warm gold
     [1390, 930, 115, 210, [0.85, 0.95, 1.16], [0.3, 0.5, 0.9]],      // CityCenter: cool white, blue crowns
