@@ -893,6 +893,11 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
           <button id="sarTod-day" data-val="day">Day<small>An afternoon game</small></button><button id="sarTod-sunset" data-val="sunset">Sunset<small>The sun going down over the city</small></button><button id="sarTod-night" data-val="night">Night<small>The city and the tower lit up</small></button>
         </div>
       </div>
+      <div class="opt" id="orbTodOpt"><span class="lbl" id="orbTodLbl">Time</span>
+        <div class="seg" role="group" aria-labelledby="orbTodLbl" data-key="orbTod">
+          <button id="orbTod-day" data-val="day">Day<small>Desert sun on the Strip</small></button><button id="orbTod-sunset" data-val="sunset">Sunset<small>The sun going down behind the mountains</small></button><button id="orbTod-night" data-val="night">Night<small>The Strip lit up</small></button>
+        </div>
+      </div>
       <div class="opt" id="todOpt"><span class="lbl" id="todLbl">Time</span>
         <div class="seg" role="group" aria-labelledby="todLbl" data-key="tod">
           <button id="tod-day" data-val="day">Day<small>Afternoon into evening</small></button><button id="tod-sunset" data-val="sunset">Sunset<small>Lights on the pier</small></button><button id="tod-night" data-val="night">Night<small>Under the lights</small></button>
@@ -1212,7 +1217,7 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
 const TOUR = { live: null, t: store.get('rallypoint-tour', null), endAt: store.get('rallypoint-tour-end', 0) || 0, confirmNew: 0 }; // the tournament (see TOUR_NATIONS)
-const settings = Object.assign({ commentary: true, court: 'indoor', venue: 'arena', roof: 'closed', sarTod: 'day', tod: 'day', weather: 'clear', gfx: 'auto', diff: 'normal', match: 'quick', squad: 'mixed', assist: true, sound: true, zoom: true, replays: true, serveType: 'float', hints: true, pracLevel: 'easy', pracHelp: true, view: 'tv' }, store.get('rallypoint-settings', {}));
+const settings = Object.assign({ commentary: true, court: 'indoor', venue: 'arena', roof: 'closed', sarTod: 'day', orbTod: 'night', tod: 'day', weather: 'clear', gfx: 'auto', diff: 'normal', match: 'quick', squad: 'mixed', assist: true, sound: true, zoom: true, replays: true, serveType: 'float', hints: true, pracLevel: 'easy', pracHelp: true, view: 'tv' }, store.get('rallypoint-settings', {}));
 // volume of each kind of sound, 0..1 (the Sound screen); merged so older saved settings pick up new channels
 settings.vol = Object.assign({ master: 1, fx: 1, crowd: 1, whistle: 1, music: 1, voice: 1, ocean: 1 }, settings.vol || {});
 const hot = window.claude?.hot;
@@ -9832,7 +9837,7 @@ const sarShot0 = () => (VENUE === 'orb' ? ORB_IN.shot0 : settings.roof === 'open
 // up over the near end stand and round under the dome to the first close-up. ORB_IN: door = through the doors (from
 // then on, inside light), shot0 = the first close-up. Keyframes [t, x, y, z] are a Catmull-Rom in time (`keyAt`).
 const ORB_IN = { door: 20.6, shot0: 31 };
-const ORB_KEYS = [[0, -560, 240, 980], [4, -430, 175, 470], [7.5, -250, 120, 70], [11, -165, 82, 110], [14, -60, 50, 165], [17, 0, 12, 112], [19.6, 0, 3.4, 88], [20.8, 0, 3.3, 76],
+const ORB_KEYS = [[0, 760, 290, 1060], [4, 450, 235, 680], [7.5, 265, 150, 340], [11, 200, 92, 190], [14, 92, 52, 205], [17, 0, 12, 112], // (in from the south-west, over the Strip and the expo hall's roof) [19.6, 0, 3.4, 88], [20.8, 0, 3.3, 76],
   [23.2, 0, 3.3, 40], [24.5, 0, 7.8, 29], [25.8, 5, 12, 13], [27.8, 15, 14, -5], [29.6, 8, 11, -14]];
 const ORB_LOOK = [[0, 0, 45, 0], [7.5, 0, 40, 0], [14, 0, 26, 0], [17, 0, 6, 60], [19.6, 0, 3, 50], [23.2, 0, 3.5, 10], [24.5, 0, 4, 0], [27.8, 0, 1, 0], [29.6, 0, 1, 0]];
 function keyAt(K, t) { // a Catmull-Rom through [t, x, y, z] keys, by time
@@ -11469,7 +11474,7 @@ function syncControls() {
   $('#beachNote').hidden = settings.court !== 'beach' || !!store.get('rallypoint-beach-seen', false); // until your first match on the sand
   renderVenueCard();
   const sum = $('#playSum'); // what Play match will start: court · opponent · length
-  if (sum) sum.textContent = [settings.court === 'beach' ? (({ sunset: 'Beach 2 v 2 at sunset', night: 'Beach 2 v 2 at night' }[settings.tod] || 'Beach 2 v 2') + (settings.weather === 'showers' ? ', showers' : '')) : settings.venue === 'sar' ? `Sar Centre 6 v 6, roof ${settings.roof === 'open' ? 'open' : 'closed'}${settings.sarTod === 'night' ? ', at night' : settings.sarTod === 'sunset' ? ', at sunset' : ''}` : settings.venue === 'orb' ? 'The Orb 6 v 6, Las Vegas' : 'Indoor 6 v 6', { easy: 'Easy', normal: 'Normal', hard: 'Hard' }[settings.diff] || '', { quick: 'Quick', standard: 'Standard', full: 'Full' }[settings.match] || ''].filter(Boolean).join(' · ');
+  if (sum) sum.textContent = [settings.court === 'beach' ? (({ sunset: 'Beach 2 v 2 at sunset', night: 'Beach 2 v 2 at night' }[settings.tod] || 'Beach 2 v 2') + (settings.weather === 'showers' ? ', showers' : '')) : settings.venue === 'sar' ? `Sar Centre 6 v 6, roof ${settings.roof === 'open' ? 'open' : 'closed'}${settings.sarTod === 'night' ? ', at night' : settings.sarTod === 'sunset' ? ', at sunset' : ''}` : settings.venue === 'orb' ? `The Orb 6 v 6, Las Vegas${settings.orbTod === 'day' ? ', by day' : settings.orbTod === 'sunset' ? ', at sunset' : ', at night'}` : 'Indoor 6 v 6', { easy: 'Easy', normal: 'Normal', hard: 'Hard' }[settings.diff] || '', { quick: 'Quick', standard: 'Standard', full: 'Full' }[settings.match] || ''].filter(Boolean).join(' · ');
 }
 // ---- venues (VENUES): ONE list drives the Match menu's Venue card and the Venue screen (#venueMenu). A venue sets the
 // court (indoor 6 v 6 / beach 2 v 2) and, indoors, `settings.venue`; its own conditions (`conds`: the ids of the
@@ -11477,12 +11482,13 @@ function syncControls() {
 var VENUES = [
   { id: 'arena', court: 'indoor', venue: 'arena', group: 'Indoor · 6 v 6', name: 'KABOOM Arena', sub: 'The home of volleyball', conds: [] },
   { id: 'sar', court: 'indoor', venue: 'sar', group: 'Indoor · 6 v 6', name: 'Sar Centre', sub: "Toronto's domed stadium", conds: ['roofOpt', 'sarTodOpt'] },
-  { id: 'orb', court: 'indoor', venue: 'orb', group: 'Indoor · 6 v 6', name: 'The Orb', sub: 'Las Vegas, under an LED dome', conds: [] },
+  { id: 'orb', court: 'indoor', venue: 'orb', group: 'Indoor · 6 v 6', name: 'The Orb', sub: 'Las Vegas, under an LED dome', conds: ['orbTodOpt'] },
   { id: 'beach', court: 'beach', group: 'Beach · 2 v 2 on sand', name: 'KABOOM Beach', sub: 'Sand, sea and the pier', conds: ['todOpt', 'weatherOpt'] },
 ];
 function venueNow() { return VENUES.find((v) => (settings.court === 'beach' ? v.court === 'beach' : v.court === 'indoor' && v.venue === settings.venue)) || VENUES[0]; }
 function venueLine(v) { // the card's second line: this venue's conditions as picked
   if (v.id === 'sar') return [`Roof ${settings.roof === 'open' ? 'open' : 'closed'}`, { day: 'Day', sunset: 'Sunset', night: 'Night' }[settings.sarTod] || 'Day'].join(' · ');
+  if (v.id === 'orb') return ({ day: 'Day', sunset: 'Sunset', night: 'Night' }[settings.orbTod] || 'Night') + ' in Las Vegas';
   if (v.court === 'beach') return [{ day: 'Afternoon', sunset: 'Sunset', night: 'Night' }[settings.tod] || 'Afternoon', settings.weather === 'showers' ? 'Showers' : 'Clear'].join(' · ');
   return v.group;
 };
@@ -11537,7 +11543,7 @@ document.querySelectorAll('.seg[data-key] button').forEach((b) => b.addEventList
   if (key === 'squad' && changed) rebuildPlayers();
   if (key === 'court' && changed) { applyCourt(); if (demo && state !== 'replay') { placeTeams(true); startServe(); } }
   if (key === 'gfx' && changed) applyGfx(...gfxStart());
-  if ((key === 'tod' || key === 'sarTod') && changed) applyLight();
+  if ((key === 'tod' || key === 'sarTod' || key === 'orbTod') && changed) applyLight();
   if ((key === 'venue' || key === 'roof') && changed) { applyVenue(); applyLight(); }
   if (key === 'pracLevel') renderLearn();
 }));
@@ -18985,10 +18991,10 @@ void main() {
   const OUT = new THREE.Group(); OUT.visible = false; add(OUT); const put = (m) => { OUT.add(m); return m; };
   const RX = R + 1; // the globe's outside: an LED shader of its own
   const txtCv = document.createElement('canvas'); txtCv.width = 2048; txtCv.height = 256; const txtTex = new THREE.CanvasTexture(txtCv); txtTex.wrapS = THREE.RepeatWrapping;
-  const XU = { uT: { value: 0 }, uTxt: { value: 0 }, uText: { value: txtTex }, uC1: { value: new THREE.Color(0xffa800) } };
+  const XU = { uT: { value: 0 }, uTxt: { value: 0 }, uText: { value: txtTex }, uC1: { value: new THREE.Color(0xffa800) }, uBri: { value: 1.25 } };
   const extM = new THREE.ShaderMaterial({ uniforms: XU, fog: false,
     vertexShader: `varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `uniform float uT, uTxt; uniform sampler2D uText; uniform vec3 uC1; varying vec3 vP;
+    fragmentShader: `uniform float uT, uTxt, uBri; uniform sampler2D uText; uniform vec3 uC1; varying vec3 vP;
 #define PI 3.14159265
 void main() {
   vec3 d = normalize(vP); float az = atan(d.x, d.z), el = asin(clamp(d.y, -1.0, 1.0));
@@ -19006,7 +19012,7 @@ void main() {
     vec4 tx = v > 0.0 && v < 1.0 ? texture2D(uText, vec2(fract(q.x / (2.0 * PI) * 3.0 + uT * 0.02), v)) : vec4(0.0);
     col = mix(col, mix(mix(vec3(0.02, 0.01, 0.06), uC1 * 0.35, 0.5 + 0.5 * sin(q.y * 9.0 - uT)), tx.rgb, tx.a), uTxt * band); }
   vec2 f2 = fract(cell) - 0.5; float fw = clamp(fwidth(cell.x) * 1.5, 0.0, 1.0); col *= mix(1.0 - 0.5 * smoothstep(0.28, 0.5, max(abs(f2.x), abs(f2.y))), 0.85, fw);
-  gl_FragColor = vec4(col * 1.25, 1.0);
+  gl_FragColor = vec4(col * uBri, 1.0);
 }` });
   const ext = put(new THREE.Mesh(new THREE.SphereGeometry(RX, 160, 100, 0, Math.PI * 2, 0, Math.acos(-CY / RX)), extM)); ext.position.y = CY;
   // the gate: two pillars, a lintel with the name, open glass doors, a canopy
@@ -19020,64 +19026,162 @@ void main() {
     const gl = new THREE.MeshStandardMaterial({ color: 0x9fc0d4, metalness: 0.2, roughness: 0.1, transparent: true, opacity: 0.4, side: THREE.DoubleSide });
     for (const sx of [-1, 1]) { const lf = new THREE.Group(); lf.position.set(sx * GAP_W, 0, z0 + 1.4); lf.rotation.y = sx * 1.3; put(lf);
       const p = new THREE.Mesh(new THREE.PlaneGeometry(GAP_W, 4.4), gl); p.position.set(-sx * GAP_W / 2, 2.2, 0); lf.add(p); }
-    const plaza = put(new THREE.Mesh(new THREE.RingGeometry(RX - 2, 150, 96), new THREE.MeshStandardMaterial({ color: 0x1a1720, roughness: 0.6, metalness: 0.2 }))); plaza.rotation.x = -Math.PI / 2; plaza.position.y = 0.04;
+    const plaza = put(new THREE.Mesh(new THREE.RingGeometry(RX - 2, 150, 96), new THREE.MeshStandardMaterial({ color: 0x55545a, roughness: 0.6, metalness: 0.2 }))); plaza.rotation.x = -Math.PI / 2; plaza.position.y = 0.04;
   }
   const glowPts = (n, size, col) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
     const m = new THREE.Points(g, new THREE.PointsMaterial({ size, map: flashTex, color: col, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true, fog: false, toneMapped: false })); put(m); m.frustumCulled = false; return m; };
-  { const pl = glowPts(96, 5, 0xff7ae0), a = pl.geometry.attributes.position; for (let i = 0; i < 96; i++) { const t = (i / 96) * Math.PI * 2, r = i % 2 ? 100 : 140; a.setXYZ(i, Math.sin(t) * r, 0.5, Math.cos(t) * r); } } // the plaza's lights
-  // the night sky (follows the camera, drawn first), the mountains round the valley
-  const sky = put(new THREE.Mesh(new THREE.SphereGeometry(1500, 48, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, depthTest: false, depthWrite: false, fog: false,
+  const plazaPts = glowPts(96, 5, 0xff7ae0); { const a = plazaPts.geometry.attributes.position; for (let i = 0; i < 96; i++) { const t = (i / 96) * Math.PI * 2, r = i % 2 ? 100 : 140; a.setXYZ(i, Math.sin(t) * r, 0.5, Math.cos(t) * r); } } // the plaza's lights
+  // ---- the neighbourhood, laid out from aerial views of the real place (the globe at the origin, 160 m across like the
+  // real one, so the distances are metres): +z = west, toward the Strip; −x = north; −z = east. Over the plaza to the
+  // west a huge flat expo hall and a parking garage, then two tan resort towers (one long and curved, one U-shaped with
+  // a bell tower) and the Strip (SZ); across it a Y-shaped tower in red with a show banner and a gold tower. North-west
+  // two curved bronze towers and a golf course to the north; further north a two-tone tower with red edges, a tall
+  // blue curved one and an observation needle. East, a field of red-roofed townhouses; south, round office towers and
+  // teal condos; south-west the big wheel. Made-up names only. Time of day (settings.orbTod) is ORB.time().
+  const SZ = 640, ORB_DAY = { mode: 'night' }, nightPts = [plazaPts];
+  const SKU = { uTod: { value: 2 } }; // the sky: 0 day, 1 sunset (the sun going down over the mountains, west), 2 night
+  const sky = put(new THREE.Mesh(new THREE.SphereGeometry(1500, 48, 24), new THREE.ShaderMaterial({ uniforms: SKU, side: THREE.BackSide, depthTest: false, depthWrite: false, fog: false,
     vertexShader: `varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `varying vec3 vD; float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0); vec3 c = mix(vec3(0.32, 0.12, 0.3), vec3(0.05, 0.06, 0.16), smoothstep(0.0, 0.25, e)); c = mix(c, vec3(0.01, 0.015, 0.05), smoothstep(0.2, 0.8, e));
-  vec2 g = floor(vec2(atan(d.x, d.z) * 300.0, e * 400.0)); c += step(0.997, h(g)) * smoothstep(0.08, 0.3, e) * 0.9; gl_FragColor = vec4(c, 1.0); }` })));
+    fragmentShader: `uniform float uTod; varying vec3 vD; float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
+  vec3 n = mix(vec3(0.32, 0.12, 0.3), vec3(0.05, 0.06, 0.16), smoothstep(0.0, 0.25, e)); n = mix(n, vec3(0.01, 0.015, 0.05), smoothstep(0.2, 0.8, e));
+  vec2 g = floor(vec2(atan(d.x, d.z) * 300.0, e * 400.0)); n += step(0.997, h(g)) * smoothstep(0.08, 0.3, e) * 0.9;
+  vec3 dy = mix(vec3(0.8, 0.86, 0.93), vec3(0.3, 0.52, 0.86), smoothstep(0.0, 0.45, e));
+  float sw = max(dot(d, normalize(vec3(0.18, 0.05, 1.0))), 0.0);
+  vec3 ss = mix(vec3(1.0, 0.56, 0.28), vec3(0.5, 0.32, 0.52), smoothstep(0.0, 0.22, e)); ss = mix(ss, vec3(0.13, 0.14, 0.32), smoothstep(0.25, 0.85, e));
+  ss += vec3(1.0, 0.45, 0.15) * pow(sw, 5.0) * 0.7 + vec3(1.0, 0.85, 0.6) * smoothstep(0.9993, 0.9997, sw) * 2.0;
+  vec3 c = uTod < 0.5 ? dy : uTod < 1.5 ? ss : n; gl_FragColor = vec4(c, 1.0); }` })));
   sky.renderOrder = -10; sky.onBeforeRender = (r, s, cam) => sky.position.copy(cam.position);
-  { const mg = []; for (let k = 0; k < 46; k++) { const a = (k / 46) * Math.PI * 2 + Math.random() * 0.1, r = 1900 + Math.random() * 300, h = 120 + Math.random() * 220;
-      mg.push(colGeo(new THREE.ConeGeometry(260 + Math.random() * 200, h, 5).translate(Math.sin(a) * r, h / 2 - 10, Math.cos(a) * r), 0x1a1424)); }
-    put(new THREE.Mesh(mergeGeos(mg), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }))); }
-  // the ground: dark blocks with lit streets; the Strip (z 300, along x), brighter
+  // the mountains round the valley, highest to the west (where the sun goes down)
+  const mtnM = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
+  { const mg = []; for (let k = 0; k < 52; k++) { const a = (k / 52) * Math.PI * 2 + Math.random() * 0.1, west = Math.max(0, Math.cos(a)), r = 1950 + Math.random() * 250, h = (110 + Math.random() * 180) * (1 + west * 1.1);
+      mg.push(colGeo(new THREE.ConeGeometry(260 + Math.random() * 220, h, 5).translate(Math.sin(a) * r, h / 2 - 10, Math.cos(a) * r), 0xffffff)); }
+    put(new THREE.Mesh(mergeGeos(mg), mtnM)); }
+  // the ground: night = dark blocks with lit streets; day = desert-coloured blocks and grey roads
   const roadT = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#0d0c12'; g.fillRect(0, 0, w, h); g.fillStyle = '#3a3020'; g.fillRect(0, 0, w, 10); g.fillRect(0, 0, 10, h);
     g.fillStyle = 'rgba(255,190,110,.55)'; for (let x = 0; x < w; x += 16) { g.fillRect(x, 3, 3, 3); g.fillRect(3, x, 3, 3); } }, [1, 1]);
-  roadT.wrapS = roadT.wrapT = THREE.RepeatWrapping; roadT.repeat.set(40, 40);
-  const ground = put(new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ map: roadT }))); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.2;
-  const strip = put(new THREE.Mesh(new THREE.PlaneGeometry(3000, 46), new THREE.MeshBasicMaterial({ map: canvasTex(512, 64, (g, w, h) => { g.fillStyle = '#18161c'; g.fillRect(0, 0, w, h); g.fillStyle = '#c8c0a0'; for (let x = 0; x < w; x += 32) { g.fillRect(x, 20, 14, 2); g.fillRect(x, 42, 14, 2); } g.fillStyle = '#2a4a2a'; g.fillRect(0, 30, w, 4); }, [60, 1]) })));
-  strip.rotation.x = -Math.PI / 2; strip.position.set(0, -0.1, 300);
-  { const sl = glowPts(240, 9, 0xffc27a), a = sl.geometry.attributes.position; for (let i = 0; i < 240; i++) a.setXYZ(i, -1500 + (i >> 1) * 25, 10, 300 + (i % 2 ? 26 : -26)); } // street lights along the Strip
-  const cars = [glowPts(260, 5, 0xfff4dc), glowPts(260, 5, 0xff3030)], carX = Array.from({ length: 260 }, () => Math.random() * 3000 - 1500);
-  // the casino towers: made-up names in neon on the tallest; a pyramid with a beam; a wheel
-  const lit = []; for (let i = 0; i < 64; i++) lit.push(Math.random() < 0.7); // the same windows lit in both maps
-  const winDraw = (night) => (g, w, h) => { g.fillStyle = night ? '#000000' : '#5a5560'; g.fillRect(0, 0, w, h); let i = 0;
-    for (let y = 2; y < h; y += 8) for (let x = 2; x < w; x += 8) { const on = lit[i++]; g.fillStyle = night ? (on ? '#ffd9a0' : '#000000') : on ? '#fff0cf' : '#1c1a22'; g.fillRect(x, y, 5, 5); } };
+  const roadD = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#c4b69c'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 26; i++) { g.fillStyle = ['#b9ab92', '#d2c6ae', '#a7a39c', '#cfc8bd', '#9a9286'][i % 5]; g.fillRect(14 + Math.random() * 200, 14 + Math.random() * 200, 18 + Math.random() * 40, 14 + Math.random() * 40); }
+    g.fillStyle = '#6e6c6a'; g.fillRect(0, 0, w, 11); g.fillRect(0, 0, 11, h); g.fillStyle = '#d8d0b0'; for (let x = 0; x < w; x += 18) { g.fillRect(x, 5, 9, 1); g.fillRect(5, x, 1, 9); } }, [1, 1]);
+  for (const t of [roadT, roadD]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(40, 40); }
+  const groundM = new THREE.MeshBasicMaterial({ map: roadT }), ground = put(new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), groundM)); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.2;
+  const flat = (x0, x1, z0, z1, tex, y = 0.02) => { const m = new THREE.MeshBasicMaterial({ map: tex }), p = put(new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), m)); p.rotation.x = -Math.PI / 2; p.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); return m; };
+  // the golf course: fairways, desert-red rough, trees, bunkers
+  const golfM = flat(-1060, -200, -330, 430, canvasTex(512, 512, (g, w, h) => { g.fillStyle = '#8a5a3e'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 9; i++) { g.strokeStyle = '#3f7a34'; g.lineWidth = 34 + Math.random() * 16; g.lineCap = 'round'; g.beginPath(); const x = 30 + i * 52 + Math.random() * 10; g.moveTo(x, 20 + Math.random() * 40); g.bezierCurveTo(x + 30, 160, x - 30, 320, x + 10, 480 - Math.random() * 40); g.stroke(); }
+    for (let i = 0; i < 400; i++) { g.fillStyle = Math.random() < 0.8 ? '#2c4a26' : '#e6dcbc'; g.beginPath(); g.arc(Math.random() * w, Math.random() * h, 2 + Math.random() * 3, 0, 7); g.fill(); }
+    g.fillStyle = '#5aa04a'; for (let i = 0; i < 9; i++) { g.beginPath(); g.arc(40 + i * 52, 40 + Math.random() * 420, 10, 0, 7); g.fill(); } }, [1, 1]));
+  // the globe's lot: asphalt with bays, the drop-off loops
+  const lotT = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#4a4a4e'; g.fillRect(0, 0, w, h); g.strokeStyle = '#d8d8d0'; g.lineWidth = 1.5;
+    for (let r = 0; r < 4; r++) for (let x = 6; x < w; x += 7) { g.beginPath(); g.moveTo(x, 20 + r * 60); g.lineTo(x, 38 + r * 60); g.stroke(); } }, [6, 6]);
+  const lotM = flat(-60, 260, -260, 40, lotT, 0.03);
+  // the materials: window towers (vertex colours, lit windows at night), floodlit resorts, bronze and blue glass, plain blocks
+  const lit = []; for (let i = 0; i < 64; i++) lit.push(Math.random() < 0.7); // (the same windows lit in both maps)
+  const winDraw = (night) => (g, w, h) => { g.fillStyle = night ? '#000000' : '#f2eee6'; g.fillRect(0, 0, w, h); let i = 0;
+    for (let y = 2; y < h; y += 8) for (let x = 2; x < w; x += 8) { const on = lit[i++]; g.fillStyle = night ? (on ? '#ffd9a0' : '#000000') : on ? '#9aa6b8' : '#8794a8'; g.fillRect(x, y, night ? 5 : 6, night ? 5 : 4); } }; // (by day pale walls, blue-grey glass)
   const winT = canvasTex(64, 64, winDraw(false), [1, 1]), winN = canvasTex(64, 64, winDraw(true), [1, 1]);
-  for (const t of [winT, winN]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  const floodN = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#6a4a22'; g.fillRect(0, 0, w, h); let i = 0; for (let y = 2; y < h; y += 8) for (let x = 2; x < w; x += 8) { g.fillStyle = lit[i++] ? '#ffe0a8' : '#3a2810'; g.fillRect(x, y, 5, 5); } }, [1, 1]);
+  for (const t of [winT, winN, floodN]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   const towerM = new THREE.MeshStandardMaterial({ map: winT, vertexColors: true, emissive: 0xffffff, emissiveMap: winN, emissiveIntensity: 0.9, roughness: 0.6 });
-  const tg = [], TOWER_COL = [0xd8c08a, 0xf2f0ea, 0x6a7fb0, 0xc89a5a, 0x9a6ad0, 0x5aa0b8, 0xe0e0e8], signs = [];
+  const floodM = new THREE.MeshStandardMaterial({ map: winT, vertexColors: true, emissive: 0xffc27a, emissiveMap: floodN, emissiveIntensity: 0.6, roughness: 0.7 }); // (the resorts are floodlit gold at night)
+  const bandDraw = (base, line, night) => (g, w, h) => { g.fillStyle = night ? '#000' : base; g.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 8) { g.fillStyle = night ? 'rgba(255,200,140,.75)' : line; g.fillRect(0, y, w, 2); }
+    if (night) for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(255,210,150,.9)'; g.fillRect(Math.random() * w, ((Math.random() * h / 8) | 0) * 8 + 3, 3, 3); } };
+  const glassM = (base, line, metal) => { const m = canvasTex(64, 64, bandDraw(base, line, false), [1, 1]), n = canvasTex(64, 64, bandDraw(base, line, true), [1, 1]);
+    for (const t of [m, n]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / 24, 1 / 28); }
+    return new THREE.MeshStandardMaterial({ map: m, emissive: 0xffffff, emissiveMap: n, emissiveIntensity: 0.5, metalness: metal, roughness: 0.3 }); };
+  const bronzeM = glassM('#5a3420', '#b07a50', 0.55), blueM = glassM('#2a5590', '#7ab0e0', 0.5), goldM = glassM('#a87a30', '#e8c070', 0.65);
+  const plainM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), lowMs = [[plainM, 0xffffff]]; // (dimmed after dark: no floodlights on them)
+  const tg = [], fg = [], pg = [], bz = [], bl = [], gd = [], signs = [], spots = [];
   const tileUV2 = (geo, w, h) => { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.max(1, Math.round(w / 16)), uv.getY(i) * Math.max(1, Math.round(h / 16))); return geo; }; // (a tile = 8 × 8 windows, 2 m each)
-  const tower = (x, z, w, d, h, col, kind) => {
-    const add1 = (geo, ww, hh) => { tileUV2(geo, ww, hh); tg.push(colGeo(geo, col)); };
-    if (kind === 'y') for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2, g = new THREE.BoxGeometry(w * 0.5, h - k * 6, d * 1.4); g.translate(0, (h - k * 6) / 2, d * 0.7).rotateY(a).translate(x, 0, z); add1(g, d * 1.4, h); }
-    else if (kind === 'round') { const g = new THREE.CylinderGeometry(w / 2, w / 2, h, 24).translate(x, h / 2, z); add1(g, w * 3, h); }
-    else { const g = new THREE.BoxGeometry(w, h, d).translate(x, h / 2, z); add1(g, w, h); if (h > 120) { const g2 = new THREE.BoxGeometry(w * 0.6, h * 0.18, d * 0.6).translate(x, h + h * 0.09, z); add1(g2, w * 0.6, h * 0.18); } }
-    return h; };
+  const taken = []; const free = (x, z, r = 30) => Math.hypot(x, z) > 175 && !taken.some(([a, b, rr]) => Math.hypot(x - a, z - b) < r + rr) && !(x > -1070 && x < -190 && z > -340 && z < 440);
+  const box = (list, x, z, w, d, h, col, y0 = 0, yaw = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (list === tg || list === fg) tileUV2(g, Math.max(w, d), h); if (list === gd) { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w, uv.getY(i) * h); } g.translate(0, y0 + h / 2, 0).rotateY(yaw).translate(x, 0, z); list.push(col == null ? g : colGeo(g, col)); };
+  const tower = (x, z, w, d, h, col, kind, list = tg) => {
+    if (kind === 'y') for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2, g = new THREE.BoxGeometry(w * 0.5, h - k * 6, d * 1.4); tileUV2(g, d * 1.4, h); g.translate(0, (h - k * 6) / 2, d * 0.7).rotateY(a).translate(x, 0, z); list.push(colGeo(g, col)); }
+    else if (kind === 'round') { const g = new THREE.CylinderGeometry(w / 2, w / 2, h, 24); tileUV2(g, w * 3, h); g.translate(x, h / 2, z); list.push(colGeo(g, col)); }
+    else { box(list, x, z, w, d, h, col); if (h > 120) box(list, x, z, w * 0.6, d * 0.6, h * 0.18, col, h); }
+    taken.push([x, z, Math.max(w, d) * 0.7]); return h; };
+  // a curved slab (the bronze towers, the blue one): an arc of a ring, its hollow side toward (fx, fz)
+  const arcSlab = (list, x, z, rad, th, span, h, fx = 0, fz = 0) => { const s = new THREE.Shape(); s.absarc(0, 0, rad, -span / 2, span / 2, false); s.absarc(0, 0, rad - th, span / 2, -span / 2, true);
+    const g = new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false, curveSegments: 28 }); g.rotateX(-Math.PI / 2); g.translate(-rad + th / 2, 0, 0);
+    g.rotateY(Math.atan2(-(fz - z), fx - x) + Math.PI); g.translate(x, 0, z); list.push(g); taken.push([x, z, rad * span * 0.55]); };
+  // west: the expo hall (a long flat roof), the garage, the two resorts and the bell tower
+  box(pg, 195, 260, 270, 240, 26, 0xe6e2d8); box(pg, 195, 260, 200, 160, 8, 0xd8d4ca, 26); taken.push([195, 260, 170]);
+  for (let f = 0; f < 7; f++) box(pg, 88, 140, 92, 80, 1.1, 0xd6d4cc, f * 3.4); for (const [dx, dz] of [[-44, -38], [44, -38], [-44, 38], [44, 38]]) box(pg, 88 + dx, 140 + dz, 2.4, 2.4, 22, 0xc8c6be); taken.push([88, 140, 70]);
+  box(pg, 150, 112, 6, 120, 3, 0xd0ccc4, 10, -0.9); // (the bridge from the garage toward the resorts)
+  box(fg, -170, 540, 96, 32, 190, 0xd8c39a); box(fg, -170, 540, 60, 22, 14, 0xd8c39a, 190); box(fg, -140, 505, 150, 70, 22, 0xcdb88e); taken.push([-170, 540, 70]); // the long tan tower
+  box(fg, 40, 540, 130, 28, 140, 0xdcc8a0); for (const sx of [-1, 1]) box(fg, 40 + sx * 52, 585, 28, 70, 132, 0xdcc8a0); box(fg, 40, 505, 190, 60, 20, 0xd2bd92); taken.push([40, 550, 90]); // the U-shaped one
+  box(fg, 150, 612, 10, 10, 92, 0xc89a6a); { const g = new THREE.ConeGeometry(8, 16, 4).rotateY(Math.PI / 4).translate(150, 100, 612); fg.push(colGeo(g, 0x6a8a6a)); } // the bell tower
+  // the Strip: a boulevard; hotels down both sides (the landmarks first, then the rest)
+  const strip = put(new THREE.Mesh(new THREE.PlaneGeometry(3400, 46), new THREE.MeshBasicMaterial({ map: canvasTex(512, 64, (g, w, h) => { g.fillStyle = '#2a282c'; g.fillRect(0, 0, w, h); g.fillStyle = '#c8c0a0'; for (let x = 0; x < w; x += 32) { g.fillRect(x, 31, 16, 2); } g.fillStyle = '#4a6a3a'; g.fillRect(0, 29, w, 1); }, [40, 1]) })));
+  strip.rotation.x = -Math.PI / 2; strip.position.set(-100, -0.1, SZ);
+  tower(-30, 790, 62, 30, 120, 0xc8603a, 'y', fg); // the red Y tower across the Strip, with a show banner facing us
+  { const b = put(new THREE.Mesh(new THREE.PlaneGeometry(64, 20), new THREE.MeshStandardMaterial({ emissive: 0xffffff, emissiveIntensity: 0.5, map: canvasTex(512, 160, (g, w, h) => {
+      const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, '#1a2a6a'); gr.addColorStop(0.5, '#3a5ad0'); gr.addColorStop(1, '#ff8a3c'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#ffffff'; g.font = 'bold 30px sans-serif'; g.textAlign = 'left'; g.fillText('STARFALL', 40, 70); g.font = '20px sans-serif'; g.fillText('THE CIRCUS OF THE NIGHT SKY', 40, 108); g.fillStyle = '#ffd23c'; g.font = 'bold 26px sans-serif'; g.textAlign = 'right'; g.fillText('NIGHTLY', w - 30, 90); }) })));
+    b.material.emissiveMap = b.material.map; b.position.set(-30, 62, 771); b.rotation.y = Math.PI; }
+  box(gd, -720, 800, 34, 34, 188, null); box(pg, -720, 800, 35, 35, 10, 0xf2f2ee, 186); box(pg, -720, 800, 70, 60, 16, 0xf2f2ee); taken.push([-720, 800, 50]); // the gold tower, its white crown
+  arcSlab(bz, -470, 620, 170, 24, 0.72, 190, 0, 0); arcSlab(bz, -580, 430, 150, 24, 0.75, 196, 0, 0); // the two bronze towers, hollow side to the course
+  box(fg, -500, 520, 220, 90, 18, 0xe0d0b0); // (their low casino between them)
+  // north: the two-tone tower with red edges, the blue curved tower, the convention hall, the needle
+  for (const [dx, h] of [[0, 210], [44, 176]]) { box(tg, -1240 + dx, 720, 46, 30, h, 0x2a2228); for (const sx of [-1, 1]) box(pg, -1240 + dx + sx * 23, 720, 2.4, 31, h, 0xd02a2a); }
+  arcSlab(bl, -1440, 520, 140, 26, 0.6, 226, 0, 400);
+  box(pg, -1060, 120, 320, 120, 28, 0x3a6aa8); box(pg, -1060, 120, 320, 30, 6, 0x8ab0d8, 28); taken.push([-1060, 120, 170]);
+  { const nx = -2050, nz = 760, sh = new THREE.CylinderGeometry(6, 10, 300, 16).translate(nx, 150, nz); pg.push(colGeo(sh, 0xe8e6e0));
+    pg.push(colGeo(new THREE.CylinderGeometry(24, 18, 22, 24).translate(nx, 282, nz), 0xd8d8d4)); pg.push(colGeo(new THREE.CylinderGeometry(1.2, 2, 60, 8).translate(nx, 322, nz), 0xe02a2a)); spots.push([nx, 284, nz, 24]); }
+  // south-west: the big wheel (it turns) and the hotels along the Strip
+  const wheel = new THREE.Group(); wheel.position.set(560, 84, 470); wheel.rotation.y = 0.5; put(wheel); taken.push([560, 470, 60]);
+  { const wm = new THREE.MeshStandardMaterial({ color: 0xdedfe6, metalness: 0.6, roughness: 0.3 }); wheel.add(new THREE.Mesh(new THREE.TorusGeometry(76, 1.2, 8, 96), wm));
+    for (let k = 0; k < 16; k++) { const sp = new THREE.Mesh(new THREE.BoxGeometry(0.6, 152, 0.6), wm); sp.rotation.z = (k / 16) * Math.PI; wheel.add(sp); }
+    const cm = new THREE.MeshStandardMaterial({ color: 0xf4f6fa, metalness: 0.3, roughness: 0.2 }); for (let k = 0; k < 28; k++) { const t = (k / 28) * Math.PI * 2, c = new THREE.Mesh(new THREE.SphereGeometry(3, 10, 8), cm); c.position.set(Math.sin(t) * 78, Math.cos(t) * 78, 0); wheel.add(c); }
+    const lp = glowPts(64, 6, 0x6ad0ff), a = lp.geometry.attributes.position; OUT.remove(lp); wheel.add(lp); nightPts.push(lp); for (let i = 0; i < 64; i++) { const t = (i / 64) * Math.PI * 2; a.setXYZ(i, Math.sin(t) * 76, Math.cos(t) * 76, 0); }
+    for (const sx of [-1, 1]) { const l = put(new THREE.Mesh(new THREE.BoxGeometry(2.4, 90, 2.4), wm)); l.position.set(560 + sx * 20 * Math.cos(0.5), 42, 470 - sx * 20 * Math.sin(0.5)); l.rotation.set(0, 0.5, sx * 0.22); } }
   const NEON = [['STARLIGHT', '#ff3cc8'], ['DESERT ROSE', '#ff7a3c'], ['LUCKY 7', '#ffd23c'], ['THE ZENITH', '#3ad0ff'], ['NEON PALMS', '#3cff8a'], ['AURORA', '#b07aff'], ['CROWN JEWEL', '#ffd23c'], ['SAPPHIRE', '#3a8aff'], ['VELVET', '#ff3c6a'], ['OASIS', '#3cffd8']];
-  let ni = 0; const free = (x, z) => Math.hypot(x, z) > 175;
-  for (let k = 0; k < 44; k++) { // along both sides of the Strip, the tallest nearest it
-    const side = k % 2 ? 1 : -1, x = -1100 + (k >> 1) * 100 + Math.random() * 30, z = 300 + side * (70 + Math.random() * 50);
-    if (!free(x, z)) continue; const h = 70 + Math.random() * 150 * (Math.abs(x) < 700 ? 1.3 : 0.8), w = 30 + Math.random() * 25, kind = Math.random() < 0.3 ? 'y' : Math.random() < 0.2 ? 'round' : 'box';
-    const top = tower(x, z, w, 26 + Math.random() * 18, h, TOWER_COL[k % TOWER_COL.length], kind);
-    if (h > 150 && ni < NEON.length) { const [t, c] = NEON[ni++]; signs.push([x, top + 16, z, t, c]); } }
-  for (let k = 0; k < 70; k++) { const x = (Math.random() - 0.5) * 2600, z = (Math.random() - 0.5) * 2600 - 200; if (!free(x, z) || Math.abs(z - 300) < 110) continue; tower(x, z, 20 + Math.random() * 25, 20 + Math.random() * 25, 15 + Math.random() * (Math.hypot(x, z) < 600 ? 60 : 30), TOWER_COL[k % TOWER_COL.length], 'box'); }
-  put(new THREE.Mesh(mergeGeos(tg), towerM));
-  for (const [x, y, z, t, c] of signs) { const s = put(new THREE.Mesh(new THREE.PlaneGeometry(70, 16), new THREE.MeshBasicMaterial({ toneMapped: false, transparent: true, map: canvasTex(512, 128, (g, w, h) => {
-      g.clearRect(0, 0, w, h); g.shadowColor = c; g.shadowBlur = 24; g.strokeStyle = c; g.lineWidth = 8; g.font = 'bold 84px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.strokeText(t, w / 2, h / 2, w * 0.92); g.fillStyle = '#ffffff'; g.shadowBlur = 8; g.fillText(t, w / 2, h / 2, w * 0.92); }) })));
-    s.position.set(x, y, z); s.lookAt(0, y, 0); const b = s.clone(); b.rotateY(Math.PI); b.position.addScaledVector(new V3(-x, 0, -z).normalize(), -0.2); put(b); } // (a second face on the back, so it reads from both sides)
-  { const py = put(new THREE.Mesh(new THREE.ConeGeometry(90, 110, 4), new THREE.MeshStandardMaterial({ color: 0x15131c, metalness: 0.6, roughness: 0.25, emissive: 0x221a30 }))); py.rotation.y = Math.PI / 4; py.position.set(-980, 55, 420);
-    const beam = put(new THREE.Mesh(new THREE.CylinderGeometry(4, 9, 1800, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xbfd8ff, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }))); beam.position.set(-980, 1010, 420); }
-  const wheel = new THREE.Group(); wheel.position.set(420, 82, 140); wheel.rotation.y = -0.4; put(wheel);
-  { const wm = new THREE.MeshStandardMaterial({ color: 0xdedfe6, metalness: 0.6, roughness: 0.3 }); wheel.add(new THREE.Mesh(new THREE.TorusGeometry(70, 1.2, 8, 96), wm));
-    for (let k = 0; k < 16; k++) { const sp = new THREE.Mesh(new THREE.BoxGeometry(0.6, 140, 0.6), wm); sp.rotation.z = (k / 16) * Math.PI; wheel.add(sp); }
-    const lp = glowPts(64, 6, 0x6ad0ff), a = lp.geometry.attributes.position; OUT.remove(lp); wheel.add(lp); for (let i = 0; i < 64; i++) { const t = (i / 64) * Math.PI * 2; a.setXYZ(i, Math.sin(t) * 70, Math.cos(t) * 70, 0); }
-    const legM = wm; for (const sx of [-1, 1]) { const l = put(new THREE.Mesh(new THREE.BoxGeometry(2, 90, 2), legM)); l.position.set(420 + sx * 20 * Math.cos(0.4), 42, 140 + sx * 20 * Math.sin(0.4)); l.rotation.z = sx * 0.22; } }
+  const TOWER_COL = [0xd8c08a, 0xf2f0ea, 0x6a7fb0, 0xc89a5a, 0xe8e4dc, 0x5aa0b8, 0xe0e0e8, 0xd0b890];
+  // (nothing tall under the drone's way in: a building within 80 m of the path stays 45 m under it)
+  const path = []; for (let t = 0; t <= 17; t += 0.25) path.push(keyAt(ORB_KEYS, t));
+  const under = (x, z, h) => { for (const q of path) if (Math.hypot(q.x - x, q.z - z) < 80) h = Math.min(h, (q.y - 45) / 1.2); return Math.max(8, h); }; // (/1.2: a tall one gets a crown)
+  let ni = 0;
+  for (let k = 0; k < 60; k++) { // both sides of the Strip, the tallest toward the south
+    const side = k % 2 ? 1 : -1, x = -1500 + (k >> 1) * 105 + Math.random() * 30, z = SZ + side * (85 + Math.random() * 55);
+    if (!free(x, z, 34)) continue; const h = under(x, z, 50 + Math.random() * 130 * (x > 200 ? 1.3 : 0.8)), w = 30 + Math.random() * 25, kind = Math.random() < 0.3 ? 'y' : Math.random() < 0.15 ? 'round' : 'box';
+    const top = tower(x, z, w, 26 + Math.random() * 18, h, TOWER_COL[k % TOWER_COL.length], kind, Math.random() < 0.6 ? fg : tg);
+    if (h > 130 && ni < NEON.length) { const [t, c] = NEON[ni++]; signs.push([x, top + 16, z, t, c]); } }
+  // south: round office towers, teal condos; east: the townhouses (instanced) and bigger apartment blocks; then the rest of town
+  for (const [x, z, h] of [[430, -120, 72], [520, -230, 60], [610, -110, 84], [470, -360, 48]]) tower(x, z, 30, 30, h, 0xd2b48c, 'round');
+  for (const [x, z, h] of [[320, 60, 92], [380, 20, 80]]) tower(x, z, 24, 24, h, 0x7ac0b8, 'box');
+  for (const [x, z, w, h] of [[300, -60, 40, 34], [640, -300, 50, 28], [560, 40, 60, 22]]) tower(x, z, w, w * 0.8, h, 0xe6e2da, 'box');
+  { const homes = []; for (let x = -170; x < 440; x += 26) for (let z = -150; z > -620; z -= 20) { if ((Math.round(x / 26) % 5) === 0 || (Math.round(z / 20) % 6) === 0) continue; if (Math.random() < 0.12 || !free(x, z, 6)) continue; homes.push([x + Math.random() * 3, z]); }
+    const hw = new THREE.InstancedMesh(new THREE.BoxGeometry(22, 8, 14).translate(0, 4, 0), new THREE.MeshStandardMaterial({ color: 0xe2cfb4, roughness: 0.9 }), homes.length); lowMs.push([hw.material, 0xe2cfb4]);
+    const hr = new THREE.InstancedMesh(new THREE.ConeGeometry(14.5, 5, 4, 1).rotateY(Math.PI / 4).scale(1.08, 1, 0.68).translate(0, 10.5, 0), new THREE.MeshStandardMaterial({ color: 0xb4583e, roughness: 0.8 }), homes.length); lowMs.push([hr.material, 0xb4583e]);
+    const mm = new THREE.Matrix4(); homes.forEach(([x, z], i) => { mm.makeTranslation(x, 0, z); hw.setMatrixAt(i, mm); hr.setMatrixAt(i, mm); }); put(hw); put(hr); }
+  for (let k = 0; k < 14; k++) { const x = 520 + (k % 4) * 80, z = -440 - (k >> 2) * 90; if (free(x, z, 20)) box(pg, x, z, 60, 40, 14, 0xd8c0a0); }
+  for (let k = 0; k < 190; k++) { const x = (Math.random() - 0.5) * 3400, z = (Math.random() - 0.5) * 3000 - 100, d = Math.hypot(x, z); if (d < 700 || !free(x, z, 18) || Math.abs(z - SZ) < 150) continue;
+    const h = under(x, z, 10 + Math.random() * (d < 1200 ? 50 : 26)); tower(x, z, 20 + Math.random() * 30, 20 + Math.random() * 30, h, TOWER_COL[k % TOWER_COL.length], 'box', Math.random() < 0.5 ? tg : pg); }
+  // the globe's own base: a pale concrete collar round the bottom, open at the gate
+  { const gp = (GAP_W + 2) / (RX + 2.5), col = put(new THREE.Mesh(new THREE.CylinderGeometry(RX + 2.5, RX + 3.5, 7, 120, 1, true, gp, Math.PI * 2 - gp * 2), new THREE.MeshStandardMaterial({ color: 0xbab6ae, roughness: 0.85, side: THREE.DoubleSide }))); col.position.y = 3.5; }
+  put(new THREE.Mesh(mergeGeos(tg), towerM)); put(new THREE.Mesh(mergeGeos(fg), floodM)); put(new THREE.Mesh(mergeGeos(pg), plainM));
+  put(new THREE.Mesh(mergeGeos(bz), bronzeM)); put(new THREE.Mesh(mergeGeos(bl), blueM)); put(new THREE.Mesh(mergeGeos(gd), goldM));
+  const signM = [];
+  for (const [x, y, z, t, c] of signs) { const m = new THREE.MeshBasicMaterial({ toneMapped: false, transparent: true, map: canvasTex(512, 128, (g, w, h) => {
+      g.clearRect(0, 0, w, h); g.shadowColor = c; g.shadowBlur = 24; g.strokeStyle = c; g.lineWidth = 8; g.font = 'bold 84px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.strokeText(t, w / 2, h / 2, w * 0.92); g.fillStyle = '#ffffff'; g.shadowBlur = 0; g.fillText(t, w / 2, h / 2, w * 0.92); }) });
+    signM.push(m); const s = put(new THREE.Mesh(new THREE.PlaneGeometry(70, 16), m)); s.position.set(x, y, z); s.lookAt(0, y, 0); const b = s.clone(); b.rotateY(Math.PI); b.position.addScaledVector(new V3(-x, 0, -z).normalize(), -0.2); put(b); } // (a second face on the back, so it reads from both sides)
+  { const py = put(new THREE.Mesh(new THREE.ConeGeometry(90, 110, 4), new THREE.MeshStandardMaterial({ color: 0x15131c, metalness: 0.6, roughness: 0.25, emissive: 0x221a30 }))); py.rotation.y = Math.PI / 4; py.position.set(1900, 55, 980); // the pyramid down the Strip, its beam
+    spots.beam = put(new THREE.Mesh(new THREE.CylinderGeometry(4, 9, 1800, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xbfd8ff, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }))); spots.beam.position.set(1900, 1000, 980); }
+  // the lights that only show after dark: the Strip's lamps, its cars, the plaza, the needle's pod
+  { const sl = glowPts(240, 9, 0xffc27a), a = sl.geometry.attributes.position; for (let i = 0; i < 240; i++) a.setXYZ(i, -1600 + (i >> 1) * 28, 10, SZ + (i % 2 ? 26 : -26)); nightPts.push(sl); }
+  for (const [x, y, z, r] of spots) { const p = glowPts(40, 7, 0xffe2b0), a = p.geometry.attributes.position; for (let i = 0; i < 40; i++) { const t = (i / 40) * Math.PI * 2; a.setXYZ(i, x + Math.sin(t) * r, y, z + Math.cos(t) * r); } nightPts.push(p); }
+  const cars = [glowPts(260, 5, 0xfff4dc), glowPts(260, 5, 0xff3030)], carX = Array.from({ length: 260 }, () => Math.random() * 3200 - 1700);
+  const MTN = { 0: 0x9c8a7c, 1: 0x5a3e5a, 2: 0x221a2c }, GOLF = { 0: 0xffffff, 1: 0xb08a80, 2: 0x2a2a34 }, GROUND = { 0: 0xffffff, 1: 0x9a8078, 2: 0xffffff };
+  const orbTime = (mode) => { // day / sunset / night: the sky, the ground, which lights are on, the globe's brightness
+    ORB_DAY.mode = mode; const k = mode === 'day' ? 0 : mode === 'sunset' ? 1 : 2; SKU.uTod.value = k;
+    mtnM.color.setHex(MTN[k]); golfM.color.setHex(GOLF[k]); lotM.color.setHex(GOLF[k] === 0xffffff ? 0xffffff : k === 1 ? 0x9a8a90 : 0x3a3a46);
+    groundM.map = k === 2 ? roadT : roadD; groundM.color.setHex(GROUND[k]); groundM.needsUpdate = true;
+    towerM.emissiveIntensity = [0, 0.4, 0.9][k]; floodM.emissiveIntensity = [0, 0.32, 0.6][k];
+    for (const m of [bronzeM, blueM, goldM]) m.emissiveIntensity = [0, 0.18, 0.5][k];
+    for (const m of signM) m.opacity = [0.25, 0.85, 1][k];
+    for (const p of [...nightPts, ...cars]) p.visible = k > 0; spots.beam.visible = k === 2;
+    for (const [m, c] of lowMs) m.color.setHex(c).multiplyScalar([1, 0.8, 0.4][k]);
+    XU.uBri.value = [0.95, 1.1, 1.25][k]; };
   const drawTxt = (lines, col) => { const g = txtCv.getContext('2d'); g.clearRect(0, 0, 2048, 256); g.font = 'bold 150px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.shadowColor = col; g.shadowBlur = 30; g.fillStyle = '#ffffff'; g.fillText(lines, 1024, 132, 1960); txtTex.needsUpdate = true; };
   let txtMode = -1;
@@ -19088,11 +19192,11 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0); vec3 c = mix(vec3
     const k = SARIN ? now - introT0 : 0, mode = k < 6 ? 0 : k < 11.5 ? 1 : k < 17 ? 2 : 0;
     if (mode !== txtMode) { txtMode = mode; if (mode === 1) drawTxt('THE ORB  ·  LAS VEGAS  ·', '#ff3cc8'); if (mode === 2) drawTxt(`${teamName(home).toUpperCase()}  v  ${teamName(away).toUpperCase()}  ·`, '#' + showColour(home).getHexString()); XU.uC1.value.copy(showColour(home)); }
     XU.uTxt.value += ((mode ? 1 : 0) - XU.uTxt.value) * (1 - Math.exp(-3 * dt));
-    for (let c = 0; c < 2; c++) { const a = cars[c].geometry.attributes.position; for (let i = 0; i < 260; i++) { const lane = i % 4, dir = lane < 2 ? 1 : -1; carX[i] = ((carX[i] + dir * (14 + (i % 7)) * dt + 1500) % 3000 + 3000) % 3000 - 1500;
-      a.setXYZ(i, carX[i] - dir * c * 3.5, 0.8, 300 + (lane - 1.5) * 4.5); } a.needsUpdate = true; }
+    for (let c = 0; c < 2; c++) { const a = cars[c].geometry.attributes.position; for (let i = 0; i < 260; i++) { const lane = i % 4, dir = lane < 2 ? 1 : -1; carX[i] = ((carX[i] + dir * (14 + (i % 7)) * dt + 1700) % 3400 + 3400) % 3400 - 1700;
+      a.setXYZ(i, carX[i] - dir * c * 3.5, 0.8, SZ + (lane - 1.5) * 4.5); } a.needsUpdate = true; }
   };
   ORB = {
-    G, U, light, OUT, get dome() { return dome; },
+    G, U, light, OUT, get dome() { return dome; }, time: orbTime, get mode() { return ORB_DAY.mode; },
     point(winner, reason) { const t = teams[winner]; U.uWaveT.value = 0; U.uWaveDir.value.set(0, 0.25, t.side).normalize(); U.uWaveCol.value.copy(showColour(t)); if (reason === 'ace' || reason === 'stuff') U.uBoltT.value = 0; },
     tick(dt) {
       if (!(dt >= 0 && dt < 1)) dt = 0; const t = now, on = G.visible; light.intensity = on ? 0.55 : 0; if (!on) { OUT.visible = false; return; }
@@ -19127,7 +19231,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0); vec3 c = mix(vec3
       _c.setHex(SCENE_COL[U.uScene.value | 0]); if (U.uScene.value === 2) _c.copy(U.uCol1.value).lerp(U.uCol2.value, 0.5);
       if (U.uMix.value > 0) _c.lerp(_w.setHex(SCENE_COL[U.uScene2.value | 0]), U.uMix.value), _w.set(1, 1, 1);
       if (U.uWaveT.value >= 0 && U.uWaveT.value < 2.5) _c.lerp(U.uWaveCol.value, 0.5 * Math.exp(-U.uWaveT.value));
-      light.color.copy(_c); light.intensity = 0.55 + (U.uBoltT.value >= 0 && U.uBoltT.value < 0.6 ? 1.2 * Math.exp(-U.uBoltT.value * 6) : 0);
+      light.color.copy(_c); light.intensity = OUT.visible ? 0 : 0.55 + (U.uBoltT.value >= 0 && U.uBoltT.value < 0.6 ? 1.2 * Math.exp(-U.uBoltT.value * 6) : 0); // (outside, the city has its own light)
       if (Math.random() < 0.0004 && !BEACH && !TUT.on && state === 'serve' && t - BOWL.waveT0 > 40) { BOWL.waveT0 = t + 1; BOWL.waveA0 = 0; } // a wave round the bowl now and then
     },
   };
@@ -20734,8 +20838,10 @@ function applyLight() {
   faceLight.intensity = pick(0.75, 0.95, 0.55, 0.55); faceLight.color.setHex(pick(0xe6eeff, 0xffd6c0, 0xfff1e6, 0xfff1e6)); // into the sun, players' fronts would be in shadow
   renderer.toneMappingExposure = expoBase = pick(1.0, 1.0, 0.95, 0.92);
   if (!BEACH && VENUE === 'orb') { // The Orb: a dark room under the screen; the dome's own light comes from ORB.light (outside in the intro, SAR_OUT: the night city)
-    scene.background.setHex(SAR_OUT ? 0x0a0c1c : 0x05040a); scene.fog.color.setHex(SAR_OUT ? 0x1a1430 : 0x07050d); scene.fog.near = SAR_OUT ? 700 : 90; scene.fog.far = SAR_OUT ? 3200 : 420;
-    if (hemi) { hemi.color.setHex(0xc8b8ff); hemi.groundColor.setHex(0x1a1024); hemi.intensity = 0.35; }
+    const ot = settings.orbTod === 'day' ? 0 : settings.orbTod === 'sunset' ? 1 : 2, o = SAR_OUT ? ot : 2; if (ORB) ORB.time(settings.orbTod || 'night'); // (settings.orbTod: the city outside)
+    scene.background.setHex(SAR_OUT ? [0x9ab8dc, 0x6a4a6a, 0x0a0c1c][ot] : 0x05040a); scene.fog.color.setHex(SAR_OUT ? [0xc4c0b8, 0x8a6a78, 0x1a1430][ot] : 0x07050d); scene.fog.near = SAR_OUT ? 700 : 90; scene.fog.far = SAR_OUT ? 3200 : 420;
+    if (hemi) { hemi.color.setHex([0xe4ecff, 0xffc0a0, 0xc8b8ff][o]); hemi.groundColor.setHex([0x9a8a70, 0x3a2a40, 0x1a1024][o]); hemi.intensity = [1.1, 0.7, 0.35][o]; }
+    if (SAR_OUT) { sun.color.setHex([0xfff4e0, 0xffa060, 0x8890c0][ot]); sun.intensity = [3.2, 2.2, 0.3][ot]; if (ot === 0) sun.position.set(14, 30, -4); else if (ot === 1) sun.position.set(3, 5, 30); } // (the sun sets in the west, +z)
     renderer.toneMappingExposure = expoBase = 0.95;
   }
   if (!BEACH && VENUE === 'sar') { // the Sar Centre: the stadium's far walls need a long fog; open, a day sky over the field
@@ -20890,6 +20996,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [71, '2026-12-08', "The Orb has a Time setting (Venue → The Orb): fly in by day, at sunset or at night, over a Las Vegas laid out like the real one, with the golf course, the curved bronze towers, the expo hall and the big wheel."],
   [70, '2026-12-08', "The Orb's dome now has big screens: the kiss cam and dance cam in set breaks, and the match's top plays after the final point."],
   [69, '2026-12-08', "The Orb has an intro: the camera flies in over the Las Vegas Strip at night, round the outside of the globe (a giant spinning volleyball, then the venue's name and tonight's teams), through the gate and tunnel and out into the arena, while the announcer welcomes you and calls your starting six."],
   [68, '2026-12-08', "New venue: The Orb in Las Vegas (Match → Venue). Play under a giant LED dome that shows a desert sunset, outer space, the ocean and neon, sweeps your colour round after every point, flashes lightning for aces and blocks, and lights up with fireworks when a set is won."],
