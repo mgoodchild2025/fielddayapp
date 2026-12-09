@@ -20268,7 +20268,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     if (side > 0 && x > 1250) { if (free(x, z, 30)) { box(fg, x, z, 46, 40, 14 + Math.random() * 22, TOWER_COL[k % TOWER_COL.length]); taken.push([x, z, 30]); } continue; } // (the landmarks have the west side of the south Strip to themselves: only low casinos between them)
     if (!free(x, z, 34)) continue; const h = under(x, z, 50 + Math.random() * 130 * (x > 200 ? 1.3 : 0.8)), w = 30 + Math.random() * 25, kind = Math.random() < 0.3 ? 'y' : Math.random() < 0.15 ? 'round' : 'box';
     const top = tower(x, z, w, 26 + Math.random() * 18, h, TOWER_COL[k % TOWER_COL.length], kind, Math.random() < 0.6 ? fg : tg);
-    if (h > 130 && ni < NEON.length) { const [t, c] = NEON[ni++]; signs.push([x, top + 16, z, t, c]); } }
+    if (h > 130 && ni < NEON.length && ![[150, 560, 140], [-150, 500, 80], [1100, 905, 160], [700, 840, 150], [-30, 760, 90]].some(([lx, lz, lr]) => Math.hypot(x - lx, z - lz) < lr)) { const [t, c] = NEON[ni++]; signs.push([x, top + 16, z, t, c]); } } // (no made-up crown name on a filler tower standing in a landmark's block: the landmark has its own)
   // south: round office towers, teal condos; east: the townhouses (instanced) and bigger apartment blocks; then the rest of town
   for (const [x, z, h] of [[430, -120, 72], [520, -230, 60], [610, -110, 84], [470, -360, 48]]) tower(x, z, 30, 30, h, 0xd2b48c, 'round');
   for (const [x, z, h] of [[320, 60, 92], [380, 20, 80]]) tower(x, z, 24, 24, h, 0x7ac0b8, 'box');
@@ -20581,7 +20581,11 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
       ['MARDI GRAS', '#fff0b0', '#ff4020', 'bold 76px Georgia, serif', [[486.4, 500, 110, 1, 0, 100]]],
       ['SERENISSIMA', '#fff4e0', '#ffc070', 'bold 70px Georgia, serif', 'auto', 150, 560, 130],
       ['MERCATO', '#ffeac0', '#f2a040', 'bold 84px Georgia, serif', 'auto', -150, 500, 70],
-      ['COCO BAY', '#e0fffa', '#20d0c0', 'bold 84px Georgia, serif', [[1895.4, 480, 88, 1, 0, 90]]]];
+      ['COCO BAY', '#e0fffa', '#20d0c0', 'bold 84px Georgia, serif', [[1895.4, 480, 88, 1, 0, 90]]],
+      ['CORSAIR COVE', '#ffe8c0', '#ff7a20', 'bold 70px Georgia, serif', [[-30 + 43.4 * 0.866, 790 - 43.4 * 0.5, 114, 0.866, -0.5, 31]]]];
+    // entrance canopies (porte-cochères) at the foot of the named towers: a deck on posts reaching out from the face, a
+    // soffit of downlights under it, a fascia strip in the resort's colour and a pool of light on the drive after dark
+    const CANOPY = { 'KINGSGATE': 1, 'HORSESHOE BAY': 1, 'Pink Plume': 1, 'MARDI GRAS': 1, 'COCO BAY': 1, 'CORSAIR COVE': 1, 'EMPIRE HARBOR': 1, 'MERCATO': 1 }, soff = [], fasc = [], pool = [];
     for (const [name, fill, glow, font, where, cx, cz, cr, ts] of CROWNS) { let spots = where === 'auto' ? [] : where;
       if (where === 'auto') { let best = null;
         for (const [x, z, w, d, yaw, h] of FOOT) if (h >= 60 && Math.hypot(x - cx, z - cz) < cr && (!best || h > best.h)) { const c = Math.cos(yaw || 0), sn = Math.sin(yaw || 0), tz = Math.sign(SZ - z) || 1; let f = null;
@@ -20595,7 +20599,19 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
       const m = neon(512, 112, (g, w, hh) => { g.clearRect(0, 0, w, hh); g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle';
         { const tw = Math.min(w - 8, g.measureText(name).width + 50); g.filter = 'blur(6px)'; g.fillStyle = 'rgba(10,6,4,0.62)'; g.fillRect((w - tw) / 2, 14, tw, hh - 28); g.filter = 'none'; } g.fillStyle = fill; /* (a soft dark band behind the letters, so they read against a lit facade) */
         for (const bl of [26, 8]) { g.shadowColor = glow; g.shadowBlur = bl; g.fillText(name, w / 2, hh / 2 + 3, w - 16); } });
-      for (const [x, z, h, nx, nz, fw] of spots) { const W = Math.min(fw * 0.8, 66), H = W * 0.22; signAt(m, W, H, x, h - H / 2 - 2.5, z, Math.atan2(nx, nz)); } }
+      for (const [x, z, h, nx, nz, fw] of spots) { const W = Math.min(fw * 0.8, 66), H = W * 0.22; signAt(m, W, H, x, h - H / 2 - 2.5, z, Math.atan2(nx, nz));
+        if (!CANOPY[name]) continue; const yaw = Math.atan2(nx, nz), cw = Math.min(fw * 0.5, 34), D = 15, at2 = (g) => g.rotateY(yaw).translate(x - nx * 1.4, 0, z - nz * 1.4);
+        det.push(colGeo(at2(new THREE.BoxGeometry(cw, 2.6, D).translate(0, 8.8, D / 2)), 0xece6d8), colGeo(at2(new THREE.BoxGeometry(cw + 0.8, 0.6, D + 0.8).translate(0, 10.4, D / 2)), 0xc8beac));
+        for (const sx of [-1, 1]) for (const zz of [D * 0.4, D - 1.2]) det.push(colGeo(at2(new THREE.BoxGeometry(1.3, 7.5, 1.3).translate(sx * (cw / 2 - 1.4), 3.75, zz)), 0xe2dacb), colGeo(at2(new THREE.BoxGeometry(1.7, 0.6, 1.7).translate(sx * (cw / 2 - 1.4), 0.3, zz)), 0xc8beac));
+        pool.push(at2(new THREE.PlaneGeometry(cw + 8, D + 8).rotateX(-Math.PI / 2).translate(0, 0.25, D / 2)));
+        soff.push(at2(new THREE.PlaneGeometry(cw - 0.4, D - 0.4).rotateX(Math.PI / 2).translate(0, 7.48, D / 2)));
+        const fc = new THREE.Color(glow); fasc.push(colGeo(at2(new THREE.BoxGeometry(cw + 0.9, 0.4, 0.2).translate(0, 8.0, D + 0.41)), fc.getHex())); for (const sx of [-1, 1]) fasc.push(colGeo(at2(new THREE.BoxGeometry(0.2, 0.4, D + 0.8).translate(sx * (cw / 2 + 0.46), 8.0, D / 2)), fc.getHex())); } }
+    if (soff.length) { const dl = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#2a241c'; g.fillRect(0, 0, w, h); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 14); gr.addColorStop(0, '#fff4dc'); gr.addColorStop(1, 'rgba(255,220,160,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }, [1, 1]);
+      const sg = mergeGeos(soff), uv = sg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 6, uv.getY(i) * 3);
+      const sm = new THREE.MeshStandardMaterial({ color: 0xe8e0d0, roughness: 0.9, emissive: 0xffffff, emissiveMap: dl, emissiveIntensity: 0 }); dl.wrapS = dl.wrapT = THREE.RepeatWrapping; lmEm.push([sm, [0.15, 0.6, 1.2]]); put(new THREE.Mesh(sg, sm));
+      lmNight.push(put(new THREE.Mesh(mergeGeos(fasc), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }))));
+      const pt = canvasTex(64, 64, (g, w, h) => { const gr = g.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, 'rgba(255,226,170,0.75)'); gr.addColorStop(1, 'rgba(255,210,150,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+      lmNight.push(put(new THREE.Mesh(mergeGeos(pool), new THREE.MeshBasicMaterial({ map: pt, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })))); } /* (soffit UVs: a downlight every ~5 m) */
     const detM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.25 });
     if (det.length) put(new THREE.Mesh(mergeGeos(det), detM)); if (plant.length) put(new THREE.Mesh(mergeGeos(plant), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }))); nightPatch(detM); /* (the fins and ledges take each resort's wash too: crowns lit in its colour) */ }
   const ENVS = {};
