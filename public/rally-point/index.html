@@ -19343,8 +19343,19 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
   box(fg, -170, 540, 96, 32, 190, 0xd8c39a); box(fg, -170, 540, 60, 22, 14, 0xd8c39a, 190); box(fg, -140, 505, 150, 70, 22, 0xcdb88e); taken.push([-170, 540, 70]); // the long tan tower
   box(fg, 40, 540, 130, 28, 140, 0xdcc8a0); for (const sx of [-1, 1]) box(fg, 40 + sx * 52, 560, 28, 50, 132, 0xdcc8a0); box(fg, 40, 505, 190, 60, 20, 0xd2bd92); taken.push([40, 550, 90]); // the U-shaped one
   // the Strip: a boulevard; hotels down both sides (the landmarks first, then the rest)
-  const strip = put(new THREE.Mesh(new THREE.PlaneGeometry(4950, 46), new THREE.MeshBasicMaterial({ map: canvasTex(512, 64, (g, w, h) => { g.fillStyle = '#2a282c'; g.fillRect(0, 0, w, h); g.fillStyle = '#c8c0a0'; for (let x = 0; x < w; x += 32) { g.fillRect(x, 31, 16, 2); } g.fillStyle = '#4a6a3a'; g.fillRect(0, 29, w, 1); }, [40, 1]) })));
-  strip.rotation.x = -Math.PI / 2; strip.position.set(225, -0.1, SZ); strip.material.map.repeat.x = 58;
+  // (street level: asphalt with three lanes each way, worn tyre tracks, repair patches and oil stains; the median and
+  // sidewalks are raised on curbs, below)
+  const stripT = canvasTex(256, 512, (g, w, h) => { g.fillStyle = '#2f2e33'; g.fillRect(0, 0, w, h); const r = ((s) => () => (s = (s * 16807) % 2147483647) / 2147483647)(4411);
+    for (let i = 0; i < 2600; i++) { g.fillStyle = r() < 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.12)'; g.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2); }
+    const Y = (m) => h / 2 + (m / 46) * h; /* (metres from the road's centre line → pixels across) */
+    for (const sd of [-1, 1]) { for (let k = 0; k < 3; k++) { const lc = sd * (2.2 + 3.35 + k * 6.6); for (const t of [-0.95, 0.95]) { g.fillStyle = 'rgba(12,12,14,0.32)'; g.fillRect(0, Y(lc + t) - 5, w, 10); } }
+      g.fillStyle = '#e8d070'; g.fillRect(0, Y(sd * 2.25) - 2, w, 4); g.fillStyle = '#e4e4de'; g.fillRect(0, Y(sd * 22.2) - 2, w, 4);
+      for (const lm of [8.85, 15.45]) for (let x = 0; x < w; x += 128) g.fillRect(x, Y(sd * lm) - 1.5, 38, 3); }
+    for (let i = 0; i < 7; i++) { g.fillStyle = r() < 0.5 ? 'rgba(20,20,24,0.45)' : 'rgba(70,68,72,0.35)'; g.fillRect(r() * w, Y((r() - 0.5) * 40), 20 + r() * 60, 12 + r() * 30); }
+    for (let i = 0; i < 10; i++) { const gr = g.createRadialGradient(0, 0, 0, 0, 0, 9); gr.addColorStop(0, 'rgba(0,0,0,0.4)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.save(); g.translate(r() * w, Y((r() < 0.5 ? -1 : 1) * (5 + r() * 15))); g.scale(2.2, 1); g.fillStyle = gr; g.fillRect(-9, -9, 18, 18); g.restore(); } }, [1, 1]);
+  stripT.wrapS = THREE.RepeatWrapping; stripT.repeat.x = 4950 / 20;
+  const stripM = new THREE.MeshStandardMaterial({ map: stripT, roughness: 0.88, emissive: 0xd8cdb8, emissiveMap: stripT, emissiveIntensity: 0 }); lowMs.push([stripM, 0xffffff]);
+  const strip = put(new THREE.Mesh(new THREE.PlaneGeometry(4950, 46), stripM)); strip.rotation.x = -Math.PI / 2; strip.position.set(225, -0.1, SZ);
   tower(-30, 790, 62, 30, 120, 0xd8bc84, 'y', fg); // the Treasure Island-style tan Y tower across the Strip, with a show banner facing us
   { const b = put(new THREE.Mesh(new THREE.PlaneGeometry(64, 20), new THREE.MeshStandardMaterial({ emissive: 0xffffff, emissiveIntensity: 0.5, map: canvasTex(512, 160, (g, w, h) => {
       const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, '#1a2a6a'); gr.addColorStop(0.5, '#3a5ad0'); gr.addColorStop(1, '#ff8a3c'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
@@ -19377,6 +19388,45 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
   // tower where the drone turns east to The Orb. The shapes follow the real places; every name on them is made up.
   // lmNight: shown after dark only; lmEm: [material, [day, sunset, night] emissive strengths]; lmTick (from outTick).
   const lmNight = [], lmEm = [];
+  lmEm.push([stripM, [0, 0.07, 0.18]]); /* (the asphalt under the street lights after dark) */
+  // ---- street level on the Strip: a planted median on a curb (gaps at the crossings and for the welcome sign's island),
+  // raised sidewalks with joints and curbs, bus shelters with lit ad panels, bins and newspaper boxes
+  { const XS = [[-228, 20], [880, 24], [1765, 24]], cut = (a0, a1, extra) => { const segs = []; let a = a0; for (const [x, hw] of XS) { if (x - hw - extra > a) segs.push([a, x - hw - extra]); a = Math.max(a, x + hw + extra); } if (a < a1) segs.push([a, a1]); return segs; };
+    const curbs = [], green = [], walk = [];
+    for (const [a0, a1] of cut(-2150, 2700, 4)) { const L = a1 - a0, cx = (a0 + a1) / 2;
+      curbs.push(colGeo(new THREE.BoxGeometry(L, 0.32, 4.4).translate(cx, 0.06, SZ), 0xbab4aa)); green.push(new THREE.BoxGeometry(L - 1, 0.3, 3.6).translate(cx, 0.1, SZ)); }
+    for (const [a0, a1] of cut(-2150, 2700, 6)) { const L = a1 - a0, cx = (a0 + a1) / 2;
+      for (const sd of [-1, 1]) { curbs.push(colGeo(new THREE.BoxGeometry(L, 0.3, 0.5).translate(cx, 0.05, SZ + sd * 23.25), 0xc2bcb2)); walk.push(new THREE.PlaneGeometry(L, 8).rotateX(-Math.PI / 2).translate(cx, 0.19, SZ + sd * 27.5)); } }
+    put(new THREE.Mesh(mergeGeos(curbs), plainM));
+    const grassT = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#4c6a36'; g.fillRect(0, 0, w, h); for (let i = 0; i < 500; i++) { g.fillStyle = ['#5a7a40', '#3e5a2c', '#6a8a48'][i % 3]; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); } }, [1, 1]);
+    const gm = new THREE.MeshStandardMaterial({ map: grassT, roughness: 1 }); grassT.wrapS = grassT.wrapT = THREE.RepeatWrapping; grassT.repeat.set(1, 1); lowMs.push([gm, 0xffffff]);
+    const gg = mergeGeos(green); { const uv = gg.attributes.uv, ps = gg.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, ps.getX(i) / 4, ps.getZ(i) / 4); } put(new THREE.Mesh(gg, gm));
+    const walkT = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#b4aea4'; g.fillRect(0, 0, w, h); for (let i = 0; i < 900; i++) { g.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.07)'; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+      g.fillStyle = '#8e8880'; g.fillRect(0, 0, w, 2); g.fillRect(0, 0, 2, h); g.fillRect(0, h / 2 - 1, w, 1); g.fillRect(w / 2 - 1, 0, 1, h); }, [1, 1]); walkT.wrapS = walkT.wrapT = THREE.RepeatWrapping;
+    const wg = mergeGeos(walk); { const uv = wg.attributes.uv, ps = wg.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, ps.getX(i) / 4, ps.getZ(i) / 4); }
+    const wm = new THREE.MeshStandardMaterial({ map: walkT, roughness: 0.9, emissive: 0xffd9a8, emissiveMap: walkT, emissiveIntensity: 0 }); lowMs.push([wm, 0xffffff]); lmEm.push([wm, [0, 0.12, 0.3]]); put(new THREE.Mesh(wg, wm));
+    // shrubs and flowers along the median (instanced)
+    const sh = []; for (const [a0, a1] of cut(-2150, 2700, 6)) for (let x = a0 + 3; x < a1 - 3; x += 2.6 + Math.random() * 2) if (Math.abs(x - 2450) > 14) sh.push([x, SZ + (Math.random() - 0.5) * 2]);
+    const shrub = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1).scale(0.75, 0.5, 0.75), new THREE.MeshStandardMaterial({ roughness: 1 }), sh.length); lowMs.push([shrub.material, 0xffffff]);
+    { const mm = new THREE.Matrix4(), c = new THREE.Color(), q = new THREE.Quaternion(); sh.forEach(([x, z], i) => { const k = 0.6 + Math.random() * 0.6; mm.compose(new V3(x, 0.3 + k * 0.3, z), q.setFromAxisAngle(new V3(0, 1, 0), Math.random() * 6), new V3(k, k, k)); shrub.setMatrixAt(i, mm);
+      shrub.setColorAt(i, c.setHex(Math.random() < 0.12 ? [0xc0507a, 0xd8b84a, 0xd07040][i % 3] : [0x3e6a30, 0x4e7a38, 0x355a2a][i % 3])); }); }
+    put(shrub);
+    // bus shelters on both sidewalks (glass, a roof, a lit ad panel at the end) and bins / newspaper boxes between them
+    const ADS = ['MAGIC · NIGHTLY', 'BUFFET $29', 'COMEDY 9PM', 'SHOW TONIGHT', 'ACROBATS', 'POOL PARTY'], adT = canvasTex(512, 256, (g, w, h) => { const C = ['#c8204a', '#1a4ab0', '#e8a020', '#2a8a5a', '#6a2aa0', '#e05a2a'];
+      ADS.forEach((t, i) => { const x = (i % 3) * (w / 3), y = Math.floor(i / 3) * (h / 2); g.fillStyle = C[i]; g.fillRect(x, y, w / 3, h / 2); g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(x + 8, y + 8, w / 3 - 16, h / 4);
+        g.fillStyle = '#fff'; g.font = 'bold 22px Arial'; g.textAlign = 'center'; g.fillText(t, x + w / 6, y + h / 2 - 26, w / 3 - 16); }); }, [1, 1]);
+    const adM = new THREE.MeshStandardMaterial({ map: adT, emissive: 0xffffff, emissiveMap: adT, emissiveIntensity: 0, roughness: 0.4 }); lmEm.push([adM, [0.15, 0.7, 1.1]]);
+    const frame = [], glass = [], ads = [], bins = [];
+    let k = 0; for (const [a0, a1] of cut(-2150, 2700, 10)) for (let x = a0 + 60; x < a1 - 20; x += 190) for (const sd of [-1, 1]) { const z = SZ + sd * 30.2, i = k++ % ADS.length;
+      for (const dx of [-3.6, 3.6]) frame.push(colGeo(new THREE.BoxGeometry(0.14, 2.6, 0.14).translate(x + dx, 1.5, z), 0x40444a), colGeo(new THREE.BoxGeometry(0.14, 2.6, 0.14).translate(x + dx, 1.5, z - sd * 1.6), 0x40444a));
+      frame.push(colGeo(new THREE.BoxGeometry(7.8, 0.18, 2.1).translate(x, 2.85, z - sd * 0.8), 0x5a5e66), colGeo(new THREE.BoxGeometry(5.6, 0.12, 0.45).translate(x, 0.65, z - sd * 0.2), 0x7a5a3a));
+      glass.push(new THREE.PlaneGeometry(7.2, 2.2).translate(x, 1.5, z + sd * 0.02));
+      const ad = new THREE.PlaneGeometry(1.6, 2.2).rotateY(sd * Math.PI / 2 - Math.PI / 2 * sd + Math.PI / 2).translate(x - 3.62, 1.5, z - sd * 0.8), uv = ad.attributes.uv, u0 = (i % 3) / 3, v0 = i < 3 ? 0.5 : 0;
+      for (let j = 0; j < uv.count; j++) uv.setXY(j, u0 + uv.getX(j) / 3, v0 + uv.getY(j) / 2); ads.push(ad);
+      for (const bx of [-14, 14]) bins.push(colGeo(new THREE.CylinderGeometry(0.32, 0.3, 1, 10).translate(x + bx, 0.69, z - sd * 1.2), 0x2e4a38)); bins.push(colGeo(new THREE.BoxGeometry(0.5, 1.1, 0.45).translate(x + 16, 0.74, z - sd * 1.1), [0xb02a2a, 0x2a4a9a, 0xe0b020][i % 3])); }
+    put(new THREE.Mesh(mergeGeos(frame.concat(bins)), plainM));
+    put(new THREE.Mesh(mergeGeos(glass), new THREE.MeshStandardMaterial({ color: 0x9ab8c8, transparent: true, opacity: 0.3, roughness: 0.1, side: THREE.DoubleSide, depthWrite: false })));
+    put(new THREE.Mesh(mergeGeos(ads), adM)); }
   const toward = (g, a, b) => { const d = new V3().subVectors(b, a), L = d.length(); g.translate(0, L / 2, 0); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), d.normalize())); g.translate(a.x, a.y, a.z); return g; };
   // the welcome sign: a diamond on two posts in the median, the welcome on the face drivers see coming in, the goodbye on the back
   { const SX = 2450, face = (back) => canvasTex(300, 260, (g, w, h) => {
@@ -20185,7 +20235,9 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
   const BUSN = 12, bus = new THREE.InstancedMesh(mergeGeos([new THREE.BoxGeometry(2.6, 4.4, 12.5).translate(0, 2.5, 0)]), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }), BUSN), busS = [];
   { const c = new THREE.Color(); for (let i = 0; i < BUSN; i++) { busS.push({ s: -2100 + Math.random() * 4700, dir: i % 2 ? 1 : -1, v: 7 + Math.random() * 2 }); bus.setColorAt(i, c.setHex(i % 3 ? 0xc8202a : 0xe8b020)); } }
   put(bus); bus.frustumCulled = false;
-  const PEDN = 1400, ped = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.28, 0.32, 1.7, 5).translate(0, 0.85, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, emissive: 0x404040 }), PEDN), peds = [];
+  const PEDN = 1400, ped = new THREE.InstancedMesh(mergeGeos([new THREE.CylinderGeometry(0.2, 0.25, 0.68, 7).translate(0, 1.17, 0), new THREE.CylinderGeometry(0.1, 0.08, 0.84, 5).translate(-0.1, 0.42, 0), new THREE.CylinderGeometry(0.1, 0.08, 0.84, 5).translate(0.1, 0.42, 0), new THREE.CylinderGeometry(0.06, 0.05, 0.6, 5).translate(-0.27, 1.12, 0), new THREE.CylinderGeometry(0.06, 0.05, 0.6, 5).translate(0.27, 1.12, 0)]), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, emissive: 0x404040 }), PEDN), peds = [];
+  const pedHead = new THREE.InstancedMesh(new THREE.SphereGeometry(0.13, 8, 6).scale(1, 1.15, 1).translate(0, 1.66, 0), new THREE.MeshStandardMaterial({ roughness: 0.7, emissive: 0x302018 }), PEDN); put(pedHead); pedHead.frustumCulled = false;
+  { const c = new THREE.Color(), SK = [0xf0c8a8, 0xd8a47c, 0xa8744c, 0x6a4430, 0xe8b898]; for (let i = 0; i < PEDN; i++) pedHead.setColorAt(i, c.setHex(SK[(i * 7) % SK.length])); }
   { const c = new THREE.Color(), PC = [0xf4f4f4, 0x1a1a1e, 0xd84a4a, 0x3a6ab0, 0xe8c040, 0x6a3a8a, 0x3a8a6a, 0xe88a3a]; for (let i = 0; i < PEDN; i++) { const sd = i % 2 ? 1 : -1; peds.push({ x: -2100 + Math.random() * 4700, z: SZ + sd * (25.5 + Math.random() * 5), v: (0.9 + Math.random() * 0.8) * (Math.random() < 0.5 ? 1 : -1) }); ped.setColorAt(i, c.setHex(PC[i % PC.length])); } }
   put(ped); ped.frustumCulled = false;
   // ---- pass 29: the Palms-style resort far down Flamingo Road past the checked towers (name made up: OASIS): a tall tan
@@ -20246,7 +20298,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
   const streetTick = (dt) => { const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new V3(), one = new V3(1, 1, 1), up = new V3(0, 1, 0);
     busS.forEach((b, i) => { b.s += b.dir * b.v * dt; if (b.s > 2650) b.s = -2100; if (b.s < -2100) b.s = 2650; q.setFromAxisAngle(up, b.dir > 0 ? Math.PI / 2 : -Math.PI / 2); m.compose(p.set(b.s, 0, SZ + b.dir * 46 * 0.36), q, one); bus.setMatrixAt(i, m); });
     bus.instanceMatrix.needsUpdate = true;
-    peds.forEach((d, i) => { d.x += d.v * dt; if (d.x > 2650) d.x = -2100; if (d.x < -2100) d.x = 2650; m.makeTranslation(d.x, 0, d.z); ped.setMatrixAt(i, m); }); ped.instanceMatrix.needsUpdate = true; street2(dt, LED.tt = (LED.tt || 0) + dt); };
+    peds.forEach((d, i) => { d.x += d.v * dt; if (d.x > 2650) d.x = -2100; if (d.x < -2100) d.x = 2650; q.setFromAxisAngle(up, d.v > 0 ? Math.PI / 2 : -Math.PI / 2); m.compose(p.set(d.x, 0.19, d.z), q, one); ped.setMatrixAt(i, m); pedHead.setMatrixAt(i, m); }); ped.instanceMatrix.needsUpdate = true; pedHead.instanceMatrix.needsUpdate = true; street2(dt, LED.tt = (LED.tt || 0) + dt); };
   // ---- passes 16–17: the airport east of the south Strip (Harry Reid-style, made-up name on nothing): two pairs of
   // runways (east–west along z, north–south along x) with edge lights after dark, the terminal and its concourse
   // fingers with planes at the gates, the control tower; a jet takes off every 50 s and climbs out west over the south
@@ -20398,7 +20450,10 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     poles.forEach(([x, z, ax, sd], i) => { const yaw = ax === 'x' ? (sd > 0 ? 0 : Math.PI) : (sd > 0 ? -Math.PI / 2 : Math.PI / 2); q.setFromAxisAngle(up, yaw); mm.compose(new V3(x, 0, z), q, one); pole.setMatrixAt(i, mm);
       const v = new V3(0, 10.5, -3.6).applyQuaternion(q); la.setXYZ(i, x + v.x, 10.5, z + v.z); });
     put(pole); nightPts.push(lamp); }
-  const TN = ROADS.reduce((n, r) => n + r.n, 0), carM = new THREE.InstancedMesh(mergeGeos([new THREE.BoxGeometry(1.9, 0.8, 4.6).translate(0, 0.6, 0), new THREE.BoxGeometry(1.7, 0.65, 2.4).translate(0, 1.3, -0.2)]), new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.4 }), TN);
+  const TN = ROADS.reduce((n, r) => n + r.n, 0), carM = new THREE.InstancedMesh((() => { /* (a car's side profile, extruded across its width: bonnet, windscreen, roof, rear screen, boot) */ const sp = new THREE.Shape(); sp.moveTo(-2.3, 0.32); sp.lineTo(2.3, 0.32); sp.lineTo(2.32, 0.78); sp.lineTo(1.05, 0.95); sp.lineTo(0.35, 1.42); sp.lineTo(-1.15, 1.44); sp.lineTo(-1.85, 0.98); sp.lineTo(-2.28, 0.9); sp.closePath();
+      return new THREE.ExtrudeGeometry(sp, { depth: 1.84, bevelEnabled: true, bevelSize: 0.06, bevelThickness: 0.06, bevelSegments: 1 }).translate(0, 0, -0.92).rotateY(-Math.PI / 2); })(), new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0.5 }), TN);
+  const carDk = new THREE.InstancedMesh(mergeGeos([new THREE.BoxGeometry(1.98, 0.36, 1.55).translate(0, 1.16, -0.38), ...[[-0.86, 1.45], [0.86, 1.45], [-0.86, -1.45], [0.86, -1.45]].map(([x, z]) => new THREE.CylinderGeometry(0.34, 0.34, 0.26, 12).rotateZ(Math.PI / 2).translate(x, 0.34, z))]), new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.2, metalness: 0.6 }), TN);
+  put(carDk); carDk.frustumCulled = false;
   const fleet = [], heads = glowPts(TN, 3.2, 0xfff4dc), tails = glowPts(TN, 2.6, 0xff2a20), CC = [0xf4f4f4, 0x1a1a1e, 0x9a9ea6, 0x5a6068, 0xb02a2a, 0x2a4a8a, 0xd8d0c0, 0x3a3a40, 0xe0c040];
   for (const r of ROADS) for (let i = 0; i < r.n; i++) { const dir = i % 2 ? 1 : -1, lane = (i >> 1) % 2, off = dir * (r.w * (lane ? 0.36 : 0.16)); fleet.push({ r, dir, off, s: r.a0 + Math.random() * (r.a1 - r.a0), v: (12 + Math.random() * 7) * (r.c === SZ ? 0.6 : 1) }); }
   { const c = new THREE.Color(); fleet.forEach((f, i) => carM.setColorAt(i, c.setHex(f.r.c === SZ && Math.random() < 0.24 ? 0xf2c018 : CC[(Math.random() * CC.length) | 0]))); } /* (a quarter of the Strip's cars are yellow cabs) */
@@ -20407,9 +20462,9 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
   const traffic = (dt) => { const ha = heads.geometry.attributes.position, ta = tails.geometry.attributes.position;
     fleet.forEach((f, i) => { const r = f.r, L = r.a1 - r.a0; f.s = r.a0 + ((((f.s - r.a0) + f.dir * f.v * dt) % L) + L) % L;
       const x = r.axis === 'x' ? f.s : r.c + f.off, z = r.axis === 'x' ? r.c + f.off : f.s, yaw = r.axis === 'x' ? (f.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (f.dir > 0 ? 0 : Math.PI);
-      _cq.setFromAxisAngle(_up, yaw); _cm.compose(new V3(x, 0, z), _cq, _one); carM.setMatrixAt(i, _cm);
+      _cq.setFromAxisAngle(_up, yaw); _cm.compose(new V3(x, 0, z), _cq, _one); carM.setMatrixAt(i, _cm); carDk.setMatrixAt(i, _cm);
       const fx = Math.sin(yaw), fz = Math.cos(yaw); ha.setXYZ(i, x + fx * 2.4, 0.7, z + fz * 2.4); ta.setXYZ(i, x - fx * 2.4, 0.8, z - fz * 2.4); });
-    carM.instanceMatrix.needsUpdate = true; ha.needsUpdate = true; ta.needsUpdate = true; };
+    carM.instanceMatrix.needsUpdate = true; carDk.instanceMatrix.needsUpdate = true; ha.needsUpdate = true; ta.needsUpdate = true; };
   // ---- the resorts and the Strip (pass 4): roof plant and skylights on the expo hall, cornices and crowns on the tan
   // resorts, a low arcaded palace front by the bell tower, crowns on the red Y tower, pedestrian bridges over the Strip
   // where the road north of the globe meets it, and tall marquee screens (made-up shows and offers) along the Strip
