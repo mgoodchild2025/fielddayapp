@@ -20522,6 +20522,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     [-150, 500, 70, 205, [1.06, 0.98, 0.88], [0.8, 0.7, 0.5]],       // the Palazzo-style tower: sandstone glow
     [-1220, 720, 70, 215, [1.04, 0.9, 0.9], [1.0, 0.14, 0.26]],      // the north Strip's dark towers: red
     [-1800, 520, 80, 115, [0.96, 0.94, 1.08], [0.6, 0.42, 1.0]],     // the white towers at the north end: violet
+    [1303, 732, 60, 184, [1.04, 0.92, 1.08], [0.9, 0.26, 0.78]],     // the Cosmopolitan-style pair: magenta
   ];
   const NZU = { uNZ: { value: NZONES.map((z) => new THREE.Vector4(z[0], z[1], z[2], z[3])) }, uNT: { value: NZONES.map((z) => new V3(...z[4])) },
     uNW: { value: NZONES.map((z) => new V3(...z[5])) }, uNight: { value: 0 } };
@@ -20562,8 +20563,10 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
       for (let y = 13.6; y < h - 4; y += 13.6) ring(rad + 0.8, rad - th - 0.8, y, 0.55, 0xcabea8);
       ring(rad + 0.4, rad - 0.3, h, 1.8, 0xcabea8); ring(rad - th + 0.3, rad - th - 0.4, h, 1.8, 0xcabea8);
       const nb = 3 + ((rnd() * 3) | 0); for (let i = 0; i < nb; i++) { const [px, pz] = P(rad - th / 2, (rnd() - 0.5) * span * 0.8), bw = th * (0.25 + rnd() * 0.25), bh = 2.5 + rnd() * 3; plant.push(colGeo(new THREE.BoxGeometry(bw, bh, bw * 1.4).translate(px, h + bh / 2, pz), 0x9a9c9e)); } }
+    for (const [bx, bz, yaw] of [[1280, 712, 0.12], [1326, 752, 0.12]]) for (const sd of [-1, 1]) for (let y = 28; y < 182; y += 3.4) { /* (the Cosmopolitan-style pair's balconies: a slab and a glass rail every floor down both long faces) */
+      det.push(colGeo(new THREE.BoxGeometry(1.6, 0.3, 40).translate(sd * 15.8, y, 0).rotateY(yaw).translate(bx, 0, bz), 0xb8bec6), colGeo(new THREE.BoxGeometry(0.12, 1.05, 40).translate(sd * 16.5, y + 0.65, 0).rotateY(yaw).translate(bx, 0, bz), 0x6a8090)); }
     const detM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.25 });
-    if (det.length) put(new THREE.Mesh(mergeGeos(det), detM)); if (plant.length) put(new THREE.Mesh(mergeGeos(plant), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }))); }
+    if (det.length) put(new THREE.Mesh(mergeGeos(det), detM)); if (plant.length) put(new THREE.Mesh(mergeGeos(plant), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }))); nightPatch(detM); /* (the fins and ledges take each resort's wash too: crowns lit in its colour) */ }
   const ENVS = {};
   const envOf = (mode) => { if (ENVS[mode]) return ENVS[mode];
     const env = new THREE.Scene(), k = mode === 'day' ? 0 : mode === 'sunset' ? 1 : 2, sky = new THREE.SphereGeometry(500, 32, 16), col = [], c = new THREE.Color(), pos = sky.attributes.position;
