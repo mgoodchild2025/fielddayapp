@@ -19977,13 +19977,40 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     const mirM = new THREE.MeshStandardMaterial({ map: bD, emissive: 0xffffff, emissiveMap: bN, roughness: 0.4, metalness: 0.25 }); lmEm.push([mirM, [0, 0.45, 0.95]]);
     const uvs = (g, len, h) => { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * len / 8, uv.getY(i) * h / 3.4); return g; };
     const mg = [];
-    for (let k = 0; k < 3; k++) { const a = Math.PI + (k / 3) * Math.PI * 2, h = MH - (k ? 6 : 0); mg.push(uvs(new THREE.BoxGeometry(22, h, 64), 64, h).translate(0, h / 2, 32).rotateY(a).translate(MX, 0, MZ)); }
-    mg.push(uvs(new THREE.CylinderGeometry(15, 15, MH + 8, 6), 90, MH + 8).translate(MX, (MH + 8) / 2, MZ));
+    // (rebuilt from photos: a Y whose two front wings open toward the Strip and the third runs back; each wing's long
+    // faces are gold glass bands between thin white spandrels, framed in white at its end and along the top; across the
+    // top of each front wing a big show banner under a white parapet carrying the name; a taller square core between the
+    // wings with gold stripes running up it; a glass dome and a canopy at the foot)
+    const arms = [];
+    for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2, h = MH - (k ? 0 : 6), d = [Math.sin(a), Math.cos(a)];
+      mg.push(uvs(new THREE.BoxGeometry(22, h, 64), 64, h).translate(0, h / 2, 32).rotateY(a).translate(MX, 0, MZ)); arms.push([a, h, d]); }
     put(new THREE.Mesh(mergeGeos(mg), mirM));
-    const crown = []; for (let k = 0; k < 3; k++) { const a = Math.PI + (k / 3) * Math.PI * 2; crown.push(new THREE.BoxGeometry(23, 3, 4).translate(0, MH - (k ? 6 : 0) + 1.5, 62).rotateY(a).translate(MX, 0, MZ)); }
-    crown.push(new THREE.CylinderGeometry(15.6, 15.6, 3, 6).translate(MX, MH + 9.5, MZ)); put(new THREE.Mesh(mergeGeos(crown), floodM.clone())).material.vertexColors = false;
-    { const m = new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false, map: canvasTex(512, 128, (g, w, h) => { g.clearRect(0, 0, w, h); g.font = 'bold 92px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = 'rgba(255,190,90,.9)'; g.shadowBlur = 14; g.fillStyle = '#f8dc90'; g.fillText('LAGUNA', w / 2, h / 2 + 4); }) });
-      const s = put(new THREE.Mesh(new THREE.PlaneGeometry(40, 10), m)); s.position.set(MX, MH - 10, MZ - 64.3); s.rotation.y = Math.PI; }
+    const wh = [], W = (g) => wh.push(g);
+    for (const [a, h] of arms) { W(new THREE.BoxGeometry(25, h + 7, 2.6).translate(0, (h + 7) / 2, 64.6).rotateY(a).translate(MX, 0, MZ)); W(new THREE.BoxGeometry(23.4, 8, 64).translate(0, h + 2, 32).rotateY(a).translate(MX, 0, MZ)); /* (the end wall and the parapet) */
+      for (const sd of [-1, 1]) W(new THREE.BoxGeometry(1.2, h, 1.2).translate(sd * 11.2, h / 2, 63.4).rotateY(a).translate(MX, 0, MZ)); }
+    { const vT = (night) => canvasTex(64, 64, (g, w, h) => { g.fillStyle = night ? '#3a3020' : '#f4f2ec'; g.fillRect(0, 0, w, h); g.fillStyle = night ? '#ffd070' : '#c99a3a'; g.fillRect(w * 0.2, 0, w * 0.6, h); g.fillStyle = night ? 'rgba(80,50,10,.6)' : 'rgba(255,240,200,.35)'; for (let y = 0; y < h; y += 8) g.fillRect(w * 0.2, y, w * 0.6, 1); }, [1, 1]);
+      const cD = vT(false), cN = vT(true), cm = new THREE.MeshStandardMaterial({ map: cD, emissive: 0xffffff, emissiveMap: cN, roughness: 0.4, metalness: 0.25 }); lmEm.push([cm, [0, 0.45, 0.95]]);
+      const cg2 = new THREE.BoxGeometry(24, MH + 12, 24), uv = cg2.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 8, uv.getY(i) * (MH + 12) / 3.4);
+      const CZ = MZ - 9; /* (standing forward into the V between the wings) */ put(new THREE.Mesh(cg2.translate(MX, (MH + 12) / 2, CZ), cm)); W(new THREE.BoxGeometry(25.4, 7, 25.4).translate(MX, MH + 15.5, CZ)); for (const sx of [-1, 1]) for (const sz of [-1, 1]) W(new THREE.BoxGeometry(2.2, MH + 12, 2.2).translate(MX + sx * 12, (MH + 12) / 2, CZ + sz * 12)); }
+    { const wm = new THREE.MeshStandardMaterial({ color: 0xf6f4ee, roughness: 0.6, emissive: 0xfff0d8 }); lmEm.push([wm, [0, 0.3, 0.7]]); put(new THREE.Mesh(mergeGeos(wh), wm)); }
+    // the banners (made-up shows) and the name on the parapet over each, on the two front wings' Strip faces
+    const showT = (title, sub, c0, c1) => canvasTex(512, 176, (g, w, h) => { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, c0); gr.addColorStop(0.5, c1); gr.addColorStop(1, c0); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 14; i++) { g.strokeStyle = `rgba(255,${200 + (i % 3) * 20},120,${0.18 + (i % 4) * 0.06})`; g.lineWidth = 6; g.beginPath(); g.arc(w * 0.18, h * 0.55, 18 + i * 9, -1.2, 1.4); g.stroke(); }
+      g.fillStyle = '#fff6e0'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'italic bold 84px Georgia, serif'; g.shadowColor = 'rgba(90,20,0,.7)'; g.shadowBlur = 10; g.fillText(title, w * 0.58, h * 0.44, w * 0.7); g.font = 'bold 26px sans-serif'; g.fillText(sub, w * 0.58, h * 0.8, w * 0.7); }, [1, 1]);
+    const nameT = canvasTex(512, 80, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = '#1c1a16'; g.font = 'bold 64px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('L A G U N A', w / 2, h / 2 + 3, w - 20); }, [1, 1]);
+    const nmN = canvasTex(512, 80, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = '#ffd88a'; g.font = 'bold 64px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('L A G U N A', w / 2, h / 2 + 3, w - 20); }, [1, 1]); /* (dark letters by day, lit gold at night) */
+    const nameM = new THREE.MeshStandardMaterial({ map: nameT, transparent: true, emissive: 0xffffff, emissiveMap: nmN, roughness: 0.5 }); lmEm.push([nameM, [0, 0.6, 1.1]]);
+    [[1, showT('Stardust', 'A CIRCUS OF LIGHT · NIGHTLY', '#c8401a', '#f0a030')], [2, showT('Tides', 'LIVE ON STAGE · TUE–SAT', '#b02a2a', '#e8783a')]].forEach(([k, tex]) => {
+      const [a, h, d] = arms[k], n = [Math.cos(a), -Math.sin(a)]; if (n[1] > 0) { n[0] = -n[0]; n[1] = -n[1]; } const yaw = Math.atan2(n[0], n[1]);
+      const bm = new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, roughness: 0.6 }); lmEm.push([bm, [0.05, 0.35, 0.55]]);
+      const bn = put(new THREE.Mesh(new THREE.PlaneGeometry(40, 14), bm)); bn.position.set(MX + d[0] * 42 + n[0] * 11.15, h - 10, MZ + d[1] * 42 + n[1] * 11.15); bn.rotation.y = yaw;
+      const nm = put(new THREE.Mesh(new THREE.PlaneGeometry(30, 4.7), nameM)); nm.position.set(MX + d[0] * 42 + n[0] * 11.8, h + 2, MZ + d[1] * 42 + n[1] * 11.8); nm.rotation.y = yaw; });
+    // the glass dome over the entrance and the canopy in front of it
+    { const gT = canvasTex(256, 128, (g, w, h) => { g.fillStyle = '#7fb4d0'; g.fillRect(0, 0, w, h); g.strokeStyle = '#e8eef2'; g.lineWidth = 2; for (let x = 0; x <= w; x += 8) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); } for (let y = 0; y <= h; y += 10) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); } }, [1, 1]);
+      const dm = new THREE.MeshStandardMaterial({ map: gT, roughness: 0.15, metalness: 0.35, emissive: 0x9ad8ff, emissiveMap: gT }); lmEm.push([dm, [0, 0.35, 0.75]]);
+      put(new THREE.Mesh(new THREE.SphereGeometry(17, 40, 14, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.72, 1).translate(MX, 16, 772), dm));
+      const cn = [new THREE.CylinderGeometry(17.4, 17.4, 2, 40).translate(MX, 15.6, 772), new THREE.BoxGeometry(48, 1.6, 16).translate(MX, 8, 752)]; for (const x of [-21, 21]) for (const z of [746, 758]) cn.push(new THREE.CylinderGeometry(0.5, 0.5, 8, 8).translate(MX + x, 4, z));
+      const cmM = new THREE.MeshStandardMaterial({ color: 0xeeeae0, roughness: 0.5, emissive: 0xffe2b0 }); lmEm.push([cmM, [0, 0.35, 0.8]]); put(new THREE.Mesh(mergeGeos(cn), cmM)); }
     box(fg, MX, MZ + 10, 150, 70, 16, 0xece8de); taken.push([MX, MZ, 72]);
     // the lagoon: an irregular pool between the tower and the Strip
     const LX = 215, LZ = 712, lag = new THREE.Shape(); for (let i = 0; i <= 48; i++) { const a = (i / 48) * Math.PI * 2, r = 1 + 0.12 * Math.sin(a * 3 + 1) + 0.07 * Math.sin(a * 7); const p = [Math.cos(a) * 74 * r, Math.sin(a) * 34 * r]; i ? lag.lineTo(...p) : lag.moveTo(...p); }
@@ -20001,13 +20028,18 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     const vol = put(new THREE.Mesh(vg, volM)); vol.position.set(VX, VH / 2 - 1, VZ2);
     const fallT = canvasTex(64, 256, (g, w, h) => { g.clearRect(0, 0, w, h); for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(255,255,255,${0.3 + Math.random() * 0.5})`; g.fillRect(Math.random() * w, Math.random() * h, 2 + Math.random() * 3, 20 + Math.random() * 60); } }, [1, 1]); fallT.wrapT = THREE.RepeatWrapping;
     const fallM = new THREE.MeshBasicMaterial({ map: fallT, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide });
-    for (const a of [Math.PI * 1.45, Math.PI * 1.7, Math.PI * 1.25]) { const f = put(new THREE.Mesh(new THREE.PlaneGeometry(4.5, 17), fallM)); f.position.set(VX + Math.sin(a) * 15, 9, VZ2 + Math.cos(a) * 15); f.rotation.set(0, a, 0); f.rotateX(-0.95); }
+    for (const a of [Math.PI * 1.45, Math.PI * 1.7, Math.PI * 1.25, Math.PI * 1.08, Math.PI * 1.88]) { const f = put(new THREE.Mesh(new THREE.PlaneGeometry(8, 17), fallM)); /* (broad cascades down the Strip side, as in the photos) */ f.position.set(VX + Math.sin(a) * 15, 9, VZ2 + Math.cos(a) * 15); f.rotation.set(0, a, 0); f.rotateX(-0.95); }
     // the eruption: a flame column, fire sparks thrown out of the crater, a glow over the top
     const flM = new THREE.MeshBasicMaterial({ color: 0xff8a2a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false, side: THREE.DoubleSide,
       map: canvasTex(64, 128, (g, w, h) => { const gr = g.createLinearGradient(0, h, 0, 0); gr.addColorStop(0, 'rgba(255,240,180,1)'); gr.addColorStop(0.4, 'rgba(255,140,40,.8)'); gr.addColorStop(1, 'rgba(255,60,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }, [1, 1]) });
     const flame = put(new THREE.Mesh(new THREE.CylinderGeometry(1.5, 5, 1, 14, 1, true).translate(0, 0.5, 0), flM)); flame.position.set(VX, VH - 3.6, VZ2); flame.scale.y = 0.01;
     const sparks = glowPts(260, 5, 0xff8a2a), sp = sparks.geometry.attributes.position, spV = new Float32Array(260 * 3), spL = new Float32Array(260); for (let i = 0; i < 260; i++) sp.setXYZ(i, 0, -500, 0);
     const halo = put(new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: 0xff7a2a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false }))); halo.position.set(VX, VH + 4, VZ2); halo.scale.set(70, 50, 1);
+    // fire pots on rocks round the lagoon, lit after dark (from the photos)
+    { const fp = [], fm = new THREE.SpriteMaterial({ map: flashTex, color: 0xff8a2a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false });
+      for (let i = 0; i < 18; i++) { const a = Math.PI + 0.15 + (i / 17) * (Math.PI - 0.3), r = 0.82 + (i % 3) * 0.05, x = LX + Math.cos(a) * 74 * r, z = LZ - Math.sin(a) * 34 * r; fp.push(colGeo(new THREE.CylinderGeometry(0.9, 1.3, 1.4, 8).translate(x, 0.7, z), 0x5a4a3a));
+        const f = put(new THREE.Sprite(fm)); f.position.set(x, 3, z); f.scale.set(3.4, 5.2, 1); lmNight.push(f); }
+      put(new THREE.Mesh(mergeGeos(fp), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }))); }
     ven.vol = { VX, VZ2, VH, volM, lw, flame, flM, sparks, sp, spV, spL, halo, fallT, t0: -99, last: -99 };
   }
   let vvK = 2;
