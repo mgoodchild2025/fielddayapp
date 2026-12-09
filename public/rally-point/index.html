@@ -9840,15 +9840,18 @@ const sarShot0 = () => (VENUE === 'orb' ? ORB_IN.shot0 : settings.roof === 'open
 // resort), east at the bell tower over the expo hall, round the globe's lit outside, down to the gate, through the tunnel under the seats,
 // up over the near end stand and round under the dome to the first close-up. ORB_IN: door = through the doors (from
 // then on, inside light), shot0 = the first close-up. Keyframes [t, x, y, z] are a Catmull-Rom in time (`keyAt`).
-const ORB_IN = { door: 61.8, shot0: 77.9 };
-const ORB_KEYS = [[0, 2530, 6, 640], [3, 2470, 45, 636], [6.5, 2360, 110, 628], [10, 2100, 138, 622], [14, 1760, 140, 622], [18, 1400, 140, 624], [22, 1040, 136, 628], [26, 700, 130, 632], /* (from the welcome sign, up and along the Strip a little east of its middle, high and steady) */
-  [30, 330, 130, 636], [34, -20, 140, 640], [37, -300, 165, 648], [40, -520, 215, 640], [43, -625, 228, 470], [46, -480, 200, 300], [49, -300, 140, 205], /* (on past the Venetian and the volcano to the bronze towers, then up and round over them) */
-  [52, -200, 92, 190], [55, -92, 52, 205], [58, 0, 12, 112], [60.6, 0, 3.4, 88], [61.8, 0, 3.3, 77], /* (round to the globe's front, down to the gate) */
-  [63.6, 2.2, 3.7, 72.5], [64.8, 0.98, 2.7, 70.4], [67.6, 0.98, 7.9, 59.9], [68.6, 0, 8.1, 53], [69.6, 0, 8.2, 44], [70.6, 0, 8.4, 37], /* (the lobby, up the escalator, the corridor, out through the seats) */
-  [71.4, 0, 8.6, 29], [72.7, 5, 12, 13], [74.7, 15, 14, -5], [76.5, 8, 11, -14]];
-const ORB_LOOK = [[0, 2450, 6.5, 640], [3.4, 2200, 50, 700], [7, 1880, 18, 700], [10, 1600, 18, 700], [14, 1250, 18, 700], [18, 900, 18, 690], [22, 560, 20, 680], [26, 200, 25, 680], /* (always well ahead along the Strip, a little toward the west side where most landmarks are, so both sides stay in view) */
-  [30, -150, 30, 680], [34, -470, 70, 640], [37.5, -560, 110, 560], [41, -480, 90, 420], [45, -60, 50, 40], [55, 0, 26, 0], [58, 0, 6, 60], [60.6, 0, 3, 50], /* (the bronze towers as it goes round them, then the globe) */
-  [61.8, 0, 6, 62], [63.6, -3, 8.5, 62], [64.8, 0.9, 6, 58], [67.6, 0.4, 8.3, 46], [69.6, 0, 8, 30], [71.4, 0, 4, 0], [74.7, 0, 1, 0], [76.5, 0, 1, 0]];
+const ORB_IN = { door: 54.2, shot0: 70.3 };
+const ORB_KEYS = [[0, 2500, 5, 640], [2, 2478, 8, 640], [4.5, 2440, 48, 642], [6.5, 2340, 85, 644], /* (at eye height behind the welcome sign, then a crane up over it to the whole Strip) */
+  [9, 2120, 40, 640], [11, 1930, 16, 640], [12.6, 1800, 7, 640], [13.6, 1720, 7, 640], [15, 1590, 26, 645], /* (a dive down the median, under the walkways at the Tropicana crossing, up again) */
+  [16.8, 1380, 38, 660], [18.5, 1220, 36, 664], [20.5, 1100, 36, 664], [22.5, 990, 42, 650], /* (along the front of the lake through the fountain show's finale) */
+  [24.5, 995, 95, 600], [26.5, 1012, 178, 580], [28.5, 900, 205, 600], [31, 700, 150, 600], /* (up the iron tower's face to its tip, over the top and on) */
+  [33, 640, 100, 570], [35, 560, 100, 560], [37, 470, 132, 575], /* (across the big wheel's face, then up over the carnival tower behind it) */
+  [39, 250, 40, 680], [41, 90, 30, 690], [42.5, 55, 75, 640], [44, 45, 172, 560], [46, 20, 115, 380], [49, 10, 70, 230], [51.5, 0, 14, 125], /* (low along the Strip with the globe hidden behind the tan towers, up over them: the reveal; down to the gate) */
+  [53, 0, 3.4, 88], [54.2, 0, 3.3, 77], [56, 2.2, 3.7, 72.5], [57.2, 0.98, 2.7, 70.4], [60, 0.98, 7.9, 59.9], [61, 0, 8.1, 53], [62, 0, 8.2, 44], [63, 0, 8.4, 37], [63.8, 0, 8.6, 29], [65.1, 5, 12, 13], [67.1, 15, 14, -5], [68.9, 8, 11, -14]];
+const ORB_LOOK = [[0, 2450, 7, 640], [2, 2450, 7, 640], [4.5, 2300, 25, 645], [6.5, 1950, 40, 650], [9, 1850, 14, 640], [11, 1700, 9, 640], [13.6, 1500, 20, 650],
+  [15, 1250, 30, 690], [16.8, 1120, 30, 740], [18.5, 1080, 35, 745], [20.5, 1000, 40, 740], [22.5, 1040, 45, 552], [24.5, 1040, 150, 552], [26.5, 1040, 180, 540],
+  [28.5, 600, 110, 700], [31, 560, 84, 470], [35, 560, 84, 470], [37, 150, 40, 680], [39, 60, 40, 680], [41, 30, 60, 560], [42.5, 30, 150, 500], [44, 0, 60, 0], [46, 0, 50, 0], [49, 0, 30, 60], [51.5, 0, 8, 60], [53, 0, 3, 50],
+  [54.2, 0, 6, 62], [56, -3, 8.5, 62], [57.2, 0.9, 6, 58], [60, 0.4, 8.3, 46], [62, 0, 8, 30], [63.8, 0, 4, 0], [67.1, 0, 1, 0], [68.9, 0, 1, 0]];
 function keyAt(K, t) { // a Catmull-Rom through [t, x, y, z] keys, by time
   if (t <= K[0][0]) return new V3(K[0][1], K[0][2], K[0][3]); const n = K.length - 1; if (t >= K[n][0]) return new V3(K[n][1], K[n][2], K[n][3]);
   let i = 0; while (K[i + 1][0] < t) i++;
@@ -9857,10 +9860,14 @@ function keyAt(K, t) { // a Catmull-Rom through [t, x, y, z] keys, by time
     out.setComponent(q - 1, (2 * u ** 3 - 3 * u ** 2 + 1) * b[q] + (u ** 3 - 2 * u ** 2 + u) * m1 + (-2 * u ** 3 + 3 * u ** 2) * c[q] + (u ** 3 - u ** 2) * m2); }
   return out;
 }
+function orbRoll(k) { // banking into turns: from how fast the heading turns at the drone's speed, at most ~10° (it's a phone screen)
+  if (k > 49) return 0; const a = keyAt(ORB_KEYS, k - 0.3), b = keyAt(ORB_KEYS, k), c = keyAt(ORB_KEYS, k + 0.3), v1 = b.clone().sub(a).setY(0), v2 = c.clone().sub(b).setY(0);
+  if (k < 1 || v1.length() < 0.5 || v2.length() < 0.5) return 0; const sp = (v1.length() + v2.length()) / 0.6; /* (none at the start: still, or held waiting for the voices) */ const turn = Math.atan2(v1.x * v2.z - v1.z * v2.x, v1.x * v2.x + v1.z * v2.z) / 0.3; return clamp(-turn * sp * 0.012, -0.17, 0.17); /* (a left turn is a negative cross product here; the camera rolls left = positive rotateZ) */
+}
 function orbDrone(k) {
   const tp = keyAt(ORB_KEYS, k), tl = keyAt(ORB_LOOK, k), [dh] = holdDrift(), dk = introHold ? 1 : 1 - smooth01((now - holdRel) / 5), off = new V3(-4, 0.8, 0).multiplyScalar(Math.min(dh, 8) * dk); tp.add(off); tl.add(off); /* waiting for the voices: creep slowly toward the sign, camera and its aim together so it never turns (moving the camera alone carried it past the sign and spun it round), and ease back over 5 s once they're ready */
-  const fov = k < 38 ? 66 : k < 57 ? lerp(66, 58, smooth01((k - 38) / 8)) : k < 70.6 ? lerp(58, 72, smooth01((k - 57) / 3)) : lerp(72, 62, smooth01((k - 70.6) / 2));
-  const w = smooth01((k - 76.5) / (ORB_IN.shot0 - 76.5)); if (w <= 0) return { tp, tl, fov };
+  const fov = k < 41 ? 66 + 10 * smooth01((k - 10) / 1.2) * smooth01((15 - k) / 1.4) : k < 49.4 ? lerp(66, 58, smooth01((k - 41) / 5)) : k < 63 ? lerp(58, 72, smooth01((k - 49.4) / 3)) : lerp(72, 62, smooth01((k - 63) / 2)); /* (wider and faster-feeling on the low run under the walkways) */
+  const w = smooth01((k - 68.9) / (ORB_IN.shot0 - 68.9)); if (w <= 0) return { tp, tl, fov, roll: orbRoll(k) };
   const sv = sarLand(); return { tp: tp.lerp(sv.tp, w), tl: tl.lerp(sv.tl, w), fov: lerp(fov, sv.fov, w) };
 }
 const sarEnd = () => sarShot0() + sarSix.length * SAR_LU.gap + SAR_LU.out;
@@ -10006,7 +10013,7 @@ function updateSarIntro() {
 }
 // the TV booth over The Orb's drive: a welcome to Las Vegas up the Strip, then the venue as the globe comes into view
 // (silent when TV commentary is off). Each line waits for the voice before it, never cutting in.
-const ORB_SAY = [[2.6, 'lv.0'], [15, 'lv.1'], [43, 'lv.2']];
+const ORB_SAY = [[2.6, 'lv.0'], [15, 'lv.1'], [41, 'lv.2']];
 let orbSaid = 0;
 function orbSay(k) {
   const at = ORB_SAY[orbSaid]; if (!at || k < at[0]) return;
@@ -14744,7 +14751,7 @@ function updateCamera(dt) {
     tl = m.clone().setY(0.05); fov = lerp(40, 30, k2); rate = 4;
   } else if (shot.startsWith('intro')) {
     if (!BEACH) { // indoors: locker room, tunnel, the bowl (while the voices load, a slow drift along the lockers and back)
-      const c = SARIN ? sarDrone(now - introT0) : indoorDrone(now - introT0); tp = c.tp; tl = c.tl; fov = c.fov;
+      const c = SARIN ? sarDrone(now - introT0) : indoorDrone(now - introT0); tp = c.tp; tl = c.tl; fov = c.fov; droneRoll = c.roll || 0;
       const [h, w] = holdDrift(); if (w > 0 && h > 0) { const s = Math.sin(h * 0.42), q = 1 - Math.cos(h * 0.42);
         tp = tp.clone().add(new V3(-0.8 * s * w, 0.1 * Math.sin(h * 0.7) * w, -0.3 * q * w)); tl = tl.clone().add(new V3(-1.6 * Math.sin(h * 0.3) * w, 0, 0)); }
     }
@@ -14814,7 +14821,9 @@ function updateCamera(dt) {
   if (Math.abs(camera.fov - zoomFov) > 0.01 || camera.far !== farW || Math.abs(camera.near - nearW) > 0.02) { camera.fov = zoomFov; camera.far = farW; camera.near = nearW; camera.updateProjectionMatrix(); }
   if (shake > 0 && !reduceMotion) camera.position.add(new V3(gauss() * shake * 0.06, gauss() * shake * 0.06, 0));
   camera.lookAt(look);
+  if (droneRoll && director.shot.startsWith('intro')) camera.rotateZ(reduceMotion ? 0 : droneRoll); droneRoll = 0; // (the drone banking into a turn)
 }
+let droneRoll = 0;
 let focus = null;
 function cinematic(pt, kind, strength) {
   if (!settings.zoom || reduceMotion) return;
@@ -19338,7 +19347,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
   const NEON = [['STARLIGHT', '#ff3cc8'], ['DESERT ROSE', '#ff7a3c'], ['LUCKY 7', '#ffd23c'], ['THE ZENITH', '#3ad0ff'], ['NEON PALMS', '#3cff8a'], ['AURORA', '#b07aff'], ['CROWN JEWEL', '#ffd23c'], ['SAPPHIRE', '#3a8aff'], ['VELVET', '#ff3c6a'], ['OASIS', '#3cffd8']];
   const TOWER_COL = [0xd8c08a, 0xf2f0ea, 0x6a7fb0, 0xc89a5a, 0xe8e4dc, 0x5aa0b8, 0xe0e0e8, 0xd0b890];
   // (nothing tall under the drone's way in: a building within 80 m of the path stays 45 m under it)
-  const path = []; for (let t = 37; t <= 58; t += 0.25) path.push(keyAt(ORB_KEYS, t)); // (from leaving the Strip; up the Strip the drone keeps to the middle of the road)
+  const path = []; for (let t = 42; t <= 52; t += 0.25) path.push(keyAt(ORB_KEYS, t)); // (from leaving the Strip; up the Strip the drone keeps to the middle of the road)
   const under = (x, z, h) => { for (const q of path) if (Math.hypot(q.x - x, q.z - z) < 80) h = Math.min(h, (q.y - 45) / 1.2); return Math.max(8, h); }; // (/1.2: a tall one gets a crown)
   // ---- the run up the Strip (the drone's way in, ORB_KEYS): from the south, the welcome sign in the median, a black
   // glass pyramid with its sphinx and beam, a New York skyline with its statue, bridge and coaster, a lake whose fountains
@@ -22269,6 +22278,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [89, '2026-12-09', "The Orb's intro is a wilder ride: a crane up over the welcome sign, a dive under the walkways, a run beside the fountain finale, a climb up the iron tower, past the big wheel, then over the towers for the big reveal of The Orb, banking into every turn."],
   [88, '2026-12-09', "Still more on The Orb's Strip: a drive-up wedding chapel, monorail stations, riders flying down a zipline to the big wheel, thrill rides swinging off the top of the tall needle, and new resort marquees."],
   [87, '2026-12-09', "More life on The Orb's Strip: traffic lights and crosswalks at the big crossings, LED billboard trucks, stretch limos and yellow cabs, and two more resorts off the Strip, with a neon palm and a live-music screen."],
   [86, '2026-12-09', "On The Orb's Strip, the emerald resort is rebuilt from photos: green-glass wings that glow at night, terraces stepping down to the Strip, gold letters, a blue lattice front and the gold lion. Also new: a giant soda bottle, an arena with a dancing statue, a gold tower and a red-and-blue resort across the freeway."],
