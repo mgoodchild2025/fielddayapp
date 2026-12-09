@@ -19573,12 +19573,24 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     const roofM = new THREE.MeshStandardMaterial({ color: 0x9ac0b4, roughness: 0.7 });
     const bands = [], roofs = []; for (const [th, span, h] of tiers) { bands.push(arc(th + 2.4, span + 0.012, 2.2, h - 2.2), arc(th + 1.6, span + 0.008, 1.2, 18)); roofs.push(arc(th - 6, span - 0.03, 2.4, h)); }
     put(new THREE.Mesh(mergeGeos(bands), bandM)); put(new THREE.Mesh(mergeGeos(roofs), roofM));
-    { const g = new THREE.CylinderGeometry(12, 12, 150, 24), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 5, uv.getY(i) * 9); put(new THREE.Mesh(colGeo(g.translate(lake.x, 75, TZ - 12), 0xeadcc0), floodM)); } // (the round bay up the middle)
+    // (rebuilt from photos: the middle is a squared bay standing forward up the whole height, and above the roof a round
+    // lantern — a plain band carrying the name, then a ring of tall arched windows lit gold, a shallow dome and a finial;
+    // the top floors of every tier have tall arched windows under the cornice, and a warm light band runs along each tier
+    // two-thirds of the way up)
+    { const g = new THREE.BoxGeometry(26, 152, 20); tileUV2(g, 26, 152); put(new THREE.Mesh(colGeo(g.translate(lake.x, 76, TZ - 14), 0xeadcc0), floodM));
+      put(new THREE.Mesh(new THREE.BoxGeometry(27.6, 2.2, 21.6).translate(lake.x, 151, TZ - 14), bandM)); }
+    { const at = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#eadcc0'; g.fillRect(0, 0, w, h); for (let x = 0; x < w; x += 64) { const y1 = h - 8, y0 = h - 132; g.fillStyle = '#2a2622'; g.beginPath(); g.moveTo(x + 14, y1); g.lineTo(x + 14, y0 + 18); g.arc(x + 32, y0 + 18, 18, Math.PI, 0); g.lineTo(x + 50, y1); g.closePath(); g.fill(); g.fillStyle = '#f6eedc'; g.fillRect(x + 31, y0 + 4, 2, y1 - y0 - 4); } }, [1, 1]);
+      const ae = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); for (let x = 0; x < w; x += 64) { const y1 = h - 8, y0 = h - 132, gr = g.createLinearGradient(0, y0, 0, y1); gr.addColorStop(0, '#ffe2a0'); gr.addColorStop(1, '#c88a40'); g.fillStyle = gr; g.beginPath(); g.moveTo(x + 14, y1); g.lineTo(x + 14, y0 + 18); g.arc(x + 32, y0 + 18, 18, Math.PI, 0); g.lineTo(x + 50, y1); g.closePath(); g.fill(); } }, [1, 1]);
+      for (const t of [at, ae]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      const am = new THREE.MeshStandardMaterial({ map: at, roughness: 0.7, emissive: 0xffffff, emissiveMap: ae }); lmEm.push([am, [0, 0.45, 0.95]]);
+      const ag = []; for (const [th, span, h] of tiers) { const g = arc(th + 1.2, span + 0.006, 8.4, h - 10.6), uv = g.attributes.uv, ps = g.attributes.position; for (let i = 0; i < uv.count; i++) uv.setY(i, 0.03 + (ps.getY(i) - (h - 10.6)) / 17); ag.push(g); } /* (proud of the facade, and its v set from the real height: arcSlab's own v is not in metres) */ put(new THREE.Mesh(mergeGeos(ag), am));
+      const mid = []; for (const [th, span, h] of tiers) mid.push(arc(th + 1.6, span + 0.008, 1.2, Math.round(h * 0.64))); put(new THREE.Mesh(mergeGeos(mid), bandM)); }
     const arches = canvasTex(128, 32, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffd890'; for (let x = 4; x < w; x += 16) { g.beginPath(); g.moveTo(x, h - 4); g.lineTo(x, 12); g.arc(x + 4, 12, 4, Math.PI, 0); g.lineTo(x + 8, h - 4); g.closePath(); g.fill(); } }, [1, 1]);
     const drumM = new THREE.MeshStandardMaterial({ color: 0xf0e4c8, roughness: 0.5, emissive: 0xffffff, emissiveMap: arches }); lmEm.push([drumM, [0.05, 0.6, 1.25]]);
-    const drum = put(new THREE.Mesh(new THREE.CylinderGeometry(8, 8.6, 13, 24, 1, true), drumM)); drum.position.set(lake.x, 156.5, TZ - 12); drum.scale.set(1.2, 1, 1.2);
+    put(new THREE.Mesh(new THREE.CylinderGeometry(10.8, 11.2, 5, 28).translate(lake.x, 154.5, TZ - 14), bandM)); /* (the band the name rides on) */
+    const drum = put(new THREE.Mesh(new THREE.CylinderGeometry(8, 8.6, 11, 24, 1, true), drumM)); drum.position.set(lake.x, 162.5, TZ - 14); drum.scale.set(1.2, 1, 1.2);
     const domeM = new THREE.MeshStandardMaterial({ color: 0xe8dcb8, roughness: 0.5, emissive: 0xffd080 }); lmEm.push([domeM, [0, 0.35, 0.8]]);
-    put(new THREE.Mesh(mergeGeos([new THREE.CylinderGeometry(11.4, 11.4, 1.4, 24).translate(lake.x, 163.7, TZ - 12), new THREE.SphereGeometry(10.3, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.75, 1).translate(lake.x, 164.4, TZ - 12), new THREE.CylinderGeometry(1.6, 1.8, 3, 10).translate(lake.x, 171.5, TZ - 12), new THREE.ConeGeometry(0.6, 3, 6).translate(lake.x, 174.5, TZ - 12)]), domeM));
+    put(new THREE.Mesh(mergeGeos([new THREE.CylinderGeometry(11.4, 11.4, 1.4, 24).translate(lake.x, 168.7, TZ - 14), new THREE.SphereGeometry(10.3, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.6, 1).translate(lake.x, 169.4, TZ - 14), new THREE.CylinderGeometry(1.6, 1.8, 3, 10).translate(lake.x, 176.5, TZ - 14), new THREE.ConeGeometry(0.6, 3, 6).translate(lake.x, 179.5, TZ - 14)]), domeM));
     box(fg, lake.x, 875, 330, 60, 18, 0xe0d2b4); taken.push([lake.x, 800, 175]);
     const vg = [], V = (g, c) => vg.push(colGeo(g, c)); for (const [vx, vz, vw] of [[985, 806, 30], [1040, 820, 26], [1160, 820, 26], [1218, 806, 30], [1100, 818, 22]]) { V(new THREE.BoxGeometry(vw, 10, 14).translate(vx, 5, vz), 0xeadcc0); V(new THREE.ConeGeometry(Math.hypot(vw, 14) / 2 + 1, 5, 4, 1).rotateY(Math.PI / 4).scale(vw / Math.hypot(vw, 14) * 1.41, 1, 14 / Math.hypot(vw, 14) * 1.41).translate(vx, 12.5, vz), 0xb8583a); }
     const balZ = lake.z - lake.rz - 4; V(new THREE.BoxGeometry(300, 1.2, 1.2).translate(lake.x, 1.8, balZ), 0xf4f0e6); V(new THREE.BoxGeometry(300, 1.6, 2.2).translate(lake.x, 0.8, balZ), 0xe8e0d0);
@@ -20727,7 +20739,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     // the way the drone comes.
     const CROWNS = [['KINGSGATE', '#efe0ff', '#8a5cff', 'bold 84px Georgia, serif', [[1830, 872.6, 78, 0, -1, 120]]],
       ['EMPIRE HARBOR', '#ffffff', '#9ac8ff', 'bold 70px "Arial Black", Arial, sans-serif', 'auto', 1640, 780, 110],
-      ["LAGO D'ORO", '#ffeec0', '#ffb040', 'italic bold 84px Georgia, serif', 'auto', 1100, 905, 150, [-0.17, 0.17]],
+      ["LAGO D'ORO", '#ffeec0', '#ffb040', 'italic bold 84px Georgia, serif', [[1100, 879.6, 159.4, 0, -1, 24]]], /* (on the lantern's band, as in the photos) */
       ['LUMIÈRE', '#ffe8b0', '#ff9a30', 'bold 88px Didot, Georgia, serif', [[1061, 446.4, 104, 0, 1, 40], [1139, 446.4, 104, 0, 1, 40]]],
       ['HORSESHOE BAY', '#ffd8e0', '#ff2a4a', 'bold 64px Georgia, serif', [[926.4, 470, 106, 1, 0, 96]]],
       ['Pink Plume', '#ffe0f0', '#ff3a9a', 'italic bold 96px "Brush Script MT", "Snell Roundhand", cursive', [[785.4, 470, 92, 1, 0, 110]]],
