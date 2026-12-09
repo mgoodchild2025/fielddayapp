@@ -19080,7 +19080,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
   const groundM = new THREE.MeshBasicMaterial({ map: roadT }), ground = put(new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), groundM)); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.2;
   const flat = (x0, x1, z0, z1, tex, y = 0.02) => { const m = new THREE.MeshBasicMaterial({ map: tex }), p = put(new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), m)); p.rotation.x = -Math.PI / 2; p.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); return m; };
   // the golf course: fairways, desert-red rough, trees, bunkers
-  const golfM = flat(-1060, -200, -330, 430, canvasTex(512, 512, (g, w, h) => { g.fillStyle = '#8a5a3e'; g.fillRect(0, 0, w, h);
+  const golfM = flat(-1060, -245, -330, 430, canvasTex(512, 512, (g, w, h) => { g.fillStyle = '#8a5a3e'; g.fillRect(0, 0, w, h);
     for (let i = 0; i < 9; i++) { g.strokeStyle = '#3f7a34'; g.lineWidth = 34 + Math.random() * 16; g.lineCap = 'round'; g.beginPath(); const x = 30 + i * 52 + Math.random() * 10; g.moveTo(x, 20 + Math.random() * 40); g.bezierCurveTo(x + 30, 160, x - 30, 320, x + 10, 480 - Math.random() * 40); g.stroke(); }
     for (let i = 0; i < 400; i++) { g.fillStyle = Math.random() < 0.8 ? '#2c4a26' : '#e6dcbc'; g.beginPath(); g.arc(Math.random() * w, Math.random() * h, 2 + Math.random() * 3, 0, 7); g.fill(); }
     g.fillStyle = '#5aa04a'; for (let i = 0; i < 9; i++) { g.beginPath(); g.arc(40 + i * 52, 40 + Math.random() * 420, 10, 0, 7); g.fill(); } }, [1, 1]));
@@ -19210,7 +19210,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
   for (let k = 0; k < 44; k++) { const a = (k / 44) * Math.PI * 2; if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 0.35) continue; palms.push([Math.sin(a) * 157, Math.cos(a) * 157]); } // (round the plaza, not across the drone's way in)
   for (const [cx, cz, w, d, n] of [[-500, 520, 260, 140, 46], [40, 470, 210, 60, 22], [-150, 470, 170, 40, 16], [-720, 850, 90, 60, 10], [-30, 840, 90, 50, 10]])
     for (let i = 0; i < n; i++) { const x = cx + (Math.random() - 0.5) * w, z = cz + (Math.random() - 0.5) * d; if (clear(x, z, 3)) palms.push([x, z]); }
-  for (let i = 0; i < 520; i++) trees.push([-1060 + Math.random() * 860, -330 + Math.random() * 760]); // the golf course
+  for (let i = 0; i < 520; i++) trees.push([-1060 + Math.random() * 810, -330 + Math.random() * 760]); // the golf course
   for (let i = 0; i < 180; i++) { const x = -170 + Math.random() * 610, z = -150 - Math.random() * 470; if (clear(x, z, 3)) trees.push([x, z]); } // between the homes
   // ---- the globe's base (pass 2): two curved entrance wings hugging the globe either side of the gate (a glass wall
   // under a white roof that slopes up to the globe), the ring road round the plaza, planters with trees on the plaza
@@ -19259,6 +19259,69 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
   // the gate's pavilions: glass boxes under white roofs that slope up toward the globe, either side of the way in
   for (const sx of [-1, 1]) { const cx = sx * 33; box(tg, cx, 96, 22, 16, 6, 0xb8d0e0);
     const roof = new THREE.BoxGeometry(26, 1.2, 22); roof.rotateX(-0.22); roof.translate(cx, 8.2, 95); pg.push(colGeo(roof, 0xf2f0ea)); }
+  // ---- the streets (pass 3): the main roads (as the aerial views: a road north of the globe between it and the golf
+  // course, one east of it, the Strip, roads further out), lane markings, street lights on both sides (lit after dark),
+  // and traffic: instanced cars driving both ways, with headlights and tail lights at night (`traffic`, from outTick)
+  const ROADS = [ // axis: the road runs along x or z; c: its fixed coordinate; a0..a1: its extent; w: width; n: cars
+    { axis: 'x', c: SZ, a0: -1700, a1: 1700, w: 46, n: 150 }, // the Strip
+    { axis: 'z', c: -228, a0: -1600, a1: 1600, w: 26, n: 60 }, // north of the globe, on to the Strip and across it
+    { axis: 'x', c: -270, a0: -240, a1: 1600, w: 16, n: 30 }, // east of the globe
+    { axis: 'z', c: 880, a0: -1600, a1: 1600, w: 34, n: 60 }, // south
+    { axis: 'z', c: -1300, a0: -1600, a1: 1600, w: 30, n: 50 }, // north
+    { axis: 'x', c: -800, a0: -1600, a1: 1600, w: 30, n: 50 }, // further east
+  ];
+  const laneT = canvasTex(64, 256, (g, w, h) => { g.fillStyle = '#34343a'; g.fillRect(0, 0, w, h); g.fillStyle = '#e8d48a'; g.fillRect(w / 2 - 1.5, 0, 3, h);
+    g.fillStyle = '#e6e6e0'; for (let y = 0; y < h; y += 64) { g.fillRect(w * 0.25 - 1, y, 2, 30); g.fillRect(w * 0.75 - 1, y, 2, 30); } g.fillRect(1, 0, 2, h); g.fillRect(w - 3, 0, 2, h); }, [1, 1]);
+  laneT.wrapT = THREE.RepeatWrapping;
+  const poles = [];
+  for (const r of ROADS) { if (r.c === SZ) continue; const L = r.a1 - r.a0, t = laneT.clone(); t.needsUpdate = true; t.repeat.set(1, L / 40); t.wrapT = THREE.RepeatWrapping;
+    const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 }), p = put(new THREE.Mesh(new THREE.PlaneGeometry(r.w, L), m)); p.rotation.x = -Math.PI / 2; lowMs.push([m, 0xffffff]);
+    if (r.axis === 'x') { p.rotation.z = Math.PI / 2; p.position.set((r.a0 + r.a1) / 2, 0.06, r.c); } else p.position.set(r.c, 0.06, (r.a0 + r.a1) / 2); }
+  for (const r of ROADS) for (let a = r.a0 + 20; a < r.a1; a += 44) for (const sd of [-1, 1]) { const o = r.c + sd * (r.w / 2 + 2), x = r.axis === 'x' ? a : o, z = r.axis === 'x' ? o : a; if (Math.hypot(x, z) > 175 && clear(x, z, 2)) poles.push([x, z, r.axis, sd]); }
+  { const pole = new THREE.InstancedMesh(mergeGeos([new THREE.CylinderGeometry(0.18, 0.28, 11, 6).translate(0, 5.5, 0), new THREE.BoxGeometry(0.25, 0.25, 4).translate(0, 10.9, -1.8), new THREE.BoxGeometry(0.7, 0.3, 1.2).translate(0, 10.8, -3.6)]),
+      new THREE.MeshStandardMaterial({ color: 0x6a6c70, metalness: 0.5, roughness: 0.5 }), poles.length);
+    const lamp = glowPts(poles.length, 7, 0xffcf8a), la = lamp.geometry.attributes.position, mm = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new V3(1, 1, 1), up = new V3(0, 1, 0);
+    poles.forEach(([x, z, ax, sd], i) => { const yaw = ax === 'x' ? (sd > 0 ? 0 : Math.PI) : (sd > 0 ? -Math.PI / 2 : Math.PI / 2); q.setFromAxisAngle(up, yaw); mm.compose(new V3(x, 0, z), q, one); pole.setMatrixAt(i, mm);
+      const v = new V3(0, 10.5, -3.6).applyQuaternion(q); la.setXYZ(i, x + v.x, 10.5, z + v.z); });
+    put(pole); nightPts.push(lamp); }
+  const TN = ROADS.reduce((n, r) => n + r.n, 0), carM = new THREE.InstancedMesh(mergeGeos([new THREE.BoxGeometry(1.9, 0.8, 4.6).translate(0, 0.6, 0), new THREE.BoxGeometry(1.7, 0.65, 2.4).translate(0, 1.3, -0.2)]), new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.4 }), TN);
+  const fleet = [], heads = glowPts(TN, 3.2, 0xfff4dc), tails = glowPts(TN, 2.6, 0xff2a20), CC = [0xf4f4f4, 0x1a1a1e, 0x9a9ea6, 0x5a6068, 0xb02a2a, 0x2a4a8a, 0xd8d0c0, 0x3a3a40, 0xe0c040];
+  for (const r of ROADS) for (let i = 0; i < r.n; i++) { const dir = i % 2 ? 1 : -1, lane = (i >> 1) % 2, off = dir * (r.w * (lane ? 0.36 : 0.16)); fleet.push({ r, dir, off, s: r.a0 + Math.random() * (r.a1 - r.a0), v: (12 + Math.random() * 7) * (r.c === SZ ? 0.6 : 1) }); }
+  { const c = new THREE.Color(); fleet.forEach((f, i) => carM.setColorAt(i, c.setHex(CC[(Math.random() * CC.length) | 0]))); }
+  put(carM); nightPts.push(heads, tails); carM.frustumCulled = false;
+  const _cm = new THREE.Matrix4(), _cq = new THREE.Quaternion(), _one = new V3(1, 1, 1), _up = new V3(0, 1, 0);
+  const traffic = (dt) => { const ha = heads.geometry.attributes.position, ta = tails.geometry.attributes.position;
+    fleet.forEach((f, i) => { const r = f.r, L = r.a1 - r.a0; f.s = r.a0 + ((((f.s - r.a0) + f.dir * f.v * dt) % L) + L) % L;
+      const x = r.axis === 'x' ? f.s : r.c + f.off, z = r.axis === 'x' ? r.c + f.off : f.s, yaw = r.axis === 'x' ? (f.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (f.dir > 0 ? 0 : Math.PI);
+      _cq.setFromAxisAngle(_up, yaw); _cm.compose(new V3(x, 0, z), _cq, _one); carM.setMatrixAt(i, _cm);
+      const fx = Math.sin(yaw), fz = Math.cos(yaw); ha.setXYZ(i, x + fx * 2.4, 0.7, z + fz * 2.4); ta.setXYZ(i, x - fx * 2.4, 0.8, z - fz * 2.4); });
+    carM.instanceMatrix.needsUpdate = true; ha.needsUpdate = true; ta.needsUpdate = true; };
+  // ---- the resorts and the Strip (pass 4): roof plant and skylights on the expo hall, cornices and crowns on the tan
+  // resorts, a low arcaded palace front by the bell tower, crowns on the red Y tower, pedestrian bridges over the Strip
+  // where the road north of the globe meets it, and tall marquee screens (made-up shows and offers) along the Strip
+  for (let i = 0; i < 46; i++) box(pg, 100 + Math.random() * 190, 190 + Math.random() * 140, 3 + Math.random() * 4, 4 + Math.random() * 5, 1.6 + Math.random() * 1.6, i % 3 ? 0xb8b8b4 : 0x8a8e94, 34);
+  for (let k = 0; k < 6; k++) box(pg, 115 + k * 32, 260, 3, 140, 0.7, 0x9cc0d8, 34);
+  for (let k = 0; k < 9; k++) box(pg, 70 + k * 30, 145, 3.5, 2.5, 1.4, 0x9a9a98, 26);
+  box(fg, 40, 540, 134, 32, 4, 0xf2ead8, 140); for (const sx of [-1, 1]) box(fg, 40 + sx * 52, 585, 32, 74, 4, 0xf2ead8, 132); // (the U-shaped one's cornices)
+  box(fg, -170, 540, 100, 36, 3, 0xf2ead8, 190); box(fg, -170, 540, 40, 16, 10, 0xe8dcc0, 204); // (the long tan tower's cornice and crown)
+  for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2, g = new THREE.BoxGeometry(34, 5, 8); g.translate(0, 120 - k * 6 + 2.5, 30 * 0.7 * 2 - 4).rotateY(a).translate(-30, 0, 790); fg.push(colGeo(g, 0xf4ece0)); } // the Y tower's white crowns
+  // the palace front by the bell tower: pink stone over a white arcade
+  { const arc = canvasTex(256, 64, (g, w, h) => { g.fillStyle = '#e8c8b8'; g.fillRect(0, 0, w, h); g.fillStyle = '#c89a8a'; for (let x = 0; x < w; x += 8) for (let y = 4; y < 30; y += 8) if ((x + y) % 16 === 0) g.fillRect(x, y, 6, 6);
+      g.fillStyle = '#f6f2ea'; g.fillRect(0, 36, w, h - 36); g.fillStyle = '#3a3028'; for (let x = 4; x < w; x += 16) { g.beginPath(); g.arc(x + 6, 46, 6, Math.PI, 0); g.lineTo(x + 12, h); g.lineTo(x, h); g.closePath(); g.fill(); } }, [6, 1]);
+    const pal = put(new THREE.Mesh(new THREE.BoxGeometry(90, 18, 22), new THREE.MeshStandardMaterial({ map: arc, roughness: 0.8 }))); pal.position.set(205, 9, 600); lowMs.push([pal.material, 0xffffff]); taken.push([205, 600, 45]);
+    const canal = put(new THREE.Mesh(new THREE.PlaneGeometry(120, 8), new THREE.MeshStandardMaterial({ color: 0x2a8ab0, roughness: 0.15, metalness: 0.3 }))); canal.rotation.x = -Math.PI / 2; canal.position.set(205, 0.08, 614); }
+  // pedestrian bridges over the Strip (either side of the crossing), with lift towers
+  for (const bx of [-262, -194]) { box(pg, bx, SZ, 6, 66, 3.6, 0xe4e0d8, 8); box(pg, bx, SZ, 6.4, 66, 0.4, 0x7a9ab0, 11.6); for (const sd of [-1, 1]) box(pg, bx, SZ + sd * 33, 7, 7, 13, 0xd8d4cc); }
+  // marquee screens: a pylon each, a screen on both faces
+  const ADS = [['STARFALL', 'NIGHTLY 7 & 9:30', '#3a1a8a', '#ff8a3c'], ['LUCKY 7', 'PLAY TONIGHT', '#8a0a2a', '#ffd23c'], ['NEON PALMS', 'POOL PARTY · SAT', '#0a6a6a', '#3cffd8'], ['THE ZENITH', 'LIVE IN CONCERT', '#0a1a4a', '#3ad0ff'],
+    ['DESERT ROSE', 'BUFFET 24/7', '#6a2a0a', '#ffb07a'], ['KABOOM', 'VOLLEYBALL · THE ORB', '#111318', '#ffa800'], ['AURORA', 'MAGIC & MORE', '#2a0a4a', '#b07aff'], ['VELVET', 'COMEDY NIGHTS', '#3a0a1a', '#ff3c6a']];
+  const adMs = [];
+  ADS.forEach(([t, s2, bg, fg2], k) => { const x = -1350 + k * 380 + (k % 2) * 60, z = SZ + (k % 2 ? 1 : -1) * 34; if (!clear(x, z, 4)) return;
+    box(pg, x, z, 3, 3, 30, 0x2a2a30); const m = new THREE.MeshBasicMaterial({ toneMapped: false, map: canvasTex(256, 160, (g, w, h) => { g.fillStyle = bg; g.fillRect(0, 0, w, h);
+      const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,255,255,.18)'); gr.addColorStop(1, 'rgba(0,0,0,.25)'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      g.fillStyle = fg2; g.font = 'bold 44px sans-serif'; g.textAlign = 'center'; g.fillText(t, w / 2, 72, w - 16); g.fillStyle = '#ffffff'; g.font = 'bold 20px sans-serif'; g.fillText(s2, w / 2, 112, w - 16);
+      g.strokeStyle = fg2; g.lineWidth = 4; g.strokeRect(6, 6, w - 12, h - 12); }) }); adMs.push(m);
+    for (const f of [Math.PI / 2, -Math.PI / 2]) { const s = put(new THREE.Mesh(new THREE.PlaneGeometry(16, 10), m)); s.position.set(x, 34, z); s.rotation.y = f; } });
   // the globe's own base: a pale concrete collar round the bottom, open at the gate
   { const gp = (GAP_W + 2) / (RX + 2.5), col = put(new THREE.Mesh(new THREE.CylinderGeometry(RX + 2.5, RX + 3.5, 7, 120, 1, true, gp, Math.PI * 2 - gp * 2), new THREE.MeshStandardMaterial({ color: 0xbab6ae, roughness: 0.85, side: THREE.DoubleSide }))); col.position.y = 3.5; }
   put(new THREE.Mesh(mergeGeos(tg), towerM)); put(new THREE.Mesh(mergeGeos(fg), floodM)); put(new THREE.Mesh(mergeGeos(pg), plainM));
@@ -19272,7 +19335,6 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
   // the lights that only show after dark: the Strip's lamps, its cars, the plaza, the needle's pod
   { const sl = glowPts(240, 9, 0xffc27a), a = sl.geometry.attributes.position; for (let i = 0; i < 240; i++) a.setXYZ(i, -1600 + (i >> 1) * 28, 10, SZ + (i % 2 ? 26 : -26)); nightPts.push(sl); }
   for (const [x, y, z, r] of spots) { const p = glowPts(40, 7, 0xffe2b0), a = p.geometry.attributes.position; for (let i = 0; i < 40; i++) { const t = (i / 40) * Math.PI * 2; a.setXYZ(i, x + Math.sin(t) * r, y, z + Math.cos(t) * r); } nightPts.push(p); }
-  const cars = [glowPts(260, 5, 0xfff4dc), glowPts(260, 5, 0xff3030)], carX = Array.from({ length: 260 }, () => Math.random() * 3200 - 1700);
   const MTN = { 0: 0x9c8a7c, 1: 0x5a3e5a, 2: 0x221a2c }, GOLF = { 0: 0xffffff, 1: 0xb08a80, 2: 0x2a2a34 }, GROUND = { 0: 0xffffff, 1: 0x9a8078, 2: 0xffffff };
   const orbTime = (mode) => { // day / sunset / night: the sky, the ground, which lights are on, the globe's brightness
     ORB_DAY.mode = mode; const k = mode === 'day' ? 0 : mode === 'sunset' ? 1 : 2; SKU.uTod.value = k;
@@ -19282,7 +19344,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     for (const m of [bronzeM, blueM, goldM]) m.emissiveIntensity = [0, 0.18, 0.5][k];
     wynnM.emissiveIntensity = [0, 0.5, 1.0][k]; wingGlassM.emissiveIntensity = [0, 0.35, 0.75][k]; finM.emissiveIntensity = [0, 0.4, 0.8][k]; for (const m of wynnSigns) m.opacity = [0.9, 1, 1][k];
     for (const m of signM) m.opacity = [0.25, 0.85, 1][k];
-    for (const p of [...nightPts, ...cars]) p.visible = k > 0; spots.beam.visible = k === 2;
+    for (const p of nightPts) p.visible = k > 0; spots.beam.visible = k === 2;
     for (const [m, c] of lowMs) m.color.setHex(c).multiplyScalar([1, 0.8, 0.4][k]);
     XU.uBri.value = [0.95, 1.1, 1.25][k]; };
   const drawTxt = (lines, col) => { const g = txtCv.getContext('2d'); g.clearRect(0, 0, 2048, 256); g.font = 'bold 150px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -19295,8 +19357,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     const k = SARIN ? now - introT0 : 0, mode = k < 6 ? 0 : k < 11.5 ? 1 : k < 17 ? 2 : 0;
     if (mode !== txtMode) { txtMode = mode; if (mode === 1) drawTxt('THE ORB  ·  LAS VEGAS  ·', '#ff3cc8'); if (mode === 2) drawTxt(`${teamName(home).toUpperCase()}  v  ${teamName(away).toUpperCase()}  ·`, '#' + showColour(home).getHexString()); XU.uC1.value.copy(showColour(home)); }
     XU.uTxt.value += ((mode ? 1 : 0) - XU.uTxt.value) * (1 - Math.exp(-3 * dt));
-    for (let c = 0; c < 2; c++) { const a = cars[c].geometry.attributes.position; for (let i = 0; i < 260; i++) { const lane = i % 4, dir = lane < 2 ? 1 : -1; carX[i] = ((carX[i] + dir * (14 + (i % 7)) * dt + 1700) % 3400 + 3400) % 3400 - 1700;
-      a.setXYZ(i, carX[i] - dir * c * 3.5, 0.8, SZ + (lane - 1.5) * 4.5); } a.needsUpdate = true; }
+    traffic(dt); // (the cars on every road)
   };
   ORB = {
     G, U, light, OUT, get dome() { return dome; }, time: orbTime, get mode() { return ORB_DAY.mode; },
@@ -21100,6 +21161,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [74, '2026-12-08', "The streets round The Orb come alive: traffic on every road with headlights after dark, street lights, bridges over the Strip, marquee screens, a palace front by the bell tower and roof detail on the expo hall."],
   [73, '2026-12-08', "Inside The Orb, the sponsors now ride round the dome in a ring above the seats, and the screens round the court are gone. Outside, the globe has curved entrance wings, a paved plaza with trees and a ring road."],
   [72, '2026-12-08', "More detail round The Orb: two curved bronze towers with gold lines that glow at night, palms down the Strip, trees on the golf course, a lot full of cars, pool decks, a walkway bridge and glass pavilions at the gate."],
   [71, '2026-12-08', "The Orb has a Time setting (Venue → The Orb): fly in by day, at sunset or at night, over a Las Vegas laid out like the real one, with the golf course, the curved bronze towers, the expo hall and the big wheel."],
