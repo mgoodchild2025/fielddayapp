@@ -19168,7 +19168,11 @@ void main() {
 void main() {
   vec3 d = normalize(vP); float az = atan(d.x, d.z), el = asin(clamp(d.y, -1.0, 1.0));
   if (abs(az) < ${(GAP_W + 0.3) / RX} && vP.y + ${CY.toFixed(1)} < 5.3) discard; // the gate
-  vec2 cs = vec2(2.0 * PI / 900.0, PI / 420.0), cell = vec2(az, el) / cs, q = (floor(cell) + 0.5) * cs;
+  // the skin is a lattice of LED pucks (as the real globe's is, close up): rows of round pucks, each row with as many as
+  // fit round its circle so the pucks stay round toward the poles; the ball is sampled once per puck, so it reads as a
+  // giant screen. Far off, where a puck is smaller than a pixel, it blends to the average (fw)
+  float rowH = PI / 420.0, row = floor(el / rowH), rowLat = (row + 0.5) * rowH, nCol = max(8.0, floor(900.0 * cos(rowLat))), colW = 2.0 * PI / nCol;
+  vec2 cell = vec2((az + PI) / colW + 0.5 * mod(row, 2.0), el / rowH), cs = vec2(colW, rowH), q = vec2((floor(cell.x) + 0.5 - 0.5 * mod(row, 2.0)) * colW - PI, rowLat);
   vec3 dq = vec3(cos(q.y) * sin(q.x), sin(q.y), cos(q.y) * cos(q.x));
   float a = uT * 0.1, t = 0.42; vec3 p = vec3(cos(a) * dq.x - sin(a) * dq.z, dq.y, sin(a) * dq.x + cos(a) * dq.z); p = vec3(p.x, p.y * cos(t) - p.z * sin(t), p.y * sin(t) + p.z * cos(t));
   // a match ball in yellow and blue (on request, after photos of a modern eight-panel indoor ball): blue bands that swoop
@@ -19179,7 +19183,10 @@ void main() {
   vec3 col = mix(vec3(1.0, 0.8, 0.04), vec3(0.06, 0.11, 0.52), inBlue);
   col *= mix(0.45, 1.0, smoothstep(0.003, 0.014, dB)); col *= mix(0.62, 1.0, smoothstep(0.002, 0.01, dY) + inBlue); col *= mix(0.5, 1.0, smoothstep(0.985, 0.95, abs(p.y)));
   col *= 0.8 + 0.3 * dq.y;
-  vec2 f2 = fract(cell) - 0.5; float fw = clamp(fwidth(cell.x) * 1.5, 0.0, 1.0); col *= mix(1.0 - 0.5 * smoothstep(0.28, 0.5, max(abs(f2.x), abs(f2.y))), 0.85, fw);
+  vec2 f2 = (fract(cell) - 0.5) * vec2(colW * cos(rowLat), rowH) / rowH; float pr = length(f2), fw = clamp(max(fwidth(el / rowH), fwidth(az / colW)) * 1.2, 0.0, 1.0);
+  float puck = 1.0 - smoothstep(0.3, 0.38, pr), rib = step(0.94, fract(row / 12.0)); /* (a steel rib every 12 rows) */
+  vec3 near = col * (puck * (1.3 - 0.35 * pr) + 0.07) + vec3(0.025, 0.026, 0.03) * (1.0 - puck) * (1.0 + 2.0 * rib);
+  col = mix(near, col * 0.82, smoothstep(0.06, 0.32, fw)); /* (fade out before a puck is a few pixels across, or the rows shimmer into moiré) */
   gl_FragColor = vec4(col * uBri, 1.0);
 }` });
   const ext = put(new THREE.Mesh(new THREE.SphereGeometry(RX, 160, 100, 0, Math.PI * 2, 0, Math.acos(-CY / RX)), extM)); ext.position.y = CY;
