@@ -19371,10 +19371,21 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
   { const nx = -2050, nz = 760, sh = new THREE.CylinderGeometry(6, 10, 300, 16).translate(nx, 150, nz); pg.push(colGeo(sh, 0xe8e6e0));
     pg.push(colGeo(new THREE.CylinderGeometry(24, 18, 22, 24).translate(nx, 282, nz), 0xd8d8d4)); pg.push(colGeo(new THREE.CylinderGeometry(1.2, 2, 60, 8).translate(nx, 322, nz), 0xe02a2a)); spots.push([nx, 284, nz, 24]); }
   // south-west: the big wheel (it turns) and the hotels along the Strip
+  const lmNight = [], lmEm = [];
   const wheel = new THREE.Group(); wheel.position.set(560, 84, 470); wheel.rotation.y = 0.5; put(wheel); taken.push([560, 470, 60]);
-  { const wm = new THREE.MeshStandardMaterial({ color: 0xdedfe6, metalness: 0.6, roughness: 0.3 }); wheel.add(new THREE.Mesh(new THREE.TorusGeometry(76, 1.2, 8, 96), wm));
-    for (let k = 0; k < 16; k++) { const sp = new THREE.Mesh(new THREE.BoxGeometry(0.6, 152, 0.6), wm); sp.rotation.z = (k / 16) * Math.PI; wheel.add(sp); }
-    const cm = new THREE.MeshStandardMaterial({ color: 0xcfe6f4, metalness: 0.4, roughness: 0.12, emissive: 0x9ad8ff, emissiveIntensity: 0.3 }); /* (glass cabins, lit inside) */ for (let k = 0; k < 28; k++) { const t = (k / 28) * Math.PI * 2, c = new THREE.Mesh(new THREE.SphereGeometry(4.2, 14, 10).scale(1, 1.15, 1.5), cm); c.position.set(Math.sin(t) * 78, Math.cos(t) * 78, 0); wheel.add(c); }
+  { // (from photos of the real observation wheel: a deep rim of two tubes braced together, cable spokes to a big hub, glass
+    // capsules with a white frame band riding outside the rim, and an LED strip down each face of the rim that changes colour)
+    const wm = new THREE.MeshStandardMaterial({ color: 0xe6e8ee, metalness: 0.6, roughness: 0.3 }), wg = [];
+    for (const z of [-2.6, 2.6]) wg.push(new THREE.TorusGeometry(76, 0.9, 8, 120).translate(0, 0, z)); wg.push(new THREE.TorusGeometry(73.5, 0.5, 6, 120));
+    for (let k = 0; k < 120; k++) { const t = (k / 120) * Math.PI * 2, c = Math.cos(t), sn = Math.sin(t); wg.push(new THREE.BoxGeometry(0.35, 0.35, 5.4).translate(sn * 76, c * 76, 0), new THREE.BoxGeometry(0.3, 2.6, 0.3).rotateZ(-t).translate(sn * 74.8, c * 74.8, (k % 2 ? 1 : -1) * 2.6)); }
+    wg.push(new THREE.CylinderGeometry(5, 5, 9, 24).rotateX(Math.PI / 2), new THREE.CylinderGeometry(6.5, 6.5, 1.2, 24).rotateX(Math.PI / 2).translate(0, 0, 4.4), new THREE.CylinderGeometry(6.5, 6.5, 1.2, 24).rotateX(Math.PI / 2).translate(0, 0, -4.4));
+    for (let k = 0; k < 28; k++) for (const z of [-4.4, 4.4]) { const t = (k / 28) * Math.PI * 2 + (z > 0 ? 0.06 : -0.06), a = new V3(Math.sin(t) * 6.2, Math.cos(t) * 6.2, z), e = new V3(Math.sin(t) * 73.5, Math.cos(t) * 73.5, z * 0.35); { const d = new V3().subVectors(e, a), L = d.length(), g = new THREE.CylinderGeometry(0.12, 0.12, L, 4).translate(0, L / 2, 0); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), d.normalize())); wg.push(g.translate(a.x, a.y, a.z)); } }
+    wheel.add(new THREE.Mesh(mergeGeos(wg), wm));
+    const led = new THREE.MeshBasicMaterial({ color: 0x6ad0ff, toneMapped: false }), lr = new THREE.Mesh(mergeGeos([new THREE.TorusGeometry(76, 0.8, 4, 160).translate(0, 0, 3.7), new THREE.TorusGeometry(76, 0.8, 4, 160).translate(0, 0, -3.7)]), led); wheel.add(lr); lmNight.push(lr); wheel.userData.led = led;
+    const cm = new THREE.MeshStandardMaterial({ color: 0xbcd8e8, metalness: 0.5, roughness: 0.08, transparent: true, opacity: 0.85, emissive: 0xfff0d8, emissiveIntensity: 0 }); lmEm.push([cm, [0, 0.35, 0.75]]); /* (glass capsules, lit inside after dark) */
+    const fm = new THREE.MeshStandardMaterial({ color: 0xf4f4f6, roughness: 0.4, metalness: 0.3 }); const cg = [], fg2 = [];
+    for (let k = 0; k < 28; k++) { const t = (k / 28) * Math.PI * 2, x = Math.sin(t) * 80.5, y = Math.cos(t) * 80.5; cg.push(new THREE.SphereGeometry(4.4, 18, 12).scale(1, 1, 1.25).translate(x, y, 0)); fg2.push(new THREE.TorusGeometry(4.5, 0.32, 6, 24).rotateX(Math.PI / 2).translate(x, y - 0.6, 0), new THREE.CylinderGeometry(0.5, 0.5, 4.2, 6).rotateZ(-t).translate(Math.sin(t) * 77.6, Math.cos(t) * 77.6, 0)); }
+    wheel.add(new THREE.Mesh(mergeGeos(cg), cm)); wheel.add(new THREE.Mesh(mergeGeos(fg2), fm));
     const lp = glowPts(64, 6, 0x6ad0ff), a = lp.geometry.attributes.position; OUT.remove(lp); wheel.add(lp); nightPts.push(lp); wheel.userData.lp = lp; for (let i = 0; i < 64; i++) { const t = (i / 64) * Math.PI * 2; a.setXYZ(i, Math.sin(t) * 76, Math.cos(t) * 76, 0); }
     for (const sx of [-1, 1]) { const l = put(new THREE.Mesh(new THREE.BoxGeometry(2.4, 90, 2.4), wm)); l.position.set(560 + sx * 20 * Math.cos(0.5), 42, 470 - sx * 20 * Math.sin(0.5)); l.rotation.set(0, 0.5, sx * 0.22); } }
   const NEON = [['STARLIGHT', '#ff3cc8'], ['DESERT ROSE', '#ff7a3c'], ['LUCKY 7', '#ffd23c'], ['THE ZENITH', '#3ad0ff'], ['NEON PALMS', '#3cff8a'], ['AURORA', '#b07aff'], ['CROWN JEWEL', '#ffd23c'], ['SAPPHIRE', '#3a8aff'], ['VELVET', '#ff3c6a'], ['OASIS', '#3cffd8']];
@@ -19387,7 +19398,6 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
   // dance across from a half-size iron tower and a balloon sign, a white Roman resort with its colonnade, then the bell
   // tower where the drone turns east to The Orb. The shapes follow the real places; every name on them is made up.
   // lmNight: shown after dark only; lmEm: [material, [day, sunset, night] emissive strengths]; lmTick (from outTick).
-  const lmNight = [], lmEm = [];
   lmEm.push([stripM, [0, 0.07, 0.18]]); /* (the asphalt under the street lights after dark) */
   // ---- street level on the Strip: a planted median on a curb (gaps at the crossings and for the welcome sign's island),
   // raised sidewalks with joints and curbs, bus shelters with lit ad panels, bins and newspaper boxes
@@ -19782,8 +19792,17 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     [[-54, -6, 4.2, 22, 0], [54, -6, 4.2, 22, 1], [-12, -12, 3.4, 30, 2], [12, -12, 3.4, 30, 0], [-34, 4, 4.8, 34, 1], [34, 4, 4.8, 34, 2], [-20, 18, 5.2, 42, 0], [20, 18, 5.2, 42, 1], [0, 26, 6, 50, 2], [-44, 26, 4, 30, 2], [44, 26, 4, 30, 0], [-8, 4, 3.2, 38, 1], [8, 4, 3.2, 38, 0], [-54, 40, 4, 22, 1], [54, 40, 4, 22, 2]].forEach(([dx, dz, r, h, ci]) => {
       K(new THREE.CylinderGeometry(r, r, h, 16).translate(KX + dx, h / 2, KZ + dz)); K(new THREE.CylinderGeometry(r + 0.6, r + 0.6, 1.2, 16).translate(KX + dx, h - 0.4, KZ + dz), 0xe8e2d6);
       Rf(new THREE.ConeGeometry(r + 1, r * 2.6, 16).translate(KX + dx, h + r * 1.3, KZ + dz), RC[ci]); Rf(new THREE.ConeGeometry(0.25, 3, 4).translate(KX + dx, h + r * 2.6 + 1.5, KZ + dz), 0xe8c040); });
-    const kwM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, emissive: 0xfff0dc }); lmEm.push([kwM, [0, 0.18, 0.42]]);
-    put(new THREE.Mesh(mergeGeos(kw), kwM));
+    // (stone courses and arrow-slit windows in world-space UVs, so every wall and turret shares one scale; at night the slits
+    // glow warm and the stone is uplit, bright at the foot and fading up the walls)
+    const kSt = (night) => canvasTex(128, 128, (g, w, h) => { g.fillStyle = night ? '#4a4038' : '#f2eee6'; g.fillRect(0, 0, w, h);
+      g.fillStyle = night ? 'rgba(0,0,0,0.25)' : 'rgba(120,110,96,0.22)'; for (let y = 0; y < h; y += 16) { g.fillRect(0, y, w, 1.5); for (let x = (y / 16) % 2 ? 0 : 16; x < w; x += 32) g.fillRect(x, y, 1.5, 16); }
+      for (const [x, y] of [[24, 30], [88, 30], [56, 94], [120, 94]]) { g.fillStyle = night ? '#ffc874' : '#2a2420'; g.fillRect(x - 3, y - 12, 6, 24); g.beginPath(); g.arc(x, y - 12, 3, Math.PI, 0); g.fill(); } }, [1, 1]);
+    const kMap = kSt(false), kEm = kSt(true); for (const t of [kMap, kEm]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    const kwM = new THREE.MeshStandardMaterial({ vertexColors: true, map: kMap, roughness: 0.75, emissive: 0xffffff, emissiveMap: kEm }); lmEm.push([kwM, [0, 0.5, 1.15]]);
+    kwM.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vKy;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvKy = position.y;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vKy;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= 0.55 + 0.9 * exp(-vKy / 14.0);'); };
+    const kg = mergeGeos(kw); { const ps = kg.attributes.position, nm = kg.attributes.normal, uv = kg.attributes.uv; for (let i = 0; i < ps.count; i++) { const side = Math.abs(nm.getX(i)) > Math.abs(nm.getZ(i)) ? ps.getZ(i) : ps.getX(i); uv.setXY(i, side / 6, ps.getY(i) / 6); } }
+    put(new THREE.Mesh(kg, kwM));
     for (const c in kr) { const m = new THREE.MeshStandardMaterial({ color: +c, roughness: 0.5, emissive: +c }); lmEm.push([m, [0, 0.25, 0.55]]); put(new THREE.Mesh(mergeGeos(kr[c]), m)); } // (each roof colour glows its own colour at night)
     taken.push([KX, KZ + 10, 62], [1830, 860, 70]); }
   // the Venetian-style resort, from photos (east side of the Strip, in front of the tan U-shaped tower): a lagoon along
@@ -20539,7 +20558,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     for (const g of [ra, ga, wa]) g.needsUpdate = true;
     beams.forEach((g, k) => g.rotation.set(0.35 * Math.sin(t * 0.4 + k * 1.7), t * 0.25 + k, 0.35 * Math.cos(t * 0.3 + k)));
     beacons.material.opacity = (t % 1.6) < 0.8 ? 1 : 0.15; beacons.material.transparent = true;
-    const wl = wheel.userData.lp; if (wl?.visible) wl.material.color.setHSL((t * 0.06) % 1, 0.85, 0.6);
+    const wl = wheel.userData.lp; if (wl?.visible) wl.material.color.setHSL((t * 0.06) % 1, 0.85, 0.6); wheel.userData.led?.color.setHSL((t * 0.06 + 0.5) % 1, 0.9, 0.55);
   };
   // the globe's own base: a pale concrete collar round the bottom, open at the gate
   { const gp = (GAP_W + 2) / (RX + 2.5), col = put(new THREE.Mesh(new THREE.CylinderGeometry(RX + 2.5, RX + 3.5, 7, 120, 1, true, gp, Math.PI * 2 - gp * 2), new THREE.MeshStandardMaterial({ color: 0xbab6ae, roughness: 0.85, side: THREE.DoubleSide }))); col.position.y = 3.5; }
