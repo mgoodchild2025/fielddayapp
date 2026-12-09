@@ -9841,10 +9841,10 @@ const sarShot0 = () => (VENUE === 'orb' ? ORB_IN.shot0 : settings.roof === 'open
 // up over the near end stand and round under the dome to the first close-up. ORB_IN: door = through the doors (from
 // then on, inside light), shot0 = the first close-up. Keyframes [t, x, y, z] are a Catmull-Rom in time (`keyAt`).
 const ORB_IN = { door: 47.6, shot0: 58 };
-const ORB_KEYS = [[0, 2530, 6, 640], [3, 2390, 24, 640], [6.5, 2130, 48, 650], [10, 1800, 55, 648], [13.5, 1480, 54, 644], [17, 1250, 48, 638], [20, 1130, 46, 636], [23, 980, 52, 636], [26, 780, 58, 642], [29, 540, 66, 636], /* (up the Strip from the welcome sign) */
-  [32, 370, 82, 520], [35, 255, 94, 330], [38, 200, 92, 190], [41, 92, 52, 205], [44, 0, 12, 112], [46.6, 0, 3.4, 88], [47.8, 0, 3.3, 76], /* (east over the expo hall's roof, down to the gate) */
+const ORB_KEYS = [[0, 2530, 6, 640], [3, 2470, 45, 636], [6.5, 2360, 110, 628], [10, 2100, 138, 622], [14, 1760, 140, 622], [18, 1400, 140, 624], [22, 1040, 136, 628], [26, 700, 130, 632], [29, 470, 122, 610], /* (from the welcome sign, up and along the Strip a little east of its middle, high and steady) */
+  [32, 350, 110, 500], [35, 250, 98, 320], [38, 200, 92, 190], [41, 92, 52, 205], [44, 0, 12, 112], [46.6, 0, 3.4, 88], [47.8, 0, 3.3, 76], /* (east over the expo hall's roof, down to the gate) */
   [50.2, 0, 3.3, 40], [51.5, 0, 7.8, 29], [52.8, 5, 12, 13], [54.8, 15, 14, -5], [56.6, 8, 11, -14]];
-const ORB_LOOK = [[0, 2450, 6.5, 640], [2.6, 2290, 95, 820], [5.5, 2030, 45, 770], [8.5, 1690, 85, 730], [11, 1560, 28, 640], [12.2, 1650, 50, 490], [16, 1130, 42, 790], [19.5, 1090, 32, 760], [21.6, 1040, 105, 556], [24.5, 720, 40, 740], [27.5, 520, 50, 740],
+const ORB_LOOK = [[0, 2450, 6.5, 640], [3.4, 2200, 50, 700], [7, 1880, 18, 700], [10, 1600, 18, 700], [14, 1250, 18, 700], [18, 900, 18, 690], [22, 560, 20, 670], [25.5, 200, 30, 560], /* (always well ahead along the Strip, a little toward the west side where most landmarks are, so both sides stay in view) */
   [30.5, 0, 45, 0], [41, 0, 26, 0], [44, 0, 6, 60], [46.6, 0, 3, 50], [50.2, 0, 3.5, 10], [51.5, 0, 4, 0], [54.8, 0, 1, 0], [56.6, 0, 1, 0]];
 function keyAt(K, t) { // a Catmull-Rom through [t, x, y, z] keys, by time
   if (t <= K[0][0]) return new V3(K[0][1], K[0][2], K[0][3]); const n = K.length - 1; if (t >= K[n][0]) return new V3(K[n][1], K[n][2], K[n][3]);
@@ -9856,7 +9856,7 @@ function keyAt(K, t) { // a Catmull-Rom through [t, x, y, z] keys, by time
 }
 function orbDrone(k) {
   const tp = keyAt(ORB_KEYS, k), tl = keyAt(ORB_LOOK, k), [dh, dk] = holdDrift(); tp.add(new V3(-26, 2, 0).multiplyScalar(dh * dk)); // waiting for the voices: keep gliding up the Strip
-  const fov = k < 43 ? 58 : k < 51.5 ? lerp(58, 70, smooth01((k - 43) / 3)) : lerp(70, 62, smooth01((k - 51.5) / 2));
+  const fov = k < 27 ? 66 : k < 43 ? lerp(66, 58, smooth01((k - 27) / 8)) : k < 51.5 ? lerp(58, 70, smooth01((k - 43) / 3)) : lerp(70, 62, smooth01((k - 51.5) / 2));
   const w = smooth01((k - 56.6) / (ORB_IN.shot0 - 56.6)); if (w <= 0) return { tp, tl, fov };
   const sv = sarLand(); return { tp: tp.lerp(sv.tp, w), tl: tl.lerp(sv.tl, w), fov: lerp(fov, sv.fov, w) };
 }
@@ -19220,40 +19220,120 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     for (const back of [false, true]) { const t = face(back), m = new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.5, emissive: 0xffffff, emissiveMap: t, roughness: 0.6 }); lmEm.push([m, [0.05, 0.4, 0.85]]);
       const s = put(new THREE.Mesh(new THREE.PlaneGeometry(8.8, 7.6), m)); s.position.set(SX + (back ? -0.06 : 0.06), 6.6, SZ); s.rotation.y = back ? -Math.PI / 2 : Math.PI / 2; }
     for (const sd of [-1, 1]) box(pg, SX, SZ + sd * 2.2, 0.35, 0.35, 3.4, 0xd8d8d4); box(pg, SX, SZ, 5, 18, 0.25, 0x7a9a5a); }
-  // the pyramid (black glass, a beam from its tip at night; built with the lights below) and its sphinx facing the Strip
-  { const sp = []; const B = (w, h, d, x, y, z, c) => sp.push(colGeo(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c)), PX = 2060, PZ = 712, S = 0xd8bc8a;
-    B(12, 9, 34, PX, 4.5, PZ + 17, S); B(13, 3, 34, PX, 1.5, PZ + 17, 0xc8ac7a); for (const sd of [-1, 1]) B(3.2, 2.6, 14, PX + sd * 4, 1.3, PZ - 5, S);
-    B(8, 11, 8, PX, 13, PZ + 2, S); B(11, 8, 6, PX, 15, PZ + 4.5, 0x3a5aa8); for (let k = 0; k < 4; k++) B(11.2, 0.8, 6.2, PX, 11.8 + k * 1.8, PZ + 4.5, 0xe8c050); B(8.4, 2, 1, PX, 18, PZ - 2.1, 0x3a5aa8);
-    put(new THREE.Mesh(mergeGeos(sp), plainM)); taken.push([2060, 830, 128], [PX, PZ + 10, 26]); }
-  // the New York skyline: stepped towers, a silver-crowned one, the statue on the Strip, a little bridge and a coaster round it
-  { const NX = 1640, NZ = 780;
-    box(fg, NX, NZ, 200, 110, 16, 0xc8a888);
-    box(tg, NX + 10, NZ + 10, 28, 28, 112, 0xcbbd9e); box(tg, NX + 10, NZ + 10, 19, 19, 22, 0xcbbd9e, 112); box(tg, NX + 10, NZ + 10, 11, 11, 14, 0xcbbd9e, 134); pg.push(colGeo(new THREE.CylinderGeometry(0.6, 1.8, 28, 8).translate(NX + 10, 162, NZ + 10), 0xd8d8dc)); // (the stepped one, its mast)
-    box(tg, NX - 40, NZ - 18, 22, 22, 96, 0xd8d0c0); for (let k = 0; k < 4; k++) pg.push(colGeo(new THREE.CylinderGeometry(9 - k * 2.2, 11 - k * 2.2, 6, 8).translate(NX - 40, 99 + k * 6, NZ - 18), 0xdfe2ea)); pg.push(colGeo(new THREE.CylinderGeometry(0.3, 1.3, 20, 6).translate(NX - 40, 132, NZ - 18), 0xdfe2ea)); // (the silver crown)
-    for (const [dx, dz, w, d, h, c] of [[50, -30, 22, 22, 80, 0xa85a40], [-80, 20, 24, 20, 70, 0xb0a898], [70, 30, 20, 30, 92, 0x8a8a90], [20, -44, 18, 18, 58, 0xc87a5a], [-75, -40, 22, 18, 62, 0xd8c8a8], [90, -10, 20, 20, 66, 0xb8a890], [-20, 40, 26, 22, 84, 0x9a8a80]]) box(tg, NX + dx, NZ + dz, w, d, h, c);
-    taken.push([NX, NZ, 105]);
-    const lib = [], L = (g, c) => lib.push(colGeo(g, c)), LX = 1590, LZ = 694, G = 0x6aa894;
-    L(new THREE.BoxGeometry(15, 4, 15).translate(LX, 2, LZ), 0xc8b8a0); L(new THREE.BoxGeometry(9, 13, 9).translate(LX, 10.5, LZ), 0xc8b8a0);
-    L(new THREE.CylinderGeometry(2.4, 3.6, 21, 10).translate(LX, 27.5, LZ), G); L(new THREE.SphereGeometry(1.9, 10, 8).translate(LX, 39.6, LZ), G);
-    for (let k = 0; k < 7; k++) { const a = -Math.PI / 2 + (k - 3) * 0.32; L(new THREE.ConeGeometry(0.35, 2.4, 4).translate(0, 1.2, 0).rotateZ(Math.sin(a) * 1.1).rotateX(-Math.cos(a) * 1.1).translate(LX + Math.sin(a) * 1.6, 41, LZ + Math.cos(a) * 1.6), G); }
-    L(toward(new THREE.CylinderGeometry(0.7, 0.9, 1, 6), new V3(LX - 2.2, 36.5, LZ), new V3(LX - 3.2, 47, LZ - 0.4)), G); L(new THREE.CylinderGeometry(0.9, 0.5, 2.2, 8).translate(LX - 3.3, 48.2, LZ - 0.4), 0xd8b040); // (the raised arm and torch)
-    L(new THREE.BoxGeometry(1.4, 3.4, 2.4).translate(LX + 2.6, 31, LZ - 1.4), G); // (the tablet)
-    // the bridge in front: a deck on two stone towers with pointed arches
-    L(new THREE.BoxGeometry(64, 1.4, 6).translate(1500, 9, 700), 0x8a7a6a); for (const x of [1482, 1518]) { L(new THREE.BoxGeometry(4, 22, 7).translate(x, 11, 700), 0xb8a888); }
-    put(new THREE.Mesh(mergeGeos(lib), plainM)); taken.push([LX, LZ, 10], [1500, 700, 34]);
-    const torch = glowPts(1, 10, 0xffc860); torch.geometry.attributes.position.setXYZ(0, LX - 3.3, 49.8, LZ - 0.4); nightPts.push(torch);
-    // the coaster: a red track looping round the towers, rising and falling, with a vertical loop out front
-    const cp = []; for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; cp.push(new V3(NX + Math.cos(a) * 118, 26 + 18 * Math.sin(a * 3) + (i === 6 ? 22 : 0), NZ + Math.sin(a) * 62)); }
-    const cc = new THREE.CatmullRomCurve3(cp, true), cm = new THREE.MeshStandardMaterial({ color: 0xd02a2a, roughness: 0.4, metalness: 0.4 }); put(new THREE.Mesh(new THREE.TubeGeometry(cc, 240, 0.8, 6, true), cm));
-    const lp = put(new THREE.Mesh(new THREE.TorusGeometry(13, 0.8, 6, 40), cm)); lp.position.set(NX + 70, 30, NZ - 58); lp.rotation.y = 0.3;
-    const sup = []; for (let i = 0; i < 48; i++) { const p = cc.getPointAt(i / 48); sup.push(colGeo(new THREE.CylinderGeometry(0.35, 0.5, p.y, 5).translate(p.x, p.y / 2, p.z), 0x7a7a80)); } put(new THREE.Mesh(mergeGeos(sup), plainM)); }
-  // the lake and its fountains, the cream curved tower behind it
+  // the pyramid, from photos: black glass with light along its four edges and a light at its tip (the beam is built with
+  // the lights below), rows of faint windows on its faces at night, two stepped black-glass towers beside it, an obelisk,
+  // and the sphinx facing the Strip: a lion's body, a striped blue-and-gold headdress and beard, a painted face
+  { const PX = 2060, PZ = 830, PH = 106, PS = 90;
+    const dots = canvasTex(256, 128, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); for (let y = 4; y < h; y += 6) for (let x = 0; x < w; x += 5) if (Math.random() < 0.22) { g.fillStyle = Math.random() < 0.7 ? 'rgba(255,214,150,.75)' : 'rgba(200,220,255,.7)'; g.fillRect(x, y, 2, 2); } }, [4, 1]);
+    dots.wrapS = THREE.RepeatWrapping;
+    const blackM = new THREE.MeshStandardMaterial({ color: 0x15151c, roughness: 0.22, metalness: 0.25, emissive: 0xffffff, emissiveMap: dots }); lmEm.push([blackM, [0, 0.35, 0.8]]);
+    const pyrG = new THREE.ConeGeometry(PS * Math.SQRT2, PH, 4, 1).toNonIndexed(); pyrG.computeVertexNormals(); const pyr = put(new THREE.Mesh(pyrG, blackM)); /* (flat faces: a 4-sided cone has smooth normals, which streaked its glass) */ pyr.rotation.y = Math.PI / 4; pyr.position.set(PX, PH / 2, PZ);
+    const edgeM = new THREE.MeshStandardMaterial({ color: 0x9aa4b4, roughness: 0.4, emissive: 0xcfe0ff }); lmEm.push([edgeM, [0, 0.8, 1.6]]); const eg = [];
+    for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) eg.push(toward(new THREE.CylinderGeometry(0.9, 0.9, 1, 4), new V3(PX + sx * PS, 0.2, PZ + sz * PS), new V3(PX, PH, PZ)));
+    put(new THREE.Mesh(mergeGeos(eg), edgeM)); const tip = glowPts(1, 26, 0xeef4ff); tip.geometry.attributes.position.setXYZ(0, PX, PH + 1, PZ); nightPts.push(tip);
+    const zig = []; for (const zx of [1925, 2195]) for (let k = 0; k < 5; k++) { const g = new THREE.BoxGeometry(62 - k * 9, 19, 46 - k * 6), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 3, uv.getY(i)); zig.push(g.translate(zx + (zx < PX ? 1 : -1) * k * 4.5, 9.5 + k * 19, PZ + 70)); }
+    put(new THREE.Mesh(mergeGeos(zig), blackM)); taken.push([PX, PZ, 128], [1925, 900, 40], [2195, 900, 40]);
+    const sand = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, emissive: 0xffe4b8 }); lmEm.push([sand, [0, 0.12, 0.3]]); const sg2 = [], SD = (g, c = 0xe6cc9e) => sg2.push(colGeo(g, c));
+    SD(new THREE.CylinderGeometry(2, 3.4, 30, 4).rotateY(Math.PI / 4).translate(1985, 15, 688)); SD(new THREE.ConeGeometry(2.8, 4, 4).rotateY(Math.PI / 4).translate(1985, 32, 688), 0xe8c050); SD(new THREE.BoxGeometry(9, 2, 9).translate(1985, 1, 688));
+    const S = new THREE.Group(); S.position.set(PX, 0, 712); S.rotation.y = Math.PI; put(S); // (built facing +z, turned to face the Strip)
+    const loc = []; const L = (g, c = 0xe6cc9e) => loc.push(colGeo(g, c));
+    L(new THREE.BoxGeometry(16, 10, 42).translate(0, 5, -21)); L(new THREE.CylinderGeometry(8, 8, 40, 16, 1).rotateX(Math.PI / 2).scale(1, 0.7, 1).translate(0, 9.5, -22)); // (the body, its rounded back)
+    L(new THREE.BoxGeometry(14, 15, 7).translate(0, 8.5, -1.5)); for (const sd of [-1, 1]) { L(new THREE.BoxGeometry(4.4, 4.2, 18).translate(sd * 5, 2.1, 8)); L(new THREE.BoxGeometry(5, 2.4, 3).translate(sd * 5, 1.2, 17.5), 0xdcc090); }
+    L(new THREE.BoxGeometry(17, 1.5, 62).translate(0, 0.75, -12), 0xcdb488); // (the plinth)
+    S.add(new THREE.Mesh(mergeGeos(loc), sand));
+    const stripe = canvasTex(64, 64, (g, w, h) => { for (let y = 0; y < h; y += 8) { g.fillStyle = (y / 8) % 2 ? '#e8c050' : '#2a4aa8'; g.fillRect(0, y, w, 8); } }, [1, 1]); stripe.wrapS = stripe.wrapT = THREE.RepeatWrapping;
+    const stripeM = new THREE.MeshStandardMaterial({ map: stripe, roughness: 0.6, emissive: 0xffffff, emissiveMap: stripe }); lmEm.push([stripeM, [0, 0.12, 0.3]]);
+    const ns = new THREE.Shape(); ns.moveTo(-6.2, 6.4); ns.lineTo(6.2, 6.4); ns.lineTo(7.4, 2); ns.lineTo(7.8, -4); ns.lineTo(10.8, -13); ns.lineTo(-10.8, -13); ns.lineTo(-7.8, -4); ns.lineTo(-7.4, 2); ns.closePath();
+    const nemes = new THREE.ExtrudeGeometry(ns, { depth: 9, bevelEnabled: false }); { const uv = nemes.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 12, uv.getY(i) / 2.4); } nemes.translate(0, 23, -4);
+    S.add(new THREE.Mesh(nemes, stripeM)); const brd = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.0, 6, 4).rotateY(Math.PI / 4), stripeM); brd.position.set(0, 14.6, 4.2); S.add(brd);
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 8.5, 4, 16, 1, false, -Math.PI / 2, Math.PI), stripeM); col.position.set(0, 12, 0.6); S.add(col);
+    const faceT = canvasTex(128, 160, (g, w, h) => { g.fillStyle = '#e8cfa2'; g.fillRect(0, 0, w, h); const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, 'rgba(120,80,40,.25)'); gr.addColorStop(0.5, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(120,80,40,.25)'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#4a3020'; for (const sd of [-1, 1]) { g.save(); g.translate(64 + sd * 26, 58); g.scale(sd, 1); g.beginPath(); g.moveTo(-16, -14); g.quadraticCurveTo(4, -22, 18, -13); g.lineTo(17, -11); g.quadraticCurveTo(4, -18, -16, -11); g.fill(); g.restore(); } // (the brows)
+      for (const sd of [-1, 1]) { const x = 64 + sd * 26, y = 72; g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(x, y, 15, 6.5, 0, 0, 7); g.fill(); g.fillStyle = '#2a1a10'; g.beginPath(); g.arc(x, y, 5.5, 0, 7); g.fill(); g.strokeStyle = '#1a1008'; g.lineWidth = 3.5; g.beginPath(); g.ellipse(x, y, 15, 6.5, 0, 0, 7); g.stroke(); g.beginPath(); g.moveTo(x + sd * 15, y); g.lineTo(x + sd * 28, y - 3); g.stroke(); }
+      g.fillStyle = 'rgba(150,100,60,.45)'; g.beginPath(); g.moveTo(64, 74); g.lineTo(56, 110); g.lineTo(72, 110); g.closePath(); g.fill(); g.fillStyle = 'rgba(90,50,30,.6)'; g.fillRect(55, 108, 6, 4); g.fillRect(67, 108, 6, 4);
+      g.fillStyle = '#b07050'; g.beginPath(); g.ellipse(64, 130, 15, 5, 0, 0, 7); g.fill(); g.strokeStyle = '#6a3a20'; g.lineWidth = 2; g.beginPath(); g.moveTo(49, 130); g.lineTo(79, 130); g.stroke(); }, [1, 1]);
+    const faceM = new THREE.MeshStandardMaterial({ map: faceT, roughness: 0.8, emissive: 0xffffff, emissiveMap: faceT }); lmEm.push([faceM, [0, 0.12, 0.3]]);
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 11), faceM); face.position.set(0, 23.2, 5.06); S.add(face);
+    const ur = new THREE.Mesh(new THREE.ConeGeometry(0.7, 2.6, 6), new THREE.MeshStandardMaterial({ color: 0xe8c050, metalness: 0.4, roughness: 0.4 })); ur.position.set(0, 29.8, 5); S.add(ur);
+    put(new THREE.Mesh(mergeGeos(sg2), sand)); taken.push([PX, 712, 30], [1985, 688, 8]); }
+  // the New York skyline, from photos (as seen from the Strip, south to north): a teal glass tower, the white stepped tower
+  // with its mast (floodlit white at night), a maroon tower, the salmon one with its notched top, a pale blue one, a small
+  // green glass tower, tan towers and the silver crown with its triangular windows; in front a white rotunda, a red-brick
+  // hall with green turrets, a cream station, the statue on a tall pedestal in a little harbour with fireboats, the bridge
+  // along the Strip, and the red coaster on yellow supports looping round the towers
+  { const NX = 1640, NZ = 790, nyGlass = (b, l) => { const m = glassM(b, l, 0.12); lmEm.push([m, [0, 0.3, 0.7]]); return m; };
+    box(fg, NX, NZ, 230, 120, 16, 0xc8a888);
+    const tealG = [], greenG = [], gbx = (list, x, z, w, d, h, y0 = 0) => { const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w, uv.getY(i) * h); list.push(g.translate(x, y0 + h / 2, z)); };
+    gbx(tealG, NX + 98, NZ + 10, 26, 26, 94); gbx(greenG, NX + 2, NZ - 34, 18, 18, 70);
+    put(new THREE.Mesh(mergeGeos(tealG), nyGlass('#2a8a92', '#8adce4'))); put(new THREE.Mesh(mergeGeos(greenG), nyGlass('#2a8a58', '#8ae0b0')));
+    const EX = NX + 55, EZ = NZ; for (const [w, y0, h] of [[34, 0, 72], [28, 72, 32], [22, 104, 24], [16, 128, 14], [12, 142, 8]]) box(tg, EX, EZ, w, w, h, 0xf2ead8, y0); // (the white stepped tower)
+    const whiteM = new THREE.MeshStandardMaterial({ color: 0xf2ece0, roughness: 0.5, emissive: 0xffffff }); lmEm.push([whiteM, [0, 0.4, 0.95]]);
+    put(new THREE.Mesh(mergeGeos([new THREE.CylinderGeometry(4.2, 5.4, 10, 8).translate(EX, 155, EZ), new THREE.CylinderGeometry(1.8, 3, 8, 8).translate(EX, 164, EZ), new THREE.CylinderGeometry(0.25, 1.4, 22, 6).translate(EX, 179, EZ)]), whiteM));
+    for (const [dx, dz, w, d, h, c] of [[22, 25, 26, 22, 106, 0x8a2a4a], [-10, 0, 32, 24, 124, 0xf2b49a], [-42, 25, 22, 22, 112, 0xc8d8ec], [-62, -8, 24, 20, 98, 0xc89a6a], [-118, 18, 26, 22, 88, 0xd8c8a8], [-30, 55, 28, 22, 80, 0xd2b48c], [70, 52, 24, 24, 76, 0xb89878]]) box(tg, NX + dx, NZ + dz, w, d, h, c);
+    box(tg, NX - 10, NZ, 24, 18, 10, 0xf2b49a, 124); box(tg, NX - 2, NZ, 10, 18, 8, 0xf2b49a, 134); // (the salmon tower's notched top)
+    const CRX = NX - 90, CRZ = NZ; box(tg, CRX, CRZ, 22, 22, 100, 0xe8e4dc);
+    const chev = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#e6e8ee'; g.fillRect(0, 0, w, h); g.fillStyle = '#2a2a34'; for (let x = 4; x < w; x += 16) { g.beginPath(); g.moveTo(x, 54); g.lineTo(x + 8, 20); g.lineTo(x + 8, 54); g.closePath(); g.fill(); } g.strokeStyle = '#8a8c94'; g.lineWidth = 3; for (let x = 0; x < w; x += 16) { g.beginPath(); g.moveTo(x, 64); g.quadraticCurveTo(x + 8, 0, x + 16, 64); g.stroke(); } }, [1, 1]);
+    const crownM = new THREE.MeshStandardMaterial({ map: chev, metalness: 0.5, roughness: 0.3, emissive: 0xffffff, emissiveMap: chev }); lmEm.push([crownM, [0, 0.5, 1.1]]); const cr = [];
+    [[15.5, 13, 6], [12.4, 10.2, 6], [9.6, 7.6, 6], [7, 5, 6], [4.6, 2.4, 5]].forEach(([r0, r1, h], k) => { const g = new THREE.CylinderGeometry(r1, r0, h, 4, 1, true).rotateY(Math.PI / 4), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 4, uv.getY(i)); cr.push(g.translate(CRX, 100 + h / 2 + k * 6, CRZ)); });
+    cr.push(new THREE.CylinderGeometry(0.1, 1.5, 20, 6).translate(CRX, 139, CRZ)); put(new THREE.Mesh(mergeGeos(cr), crownM));
+    taken.push([NX, NZ, 120]);
+    // the buildings along the front
+    const fr = [], F = (g, c) => fr.push(colGeo(g, c));
+    F(new THREE.CylinderGeometry(9, 9, 13, 20).translate(NX + 70, 6.5, 724), 0xf4f0e6); F(new THREE.SphereGeometry(9.3, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2).translate(NX + 70, 13, 724), 0xf4f0e6); F(new THREE.CylinderGeometry(1.4, 1.6, 4, 8).translate(NX + 70, 23.5, 724), 0xf4f0e6);
+    F(new THREE.BoxGeometry(44, 15, 15).translate(NX - 30, 7.5, 728), 0xb8603a); for (let k = 0; k < 4; k++) F(new THREE.BoxGeometry(44.4, 0.8, 15.4).translate(NX - 30, 3 + k * 3.6, 728), 0xf0e6d0);
+    for (const tx of [NX - 46, NX - 14]) { F(new THREE.BoxGeometry(5.6, 22, 5.6).translate(tx, 11, 722), 0xb8603a); F(new THREE.CylinderGeometry(0.5, 3.8, 6, 8).translate(tx, 25, 722), 0x5aa88a); }
+    F(new THREE.BoxGeometry(40, 13, 15).translate(NX - 95, 6.5, 727), 0xeadfc6); F(new THREE.BoxGeometry(40.6, 2, 15.6).translate(NX - 95, 14, 727), 0x5aa88a);
+    // the statue on her pedestal, in a little harbour with two fireboats
+    const LX = NX - 30, LZ = 698, G = 0x7ab8a0;
+    F(new THREE.BoxGeometry(14, 4, 14).translate(LX, 2, LZ), 0xc8baa0); F(new THREE.BoxGeometry(11, 5, 11).translate(LX, 6.5, LZ), 0xd2c4aa); F(new THREE.BoxGeometry(8, 12, 8).translate(LX, 15, LZ), 0xd8cab0); F(new THREE.BoxGeometry(9.6, 1.4, 9.6).translate(LX, 21.6, LZ), 0xc8baa0);
+    F(new THREE.CylinderGeometry(2, 3.4, 17, 12).translate(LX, 30.8, LZ), G); F(new THREE.CylinderGeometry(1.7, 2, 4, 10).translate(LX, 41.2, LZ), G); F(new THREE.SphereGeometry(1.6, 10, 8).translate(LX, 44.6, LZ), G);
+    for (let k = 0; k < 7; k++) { const a = Math.PI + (k - 3) * 0.34; F(new THREE.ConeGeometry(0.3, 2.2, 4).translate(0, 1.1, 0).rotateX(-0.9).rotateY(a).translate(LX + Math.sin(a) * 1.4, 45.6, LZ + Math.cos(a) * 1.4), G); }
+    F(toward(new THREE.CylinderGeometry(0.6, 0.8, 1, 6), new V3(LX + 1.8, 42.4, LZ), new V3(LX + 2.8, 52.5, LZ - 0.4)), G); F(new THREE.CylinderGeometry(0.9, 0.5, 2, 8).translate(LX + 2.9, 53.5, LZ - 0.4), 0xe8c050);
+    F(new THREE.BoxGeometry(1.4, 4, 2.6).translate(LX - 2.6, 37, LZ - 1.2), G);
+    const frM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, emissive: 0xfff0d8 }); lmEm.push([frM, [0, 0.14, 0.32]]); put(new THREE.Mesh(mergeGeos(fr), frM)); // (floodlit at night)
+    const hb = put(new THREE.Mesh(new THREE.CircleGeometry(15, 32), new THREE.MeshStandardMaterial({ color: 0x1e6a86, roughness: 0.18, metalness: 0.1 }))); hb.rotation.x = -Math.PI / 2; hb.position.set(LX, 0.25, LZ);
+    const boats = []; for (const [bx, bz] of [[LX - 10, LZ - 7], [LX + 10, LZ - 6]]) { boats.push(colGeo(new THREE.BoxGeometry(5, 1.4, 2).translate(bx, 0.9, bz), 0xd02a2a), colGeo(new THREE.BoxGeometry(2, 1.4, 1.6).translate(bx, 2.3, bz), 0xf0f0f0)); } put(new THREE.Mesh(mergeGeos(boats), plainM));
+    const torch = glowPts(1, 12, 0xffc860); torch.geometry.attributes.position.setXYZ(0, LX + 2.9, 55, LZ - 0.4); nightPts.push(torch);
+    taken.push([LX, LZ, 16], [NX, 726, 60]);
+    // the bridge along the Strip: a deck on two stone towers with twin pointed arches, cables sagging between them
+    const br = [], bt = (x) => { for (const sd of [-1, 1]) br.push(colGeo(new THREE.BoxGeometry(2.2, 22, 6).translate(x + sd * 2.6, 11, 678), 0xb8a888)); br.push(colGeo(new THREE.BoxGeometry(7.4, 4, 6).translate(x, 20, 678), 0xb8a888)); };
+    br.push(colGeo(new THREE.BoxGeometry(80, 1.4, 5).translate(NX - 118, 8, 678), 0x8a7a6a)); bt(NX - 140); bt(NX - 96);
+    put(new THREE.Mesh(mergeGeos(br), plainM));
+    const cab = new THREE.MeshStandardMaterial({ color: 0x5a5a60, roughness: 0.6 }); for (const sd of [-1, 1]) { const c = new THREE.QuadraticBezierCurve3(new V3(NX - 140, 21.5, 678 + sd * 2.6), new V3(NX - 118, 4, 678 + sd * 2.6), new V3(NX - 96, 21.5, 678 + sd * 2.6)); put(new THREE.Mesh(new THREE.TubeGeometry(c, 24, 0.25, 4), cab)); }
+    taken.push([NX - 118, 678, 42]);
+    // the coaster: a red track weaving round the towers at different heights, a loop out front, yellow supports
+    const cp = []; for (let i = 0; i < 28; i++) { const a = (i / 28) * Math.PI * 2; cp.push(new V3(NX + Math.cos(a) * 130, 22 + 22 * Math.sin(a * 3 + 1) + (i === 7 ? 30 : 0), NZ + Math.sin(a) * 70)); }
+    const cc = new THREE.CatmullRomCurve3(cp, true), cm = new THREE.MeshStandardMaterial({ color: 0xd8282a, roughness: 0.4, metalness: 0.3, emissive: 0xff3030 }); lmEm.push([cm, [0, 0.1, 0.25]]);
+    put(new THREE.Mesh(new THREE.TubeGeometry(cc, 300, 0.75, 6, true), cm));
+    for (const [lx, lz, r] of [[NX + 110, NZ - 66, 15], [NX - 120, NZ - 60, 11]]) { const lp = put(new THREE.Mesh(new THREE.TorusGeometry(r, 0.75, 6, 40), cm)); lp.position.set(lx, r + 6, lz); lp.rotation.y = 0.25; }
+    const sup = []; for (let i = 0; i < 56; i++) { const p = cc.getPointAt(i / 56); sup.push(colGeo(new THREE.CylinderGeometry(0.3, 0.45, p.y, 5).translate(p.x, p.y / 2, p.z), 0xe8c040)); if (i % 2) sup.push(colGeo(toward(new THREE.CylinderGeometry(0.2, 0.2, 1, 4), new V3(p.x - 3, 0, p.z), new V3(p.x, p.y * 0.7, p.z)), 0xe8c040)); }
+    put(new THREE.Mesh(mergeGeos(sup), plainM)); }
+  // the lake resort, from photos: a long cream tower curved toward the lake in four steps, a round bay up its middle under a
+  // lit cupola, cornices lit at night, a pale green roof; villas with terracotta roofs round the lake, a white balustrade
+  // along the Strip with blue lights under it
   const lake = { x: 1100, z: 742, rx: 150, rz: 56 };
-  { const w = put(new THREE.Mesh(new THREE.CircleGeometry(1, 64), new THREE.MeshStandardMaterial({ color: 0x2a5a78, roughness: 0.08, metalness: 0.55 }))); w.rotation.x = -Math.PI / 2; w.scale.set(lake.rx, lake.rz, 1); w.position.set(lake.x, 0.3, lake.z);
+  { const w = put(new THREE.Mesh(new THREE.CircleGeometry(1, 64), new THREE.MeshStandardMaterial({ color: 0x1e5a86, roughness: 0.18, metalness: 0.1 }))); w.rotation.x = -Math.PI / 2; w.scale.set(lake.rx, lake.rz, 1); w.position.set(lake.x, 0.3, lake.z);
     const rim = put(new THREE.Mesh(new THREE.TorusGeometry(1, 0.008, 4, 96), new THREE.MeshStandardMaterial({ color: 0xe8e0d0, roughness: 0.8 }))); rim.rotation.x = -Math.PI / 2; rim.scale.set(lake.rx, lake.rz, 120); rim.position.set(lake.x, 0.9, lake.z);
     const lamps = glowPts(60, 6, 0xffd8a0), la = lamps.geometry.attributes.position; for (let i = 0; i < 60; i++) { const a = (i / 60) * Math.PI * 2; la.setXYZ(i, lake.x + Math.cos(a) * (lake.rx + 3), 3.5, lake.z + Math.sin(a) * (lake.rz + 3)); } nightPts.push(lamps);
-    for (const [th, span, h] of [[32, 1.02, 112], [22, 0.56, 150]]) { const tmp = []; arcSlab(tmp, lake.x, 905, 210, th, span, h, lake.x, SZ); const g = tmp[0], uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 16, uv.getY(i) / 16); put(new THREE.Mesh(colGeo(g, 0xeadcc0), floodM)); } // (a stepped curve, wings lower; each its own mesh: an extrusion doesn't merge with the boxes)
-    box(fg, lake.x, 905, 40, 26, 14, 0xeadcc0, 150); box(fg, lake.x, 905, 24, 18, 8, 0xc8a878, 164); box(fg, lake.x, 860, 330, 70, 18, 0xe0d2b4); taken.push([lake.x, 790, 170]); }
+    const TZ = 905, arc = (th, span, h, y0 = 0) => { const tmp = []; arcSlab(tmp, lake.x, TZ, 210, th, span, h, lake.x, SZ); const g = tmp[0], uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 16, uv.getY(i) / 16); return y0 ? g.translate(0, y0, 0) : g; };
+    const tiers = [[34, 1.3, 108], [30, 1.14, 122], [26, 0.92, 136], [22, 0.6, 150]];
+    for (const [th, span, h] of tiers) put(new THREE.Mesh(colGeo(arc(th, span, h), 0xeadcc0), floodM));
+    const bandM = new THREE.MeshStandardMaterial({ color: 0xf4ecdc, roughness: 0.6, emissive: 0xffe6b8 }); lmEm.push([bandM, [0, 0.45, 1.0]]);
+    const roofM = new THREE.MeshStandardMaterial({ color: 0x9ac0b4, roughness: 0.7 });
+    const bands = [], roofs = []; for (const [th, span, h] of tiers) { bands.push(arc(th + 2.4, span + 0.012, 2.2, h - 2.2), arc(th + 1.6, span + 0.008, 1.2, 18)); roofs.push(arc(th - 6, span - 0.03, 2.4, h)); }
+    put(new THREE.Mesh(mergeGeos(bands), bandM)); put(new THREE.Mesh(mergeGeos(roofs), roofM));
+    { const g = new THREE.CylinderGeometry(12, 12, 150, 24), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 5, uv.getY(i) * 9); put(new THREE.Mesh(colGeo(g.translate(lake.x, 75, TZ - 12), 0xeadcc0), floodM)); } // (the round bay up the middle)
+    const arches = canvasTex(128, 32, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffd890'; for (let x = 4; x < w; x += 16) { g.beginPath(); g.moveTo(x, h - 4); g.lineTo(x, 12); g.arc(x + 4, 12, 4, Math.PI, 0); g.lineTo(x + 8, h - 4); g.closePath(); g.fill(); } }, [1, 1]);
+    const drumM = new THREE.MeshStandardMaterial({ color: 0xf0e4c8, roughness: 0.5, emissive: 0xffffff, emissiveMap: arches }); lmEm.push([drumM, [0.05, 0.6, 1.25]]);
+    const drum = put(new THREE.Mesh(new THREE.CylinderGeometry(8, 8.6, 13, 24, 1, true), drumM)); drum.position.set(lake.x, 156.5, TZ - 12); drum.scale.set(1.2, 1, 1.2);
+    const domeM = new THREE.MeshStandardMaterial({ color: 0xe8dcb8, roughness: 0.5, emissive: 0xffd080 }); lmEm.push([domeM, [0, 0.35, 0.8]]);
+    put(new THREE.Mesh(mergeGeos([new THREE.CylinderGeometry(11.4, 11.4, 1.4, 24).translate(lake.x, 163.7, TZ - 12), new THREE.SphereGeometry(10.3, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.75, 1).translate(lake.x, 164.4, TZ - 12), new THREE.CylinderGeometry(1.6, 1.8, 3, 10).translate(lake.x, 171.5, TZ - 12), new THREE.ConeGeometry(0.6, 3, 6).translate(lake.x, 174.5, TZ - 12)]), domeM));
+    box(fg, lake.x, 875, 330, 60, 18, 0xe0d2b4); taken.push([lake.x, 800, 175]);
+    const vg = [], V = (g, c) => vg.push(colGeo(g, c)); for (const [vx, vz, vw] of [[985, 806, 30], [1040, 820, 26], [1160, 820, 26], [1218, 806, 30], [1100, 818, 22]]) { V(new THREE.BoxGeometry(vw, 10, 14).translate(vx, 5, vz), 0xeadcc0); V(new THREE.ConeGeometry(Math.hypot(vw, 14) / 2 + 1, 5, 4, 1).rotateY(Math.PI / 4).scale(vw / Math.hypot(vw, 14) * 1.41, 1, 14 / Math.hypot(vw, 14) * 1.41).translate(vx, 12.5, vz), 0xb8583a); }
+    const balZ = lake.z - lake.rz - 4; V(new THREE.BoxGeometry(300, 1.2, 1.2).translate(lake.x, 1.8, balZ), 0xf4f0e6); V(new THREE.BoxGeometry(300, 1.6, 2.2).translate(lake.x, 0.8, balZ), 0xe8e0d0);
+    for (let x = lake.x - 148; x <= lake.x + 148; x += 4) V(new THREE.CylinderGeometry(0.35, 0.35, 1.2, 5).translate(x, 2.0, balZ), 0xf4f0e6);
+    put(new THREE.Mesh(mergeGeos(vg), plainM));
+    const blue = glowPts(38, 5, 0x3a7aff), ba = blue.geometry.attributes.position; for (let i = 0; i < 38; i++) ba.setXYZ(i, lake.x - 148 + i * 8, 0.6, balZ - 1.4); nightPts.push(blue); }
   const JN = 64, jets = [], jetM = new THREE.MeshBasicMaterial({ color: 0xeef8ff, transparent: true, opacity: 0.5, depthWrite: false }), mistM = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.2, depthWrite: false });
   const jetI = put(new THREE.InstancedMesh(new THREE.CylinderGeometry(0.7, 0.3, 1, 7, 1, true).translate(0, 0.5, 0), jetM, JN)), mistI = put(new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), mistM, JN));
   jetI.frustumCulled = mistI.frustumCulled = false;
@@ -19278,20 +19358,41 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     const bal = put(new THREE.Mesh(new THREE.SphereGeometry(12, 32, 20).scale(1, 1.12, 1), bm)); bal.position.set(950, 38, 598);
     box(pg, 950, 598, 9, 9, 22, 0xd8c8a8); pg.push(colGeo(new THREE.CylinderGeometry(4, 2.4, 5, 12).translate(950, 24.5, 598), 0x8a6a3a));
     taken.push([EX, EZ, 46], [EX + 10, 470, 110], [950, 598, 16]); }
-  // the white Roman resort: towers with crowns, and the colonnade on the Strip with a pool and a statue
+  // the Roman palace, from photos: three tall white towers, each with a cornice and attic under a red roof line, temple
+  // gables at the ends of the front and a made-up name in red in the middle one, white pilasters running up the middle of
+  // the front between dark window bays, end bays standing forward; warm gold floodlight on their tops at night. In front,
+  // low villas with terracotta roofs, white domes, cypresses, and the colonnade on the Strip with a pool and a statue
   { const CX = 700, cg = [], C = (g, c = 0xf4efe4) => cg.push(colGeo(g, c));
-    const rg = Object.assign([], { tile: true }), romanM = new THREE.MeshStandardMaterial({ map: winT, vertexColors: true, emissive: 0xcfe2ff, emissiveMap: floodN, roughness: 0.7 }); lmEm.push([romanM, [0, 0.35, 0.75]]); // (lit white, not gold)
-    for (const [x, z, w, d, h] of [[700, 870, 84, 24, 128], [615, 840, 24, 72, 112], [790, 905, 64, 24, 146]]) { box(rg, x, z, w, d, h, 0xf6f4ee); box(rg, x, z, w * 0.7, d * 0.7, 9, 0xeee8dc, h); }
-    box(rg, CX, 790, 260, 110, 22, 0xeee8dc); put(new THREE.Mesh(mergeGeos(rg), romanM));
+    const rg = Object.assign([], { tile: true }), romanM = new THREE.MeshStandardMaterial({ map: winT, vertexColors: true, emissive: 0xffe2b0, emissiveMap: floodN, roughness: 0.7 }); lmEm.push([romanM, [0, 0.35, 0.7]]);
+    const topM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, emissive: 0xffd890 }); lmEm.push([topM, [0, 0.45, 1.0]]); const tp = [], T = (g, c = 0xf6f2ea) => tp.push(colGeo(g, c));
+    const gable = (x, y, z, w, h, d, yaw = 0) => { const s = new THREE.Shape(); s.moveTo(-w / 2, 0); s.lineTo(w / 2, 0); s.lineTo(0, h); s.closePath(); T(new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false }).translate(0, 0, -d / 2).rotateY(yaw).translate(x, y, z)); };
+    const signs = [];
+    const tower = (x, z, w, d, h, name) => { // long side faces the Strip (−z)
+      box(rg, x, z, w, d, h, 0xf6f4ee); for (const sd of [-1, 1]) box(rg, x + sd * (w / 2 - 9), z - 2, 18, d + 4, h, 0xf6f4ee); // (the body, its end bays standing forward)
+      const fz = z - d / 2 - 2.6;
+      for (let px = x - w / 2 + 24; px <= x + w / 2 - 24; px += 6.2) C(new THREE.BoxGeometry(1.8, h - 26, 1.4).translate(px, 18 + (h - 26) / 2, fz + 0.4), 0xfaf8f2); // (the pilasters)
+      T(new THREE.BoxGeometry(w + 6, 2.4, d + 10).translate(x, h - 11, z - 2)); T(new THREE.BoxGeometry(w + 2, 9, d + 6).translate(x, h - 5.3, z - 2), 0xf0ebe0); T(new THREE.BoxGeometry(w + 3, 1.4, d + 7).translate(x, h - 0.1, z - 2), 0xb83a30); // (cornice, attic, red roof line)
+      for (const sd of [-1, 1]) for (const fz2 of [z - d / 2 - 2, z + d / 2 + 2]) gable(x + sd * (w / 2 - 9), h + 0.6, fz2, 22, 7, 2, 0);
+      gable(x, h + 0.6, z - d / 2 - 2, 40, 9.5, 2); C(new THREE.BoxGeometry(w + 2, 1.2, d + 6).translate(x, 18, z - 2), 0xeee8dc);
+      signs.push([x, h - 5.3, z - 2 - (d + 6) / 2 - 0.12, name]); taken.push([x, z, w * 0.6]); };
+    tower(700, 880, 140, 26, 118, 'IMPERIA'); tower(570, 835, 96, 26, 136, 'IMPERIA'); tower(820, 930, 100, 26, 126, 'IMPERIA');
+    box(rg, CX, 822, 300, 66, 18, 0xeee8dc); put(new THREE.Mesh(mergeGeos(rg), romanM)); put(new THREE.Mesh(mergeGeos(tp), topM));
+    const sT = canvasTex(512, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = '#c8202a'; g.font = 'bold 46px serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('I M P E R I A', w / 2, h / 2 + 2, w - 20); }, [1, 1]);
+    const sM = new THREE.MeshStandardMaterial({ map: sT, transparent: true, emissive: 0xff3030, emissiveMap: sT, roughness: 0.5 }); lmEm.push([sM, [0, 0.6, 1.3]]);
+    for (const [x, y, z] of signs) { const p = put(new THREE.Mesh(new THREE.PlaneGeometry(58, 7.2), sM)); p.position.set(x, y, z); p.rotation.y = Math.PI; }
+    // the low villas, domes and cypresses in front of the towers
+    for (const [vx, vz, vw, vd, vh] of [[640, 748, 40, 18, 12], [700, 760, 34, 16, 15], [770, 750, 44, 18, 11], [590, 770, 30, 16, 10], [820, 772, 30, 16, 12]]) {
+      C(new THREE.BoxGeometry(vw, vh, vd).translate(vx, vh / 2, vz), 0xead6b4); const r = Math.hypot(vw, vd) / 2 + 1; C(new THREE.ConeGeometry(r, 5, 4, 1).rotateY(Math.PI / 4).scale((vw / (2 * r)) * 1.5, 1, (vd / (2 * r)) * 1.5).translate(vx, vh + 2.5, vz), 0xb8583a); }
+    for (const [dx, dz, r] of [[668, 762, 6.5], [736, 766, 5.5], [612, 760, 4.5], [800, 762, 5]]) { C(new THREE.CylinderGeometry(r, r, 4, 20).translate(dx, 17, dz), 0xf0ece4); C(new THREE.SphereGeometry(r, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2).translate(dx, 19, dz), 0xdde6ee); C(new THREE.ConeGeometry(0.5, 2.6, 6).translate(dx, 19 + r + 1.2, dz), 0xe8c050); }
     C(new THREE.BoxGeometry(212, 2, 26).translate(CX, 1, 712)); C(new THREE.BoxGeometry(212, 3.4, 26).translate(CX, 14.7, 712));
     for (let k = 0; k < 24; k++) C(new THREE.CylinderGeometry(1.1, 1.3, 11.6, 10).translate(CX - 103 + k * 8.95, 7.8, 700));
     { const s = new THREE.Shape(); s.moveTo(-24, 0); s.lineTo(24, 0); s.lineTo(0, 8); s.closePath(); C(new THREE.ExtrudeGeometry(s, { depth: 4, bevelEnabled: false }).translate(CX, 16.4, 698)); }
     C(new THREE.BoxGeometry(212, 14, 14).translate(CX, 7, 724), 0xe0d6c4);
     C(new THREE.CylinderGeometry(11, 11, 1.2, 28).translate(CX, 0.6, 682), 0xe0d6c4); C(new THREE.CylinderGeometry(9.8, 9.8, 0.3, 28).translate(CX, 1.25, 682), 0x4a90b8);
     C(new THREE.CylinderGeometry(1.4, 1.8, 8, 10).translate(CX, 5, 682)); C(new THREE.BoxGeometry(2.2, 4, 1.8).translate(CX, 11, 682), 0xe8e4dc); C(new THREE.SphereGeometry(0.9, 8, 6).translate(CX, 13.8, 682), 0xe8e4dc);
-    for (let k = 0; k < 12; k++) { const x = CX - 96 + k * 17.5; if (Math.abs(x - CX) < 14) continue; C(new THREE.ConeGeometry(1.3, 9, 6).translate(x, 4.5, 688), 0x2a4a2a); }
-    const colM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, emissive: 0xfff0d8 }); lmEm.push([colM, [0, 0.14, 0.32]]); // (the colonnade is floodlit)
-    put(new THREE.Mesh(mergeGeos(cg), colM)); taken.push([CX, 830, 130], [CX, 700, 105]); }
+    for (let k = 0; k < 16; k++) { const x = CX - 120 + k * 16; if (Math.abs(x - CX) < 14) continue; C(new THREE.ConeGeometry(1.3, 10, 6).translate(x, 5, 690), 0x2a4a2a); C(new THREE.ConeGeometry(1.5, 12, 6).translate(x + 8, 6, 738), 0x2a4a2a); }
+    const colM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, emissive: 0xfff0d8 }); lmEm.push([colM, [0, 0.14, 0.32]]); // (the colonnade and villas are floodlit)
+    put(new THREE.Mesh(mergeGeos(cg), colM)); taken.push([CX, 840, 150], [CX, 720, 120]); }
   // the gold Y tower at the south end (three stepped wings, one toward the Strip) and the emerald tower across from the
   // skyline (two crossed slabs with lower corner blocks) with its gold lion on a pedestal at the corner
   const litGlass = (base, line) => { const m = glassM(base, line, 0.12); m.emissiveMap = m.map; m.emissive.set(0xffffff); m.roughness = 0.45; lmEm.push([m, [0, 0.3, 0.62]]); return m; }; // (bright glass that glows its own colour at night, as these two are floodlit)
@@ -19320,7 +19421,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
       m.compose(pos.set(x, 0.3, z), q, s.set(1, h, 1)); jetI.setMatrixAt(i, m); m.compose(pos.set(x, h * 0.86, z), q, s.set(0.9 + h * 0.035, 0.3 + h * 0.17, 0.9 + h * 0.035)); mistI.setMatrixAt(i, m); }
     jetI.instanceMatrix.needsUpdate = true; mistI.instanceMatrix.needsUpdate = true; };
   const lmTime = (k) => { for (const [m, v] of lmEm) m.emissiveIntensity = v[k]; for (const o of lmNight) o.visible = k === 2;
-    for (const m of [jetM, mistM]) { m.blending = k === 2 ? THREE.AdditiveBlending : THREE.NormalBlending; m.needsUpdate = true; } jetM.opacity = k === 2 ? 0.42 : 0.6; };
+    for (const m of [jetM, mistM]) { m.blending = k === 2 ? THREE.AdditiveBlending : THREE.NormalBlending; m.needsUpdate = true; } jetM.opacity = k === 2 ? 0.42 : 0.6; jetM.color.set(k === 2 ? 0xffe2a8 : 0xeef8ff); }; // (gold under the lights at night, as in the photos)
   let ni = 0;
   for (let k = 0; k < 74; k++) { // both sides of the Strip, the tallest toward the south
     const side = k % 2 ? 1 : -1, x = -1500 + (k >> 1) * 105 + Math.random() * 30, z = SZ + side * (85 + Math.random() * 55);
@@ -19509,7 +19610,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
   for (const [x, y, z, t, c] of signs) { const m = new THREE.MeshBasicMaterial({ toneMapped: false, transparent: true, map: canvasTex(512, 128, (g, w, h) => {
       g.clearRect(0, 0, w, h); g.shadowColor = c; g.shadowBlur = 24; g.strokeStyle = c; g.lineWidth = 8; g.font = 'bold 84px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.strokeText(t, w / 2, h / 2, w * 0.92); g.fillStyle = '#ffffff'; g.shadowBlur = 0; g.fillText(t, w / 2, h / 2, w * 0.92); }) });
     signM.push(m); const s = put(new THREE.Mesh(new THREE.PlaneGeometry(70, 16), m)); s.position.set(x, y, z); s.lookAt(0, y, 0); const b = s.clone(); b.rotateY(Math.PI); b.position.addScaledVector(new V3(-x, 0, -z).normalize(), -0.2); put(b); } // (a second face on the back, so it reads from both sides)
-  { const py = put(new THREE.Mesh(new THREE.ConeGeometry(127, 106, 4), new THREE.MeshStandardMaterial({ color: 0x15131c, metalness: 0.6, roughness: 0.25, emissive: 0x221a30 }))); py.rotation.y = Math.PI / 4; py.position.set(2060, 53, 830); // the pyramid down the Strip, its beam
+  { // the pyramid's beam (the pyramid itself is built with the Strip's landmarks)
     spots.beam = put(new THREE.Mesh(new THREE.CylinderGeometry(4, 9, 1800, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xbfd8ff, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }))); spots.beam.position.set(2060, 1000, 830); }
   // the lights that only show after dark: the Strip's lamps, its cars, the plaza, the needle's pod
   { const sl = glowPts(240, 9, 0xffc27a), a = sl.geometry.attributes.position; for (let i = 0; i < 240; i++) a.setXYZ(i, -1600 + (i >> 1) * 28, 10, SZ + (i % 2 ? 26 : -26)); nightPts.push(sl); }
@@ -21340,6 +21441,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [78, '2026-12-08', "The Orb's drive up the Strip is now one steady, wide view, and its landmarks are rebuilt in detail: the pyramid with its sphinx and lit edges, the New York skyline with its statue and harbour, the Roman palace with its gables, and the lake resort with its cupola and golden fountains."],
   [77, '2026-12-08', "Two more landmarks on the drone's way up the Strip to The Orb: a gold Y-shaped tower by the Welcome sign, and an emerald-green tower with its gold lion across from the New York skyline."],
   [76, '2026-12-08', "The Orb's intro now starts at the Welcome to Las Vegas sign and flies up the Strip past a black glass pyramid, a New York skyline, dancing fountains across from an iron tower, and a Roman resort before turning to The Orb."],
   [75, '2026-12-08', "Over The Orb: a monorail runs past the resorts, planes cross the sky, clouds drift over real mountain ridges, and after dark searchlights sweep, tower crowns glow and the wheel changes colour."],
