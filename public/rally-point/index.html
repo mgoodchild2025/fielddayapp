@@ -19351,7 +19351,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     lg.push(rep(new THREE.CylinderGeometry(8.5, 20, 56, 4, 1, true).rotateY(Math.PI / 4).translate(EX, 88, EZ), 6, 10), rep(new THREE.CylinderGeometry(2.2, 8, 44, 4, 1, true).rotateY(Math.PI / 4).translate(EX, 139.5, EZ), 3, 10));
     put(new THREE.Mesh(mergeGeos(lg), ironM)); put(new THREE.Mesh(mergeGeos(sg), solidM));
     const beacon = glowPts(1, 14, 0xffe8c0); beacon.geometry.attributes.position.setXYZ(0, EX, 176, EZ); nightPts.push(beacon);
-    box(fg, EX + 10, 480, 210, 80, 18, 0xdcccaa); box(fg, 1090, 430, 74, 26, 104, 0xe8d8b8); box(pg, 1090, 430, 78, 30, 9, 0x4a5a6a, 104); // (the casino, the hotel and its mansard roof)
+    box(fg, EX + 10, 480, 210, 80, 18, 0xdcccaa); // (the casino; the hotel is built with the Paris resort below)
     const bt = canvasTex(512, 256, (g, w, h) => { const c = ['#f4e8d0', '#d8202a', '#f4e8d0', '#1a50b0']; for (let i = 0; i < 16; i++) { g.fillStyle = c[i % 4]; g.fillRect((i * w) / 16, 0, w / 16 + 1, h); }
       g.fillStyle = 'rgba(20,20,40,.82)'; g.fillRect(0, h * 0.36, w, h * 0.26); g.fillStyle = '#ffd860'; g.font = 'bold 46px serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; for (const x of [w / 4, (3 * w) / 4]) g.fillText('LUMIÈRE', x, h * 0.49, w * 0.42); }, [1, 1]);
     const bm = new THREE.MeshStandardMaterial({ map: bt, emissive: 0xffffff, emissiveMap: bt, roughness: 0.5 }); lmEm.push([bm, [0, 0.35, 0.8]]);
@@ -19413,6 +19413,49 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     Lg(new THREE.CylinderGeometry(0.4, 0.6, 6, 6).rotateX(1.1).translate(LX, 11, LZ - 6.5));
     const lionM = new THREE.MeshStandardMaterial({ color: 0xf0c050, metalness: 0.35, roughness: 0.35, emissive: 0xffc860 }); lmEm.push([lionM, [0, 0.12, 0.3]]);
     const lion = put(new THREE.Mesh(mergeGeos(ln), lionM)); lion.geometry.translate(-LX, 0, -LZ); lion.position.set(LX, 0, LZ); lion.rotation.y = Math.PI; taken.push([LX, LZ, 12]); }
+  // the Paris resort, from photos: the hotel is a long cream block under a slate mansard with dormers, with taller corner
+  // and centre pavilions under steep slate caps topped with gilt finials, floodlit at night; on the Strip an arch of
+  // triumph (half size) and an opera-house front with a green copper dome
+  { const pr = Object.assign([], { tile: true }), slate = [], gilt = [], arcG = [], A = (g, c = 0xeadcc4) => arcG.push(colGeo(g, c));
+    const HX = 1100, HZ = 432, HL = 150, HH = 92;
+    box(pr, HX, HZ, HL, 24, HH, 0xead9b6); for (const dx of [-HL / 2 + 13, 0, HL / 2 - 13]) box(pr, HX + dx, HZ + 2, 26, 30, HH + 12, 0xead9b6);
+    const mans = (len, w, h, y0, x, z, yaw = 0) => { const s = new THREE.Shape(); s.moveTo(-w / 2, 0); s.lineTo(w / 2, 0); s.lineTo(w / 2 - h * 0.45, h); s.lineTo(-w / 2 + h * 0.45, h); s.closePath(); slate.push(new THREE.ExtrudeGeometry(s, { depth: len, bevelEnabled: false }).translate(0, 0, -len / 2).rotateY(Math.PI / 2 + yaw).translate(x, y0, z)); };
+    mans(HL - 50, 24, 9, HH, HX, HZ); for (const dx of [-HL / 2 + 13, 0, HL / 2 - 13]) { slate.push(new THREE.CylinderGeometry(4, 21, 14, 4, 1).rotateY(Math.PI / 4).scale(1, 1, 1.15).translate(HX + dx, HH + 19, HZ + 2)); gilt.push(new THREE.ConeGeometry(0.6, 6, 6).translate(HX + dx, HH + 29, HZ + 2)); }
+    for (let k = 0; k < 14; k++) { const x = HX - HL / 2 + 34 + k * 6.4; if (Math.abs(x - HX) < 15 || x > HX + HL / 2 - 30) continue; for (const sd of [-1, 1]) gilt.push(new THREE.BoxGeometry(2.2, 2.6, 1.6).translate(x, HH + 4, HZ + sd * 10.6)); } // (dormers, lit at night)
+    put(new THREE.Mesh(mergeGeos(pr), floodM)); put(new THREE.Mesh(mergeGeos(slate), new THREE.MeshStandardMaterial({ color: 0x46525e, roughness: 0.6, metalness: 0.2 })));
+    const giltM = new THREE.MeshStandardMaterial({ color: 0xe8c050, metalness: 0.4, roughness: 0.4, emissive: 0xffd080 }); lmEm.push([giltM, [0, 0.4, 0.9]]); put(new THREE.Mesh(mergeGeos(gilt), giltM));
+    taken.push([HX, HZ, 80]);
+    // the arch of triumph, facing the Strip: two piers under an attic, a cornice, small side arches, carved panels
+    const AX = 1190, AZ = 598;
+    for (const sd of [-1, 1]) { A(new THREE.BoxGeometry(7.5, 17, 11).translate(AX + sd * 7.25, 8.5, AZ)); A(new THREE.BoxGeometry(7.8, 1.2, 11.4).translate(AX + sd * 7.25, 8, AZ), 0xd8c8ac); A(new THREE.BoxGeometry(4, 6, 0.6).translate(AX + sd * 7.25, 11, AZ + 5.8), 0xd2c2a4); }
+    A(new THREE.BoxGeometry(22, 5, 11).translate(AX, 19.5, AZ)); A(new THREE.CylinderGeometry(3.5, 3.5, 11, 16, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2).translate(AX, 17, AZ));
+    A(new THREE.BoxGeometry(23, 1.2, 12).translate(AX, 22.6, AZ), 0xd8c8ac); A(new THREE.BoxGeometry(22, 3.4, 11).translate(AX, 24.9, AZ)); A(new THREE.BoxGeometry(22.6, 0.8, 11.6).translate(AX, 27, AZ), 0xd8c8ac);
+    // the opera-house front: a colonnade between two pavilions, a green copper dome and gilt figures on the roof
+    const OX = 1120, OZ = 590;
+    A(new THREE.BoxGeometry(56, 14, 16).translate(OX, 7, OZ), 0xe6d6b8); for (const sd of [-1, 1]) A(new THREE.BoxGeometry(12, 17, 18).translate(OX + sd * 24, 8.5, OZ), 0xe6d6b8);
+    for (let k = 0; k < 8; k++) A(new THREE.CylinderGeometry(0.75, 0.85, 8, 8).translate(OX - 15 + k * 4.3, 8.6, OZ + 8.6), 0xf2e8d4);
+    A(new THREE.BoxGeometry(36, 1.6, 2.4).translate(OX, 13, OZ + 8.6), 0xd8c8ac); A(new THREE.CylinderGeometry(8, 9, 4, 20).translate(OX, 16, OZ - 2), 0xe6d6b8);
+    A(new THREE.SphereGeometry(8.4, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.6, 1).translate(OX, 18, OZ - 2), 0x6aa894);
+    for (const sd of [-1, 1]) A(new THREE.ConeGeometry(1, 4, 6).translate(OX + sd * 24, 19, OZ), 0xe8c050);
+    const arcM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, emissive: 0xffe8c0 }); lmEm.push([arcM, [0, 0.18, 0.42]]); put(new THREE.Mesh(mergeGeos(arcG), arcM));
+    taken.push([AX, AZ, 16], [OX, OZ, 32]); }
+  // the castle resort, from photos: a white castle on the Strip, its walls crenellated, a gatehouse and a crowd of round
+  // turrets under cone roofs in red, blue and gold; behind it two white hotel wings at right angles, each end and corner
+  // under a steep red roof
+  { const KX = 1845, KZ = 735, kw = [], kr = [], K = (g, c = 0xf4f0e8) => kw.push(colGeo(g, c)), Rf = (g, c) => (kr[c] = kr[c] || []).push(g);
+    box(tg, 1830, 885, 120, 22, 78, 0xf4f2ee); box(tg, 1775, 832, 22, 100, 78, 0xf4f2ee); box(fg, 1835, 815, 110, 100, 16, 0xece4d4);
+    for (const [x, z] of [[1775, 885], [1830, 885], [1885, 885], [1775, 785]]) { box(tg, x, z, 24, 24, 86, 0xf4f2ee); Rf(new THREE.CylinderGeometry(1, 17.5, 16, 4, 1).rotateY(Math.PI / 4).translate(x, 94, z), 0xc8302a); }
+    K(new THREE.BoxGeometry(110, 14, 6).translate(KX, 7, KZ - 6)); K(new THREE.BoxGeometry(6, 14, 50).translate(KX - 55, 7, KZ + 16)); K(new THREE.BoxGeometry(6, 14, 50).translate(KX + 55, 7, KZ + 16));
+    for (let x = KX - 54; x <= KX + 54; x += 3.6) K(new THREE.BoxGeometry(1.8, 2, 6.4).translate(x, 15, KZ - 6));
+    K(new THREE.BoxGeometry(18, 20, 10).translate(KX, 10, KZ - 8)); K(new THREE.BoxGeometry(7, 9, 10.4).translate(KX, 4.5, KZ - 8.2), 0x3a2a24); for (let x = KX - 8; x <= KX + 8; x += 3.2) K(new THREE.BoxGeometry(1.6, 2, 10.2).translate(x, 21, KZ - 8));
+    const RC = [0xc8302a, 0x2a5ab8, 0xe8c040];
+    [[-54, -6, 4.2, 22, 0], [54, -6, 4.2, 22, 1], [-12, -12, 3.4, 30, 2], [12, -12, 3.4, 30, 0], [-34, 4, 4.8, 34, 1], [34, 4, 4.8, 34, 2], [-20, 18, 5.2, 42, 0], [20, 18, 5.2, 42, 1], [0, 26, 6, 50, 2], [-44, 26, 4, 30, 2], [44, 26, 4, 30, 0], [-8, 4, 3.2, 38, 1], [8, 4, 3.2, 38, 0], [-54, 40, 4, 22, 1], [54, 40, 4, 22, 2]].forEach(([dx, dz, r, h, ci]) => {
+      K(new THREE.CylinderGeometry(r, r, h, 16).translate(KX + dx, h / 2, KZ + dz)); K(new THREE.CylinderGeometry(r + 0.6, r + 0.6, 1.2, 16).translate(KX + dx, h - 0.4, KZ + dz), 0xe8e2d6);
+      Rf(new THREE.ConeGeometry(r + 1, r * 2.6, 16).translate(KX + dx, h + r * 1.3, KZ + dz), RC[ci]); Rf(new THREE.ConeGeometry(0.25, 3, 4).translate(KX + dx, h + r * 2.6 + 1.5, KZ + dz), 0xe8c040); });
+    const kwM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, emissive: 0xfff0dc }); lmEm.push([kwM, [0, 0.18, 0.42]]);
+    put(new THREE.Mesh(mergeGeos(kw), kwM));
+    for (const c in kr) { const m = new THREE.MeshStandardMaterial({ color: +c, roughness: 0.5, emissive: +c }); lmEm.push([m, [0, 0.25, 0.55]]); put(new THREE.Mesh(mergeGeos(kr[c]), m)); } // (each roof colour glows its own colour at night)
+    taken.push([KX, KZ + 10, 62], [1830, 860, 70]); }
   const lmTick = (dt, t) => { // the fountains' show: three patterns, 14 s each, a breath between
     const u = t % 14, p = Math.floor(t / 14) % 3, env = clamp(Math.min(u / 1.2, (14 - u) / 1.2), 0, 1), m = new THREE.Matrix4(), s = new V3(), q = new THREE.Quaternion(), pos = new V3();
     for (let i = 0; i < JN; i++) { const c = Math.abs(i - (JN - 1) / 2) / ((JN - 1) / 2);
@@ -21441,6 +21484,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [79, '2026-12-08', "Two more resorts on The Orb's drive up the Strip: a white castle with red, blue and gold turrets, and the Paris resort's hotel, arch of triumph and opera house beside its iron tower."],
   [78, '2026-12-08', "The Orb's drive up the Strip is now one steady, wide view, and its landmarks are rebuilt in detail: the pyramid with its sphinx and lit edges, the New York skyline with its statue and harbour, the Roman palace with its gables, and the lake resort with its cupola and golden fountains."],
   [77, '2026-12-08', "Two more landmarks on the drone's way up the Strip to The Orb: a gold Y-shaped tower by the Welcome sign, and an emerald-green tower with its gold lion across from the New York skyline."],
   [76, '2026-12-08', "The Orb's intro now starts at the Welcome to Las Vegas sign and flies up the Strip past a black glass pyramid, a New York skyline, dancing fountains across from an iron tower, and a Roman resort before turning to The Orb."],
