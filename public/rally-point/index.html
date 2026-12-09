@@ -19972,7 +19972,47 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     const bandM = new THREE.MeshStandardMaterial({ color: 0x2a3a4a, emissive: 0x8ad0ff, emissiveIntensity: 0, roughness: 0.2, metalness: 0.5 }); lmEm.push([bandM, [0, 0.4, 1.1]]);
     put(new THREE.Mesh(mergeGeos([new THREE.CylinderGeometry(26.2, 26.2, 5, 28, 1, true).translate(nx, 272, nz), new THREE.CylinderGeometry(24.2, 26.2, 4, 28, 1, true).translate(nx, 280, nz)]), bandM));
     const ring = put(new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.7, 6, 16).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xd02a2a, emissive: 0xff3030, emissiveIntensity: 0.4 }))); ring.position.set(nx, 296, nz); LED.ride = ring; LED.rideY = 296; }
-  const ledTick = (dt, t) => { LED.t += dt; if (LED.t < 0.12) return; LED.t = 0; // (the LED faces: ~8 redraws a second)
+  // ---- passes 11–15 (made-up names): the Tropicana Avenue crossing (x 1765) with its four pedestrian bridges and lift
+  // towers, the Tropicana-style resort on the south-east corner (white towers, green roofs, a teal marquee), the MGM-style
+  // giant LED marquee at the north-east corner; across the freeway west of the south Strip the black stadium with its
+  // pale roof and tall torch; the freeway itself (I-15-style, behind the west side); the Delano-style white slab beside
+  // the gold Y tower; and street life: double-decker buses on the Strip and people walking both sidewalks.
+  { const TR = 1765;
+    for (const bx of [TR - 26, TR + 26]) { box(pg, bx, SZ, 7, 70, 3.6, 0xe8e2d6, 8); box(pg, bx, SZ, 7.4, 70, 0.5, 0x8ab0c8, 11.6); }
+    for (const bz of [SZ - 40, SZ + 40]) { box(pg, TR, bz, 58, 7, 3.6, 0xe8e2d6, 8); box(pg, TR, bz, 58, 7.4, 0.5, 0x8ab0c8, 11.6); }
+    for (const [x, z] of [[TR - 26, SZ - 40], [TR + 26, SZ - 40], [TR - 26, SZ + 40], [TR + 26, SZ + 40]]) box(pg, x, z, 9, 9, 15, 0xd8d2c6);
+    const tr = []; for (const [x, z, w, d, h] of [[1880, 480, 28, 90, 88], [1940, 420, 80, 26, 80]]) { const b = new THREE.BoxGeometry(w, h, d); tileUV2(b, Math.max(w, d), h); b.translate(x, h / 2, z); tr.push(colGeo(b, 0xf4f2ec)); tr.push(colGeo(new THREE.ConeGeometry(Math.hypot(w, d) / 2 + 1, 8, 4).rotateY(Math.PI / 4).scale(w / Math.hypot(w, d) * 1.42, 1, d / Math.hypot(w, d) * 1.42).translate(x, h + 4, z), 0x3a7a5a)); }
+    fg.push(...tr); box(pg, 1870, 560, 110, 60, 14, 0xe8eee8);
+    signAt(neon(256, 96, (c, W, H, t) => { c.fillStyle = '#04282a'; c.fillRect(0, 0, W, H); c.fillStyle = `hsl(${170 + 20 * Math.sin(t)},80%,60%)`; c.font = 'bold 42px Georgia, serif'; c.textAlign = 'center'; c.fillText('TROPICANA BAY', W / 2, 56, W - 12); }), 30, 11, 1820, 24, 590.5, 0);
+    box(pg, 1745, 600, 5, 5, 26, 0x2a2a30); signAt(neon(320, 192, (c, W, H, t) => { const k = Math.floor(t / 4) % 3, cols = [['#0a4a2a', '#3cff8a'], ['#2a0a4a', '#ff3cc8'], ['#0a1a4a', '#3ad0ff']][k]; c.fillStyle = cols[0]; c.fillRect(0, 0, W, H);
+        c.fillStyle = cols[1]; c.font = 'bold 44px Arial'; c.textAlign = 'center'; c.fillText(['GRAND GARDEN', 'FIGHT NIGHT', 'HEADLINER'][k], W / 2, 80, W - 20); c.fillStyle = '#fff'; c.font = 'bold 28px Arial'; c.fillText(['LIVE · SAT', 'TICKETS NOW', '8PM NIGHTLY'][k], W / 2, 130); }), 24, 14, 1745, 32, 603, 0);
+    taken.push([1880, 470, 70], [1870, 560, 50]); }
+  { // the freeway west of the Strip, behind everything on the west side, and the black stadium beyond it
+    for (let x = -2150; x < 2700; x += 50) taken.push([x, 1190, 32]);
+    const SX = 2380, SZ3 = 1390, st = [];
+    const finT = canvasTex(256, 64, (c, W, H) => { c.fillStyle = '#0c0c10'; c.fillRect(0, 0, W, H); for (let x = 0; x < W; x += 8) { c.fillStyle = '#4a4e5a'; c.fillRect(x, 0, 3, H); } c.fillStyle = 'rgba(160,180,200,.12)'; c.fillRect(0, H * 0.2, W, 3); }, [16, 1]); finT.wrapS = THREE.RepeatWrapping;
+    const wallG = new THREE.CylinderGeometry(1.06, 0.94, 1, 64, 1, true).scale(122, 52, 104).translate(SX, 26, SZ3); /* (black glass sloping out toward the top, with vertical fins) */
+    const sm = new THREE.MeshStandardMaterial({ map: finT, roughness: 0.3, metalness: 0.6, side: THREE.DoubleSide }); put(new THREE.Mesh(wallG, sm));
+    const roof = put(new THREE.Mesh(new THREE.SphereGeometry(1, 48, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xe8ecf0, roughness: 0.4, map: canvasTex(256, 32, (c, W, H) => { c.fillStyle = '#e8ecf0'; c.fillRect(0, 0, W, H); for (let x = 0; x < W; x += 8) { c.fillStyle = '#9aa2ac'; c.fillRect(x, 0, 2, H); } c.fillStyle = '#7a828c'; c.fillRect(0, 0, W, 3); }, [1, 1]), emissive: 0xffffff, emissiveIntensity: 0 }))); roof.scale.set(129, 18, 110); roof.position.set(SX, 52, SZ3); lmEm.push([roof.material, [0, 0.06, 0.14]]); /* (the pale roof with its radiating ribs) */
+    const band = put(new THREE.Mesh(new THREE.CylinderGeometry(129.5, 129.5, 2.4, 64, 1, true), new THREE.MeshBasicMaterial({ color: 0xd8e4ff, toneMapped: false }))); band.scale.set(1, 1, 110 / 129); band.position.set(SX, 51, SZ3); lmNight.push(band);
+    put(new THREE.Mesh(new THREE.CylinderGeometry(4, 7, 84, 12).translate(SX - 120, 42, SZ3 - 40), new THREE.MeshStandardMaterial({ color: 0x2a2a30, roughness: 0.5 }))); /* (the torch) */
+    const flame = put(new THREE.Mesh(new THREE.ConeGeometry(4.5, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }))); flame.position.set(SX - 120, 92, SZ3 - 40); lmNight.push(flame);
+    taken.push([SX, SZ3, 130]);
+    // the Delano-style white slab behind the gold Y tower
+    const dg = []; mBox(dg, 2380, 940, 30, 80, 140); put(new THREE.Mesh(mergeGeos(dg), glassM('#e8e8e4', '#b8bcc0', 0.3))); taken.push([2380, 940, 40]); }
+  // street life: double-decker buses in the Strip's traffic and people on both sidewalks
+  const BUSN = 12, bus = new THREE.InstancedMesh(mergeGeos([new THREE.BoxGeometry(2.6, 4.4, 12.5).translate(0, 2.5, 0)]), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }), BUSN), busS = [];
+  { const c = new THREE.Color(); for (let i = 0; i < BUSN; i++) { busS.push({ s: -2100 + Math.random() * 4700, dir: i % 2 ? 1 : -1, v: 7 + Math.random() * 2 }); bus.setColorAt(i, c.setHex(i % 3 ? 0xc8202a : 0xe8b020)); } }
+  put(bus); bus.frustumCulled = false;
+  const PEDN = 1400, ped = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.28, 0.32, 1.7, 5).translate(0, 0.85, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, emissive: 0x404040 }), PEDN), peds = [];
+  { const c = new THREE.Color(), PC = [0xf4f4f4, 0x1a1a1e, 0xd84a4a, 0x3a6ab0, 0xe8c040, 0x6a3a8a, 0x3a8a6a, 0xe88a3a]; for (let i = 0; i < PEDN; i++) { const sd = i % 2 ? 1 : -1; peds.push({ x: -2100 + Math.random() * 4700, z: SZ + sd * (25.5 + Math.random() * 5), v: (0.9 + Math.random() * 0.8) * (Math.random() < 0.5 ? 1 : -1) }); ped.setColorAt(i, c.setHex(PC[i % PC.length])); } }
+  put(ped); ped.frustumCulled = false;
+  const streetTick = (dt) => { const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new V3(), one = new V3(1, 1, 1), up = new V3(0, 1, 0);
+    busS.forEach((b, i) => { b.s += b.dir * b.v * dt; if (b.s > 2650) b.s = -2100; if (b.s < -2100) b.s = 2650; q.setFromAxisAngle(up, b.dir > 0 ? Math.PI / 2 : -Math.PI / 2); m.compose(p.set(b.s, 0, SZ + b.dir * 46 * 0.36), q, one); bus.setMatrixAt(i, m); });
+    bus.instanceMatrix.needsUpdate = true;
+    peds.forEach((d, i) => { d.x += d.v * dt; if (d.x > 2650) d.x = -2100; if (d.x < -2100) d.x = 2650; m.makeTranslation(d.x, 0, d.z); ped.setMatrixAt(i, m); }); ped.instanceMatrix.needsUpdate = true; };
+  let stAcc = 0;
+  const ledTick = (dt, t) => { stAcc += dt; if (stAcc > 0.1) { streetTick(stAcc); stAcc = 0; } LED.t += dt; if (LED.t < 0.12) return; LED.t = 0; // (the LED faces: ~8 redraws a second)
     for (const e of LED.cvs) { e.draw(e.g, e.c.width, e.c.height, t); e.tex.needsUpdate = true; }
     if (LED.wfall) LED.wfall.offset.y = (t * 0.8) % 1; if (LED.ride) { const u = (t % 14) / 14; LED.ride.position.y = LED.rideY + (u < 0.15 ? 0 : u < 0.2 ? smooth01((u - 0.15) / 0.05) * 48 : u < 0.5 ? 48 - (u - 0.2) * 40 * Math.abs(Math.sin(u * 40)) * 0.3 - smooth01((u - 0.2) / 0.3) * 48 : 0); }
     if (LED.cosStr) LED.cosStr.color.setHSL((t * 0.05) % 1, 0.9, 0.55); if (LED.tube) LED.tube.color.setHSL(0.55 + 0.08 * Math.sin(t * 0.7), 0.85, 0.6 + 0.1 * Math.sin(t * 3)); };
@@ -20065,6 +20105,8 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     { axis: 'z', c: 880, a0: -1600, a1: 1600, w: 34, n: 60 }, // south
     { axis: 'z', c: -1300, a0: -1600, a1: 1600, w: 30, n: 50 }, // north
     { axis: 'x', c: -800, a0: -1600, a1: 1600, w: 30, n: 50 }, // further east
+    { axis: 'z', c: 1765, a0: -300, a1: 1150, w: 34, n: 50 }, // Tropicana Avenue, across the Strip
+    { axis: 'x', c: 1190, a0: -2200, a1: 2700, w: 44, n: 160 }, // the freeway west of the Strip
   ];
   const laneT = canvasTex(64, 256, (g, w, h) => { g.fillStyle = '#34343a'; g.fillRect(0, 0, w, h); g.fillStyle = '#e8d48a'; g.fillRect(w / 2 - 1.5, 0, 3, h);
     g.fillStyle = '#e6e6e0'; for (let y = 0; y < h; y += 64) { g.fillRect(w * 0.25 - 1, y, 2, 30); g.fillRect(w * 0.75 - 1, y, 2, 30); } g.fillRect(1, 0, 2, h); g.fillRect(w - 3, 0, 2, h); }, [1, 1]);
@@ -21994,6 +22036,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [83, '2026-12-09', "The south end of The Orb's Strip comes alive: the Tropicana Avenue crossing with its four walkways, the Tropicana- and MGM-style corners, the black stadium across the freeway, a white tower by the gold one, and double-decker buses and crowds of people along the Strip."],
   [82, '2026-12-09', "More of the Strip on The Orb's drive: the Colosseum-style theatre and the Roman palace's marquee, a pirate cove with two galleons, the Wynn-style towers behind their pine mountain and waterfall, the mall's floating disc, a curved LED wall, the big top, the white towers and the needle at the north end, and glass cabins on the big wheel."],
   [81, '2026-12-09', "The Orb's drive up the Strip: the lake's fountain show now plays as you fly past — swaying lines, chases and booming 100-metre shots, lit white at night — and more of the Strip is rebuilt from life: the CityCenter towers, the Cosmopolitan-style pair with its LED front, and the Flamingo, LINQ, Harrah's, Bally's and Planet Hollywood-style resorts with their neon."],
   [80, '2026-12-08', "The Orb's intro is longer: it flies on up the Strip past the Venetian-style resort and an erupting volcano to the bronze towers, with music and a welcome to Las Vegas from the commentators, then through the lobby and up the escalator into the arena. The globe outside is now a turning yellow-and-orange volleyball."],
