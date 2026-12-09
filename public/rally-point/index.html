@@ -19475,10 +19475,57 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     for (let x = lake.x - 148; x <= lake.x + 148; x += 4) V(new THREE.CylinderGeometry(0.35, 0.35, 1.2, 5).translate(x, 2.0, balZ), 0xf4f0e6);
     put(new THREE.Mesh(mergeGeos(vg), plainM));
     const blue = glowPts(38, 5, 0x3a7aff), ba = blue.geometry.attributes.position; for (let i = 0; i < 38; i++) ba.setXYZ(i, lake.x - 148 + i * 8, 0.6, balZ - 1.4); nightPts.push(blue); }
-  const JN = 64, jets = [], jetM = new THREE.MeshBasicMaterial({ color: 0xeef8ff, transparent: true, opacity: 0.5, depthWrite: false }), mistM = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.2, depthWrite: false });
-  const jetI = put(new THREE.InstancedMesh(new THREE.CylinderGeometry(0.7, 0.3, 1, 7, 1, true).translate(0, 0.5, 0), jetM, JN)), mistI = put(new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), mistM, JN));
-  jetI.frustumCulled = mistI.frustumCulled = false;
-  for (let i = 0; i < JN; i++) { const u = i / (JN - 1), a = Math.PI * (0.12 + 0.76 * u); jets.push([lake.x - Math.cos(a) * lake.rx * 0.82, lake.z - Math.sin(a) * lake.rz * 0.55 + 14]); }
+  // ---- the fountain show (from the real lake's show): ~250 nozzles in four groups on the lake — a long front line of
+  // swaying "oarsmen" along the balustrade (FO), an arc of shooters following the shore (FS), a back curve of small
+  // staccato shooters (FM) and ten extreme shooters down the middle (FX) that fire 100 m columns with a boom. One show is
+  // FT (26 s): the lights come up in a sweep, a waltz of the swaying line, a chase round the arc, a swell, then the
+  // finale with the extreme shots one after another and everything at full height, and a lingering mist that drifts
+  // downwind. During The Orb's intro it starts as the drone leaves the welcome sign, so the finale plays as it passes
+  // (k 17–23); otherwise one every 40 s. White light under every nozzle after dark (fcK = the time of day from lmTime).
+  const FT = 26, fnz = [], fcol = new THREE.Color();
+  for (let i = 0; i < 96; i++) { const u = i / 95; fnz.push({ k: 0, u, i, x: lake.x - 118 + u * 236, z: lake.z - 38 + 6 * Math.sin(u * Math.PI) }); } // the oarsmen
+  for (let i = 0; i < 64; i++) { const u = i / 63, a = Math.PI * (0.1 + 0.8 * u); fnz.push({ k: 1, u, i, x: lake.x - Math.cos(a) * lake.rx * 0.84, z: lake.z - Math.sin(a) * lake.rz * 0.62 + 4 }); } // the arc of shooters
+  for (let i = 0; i < 80; i++) { const u = i / 79, a = Math.PI * (0.14 + 0.72 * u); fnz.push({ k: 2, u, i, x: lake.x - Math.cos(a) * lake.rx * 0.6, z: lake.z + 8 - Math.sin(a) * lake.rz * 0.3 }); } // the back curve
+  const XS = [[17.2, 0], [17.9, 9], [18.6, 1], [19.3, 8], [20.0, 2], [20.7, 7], [21.4, 3], [21.9, 6], [22.4, 4], [22.4, 5]]; // (each extreme shot: when, which nozzle)
+  for (let i = 0; i < 10; i++) { const u = i / 9; fnz.push({ k: 3, u, i, x: lake.x - 96 + u * 192, z: lake.z - 6 }); }
+  const NF = fnz.length, fstT = canvasTex(32, 128, (g, w, h) => { g.clearRect(0, 0, w, h); for (let i = 0; i < 26; i++) { const x = Math.random() * w, gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,255,255,.15)'); gr.addColorStop(0.5, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,.95)'); g.fillStyle = gr; g.fillRect(x, 0, 1 + Math.random() * 3, h); } }, [1, 1]);
+  const fstM = new THREE.MeshBasicMaterial({ color: 0xeef6ff, map: fstT, transparent: true, opacity: 0.5, depthWrite: false, toneMapped: false, fog: false, side: THREE.DoubleSide }); /* (streaky, fading toward the top where it breaks into spray) */
+  const fst = put(new THREE.InstancedMesh(new THREE.CylinderGeometry(0.9, 0.22, 1, 6, 1, true).translate(0, 0.5, 0), fstM, NF)); fst.frustumCulled = false;
+  const FS = partSystem(NF * 5 + 900, true); OUT.add(FS.pts); const fmist = []; let fcK = 2, fShow = -99, fLast = -1, fBoomed = 0;
+  const pulse = (x) => { x -= Math.floor(x); return x < 0.28 ? Math.sin((x / 0.28) * Math.PI) : 0; };
+  const fHeight = (n, s) => { // [height, lean] of one nozzle at show time s
+    const env = smooth01(s / 1.2) * smooth01((FT - s) / 2.6), sw = (a, b) => smooth01((s - a) / 0.8) * smooth01((b - s) / 0.8);
+    if (n.k === 0) { const intro = 22 * smooth01(s * 0.9 - n.u * 2.2) * sw(-1, 3.6), waltz = (24 + 6 * Math.sin(s * 3 + n.u * 8)) * sw(3, 8.6), chase = (12 + 12 * pulse(s * 1.6 - n.u * 3)) * sw(8, 13.6),
+        swell = (20 + 26 * smooth01((s - 13) / 4)) * sw(13, 17.4), fin = (46 + 10 * Math.sin(s * 5 + n.u * 14)) * sw(17, 26.5);
+      const lean = 0.55 * Math.sin(s * 2.1 + (n.i % 2) * Math.PI) * sw(3, 8.6) + 0.4 * Math.sin(s * 1.4 + n.u * 6) * sw(8, 13.6) + 0.6 * Math.sin((s - 13) * 1.3) * (n.u - 0.5) * 2 * sw(13, 17.4) + 0.45 * Math.sin(s * 2.6 + n.i * 0.9) * sw(17, 26.5);
+      return [(intro + waltz + chase + swell + fin) * env, lean]; }
+    if (n.k === 1) return [(52 * pulse(s * 0.75 - n.u * 2) * sw(7.4, 13) + 42 * (Math.floor(s * 2) % 2 === (n.i % 2) ? 1 : 0.15) * sw(12.6, 17) + (34 + 34 * smooth01((s - 14) / 3)) * sw(14.5, 17.4) + (64 + 8 * Math.sin(s * 9 + n.i)) * sw(17, 26.5)) * env, 0];
+    if (n.k === 2) return [(16 * pulse(s * 2 - n.u * 3) * sw(5, 17) + 24 * sw(17, 26.5)) * env, 0.25 * Math.sin(s * 3 + n.u * 9) * sw(17, 26.5)];
+    let h = 0; for (const [at, j] of XS) if (j === n.i && s >= at) { const e = s - at; h = Math.max(h, e < 1.1 ? 100 * Math.sin((e / 1.1) * Math.PI / 2) : Math.max(0, 100 - (e - 1.1) * 55)); } return [h * smooth01((FT + 2 - s) / 2), 0]; };
+  const fBoom = (n) => { if (!actx || !audible() || !BUS) return; const d = camera.position.distanceTo(new V3(n.x, 0, n.z)), g = clamp(160 / (d + 60), 0.04, 0.9), t = actx.currentTime + d / 343;
+    tone(BUS.fx, t, { f0: 70, f1: 32, glide: 0.5, peak: 0.6 * g, a: 0.004, d: 0.9 }); burst(BUS.fx, t, { type: 'lowpass', f: 900, q: 0.7, peak: 0.35 * g, a: 0.003, d: 0.5 }); burst(BUS.fx, t + 0.12, { type: 'bandpass', f: 2600, q: 0.5, peak: 0.08 * g, a: 0.3, d: 2.4 }); }; // the boom, then the hiss of the water falling
+  const fTick = (dt, t) => {
+    const k = SARIN && VENUE === 'orb' ? now - introT0 : -1; let s;
+    if (k >= 0) s = k - 0.2; else { if (t - fShow > 40) fShow = t; s = t - fShow; }
+    if (s < fLast - 1) fBoomed = 0; fLast = s;
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), pos = new V3(), sc = new V3(), night = fcK === 2, br = night ? 1.6 : fcK === 1 ? 1.15 : 0.55;
+    let pi = 0; const P = (x, y, z, r, g2, b2, al, sz) => { if (pi >= FS.max) return; FS.pos[pi * 3] = x; FS.pos[pi * 3 + 1] = y; FS.pos[pi * 3 + 2] = z; FS.col[pi * 3] = r; FS.col[pi * 3 + 1] = g2; FS.col[pi * 3 + 2] = b2; FS.a[pi] = al; FS.sz[pi] = sz; pi++; };
+    const cr = night ? 1 : 0.9, cg = night ? 0.97 : 0.95, cb = night ? 0.9 : 1;
+    for (let i = 0; i < NF; i++) { const n = fnz[i], [h0, lean] = s >= 0 && s < FT + 3 ? fHeight(n, s) : [0, 0], h = Math.max(0.01, h0), w = n.k === 3 ? 2.6 : n.k === 1 ? 1.1 : 0.7;
+      q.setFromEuler(e.set(0, 0, lean)); m.compose(pos.set(n.x, 0.3, n.z), q, sc.set(w + h * 0.012, h, w + h * 0.012)); fst.setMatrixAt(i, m);
+      if (n.k === 3 && h0 > 90 && !(fBoomed & (1 << n.i))) { fBoomed |= 1 << n.i; fBoom(n); for (let j = 0; j < 70; j++) fmist.push({ x: n.x + gauss() * 4, y: 60 + Math.random() * 45, z: n.z + gauss() * 4, vx: gauss() * 2, vy: -2 - Math.random() * 3, vz: gauss() * 2, t: 0, life: 4 + Math.random() * 3 }); }
+      if (h0 > 1.5) { const tx = n.x - Math.sin(lean) * h, ty = Math.cos(lean) * h; // the spray at the top, the falling curtain, the light on the water
+        const sp = n.k === 3 ? 0.34 : 0.2; P(tx, ty, n.z, cr * br, cg * br, cb * br, 0.3, 4 + h * sp); /* (the spray breaking at the top, and the curtain falling back either side) */
+        for (const d of [-1, 1]) P(tx + d * h * 0.07, ty * 0.8, n.z + d * 0.6, cr * br, cg * br, cb * br, 0.18, 3 + h * sp * 0.75);
+        P((n.x + tx) / 2, ty * 0.5, n.z, cr * br, cg * br, cb * br, 0.12, 2 + h * 0.12);
+        if (night) P(n.x, 0.6, n.z, 1.2, 1.15, 1.05, 0.6, 3.4); } }
+    fst.instanceMatrix.needsUpdate = true;
+    for (let i = fmist.length - 1; i >= 0; i--) { const f = fmist[i]; f.t += dt; if (f.t > f.life) { fmist[i] = fmist[fmist.length - 1]; fmist.pop(); continue; }
+      f.x += (f.vx + wind.x * 0.3) * dt; f.y = Math.max(2, f.y + f.vy * dt); f.z += (f.vz + wind.z * 0.3) * dt; const u = f.t / f.life;
+      P(f.x, f.y, f.z, cr * br * 0.8, cg * br * 0.8, cb * br * 0.8, 0.14 * (1 - u), 9 + u * 14); }
+    FS.n = pi; FS.geo.setDrawRange(0, pi); for (const a of ['position', 'color', 'aA', 'aS']) FS.geo.attributes[a].needsUpdate = true; FS.pts.visible = pi > 0;
+    FS.pts.material.uniforms.uScale.value = renderer.domElement.height * camera.projectionMatrix.elements[5] / 2; FS.pts.material.uniforms.boost.value = 1;
+    fstM.opacity = night ? 0.75 : 0.6; fstM.color.set(night ? 0xf4f8ff : 0xdfeeff); fstM.blending = night ? THREE.AdditiveBlending : THREE.NormalBlending; };
   // the half-size iron tower over its casino, the hotel behind, and the balloon sign
   { const EX = 1040, EZ = 552;
     const lat = canvasTex(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = '#fff'; g.lineWidth = 5; g.strokeRect(0, 0, w, h); g.lineWidth = 3; g.beginPath(); g.moveTo(0, 0); g.lineTo(w, h); g.moveTo(w, 0); g.lineTo(0, h); g.stroke(); g.lineWidth = 2; g.strokeRect(w / 4, h / 4, w / 2, h / 2); }, [1, 1]);
@@ -19747,15 +19794,111 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
       V.spL[i] -= dt; V.spV[i * 3 + 1] -= 18 * dt; a.setXYZ(i, a.getX(i) + V.spV[i * 3] * dt, a.getY(i) + V.spV[i * 3 + 1] * dt, a.getZ(i) + V.spV[i * 3 + 2] * dt); if (a.getY(i) < 1) V.spL[i] = 0; }
     a.needsUpdate = true;
   };
-  const lmTick = (dt, t) => { // the fountains' show: three patterns, 14 s each, a breath between
-    const u = t % 14, p = Math.floor(t / 14) % 3, env = clamp(Math.min(u / 1.2, (14 - u) / 1.2), 0, 1), m = new THREE.Matrix4(), s = new V3(), q = new THREE.Quaternion(), pos = new V3();
-    for (let i = 0; i < JN; i++) { const c = Math.abs(i - (JN - 1) / 2) / ((JN - 1) / 2);
-      let h = p === 0 ? 40 * (0.45 + 0.55 * Math.sin(t * 2.2 - i * 0.32)) : p === 1 ? 70 * clamp(1 - Math.abs(u * 0.32 - c * 3 - 0.4) * 1.6, 0.12, 1) : 52 * (0.55 + 0.45 * Math.sin(t * 5 + (i % 2) * Math.PI));
-      h = Math.max(0.01, h * env); const [x, z] = jets[i];
-      m.compose(pos.set(x, 0.3, z), q, s.set(1, h, 1)); jetI.setMatrixAt(i, m); m.compose(pos.set(x, h * 0.86, z), q, s.set(0.9 + h * 0.035, 0.3 + h * 0.17, 0.9 + h * 0.035)); mistI.setMatrixAt(i, m); }
-    jetI.instanceMatrix.needsUpdate = true; mistI.instanceMatrix.needsUpdate = true; };
+  // ---- CityCenter and its neighbours, from photos (west side, between the skyline and the lake; made-up names): the
+  // Cosmopolitan-style pair (two slim blue-grey towers with dark bands, a podium whose Strip face is one big LED screen,
+  // and at night a lit stripe up each tower's corner), the CityCenter group behind (two curved silver towers turned away
+  // from each other with their name in silver letters, the curved Vdara-style tower further back, the Waldorf-style
+  // slim tower and the shard-roofed shops on the Strip, the two leaning towers with yellow panels), and the long cream
+  // slab of the old Monte Carlo with its arched entrance. mBox/mArc keep the glass textures in metres.
+  const ccM = [], mGeo = (g, w, h) => { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w, uv.getY(i) * h); return g; };
+  const mBox = (list, x, z, w, d, h, y0 = 0, yaw = 0) => list.push(mGeo(new THREE.BoxGeometry(w, h, d), Math.max(w, d), h).translate(0, y0 + h / 2, 0).rotateY(yaw).translate(x, 0, z));
+  const mArc = (list, x, z, rad, th, span, h, fx, fz) => { const tmp = []; arcSlab(tmp, x, z, rad, th, span, h, fx, fz); list.push(tmp[0]); }; // (ExtrudeGeometry's uvs are already in metres)
+  const LED = { cvs: [], t: 0 }; // (the animated LED faces: one canvas each, redrawn a few times a second after dark)
+  const ledFace = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; const e = { c, g: c.getContext('2d'), tex, draw }; draw(e.g, w, h, 0); tex.needsUpdate = true; LED.cvs.push(e); return tex; };
+  { // the Cosmopolitan-style pair
+    const cosM = glassM('#3a4c62', '#1a2430', 0.45), cg = [], X = 1300, Z = 712;
+    mBox(cg, X - 20, Z, 30, 44, 184, 0, 0.12); mBox(cg, X + 26, Z + 40, 30, 44, 180, 0, 0.12); put(new THREE.Mesh(mergeGeos(cg), cosM)); lmEm.push([cosM, [0, 0.3, 0.7]]);
+    box(pg, X, Z + 10, 130, 80, 24, 0x2a2e36); box(pg, X - 20, Z, 31, 45, 4, 0x1a1e24, 184); box(pg, X + 26, Z + 40, 31, 45, 4, 0x1a1e24, 180);
+    const strM = new THREE.MeshBasicMaterial({ color: 0xff3cc8, toneMapped: false }); lmNight.push(put(new THREE.Mesh(mergeGeos([new THREE.BoxGeometry(1.2, 182, 1.2).translate(-15, 91, -22).rotateY(0.12).translate(X - 20, 0, Z), new THREE.BoxGeometry(1.2, 178, 1.2).translate(15, 89, -22).rotateY(0.12).translate(X + 26, 0, Z + 40)]), strM)));
+    LED.cosStr = strM;
+    const scr = ledFace(512, 128, (g, w, h, t) => { const hue = (t * 40) % 360; const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, `hsl(${hue},90%,45%)`); gr.addColorStop(0.5, `hsl(${(hue + 90) % 360},90%,55%)`); gr.addColorStop(1, `hsl(${(hue + 180) % 360},90%,45%)`); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 9; i++) { g.fillStyle = `rgba(255,255,255,${0.12 + 0.1 * Math.sin(t * 2 + i)})`; g.beginPath(); g.arc(((i * 61 + t * 30) % (w + 80)) - 40, h / 2 + Math.sin(t + i) * 30, 24 + (i % 3) * 10, 0, 7); g.fill(); }
+      g.fillStyle = '#fff'; g.font = 'bold 54px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('MERIDIAN', w / 2, h / 2 + 2); });
+    const sm = new THREE.MeshBasicMaterial({ map: scr, toneMapped: false }); ccM.push(sm); const s = put(new THREE.Mesh(new THREE.PlaneGeometry(110, 20), sm)); s.position.set(X, 13, Z - 30.2); s.rotation.y = Math.PI;
+    taken.push([X, Z + 20, 60]); }
+  { // CityCenter
+    const ariaM = glassM('#7a8a98', '#c8d4dc', 0.6), vdM = glassM('#8a8478', '#d0c4b0', 0.55), cg = [], vg = [];
+    mArc(cg, 1385, 870, 120, 26, 0.42, 182, 1385 + 200, 870 - 120); mArc(cg, 1400, 935, 110, 26, 0.4, 168, 1400 + 200, 935 + 150); // (the two curved towers, turned away from each other)
+    mArc(vg, 1300, 1005, 90, 24, 0.5, 176, 1300 - 120, 1005 - 60); mArc(vg, 1318, 1000, 76, 24, 0.42, 150, 1318 - 120, 1000 - 60);
+    put(new THREE.Mesh(mergeGeos(cg), ariaM)); put(new THREE.Mesh(mergeGeos(vg), vdM)); lmEm.push([ariaM, [0, 0.3, 0.65]], [vdM, [0, 0.3, 0.65]]);
+    box(pg, 1395, 900, 120, 110, 20, 0xc8ccd0);
+    const nm = new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false, depthWrite: false, map: canvasTex(512, 128, (g, w, h) => { g.clearRect(0, 0, w, h); g.font = '300 100px "Helvetica Neue", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#e8eef4'; g.shadowColor = 'rgba(200,230,255,.7)'; g.shadowBlur = 8; g.fillText('SERENA', w / 2, h / 2); }) });
+    const n = put(new THREE.Mesh(new THREE.PlaneGeometry(44, 11), nm)); n.position.set(1335, 170, 850); n.rotation.y = Math.PI - 0.55;
+    const wg = []; mBox(wg, 1442, 706, 24, 24, 168); put(new THREE.Mesh(mergeGeos(wg), glassM('#4a5058', '#8a9098', 0.5))); // the Waldorf-style tower
+    { const sh = []; for (let i = 0; i < 14; i++) { const x = 1360 + (i % 7) * 14 + Math.random() * 4, z = 690 + (i >> 3) * 16 + Math.random() * 6, h = 14 + Math.random() * 18; sh.push(new THREE.ConeGeometry(6 + Math.random() * 4, h, 3).rotateZ((Math.random() - 0.5) * 0.7).translate(x, h / 2, z)); } // the shops' shard roofs
+      const cm = new THREE.MeshStandardMaterial({ color: 0xd8e4ec, metalness: 0.6, roughness: 0.15, emissive: 0x9ad0ff, emissiveIntensity: 0 }); lmEm.push([cm, [0, 0.2, 0.55]]); put(new THREE.Mesh(mergeGeos(sh), cm)); box(pg, 1395, 700, 110, 40, 8, 0xcfd6dc); }
+    { const yT = canvasTex(64, 128, (g, w, h) => { g.fillStyle = '#5a5e60'; g.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 8) for (let x = 0; x < w; x += 8) { g.fillStyle = Math.random() < 0.45 ? '#e6c63a' : Math.random() < 0.3 ? '#c8b050' : '#6a7074'; g.fillRect(x + 1, y + 1, 6, 6); } }, [1, 1]); yT.wrapS = yT.wrapT = THREE.RepeatWrapping; yT.repeat.set(1 / 32, 1 / 64);
+      const ym = new THREE.MeshStandardMaterial({ map: yT, roughness: 0.6, emissive: 0xffd860, emissiveMap: yT, emissiveIntensity: 0 }); lmEm.push([ym, [0, 0.2, 0.45]]);
+      const vr = []; for (const [x, z, sgn, h] of [[1398, 786, 1, 146], [1440, 800, -1, 146]]) { const g = mGeo(new THREE.BoxGeometry(30, h, 26), 30, h).translate(0, h / 2, 0); g.applyMatrix4(new THREE.Matrix4().makeShear(0, 0, sgn * 0.09, 0, 0, 0)); g.translate(x, 0, z); vr.push(g); } // the leaning pair
+      put(new THREE.Mesh(mergeGeos(vr), ym)); }
+    taken.push([1390, 900, 90], [1300, 1000, 70], [1442, 706, 16], [1395, 700, 50], [1420, 795, 35]); }
+  { // the long cream slab with its arched entrance
+    const PX = 1492, PZ = 790, pgM = [];
+    for (const [dz, h, yaw] of [[0, 106, 0], [-46, 98, -0.35], [46, 98, 0.35]]) { const g = new THREE.BoxGeometry(26, h, 54); tileUV2(g, 54, h); g.translate(0, h / 2, dz * 0.8).rotateY(yaw).translate(PX, 0, PZ); pgM.push(colGeo(g, 0xe6dcc6)); pgM.push(colGeo(new THREE.BoxGeometry(28, 3, 56).translate(0, h + 1.5, dz * 0.8).rotateY(yaw).translate(PX, 0, PZ), 0xf4eee0)); }
+    fg.push(...pgM); box(pg, PX - 20, PZ - 50, 70, 60, 16, 0xe0d4ba);
+    const arch = new THREE.Shape(); arch.moveTo(-11, 0); arch.lineTo(-11, 14); arch.quadraticCurveTo(0, 26, 11, 14); arch.lineTo(11, 0); arch.lineTo(7, 0); arch.lineTo(7, 12); arch.quadraticCurveTo(0, 20, -7, 12); arch.lineTo(-7, 0); arch.closePath();
+    pg.push(colGeo(new THREE.ExtrudeGeometry(arch, { depth: 3, bevelEnabled: false }).rotateY(Math.PI / 2).translate(PX - 56, 0, PZ - 70), 0xf2ead6)); taken.push([PX, PZ, 60]); }
+  // ---- the east side between the iron tower and the Venetian, from photos (made-up names): the Bally's-style pair at the
+  // Flamingo Road corner (two salmon-and-cream slabs, and on the Strip the walkway under its glowing tube canopy), the
+  // small black-glass boutique hotel on the north corner, the Flamingo-style resort (pink-and-white towers, and its famous
+  // front: a curved canopy of pink and orange neon feathers that chase after dark), the LINQ-style slim tower and the
+  // promenade of shops, string lights and the wheel's pier between it and the Flamingo, the Harrah's-style tower in
+  // red and gold with its carnival front, and south of the iron tower the Planet Hollywood-style tower with LED walls
+  // round its base. Pedestrian bridges cross the Strip and Flamingo Road at the corner.
+  const neon = (w, h, draw) => { const t = ledFace(w, h, draw), m = new THREE.MeshBasicMaterial({ map: t, toneMapped: false, transparent: true }); ccM.push(m); return m; };
+  const signAt = (m, w, h, x, y, z, yaw) => { const s = put(new THREE.Mesh(new THREE.PlaneGeometry(w, h), m)); s.position.set(x, y, z); s.rotation.y = yaw; return s; };
+  { // the Bally's-style pair, its tube canopy on the Strip
+    const g = []; for (const [x, z, w, d, h, yaw] of [[912, 470, 26, 96, 106, 0], [950, 392, 26, 80, 98, 0.6]]) { const b = new THREE.BoxGeometry(w, h, d); tileUV2(b, d, h); b.translate(0, h / 2, 0).rotateY(yaw).translate(x, 0, z); g.push(colGeo(b, 0xd89a82)); g.push(colGeo(new THREE.BoxGeometry(w + 1, 4, d + 1).translate(0, h + 2, 0).rotateY(yaw).translate(x, 0, z), 0xf2e8da)); }
+    fg.push(...g); box(pg, 912, 560, 50, 60, 14, 0xe8dccc);
+    const tubeM = new THREE.MeshBasicMaterial({ color: 0x8ad0ff, toneMapped: false, transparent: true, opacity: 0.85 }); const tg2 = [];
+    for (let i = 0; i < 22; i++) { const x = 895 + (i % 11) * 3.4, z = 596 + (i >> 4) * 0; tg2.push(new THREE.TorusGeometry(5.6, 0.22, 4, 24, Math.PI).translate(0, 0, 0).rotateY(Math.PI / 2).translate(x, 6, 600 + (i >= 11 ? 9 : 0))); }
+    LED.tube = tubeM; put(new THREE.Mesh(mergeGeos(tg2), tubeM)); box(pg, 912, 604, 40, 18, 0.6, 0xd8d2c8, 0.2);
+    signAt(neon(256, 96, (c, w, h, t) => { c.fillStyle = '#1a0a2a'; c.fillRect(0, 0, w, h); c.fillStyle = `hsl(${(t * 30) % 360},90%,62%)`; c.font = 'bold 46px Georgia, serif'; c.textAlign = 'center'; c.fillText('HORSESHOE BAY', w / 2, 58, w - 10); }), 26, 9, 892, 22, 590.5, 0);
+    taken.push([925, 450, 60], [912, 580, 30]); }
+  { // the boutique hotel on the north corner
+    const g = []; mBox(g, 846, 575, 40, 34, 52); put(new THREE.Mesh(mergeGeos(g), glassM('#14161a', '#3a3e44', 0.6)));
+    signAt(neon(128, 128, (c, w, h, t) => { c.clearRect(0, 0, w, h); c.strokeStyle = '#f4e8d0'; c.lineWidth = 9; c.beginPath(); c.arc(w / 2, h / 2, 40, 0.6, Math.PI * 2 - 0.6); c.stroke(); }), 10, 10, 846, 44, 592.2, 0);
+    taken.push([846, 575, 26]); }
+  { // the Flamingo-style resort
+    const g = []; for (const [x, z, w, d, h] of [[770, 470, 28, 110, 92], [720, 420, 90, 26, 84], [700, 520, 26, 70, 70]]) { const b = new THREE.BoxGeometry(w, h, d); tileUV2(b, Math.max(w, d), h); b.translate(x, h / 2, z); g.push(colGeo(b, 0xf2d6dc)); g.push(colGeo(new THREE.BoxGeometry(w + 0.8, 3, d + 0.8).translate(x, h + 1.5, z), 0xe86a9a)); }
+    fg.push(...g); box(pg, 760, 560, 120, 60, 14, 0xf4e4e8);
+    const feather = neon(512, 128, (c, w, h, t) => { c.fillStyle = '#2a0614'; c.fillRect(0, 0, w, h); for (let i = 0; i < 26; i++) { const x = i * 20 + 6, on = (Math.floor(t * 6) + i) % 6 < 3; const gr = c.createLinearGradient(0, h, 0, 0); gr.addColorStop(0, on ? '#ff3a8a' : '#7a1a40'); gr.addColorStop(0.6, on ? '#ff9a3a' : '#6a2a10'); gr.addColorStop(1, on ? '#ffe08a' : '#4a2a10'); c.fillStyle = gr;
+        c.beginPath(); c.moveTo(x, h); c.quadraticCurveTo(x - 10, h * 0.45, x + 8, 4); c.quadraticCurveTo(x + 16, h * 0.45, x + 12, h); c.fill(); } });
+    const can = put(new THREE.Mesh(new THREE.CylinderGeometry(40, 40, 16, 32, 1, true, -Math.PI * 0.38, Math.PI * 0.76), feather)); can.position.set(760, 18, 562); can.material.side = THREE.DoubleSide;
+    signAt(neon(512, 128, (c, w, h, t) => { c.clearRect(0, 0, w, h); c.font = 'italic bold 92px "Brush Script MT", "Snell Roundhand", cursive'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.shadowColor = '#ff3a8a'; c.shadowBlur = 16 + 6 * Math.sin(t * 4); c.fillStyle = '#ffd0e4'; c.fillText('Pink Plume', w / 2, h / 2); }), 44, 11, 760, 40, 590.5, 0);
+    taken.push([745, 480, 90], [760, 600, 40]); }
+  { // the LINQ-style tower and the promenade to the wheel
+    const g = []; mBox(g, 640, 520, 22, 60, 118); put(new THREE.Mesh(mergeGeos(g), glassM('#c8ccd2', '#8a9098', 0.4)));
+    signAt(neon(256, 64, (c, w, h, t) => { c.fillStyle = '#0a0a10'; c.fillRect(0, 0, w, h); c.fillStyle = '#7ae0ff'; c.font = 'bold 48px Arial, sans-serif'; c.textAlign = 'center'; c.fillText('LYNX', w / 2, 50); }), 20, 5, 640, 108, 550.2, 0);
+    const sh = []; for (let i = 0; i < 12; i++) { const z = 600 - i * 11, sd = i % 2 ? 1 : -1; for (const s2 of [-1, 1]) sh.push(colGeo(new THREE.BoxGeometry(10, 7 + (i % 3) * 2, 9).translate(600 + s2 * 13, 4 + (i % 3), z), [0xe8c8a0, 0xc8d8e8, 0xf0e0c0, 0xd8b8c8][(i + s2 + 4) % 4])); }
+    put(new THREE.Mesh(mergeGeos(sh), plainM));
+    const bulbs = glowPts(180, 2.6, 0xffe0a0), ba = bulbs.geometry.attributes.position; for (let i = 0; i < 180; i++) { const k = Math.floor(i / 30), u = (i % 30) / 29; ba.setXYZ(i, 588 + u * 24, 11 - Math.sin(u * Math.PI) * 1.6, 600 - k * 22); } nightPts.push(bulbs);
+    taken.push([640, 520, 34], [600, 540, 24]); }
+  { // the Harrah's-style tower and its carnival front
+    const g = []; for (const [x, z, w, d, h, c] of [[470, 500, 30, 100, 110, 0xb83a32], [440, 450, 70, 24, 96, 0xd8b88a]]) { const b = new THREE.BoxGeometry(w, h, d); tileUV2(b, Math.max(w, d), h); b.translate(x, h / 2, z); g.push(colGeo(b, c)); g.push(colGeo(new THREE.BoxGeometry(w + 1, 3, d + 1).translate(x, h + 1.5, z), 0xe8c060)); }
+    fg.push(...g); box(pg, 470, 575, 90, 40, 16, 0xe8d0a0);
+    const fr = neon(512, 96, (c, w, h, t) => { c.fillStyle = '#3a0a28'; c.fillRect(0, 0, w, h); for (let i = 0; i < 40; i++) { c.fillStyle = (i + Math.floor(t * 5)) % 3 ? '#ffd23c' : '#ff3a3a'; c.beginPath(); c.arc(i * 13 + 6, 8, 4, 0, 7); c.fill(); c.beginPath(); c.arc(i * 13 + 6, h - 8, 4, 0, 7); c.fill(); }
+      c.fillStyle = '#ffe9a0'; c.font = 'bold 52px Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('MARDI GRAS', w / 2, h / 2 + 2); });
+    signAt(fr, 80, 15, 470, 9, 595.2, 0); taken.push([460, 490, 64], [470, 575, 46]); }
+  { // the Planet Hollywood-style tower: a grey slab with a dark glass spine and LED walls round the podium's corner
+    const g = []; mBox(g, 1268, 470, 70, 26, 150); put(new THREE.Mesh(mergeGeos(g), glassM('#6a7078', '#a8b0b8', 0.4)));
+    const sp = []; mBox(sp, 1268, 482.5, 16, 2, 152); put(new THREE.Mesh(mergeGeos(sp), glassM('#10141c', '#2a3a5a', 0.5)));
+    box(pg, 1268, 560, 150, 80, 24, 0x3a3e46);
+    const vids = ['#ff3a6a', '#3ad0ff', '#ffd23c', '#8a5aff'];
+    for (const [w2, x, z, yaw, k] of [[70, 1236, 600.2, 0, 0], [60, 1308, 600.2, 0, 2], [40, 1343.2, 575, Math.PI / 2, 1]]) signAt(neon(256, 128, (c, w, h, t) => { const a = vids[k % 4], b2 = vids[(k + 1) % 4]; const gr = c.createLinearGradient(0, 0, w, h); gr.addColorStop(0, a); gr.addColorStop(1, b2); c.fillStyle = gr; c.fillRect(0, 0, w, h);
+        c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(0, h * 0.62, w, h * 0.38); c.fillStyle = '#fff'; c.font = 'bold 34px Arial, sans-serif'; c.textAlign = 'left'; c.fillText(['TONIGHT', 'LIVE · 9PM', 'MIRACLE MILE'][(k + Math.floor(t / 4)) % 3], 12, h - 16);
+        c.fillStyle = 'rgba(255,255,255,.25)'; c.beginPath(); c.arc((t * 60 + k * 70) % (w + 60) - 30, h * 0.35, 26, 0, 7); c.fill(); }), w2, 20, x, 13, z, yaw);
+    taken.push([1268, 480, 50], [1268, 560, 76]); }
+  { // pedestrian bridges at the Flamingo Road crossing: two over the Strip, two over Flamingo Road
+    for (const bx of [856, 904]) { box(pg, bx, SZ, 7, 66, 3.6, 0xe8e2d6, 8); box(pg, bx, SZ, 7.4, 66, 0.5, 0x8ab0c8, 11.6); }
+    for (const bz of [SZ - 38, SZ + 38]) { box(pg, 880, bz, 54, 7, 3.6, 0xe8e2d6, 8); box(pg, 880, bz, 54, 7.4, 0.5, 0x8ab0c8, 11.6); }
+    for (const [x, z] of [[856, SZ - 38], [904, SZ - 38], [856, SZ + 38], [904, SZ + 38]]) box(pg, x, z, 8, 8, 14, 0xd8d2c6); }
+  const ledTick = (dt, t) => { LED.t += dt; if (LED.t < 0.12) return; LED.t = 0; // (the LED faces: ~8 redraws a second)
+    for (const e of LED.cvs) { e.draw(e.g, e.c.width, e.c.height, t); e.tex.needsUpdate = true; }
+    if (LED.cosStr) LED.cosStr.color.setHSL((t * 0.05) % 1, 0.9, 0.55); if (LED.tube) LED.tube.color.setHSL(0.55 + 0.08 * Math.sin(t * 0.7), 0.85, 0.6 + 0.1 * Math.sin(t * 3)); };
+  const lmTick = (dt, t) => { fTick(dt, t); ledTick(dt, t); };
   const lmTime = (k) => { vvK = k; for (const [m, v] of lmEm) m.emissiveIntensity = v[k]; for (const o of lmNight) o.visible = k === 2;
-    for (const m of [jetM, mistM]) { m.blending = k === 2 ? THREE.AdditiveBlending : THREE.NormalBlending; m.needsUpdate = true; } jetM.opacity = k === 2 ? 0.42 : 0.6; jetM.color.set(k === 2 ? 0xffe2a8 : 0xeef8ff); }; // (gold under the lights at night, as in the photos)
+    fcK = k; fstM.needsUpdate = true; };
   let ni = 0;
   for (let k = 0; k < 74; k++) { // both sides of the Strip, the tallest toward the south
     const side = k % 2 ? 1 : -1, x = -1500 + (k >> 1) * 105 + Math.random() * 30, z = SZ + side * (85 + Math.random() * 55);
@@ -21771,6 +21914,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [81, '2026-12-09', "The Orb's drive up the Strip: the lake's fountain show now plays as you fly past — swaying lines, chases and booming 100-metre shots, lit white at night — and more of the Strip is rebuilt from life: the CityCenter towers, the Cosmopolitan-style pair with its LED front, and the Flamingo, LINQ, Harrah's, Bally's and Planet Hollywood-style resorts with their neon."],
   [80, '2026-12-08', "The Orb's intro is longer: it flies on up the Strip past the Venetian-style resort and an erupting volcano to the bronze towers, with music and a welcome to Las Vegas from the commentators, then through the lobby and up the escalator into the arena. The globe outside is now a turning yellow-and-orange volleyball."],
   [79, '2026-12-08', "Two more resorts on The Orb's drive up the Strip: a white castle with red, blue and gold turrets, and the Paris resort's hotel, arch of triumph and opera house beside its iron tower."],
   [78, '2026-12-08', "The Orb's drive up the Strip is now one steady, wide view, and its landmarks are rebuilt in detail: the pyramid with its sphinx and lit edges, the New York skyline with its statue and harbour, the Roman palace with its gables, and the lake resort with its cupola and golden fountains."],
