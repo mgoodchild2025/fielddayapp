@@ -19254,11 +19254,23 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     for (let r = 0; r < 4; r++) for (let x = 6; x < w; x += 7) { g.beginPath(); g.moveTo(x, 20 + r * 60); g.lineTo(x, 38 + r * 60); g.stroke(); } }, [6, 6]);
   const lotM = flat(-60, 260, -260, 40, lotT, 0.03);
   // the materials: window towers (vertex colours, lit windows at night), floodlit resorts, bronze and blue glass, plain blocks
-  const lit = []; for (let i = 0; i < 64; i++) lit.push(Math.random() < 0.7); // (the same windows lit in both maps)
-  const winDraw = (night) => (g, w, h) => { g.fillStyle = night ? '#000000' : '#f2eee6'; g.fillRect(0, 0, w, h); let i = 0;
-    for (let y = 2; y < h; y += 8) for (let x = 2; x < w; x += 8) { const on = lit[i++]; g.fillStyle = night ? (on ? '#ffd9a0' : '#000000') : on ? '#9aa6b8' : '#8794a8'; g.fillRect(x, y, night ? 5 : 6, night ? 5 : 4); } }; // (by day pale walls, blue-grey glass)
-  const winT = canvasTex(64, 64, winDraw(false), [1, 1]), winN = canvasTex(64, 64, winDraw(true), [1, 1]);
-  const floodN = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#5c4a36'; g.fillRect(0, 0, w, h); let i = 0; for (let y = 2; y < h; y += 8) for (let x = 2; x < w; x += 8) { g.fillStyle = lit[i++] ? '#fff0d4' : '#2e2418'; g.fillRect(x, y, 5, 5); } }, [1, 1]); /* (floodlit stone, warm white windows: less orange than before, as the photos look) */
+  // the window maps: ONE big sheet of 64 × 64 windows (8 × 8 tiles of 8 × 8), shown at repeat 1/8 so every existing UV
+  // still means "one tile = 8 × 8 windows", and each building starts on a random tile of it (tileUV2) — the old single
+  // 8 × 8 tile repeated the same lit windows everywhere. Floors differ (office floors lit end to end, hotel floors a
+  // scatter, some floors dark), rooms come in runs, and the lights differ: warm lamps, cool white, the blue of a TV,
+  // a dim curtained glow. By day: glass in slightly different tints, some curtains drawn, a reflection band.
+  const WN = 64, WIN = []; { let r = 0x9e3779b9; const rnd = () => { r ^= r << 13; r ^= r >>> 17; r ^= r << 5; return (r >>> 0) / 4294967296; };
+    for (let y = 0; y < WN; y++) { const kind = rnd(), rate = kind < 0.14 ? 0.95 : kind < 0.3 ? 0.08 : 0.35 + rnd() * 0.45; let run = 0, on = false, col = 0;
+      for (let x = 0; x < WN; x++) { if (run-- <= 0) { run = 1 + ((rnd() * (kind < 0.14 ? 12 : 4)) | 0); on = rnd() < rate; const c = rnd(); col = kind < 0.14 ? (c < 0.7 ? 1 : 0) : c < 0.62 ? 0 : c < 0.8 ? 1 : c < 0.9 ? 2 : 3; }
+        WIN.push([on, col, rnd(), rnd()]); } } }
+  const NIGHT_COL = ['#ffd49a', '#eef2ff', '#8fb0ff', '#c48a4a'], NIGHT_DIM = ['#3a2a18', '#2a2e3a', '#1c2440', '#2a1c10'];
+  const winDraw = (night) => (g, w, h) => { const s = w / WN; g.fillStyle = night ? '#000000' : '#f2eee6'; g.fillRect(0, 0, w, h);
+    for (let y = 0; y < WN; y++) for (let x = 0; x < WN; x++) { const [on, col, v, c2] = WIN[y * WN + x], px = x * s + 2, py = y * s + 2;
+      if (night) { g.fillStyle = on ? NIGHT_COL[col] : v < 0.06 ? NIGHT_DIM[col] : '#000000'; g.globalAlpha = on ? 0.7 + 0.3 * v : 1; g.fillRect(px, py, 5, 5); g.globalAlpha = 1; }
+      else { const band = Math.sin((y / WN) * Math.PI * 6 + x * 0.05) * 0.5 + 0.5, l = 60 + band * 12 + v * 6 - (c2 < 0.12 ? -18 : 0);
+        g.fillStyle = `hsl(${212 + (c2 - 0.5) * 16}, ${14 + v * 10}%, ${l}%)`; g.fillRect(px, py, 6, 4); } } };
+  const winT = canvasTex(WN * 8, WN * 8, winDraw(false), [1 / 8, 1 / 8]), winN = canvasTex(WN * 8, WN * 8, winDraw(true), [1 / 8, 1 / 8]);
+  const floodN = canvasTex(WN * 8, WN * 8, (g, w, h) => { g.fillStyle = '#5c4a36'; g.fillRect(0, 0, w, h); for (let y = 0; y < WN; y++) for (let x = 0; x < WN; x++) { const [on, col, v] = WIN[y * WN + x]; g.fillStyle = on ? (col === 2 ? '#c8d8ff' : col === 1 ? '#ffffff' : '#fff0d4') : v < 0.08 ? '#4a3a26' : '#2e2418'; g.fillRect(x * 8 + 2, y * 8 + 2, 5, 5); } }, [1 / 8, 1 / 8]); /* (floodlit stone, warm white windows) */
   for (const t of [winT, winN, floodN]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   const towerM = new THREE.MeshStandardMaterial({ map: winT, vertexColors: true, emissive: 0xffffff, emissiveMap: winN, emissiveIntensity: 0.9, roughness: 0.6 });
   const floodM = new THREE.MeshStandardMaterial({ map: winT, vertexColors: true, emissive: 0xffc27a, emissiveMap: floodN, emissiveIntensity: 0.6, roughness: 0.7 }); // (the resorts are floodlit gold at night)
@@ -19270,7 +19282,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
   const bronzeM = glassM('#5a3420', '#b07a50', 0.55), blueM = glassM('#2a5590', '#7ab0e0', 0.5), goldM = glassM('#a87a30', '#e8c070', 0.65);
   const plainM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), lowMs = [[plainM, 0xffffff]]; // (dimmed after dark: no floodlights on them)
   const tg = [], fg = [], pg = [], bz = [], bl = [], gd = [], signs = [], spots = [];
-  const tileUV2 = (geo, w, h) => { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.max(1, Math.round(w / 16)), uv.getY(i) * Math.max(1, Math.round(h / 16))); return geo; }; // (a tile = 8 × 8 windows, 2 m each)
+  const tileUV2 = (geo, w, h) => { const uv = geo.attributes.uv, ox = (Math.random() * 8) | 0, oy = (Math.random() * 8) | 0; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.max(1, Math.round(w / 16)) + ox, uv.getY(i) * Math.max(1, Math.round(h / 16)) + oy); return geo; }; /* (each building starts on its own tile of the big window sheet) */ // (a tile = 8 × 8 windows, 2 m each)
   const taken = []; const free = (x, z, r = 30) => Math.hypot(x, z) > 175 && !taken.some(([a, b, rr]) => Math.hypot(x - a, z - b) < r + rr) && !(x > -1070 && x < -190 && z > -340 && z < 440);
   const FOOT = []; // (every building's footprint on the ground: x, z, w, d, yaw — the soft shading where it meets the ground)
   const box = (list, x, z, w, d, h, col, y0 = 0, yaw = 0) => { if (!y0 && h > 9 && w < 320 && d < 320) FOOT.push([x, z, w, d, yaw]); const g = new THREE.BoxGeometry(w, h, d); if (list === tg || list === fg || list.tile) tileUV2(g, Math.max(w, d), h); if (list === gd) { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w, uv.getY(i) * h); } g.translate(0, y0 + h / 2, 0).rotateY(yaw).translate(x, 0, z); list.push(col == null ? g : colGeo(g, col)); };
@@ -22303,6 +22315,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [91, '2026-12-09', "The towers along the Las Vegas Strip have real-looking windows at night: whole office floors lit, scattered hotel rooms, warm lamps, cool lights and the odd blue TV, different on every building."],
   [90, '2026-12-09', "Las Vegas looks richer on the way into The Orb: glass reflects the sky, neon glows into the night air, and buildings sit in soft shadow."],
   [89, '2026-12-09', "The Orb's intro is a wilder ride: a crane up over the welcome sign, a dive under the walkways, a run beside the fountain finale, a climb up the iron tower, past the big wheel, then over the towers for the big reveal of The Orb, banking into every turn."],
   [88, '2026-12-09', "Still more on The Orb's Strip: a drive-up wedding chapel, monorail stations, riders flying down a zipline to the big wheel, thrill rides swinging off the top of the tall needle, and new resort marquees."],
