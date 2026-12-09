@@ -19104,6 +19104,37 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
   const arcSlab = (list, x, z, rad, th, span, h, fx = 0, fz = 0) => { const s = new THREE.Shape(); s.absarc(0, 0, rad, -span / 2, span / 2, false); s.absarc(0, 0, rad - th, span / 2, -span / 2, true);
     const g = new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false, curveSegments: 28 }); g.rotateX(-Math.PI / 2); g.translate(-rad + th / 2, 0, 0);
     g.rotateY(Math.atan2(-(fz - z), fx - x) + Math.PI); g.translate(x, 0, z); list.push(g); taken.push([x, z, rad * span * 0.55]); };
+  // the two bronze towers, from photos: a curved slab, hollow side to the course, whose top sweeps down from a tall end;
+  // bronze glass with a gold line every few floors, a cream fin up the tall end and a script name near its top
+  // (made-up names). `scoopTower` builds the surfaces by hand (front/back on the two radii, the sloped top, the ends).
+  const wynnTex = (night) => canvasTex(128, 256, (g, w, h) => {
+    if (night) { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 16) for (let x = 0; x < w; x += 8) if (Math.random() < 0.16) { g.fillStyle = Math.random() < 0.8 ? 'rgba(255,190,110,.5)' : 'rgba(255,230,190,.7)'; g.fillRect(x + 1, y + 5, 6, 8); } }
+    else { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, '#8a5232'); gr.addColorStop(0.5, '#b07040'); gr.addColorStop(1, '#7a4628'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      g.fillStyle = 'rgba(30,14,6,.35)'; for (let y = 0; y < h; y += 16) g.fillRect(0, y, w, 2); g.fillStyle = 'rgba(255,220,170,.08)'; for (let x = 0; x < w; x += 8) g.fillRect(x, 0, 1, h); }
+    g.fillStyle = night ? '#ffd27a' : '#f0d6a0'; for (let y = 4; y < h; y += 64) g.fillRect(0, y, w, 3); // (the gold lines)
+  }, [1, 1]);
+  const wynnD = wynnTex(false), wynnN = wynnTex(true); for (const t of [wynnD, wynnN]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / 24, 1 / 48); }
+  const wynnM = new THREE.MeshStandardMaterial({ map: wynnD, emissive: 0xffffff, emissiveMap: wynnN, emissiveIntensity: 0.9, metalness: 0.55, roughness: 0.28, side: THREE.DoubleSide });
+  const finM = new THREE.MeshStandardMaterial({ color: 0xeadcc0, emissive: 0xffe0a8, emissiveIntensity: 0.6, roughness: 0.5 }), wynnG = [], finG = [], wynnSigns = [];
+  const scoopTower = (x, z, rad, th, span, H, name) => {
+    const N = 48, rin = rad - th, hAt = (u) => H * (1 - 0.27 * Math.pow(u, 1.5)), yaw = Math.atan2(-z, x); // (hollow side toward the globe)
+    const P = (r, u, y) => { const a = -span / 2 + u * span; return [r * Math.cos(a) - (rad - th / 2), y, -r * Math.sin(a)]; };
+    const strip = (vf) => { const pos = [], uv = [], idx = []; for (let i = 0; i <= N; i++) { const u = i / N; for (const t of [0, 1]) { const [p, q] = vf(u, t); pos.push(...p); uv.push(...q); } }
+      for (let i = 0; i < N; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+      g.rotateY(yaw); g.translate(x, 0, z); wynnG.push(g); };
+    strip((u, t) => [P(rin, u, t * hAt(u)), [rin * u * span, t * hAt(u)]]); // the front (the hollow side)
+    strip((u, t) => [P(rad, u, t * hAt(u)), [rad * u * span, t * hAt(u)]]); // the back
+    strip((u, t) => [P(t ? rad : rin, u, hAt(u)), [u * 40, t]]); // the sloped top
+    for (const u of [0, 1]) { const e = new THREE.BufferGeometry(), a = P(rin, u, 0), b = P(rad, u, 0), c = P(rin, u, hAt(u)), d = P(rad, u, hAt(u));
+      e.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...d], 3)); e.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, th, 0, 0, hAt(u), th, hAt(u)], 2)); e.setIndex([0, 1, 2, 1, 3, 2]); e.computeVertexNormals(); e.rotateY(yaw); e.translate(x, 0, z); wynnG.push(e); }
+    { const [fx, , fz] = P(rin - 0.4, 0.012, 0), f = new THREE.BoxGeometry(2.2, H + 0.6, 2.2); f.translate(fx, (H + 0.6) / 2, fz); f.rotateY(yaw); f.translate(x, 0, z); finG.push(f); } // the cream fin up the tall end
+    { const u = 0.16, a = -span / 2 + u * span, [sx, , sz] = P(rin - 0.6, u, 0), m = new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false, depthWrite: false, map: canvasTex(512, 160, (g, w, h) => {
+        g.clearRect(0, 0, w, h); g.font = 'italic 700 104px "Brush Script MT", "Segoe Script", "Snell Roundhand", cursive'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = 'rgba(255,200,110,.8)'; g.shadowBlur = 10; g.fillStyle = '#f6dca0'; g.fillText(name, w / 2, h / 2 + 4, w * 0.94);
+        g.fillRect(w * 0.62, h * 0.78, w * 0.3, 4); }) });
+      wynnSigns.push(m); const s = new THREE.Mesh(new THREE.PlaneGeometry(44, 14), m), grp = new THREE.Group(); grp.position.set(x, 0, z); grp.rotation.y = yaw; put(grp); grp.add(s);
+      s.position.set(sx, hAt(u) - 12, sz); s.rotation.y = Math.atan2(-Math.cos(a), Math.sin(a)); } // (facing out of the hollow)
+    taken.push([x, z, rad * span * 0.55]); };
   // west: the expo hall (a long flat roof), the garage, the two resorts and the bell tower
   box(pg, 195, 260, 270, 240, 26, 0xe6e2d8); box(pg, 195, 260, 200, 160, 8, 0xd8d4ca, 26); taken.push([195, 260, 170]);
   for (let f = 0; f < 7; f++) box(pg, 88, 140, 92, 80, 1.1, 0xd6d4cc, f * 3.4); for (const [dx, dz] of [[-44, -38], [44, -38], [-44, 38], [44, 38]]) box(pg, 88 + dx, 140 + dz, 2.4, 2.4, 22, 0xc8c6be); taken.push([88, 140, 70]);
@@ -19120,7 +19151,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
       g.fillStyle = '#ffffff'; g.font = 'bold 30px sans-serif'; g.textAlign = 'left'; g.fillText('STARFALL', 40, 70); g.font = '20px sans-serif'; g.fillText('THE CIRCUS OF THE NIGHT SKY', 40, 108); g.fillStyle = '#ffd23c'; g.font = 'bold 26px sans-serif'; g.textAlign = 'right'; g.fillText('NIGHTLY', w - 30, 90); }) })));
     b.material.emissiveMap = b.material.map; b.position.set(-30, 62, 771); b.rotation.y = Math.PI; }
   box(gd, -720, 800, 34, 34, 188, null); box(pg, -720, 800, 35, 35, 10, 0xf2f2ee, 186); box(pg, -720, 800, 70, 60, 16, 0xf2f2ee); taken.push([-720, 800, 50]); // the gold tower, its white crown
-  arcSlab(bz, -470, 620, 170, 24, 0.72, 190, 0, 0); arcSlab(bz, -580, 430, 150, 24, 0.75, 196, 0, 0); // the two bronze towers, hollow side to the course
+  scoopTower(-470, 620, 170, 24, 0.72, 190, 'Solenne'); scoopTower(-580, 430, 150, 24, 0.75, 196, 'Aurelle'); // the two bronze towers
   box(fg, -500, 520, 220, 90, 18, 0xe0d0b0); // (their low casino between them)
   // north: the two-tone tower with red edges, the blue curved tower, the convention hall, the needle
   for (const [dx, h] of [[0, 210], [44, 176]]) { box(tg, -1240 + dx, 720, 46, 30, h, 0x2a2228); for (const sx of [-1, 1]) box(pg, -1240 + dx + sx * 23, 720, 2.4, 31, h, 0xd02a2a); }
@@ -19150,17 +19181,51 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
   for (const [x, z, h] of [[430, -120, 72], [520, -230, 60], [610, -110, 84], [470, -360, 48]]) tower(x, z, 30, 30, h, 0xd2b48c, 'round');
   for (const [x, z, h] of [[320, 60, 92], [380, 20, 80]]) tower(x, z, 24, 24, h, 0x7ac0b8, 'box');
   for (const [x, z, w, h] of [[300, -60, 40, 34], [640, -300, 50, 28], [560, 40, 60, 22]]) tower(x, z, w, w * 0.8, h, 0xe6e2da, 'box');
-  { const homes = []; for (let x = -170; x < 440; x += 26) for (let z = -150; z > -620; z -= 20) { if ((Math.round(x / 26) % 5) === 0 || (Math.round(z / 20) % 6) === 0) continue; if (Math.random() < 0.12 || !free(x, z, 6)) continue; homes.push([x + Math.random() * 3, z]); }
+  { const homes = []; for (let x = -170; x < 440; x += 26) for (let z = -285; z > -760; z -= 20) { if ((Math.round(x / 26) % 5) === 0 || (Math.round(z / 20) % 6) === 0) continue; if (Math.random() < 0.12 || !free(x, z, 6)) continue; homes.push([x + Math.random() * 3, z]); }
     const hw = new THREE.InstancedMesh(new THREE.BoxGeometry(22, 8, 14).translate(0, 4, 0), new THREE.MeshStandardMaterial({ color: 0xe2cfb4, roughness: 0.9 }), homes.length); lowMs.push([hw.material, 0xe2cfb4]);
     const hr = new THREE.InstancedMesh(new THREE.ConeGeometry(14.5, 5, 4, 1).rotateY(Math.PI / 4).scale(1.08, 1, 0.68).translate(0, 10.5, 0), new THREE.MeshStandardMaterial({ color: 0xb4583e, roughness: 0.8 }), homes.length); lowMs.push([hr.material, 0xb4583e]);
     const mm = new THREE.Matrix4(); homes.forEach(([x, z], i) => { mm.makeTranslation(x, 0, z); hw.setMatrixAt(i, mm); hr.setMatrixAt(i, mm); }); put(hw); put(hr); }
   for (let k = 0; k < 14; k++) { const x = 520 + (k % 4) * 80, z = -440 - (k >> 2) * 90; if (free(x, z, 20)) box(pg, x, z, 60, 40, 14, 0xd8c0a0); }
   for (let k = 0; k < 190; k++) { const x = (Math.random() - 0.5) * 3400, z = (Math.random() - 0.5) * 3000 - 100, d = Math.hypot(x, z); if (d < 700 || !free(x, z, 18) || Math.abs(z - SZ) < 150) continue;
     const h = under(x, z, 10 + Math.random() * (d < 1200 ? 50 : 26)); tower(x, z, 20 + Math.random() * 30, 20 + Math.random() * 30, h, TOWER_COL[k % TOWER_COL.length], 'box', Math.random() < 0.5 ? tg : pg); }
+  // ---- the details on the ground: palms down the Strip, round the plaza and on the resorts' grounds, trees on the golf
+  // course and between the homes, cars parked in the globe's lot, pool decks on the resorts' podiums, the walkway bridge
+  // from the garage up the side of the expo hall toward the resorts, and two glass pavilions either side of the gate
+  const clear = (x, z, r = 4) => !taken.some(([a, b, rr]) => Math.hypot(x - a, z - b) < rr * 0.9 + r);
+  const palms = [], trees = [];
+  for (let x = -1600; x < 1700; x += 22) for (const sd of [-1, 1]) { const z = SZ + sd * 29; if (clear(x, z, 2)) palms.push([x + Math.random() * 4, z]); }
+  for (let k = 0; k < 44; k++) { const a = (k / 44) * Math.PI * 2; if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 0.35) continue; palms.push([Math.sin(a) * 157, Math.cos(a) * 157]); } // (round the plaza, not across the drone's way in)
+  for (const [cx, cz, w, d, n] of [[-500, 520, 260, 140, 46], [40, 470, 210, 60, 22], [-150, 470, 170, 40, 16], [-720, 850, 90, 60, 10], [-30, 840, 90, 50, 10]])
+    for (let i = 0; i < n; i++) { const x = cx + (Math.random() - 0.5) * w, z = cz + (Math.random() - 0.5) * d; if (clear(x, z, 3)) palms.push([x, z]); }
+  for (let i = 0; i < 520; i++) trees.push([-1060 + Math.random() * 860, -330 + Math.random() * 760]); // the golf course
+  for (let i = 0; i < 180; i++) { const x = -170 + Math.random() * 610, z = -150 - Math.random() * 470; if (clear(x, z, 3)) trees.push([x, z]); } // between the homes
+  { const leaf = []; for (let k = 0; k < 9; k++) leaf.push(new THREE.BoxGeometry(0.9, 0.12, 5.2).translate(0, 0, 2.6).rotateX(0.42 + (k % 2) * 0.25).rotateY((k / 9) * Math.PI * 2).translate(0, 12, 0));
+    const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.32, 0.5, 12, 6).translate(0, 6, 0), new THREE.MeshStandardMaterial({ color: 0x8a7458, roughness: 0.9 }), palms.length);
+    const crown = new THREE.InstancedMesh(mergeGeos(leaf), new THREE.MeshStandardMaterial({ color: 0x4e7c38, roughness: 0.8, side: THREE.DoubleSide }), palms.length);
+    const round = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(3.2, 0).scale(1, 0.85, 1).translate(0, 4.2, 0), new THREE.MeshStandardMaterial({ color: 0x3c6a30, roughness: 0.9, flatShading: true }), trees.length);
+    const mm = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new V3(), ps = new V3(), up = new V3(0, 1, 0);
+    palms.forEach(([x, z], i) => { const s = 0.8 + Math.random() * 0.5; q.setFromAxisAngle(up, Math.random() * 6.3); mm.compose(ps.set(x, 0, z), q, sc.set(s, s, s)); trunk.setMatrixAt(i, mm); crown.setMatrixAt(i, mm); });
+    trees.forEach(([x, z], i) => { const s = 0.7 + Math.random() * 0.7; q.setFromAxisAngle(up, Math.random() * 6.3); mm.compose(ps.set(x, 0, z), q, sc.set(s, s, s)); round.setMatrixAt(i, mm); });
+    for (const m of [trunk, crown, round]) put(m); }
+  { const spots = []; for (let z = -250; z < 30; z += 19) for (let x = -50; x < 255; x += 3.1) { if (Math.random() < 0.68 && Math.hypot(x, z) > 160) spots.push([x, z + (((x / 3.1) | 0) % 2 ? 0 : 0)]); } // the lot, its bays
+    const cars = new THREE.InstancedMesh(new THREE.BoxGeometry(1.9, 1.45, 4.5).translate(0, 0.72, 0), new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.4 }), spots.length);
+    const CC = [0xf4f4f4, 0x1a1a1e, 0x9a9ea6, 0x5a6068, 0xb02a2a, 0x2a4a8a, 0xd8d0c0, 0x3a3a40], mm = new THREE.Matrix4(), c = new THREE.Color();
+    spots.forEach(([x, z], i) => { mm.makeTranslation(x, 0, z + (i % 2 ? 2.6 : -2.6)); cars.setMatrixAt(i, mm); cars.setColorAt(i, c.setHex(CC[(Math.random() * CC.length) | 0])); }); put(cars); }
+  // pool decks on the podium roofs: blue pools, cabanas, loungers
+  const deck = canvasTex(512, 256, (g, w, h) => { g.fillStyle = '#d8c8a8'; g.fillRect(0, 0, w, h); const pool = (x, y, pw, ph, r) => { g.fillStyle = '#2ab0d8'; g.beginPath(); g.roundRect(x, y, pw, ph, r); g.fill(); g.strokeStyle = '#f4f0e8'; g.lineWidth = 4; g.stroke(); };
+    pool(40, 50, 170, 80, 40); pool(260, 120, 120, 60, 28); pool(400, 40, 80, 120, 36); g.fillStyle = '#4a7a38'; for (let i = 0; i < 70; i++) { g.beginPath(); g.arc(Math.random() * w, Math.random() * h, 5 + Math.random() * 6, 0, 7); g.fill(); }
+    g.fillStyle = '#f8f6f0'; for (let i = 0; i < 120; i++) g.fillRect(Math.random() * w, Math.random() * h, 5, 2); g.fillStyle = '#e0e0e0'; for (let i = 0; i < 10; i++) g.fillRect(20 + i * 48, 210, 30, 26); }, [1, 1]);
+  for (const [x, y, z, w, d] of [[-500, 18.1, 520, 216, 86], [40, 20.1, 505, 186, 56], [-140, 22.1, 505, 146, 66]]) { const p = put(new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ map: deck, roughness: 0.6 }))); p.rotation.x = -Math.PI / 2; p.position.set(x, y, z); lowMs.push([p.material, 0xffffff]); }
+  // the walkway bridge: from the garage, up the west side of the expo hall to the resorts, on legs
+  box(pg, 30, 330, 7, 300, 3.6, 0xdcd8d0, 9); box(pg, 30, 330, 7.4, 300, 0.4, 0x8aa0b0, 12.6); for (let z = 190; z <= 470; z += 40) box(pg, 30, z, 1.6, 1.6, 9, 0xbab6ae);
+  box(pg, 37, 178, 16, 6, 3.6, 0xdcd8d0, 9); // (from the garage's top deck)
+  // the gate's pavilions: glass boxes under white roofs that slope up toward the globe, either side of the way in
+  for (const sx of [-1, 1]) { const cx = sx * 33; box(tg, cx, 96, 22, 16, 6, 0xb8d0e0);
+    const roof = new THREE.BoxGeometry(26, 1.2, 22); roof.rotateX(-0.22); roof.translate(cx, 8.2, 95); pg.push(colGeo(roof, 0xf2f0ea)); }
   // the globe's own base: a pale concrete collar round the bottom, open at the gate
   { const gp = (GAP_W + 2) / (RX + 2.5), col = put(new THREE.Mesh(new THREE.CylinderGeometry(RX + 2.5, RX + 3.5, 7, 120, 1, true, gp, Math.PI * 2 - gp * 2), new THREE.MeshStandardMaterial({ color: 0xbab6ae, roughness: 0.85, side: THREE.DoubleSide }))); col.position.y = 3.5; }
   put(new THREE.Mesh(mergeGeos(tg), towerM)); put(new THREE.Mesh(mergeGeos(fg), floodM)); put(new THREE.Mesh(mergeGeos(pg), plainM));
-  put(new THREE.Mesh(mergeGeos(bz), bronzeM)); put(new THREE.Mesh(mergeGeos(bl), blueM)); put(new THREE.Mesh(mergeGeos(gd), goldM));
+  if (bz.length) put(new THREE.Mesh(mergeGeos(bz), bronzeM)); put(new THREE.Mesh(mergeGeos(wynnG), wynnM)); put(new THREE.Mesh(mergeGeos(finG), finM)); put(new THREE.Mesh(mergeGeos(bl), blueM)); put(new THREE.Mesh(mergeGeos(gd), goldM));
   const signM = [];
   for (const [x, y, z, t, c] of signs) { const m = new THREE.MeshBasicMaterial({ toneMapped: false, transparent: true, map: canvasTex(512, 128, (g, w, h) => {
       g.clearRect(0, 0, w, h); g.shadowColor = c; g.shadowBlur = 24; g.strokeStyle = c; g.lineWidth = 8; g.font = 'bold 84px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.strokeText(t, w / 2, h / 2, w * 0.92); g.fillStyle = '#ffffff'; g.shadowBlur = 0; g.fillText(t, w / 2, h / 2, w * 0.92); }) });
@@ -19178,6 +19243,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     groundM.map = k === 2 ? roadT : roadD; groundM.color.setHex(GROUND[k]); groundM.needsUpdate = true;
     towerM.emissiveIntensity = [0, 0.4, 0.9][k]; floodM.emissiveIntensity = [0, 0.32, 0.6][k];
     for (const m of [bronzeM, blueM, goldM]) m.emissiveIntensity = [0, 0.18, 0.5][k];
+    wynnM.emissiveIntensity = [0, 0.5, 1.0][k]; finM.emissiveIntensity = [0, 0.4, 0.8][k]; for (const m of wynnSigns) m.opacity = [0.9, 1, 1][k];
     for (const m of signM) m.opacity = [0.25, 0.85, 1][k];
     for (const p of [...nightPts, ...cars]) p.visible = k > 0; spots.beam.visible = k === 2;
     for (const [m, c] of lowMs) m.color.setHex(c).multiplyScalar([1, 0.8, 0.4][k]);
@@ -20996,6 +21062,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [72, '2026-12-08', "More detail round The Orb: two curved bronze towers with gold lines that glow at night, palms down the Strip, trees on the golf course, a lot full of cars, pool decks, a walkway bridge and glass pavilions at the gate."],
   [71, '2026-12-08', "The Orb has a Time setting (Venue → The Orb): fly in by day, at sunset or at night, over a Las Vegas laid out like the real one, with the golf course, the curved bronze towers, the expo hall and the big wheel."],
   [70, '2026-12-08', "The Orb's dome now has big screens: the kiss cam and dance cam in set breaks, and the match's top plays after the final point."],
   [69, '2026-12-08', "The Orb has an intro: the camera flies in over the Las Vegas Strip at night, round the outside of the globe (a giant spinning volleyball, then the venue's name and tonight's teams), through the gate and tunnel and out into the arena, while the announcer welcomes you and calls your starting six."],
