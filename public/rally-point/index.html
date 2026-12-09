@@ -2599,6 +2599,7 @@ const bokeh = new BokehPass(scene, camera, { focus: 8, aperture: 0.0016, maxblur
 bokeh.enabled = false;
 composer.addPass(bokeh);
 const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), HIGH ? 0.22 : 0.16, 0.5, 0.96);
+const BLOOM0 = [bloom.strength, bloom.threshold, bloom.radius]; // (applyLight puts these back before a venue changes them)
 composer.addPass(bloom);
 const gradePass = new ShaderPass({
   uniforms: { tDiffuse: { value: null }, uVig: { value: 0.32 }, uBars: { value: 0 }, uTime: { value: 0 }, uGrain: { value: 0.025 }, uSat: { value: 1.04 } },
@@ -19271,12 +19272,13 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
   const tg = [], fg = [], pg = [], bz = [], bl = [], gd = [], signs = [], spots = [];
   const tileUV2 = (geo, w, h) => { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.max(1, Math.round(w / 16)), uv.getY(i) * Math.max(1, Math.round(h / 16))); return geo; }; // (a tile = 8 × 8 windows, 2 m each)
   const taken = []; const free = (x, z, r = 30) => Math.hypot(x, z) > 175 && !taken.some(([a, b, rr]) => Math.hypot(x - a, z - b) < r + rr) && !(x > -1070 && x < -190 && z > -340 && z < 440);
-  const box = (list, x, z, w, d, h, col, y0 = 0, yaw = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (list === tg || list === fg || list.tile) tileUV2(g, Math.max(w, d), h); if (list === gd) { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w, uv.getY(i) * h); } g.translate(0, y0 + h / 2, 0).rotateY(yaw).translate(x, 0, z); list.push(col == null ? g : colGeo(g, col)); };
+  const FOOT = []; // (every building's footprint on the ground: x, z, w, d, yaw — the soft shading where it meets the ground)
+  const box = (list, x, z, w, d, h, col, y0 = 0, yaw = 0) => { if (!y0 && h > 9 && w < 320 && d < 320) FOOT.push([x, z, w, d, yaw]); const g = new THREE.BoxGeometry(w, h, d); if (list === tg || list === fg || list.tile) tileUV2(g, Math.max(w, d), h); if (list === gd) { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w, uv.getY(i) * h); } g.translate(0, y0 + h / 2, 0).rotateY(yaw).translate(x, 0, z); list.push(col == null ? g : colGeo(g, col)); };
   const tallTops = []; // (tops of the tall towers: beacons and crown light bars after dark)
   const tower = (x, z, w, d, h, col, kind, list = tg) => {
     if (h > 110) tallTops.push(kind === 'box' && h > 120 ? [x, h * 1.18, z, w * 0.6, d * 0.6] : [x, h, z, kind === 'round' ? w * 0.7 : w * 0.5, kind === 'round' ? w * 0.7 : d]);
     if (kind === 'y') for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2, g = new THREE.BoxGeometry(w * 0.5, h - k * 6, d * 1.4); tileUV2(g, d * 1.4, h); g.translate(0, (h - k * 6) / 2, d * 0.7).rotateY(a).translate(x, 0, z); list.push(colGeo(g, col)); }
-    else if (kind === 'round') { const g = new THREE.CylinderGeometry(w / 2, w / 2, h, 24); tileUV2(g, w * 3, h); g.translate(x, h / 2, z); list.push(colGeo(g, col)); }
+    else if (kind === 'round') { FOOT.push([x, z, w * 0.9, w * 0.9, 0]); const g = new THREE.CylinderGeometry(w / 2, w / 2, h, 24); tileUV2(g, w * 3, h); g.translate(x, h / 2, z); list.push(colGeo(g, col)); }
     else { box(list, x, z, w, d, h, col); if (h > 120) box(list, x, z, w * 0.6, d * 0.6, h * 0.18, col, h); }
     taken.push([x, z, Math.max(w, d) * 0.7]); return h; };
   // a curved slab (the bronze towers, the blue one): an arc of a ring, its hollow side toward (fx, fz)
@@ -19594,7 +19596,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
   // the gold Y tower at the south end (three stepped wings, one toward the Strip) and the emerald tower across from the
   // skyline (two crossed slabs with lower corner blocks) with its gold lion on a pedestal at the corner
   const ccM = [], mGeo = (g, w, h) => { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w, uv.getY(i) * h); return g; };
-  const mBox = (list, x, z, w, d, h, y0 = 0, yaw = 0) => list.push(mGeo(new THREE.BoxGeometry(w, h, d), Math.max(w, d), h).translate(0, y0 + h / 2, 0).rotateY(yaw).translate(x, 0, z));
+  const mBox = (list, x, z, w, d, h, y0 = 0, yaw = 0) => (!y0 && h > 9 && FOOT.push([x, z, w, d, yaw]), list.push(mGeo(new THREE.BoxGeometry(w, h, d), Math.max(w, d), h).translate(0, y0 + h / 2, 0).rotateY(yaw).translate(x, 0, z)));
   const mArc = (list, x, z, rad, th, span, h, fx, fz) => { const tmp = []; arcSlab(tmp, x, z, rad, th, span, h, fx, fz); list.push(tmp[0]); }; // (ExtrudeGeometry's uvs are already in metres)
   const LED = { cvs: [], t: 0 }; // (the animated LED faces: one canvas each, redrawn a few times a second after dark)
   const ledFace = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; const e = { c, g: c.getContext('2d'), tex, draw }; draw(e.g, w, h, 0); tex.needsUpdate = true; LED.cvs.push(e); return tex; };
@@ -20461,7 +20463,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     wynnM.emissiveIntensity = [0, 0.5, 1.0][k]; trainM.emissiveIntensity = [0, 0.4, 0.9][k]; for (const o of nightOnly) o.visible = k === 2; wingGlassM.emissiveIntensity = [0, 0.35, 0.75][k]; finM.emissiveIntensity = [0, 0.4, 0.8][k]; for (const m of wynnSigns) m.opacity = [0.9, 1, 1][k];
     for (const m of signM) m.opacity = [0.25, 0.85, 1][k];
     for (const p of nightPts) p.visible = k > 0; spots.beam.visible = k === 2;
-    for (const [m, c] of lowMs) m.color.setHex(c).multiplyScalar([1, 0.8, 0.4][k]);
+    for (const [m, c] of lowMs) m.color.setHex(c).multiplyScalar([1, 0.8, 0.4][k]); aoM.opacity = [0.5, 0.38, 0.22][k];
     XU.uBri.value = [0.95, 1.1, 1.25][k]; };
   const drawTxt = (lines, col) => { const g = txtCv.getContext('2d'); g.clearRect(0, 0, 2048, 256); g.font = 'bold 150px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.shadowColor = col; g.shadowBlur = 30; g.fillStyle = '#ffffff'; g.fillText(lines, 1024, 132, 1960); txtTex.needsUpdate = true; };
@@ -20475,7 +20477,28 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     XU.uTxt.value += ((mode ? 1 : 0) - XU.uTxt.value) * (1 - Math.exp(-3 * dt));
     traffic(dt); outLife(dt, t); lmTick(dt, t); vvTick(dt, t); SKU.uT.value = t; // (the cars on every road; the train, planes, searchlights; the clouds drift)
   };
+  // ---- the lighting pass: soft shading where every building meets the ground (one instanced decal per footprint, a
+  // blurred dark rectangle a little bigger than the building), and reflections for the glass: a sky of the moment
+  // (day blue with the sun; sunset glowing over the mountains to the west; night with the city's lights round the
+  // horizon) rendered once into an environment map and used while the drone is outside (applyLight)
+  const aoT = canvasTex(128, 128, (g, w, h) => { g.clearRect(0, 0, w, h); g.filter = 'blur(10px)'; g.fillStyle = '#000'; g.fillRect(26, 26, w - 52, h - 52); }, [1, 1]);
+  const aoM = new THREE.MeshBasicMaterial({ map: aoT, color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, fog: true });
+  { const n = Math.min(FOOT.length, 2400), ao = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), aoM, n), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new V3(0, 1, 0);
+    for (let i = 0; i < n; i++) { const [x, z, w, d, yaw] = FOOT[i]; q.setFromAxisAngle(up, yaw || 0); m.compose(new V3(x, 0.16, z), q, new V3(w * 1.5 + 14, 1, d * 1.5 + 14)); ao.setMatrixAt(i, m); }
+    ao.renderOrder = -1; ao.frustumCulled = false; put(ao); }
+  const ENVS = {};
+  const envOf = (mode) => { if (ENVS[mode]) return ENVS[mode];
+    const env = new THREE.Scene(), k = mode === 'day' ? 0 : mode === 'sunset' ? 1 : 2, sky = new THREE.SphereGeometry(500, 32, 16), col = [], c = new THREE.Color(), pos = sky.attributes.position;
+    const ZEN = [0x4a7ac0, 0x2a2a5a, 0x03040c], HOR = [0xdce6f0, 0xff9a60, 0x2a1a34];
+    for (let i = 0; i < pos.count; i++) { const y = pos.getY(i) / 500, wz = pos.getZ(i) / 500; c.setHex(ZEN[k]).lerp(new THREE.Color(HOR[k]), Math.pow(1 - Math.max(0, y), 3)); if (k === 1) c.lerp(new THREE.Color(0xffc070), Math.max(0, wz) * Math.pow(1 - Math.abs(y), 6) * 0.8); if (y < 0) c.setHex([0xb8aa90, 0x4a3438, 0x120e16][k]); col.push(c.r, c.g, c.b); }
+    sky.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); env.add(new THREE.Mesh(sky, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+    if (k === 0) { const sn = new THREE.Mesh(new THREE.SphereGeometry(28, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff4dc).multiplyScalar(18) })); sn.position.set(200, 380, -60); env.add(sn); }
+    if (k === 1) { const sn = new THREE.Mesh(new THREE.SphereGeometry(30, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffa050).multiplyScalar(12) })); sn.position.set(40, 40, 480); env.add(sn); }
+    if (k > 0) for (let i = 0; i < 260; i++) { const a = Math.random() * Math.PI * 2, y = 4 + Math.random() * (k === 2 ? 40 : 14); const b = new THREE.Mesh(new THREE.BoxGeometry(6 + Math.random() * 14, 2 + Math.random() * 6, 2), new THREE.MeshBasicMaterial({ color: new THREE.Color().setHSL(Math.random() < 0.6 ? 0.09 : Math.random(), 0.8, 0.6).multiplyScalar(k === 2 ? 3 : 1.4) }));
+      b.position.set(Math.sin(a) * 480, y, Math.cos(a) * 480); b.lookAt(0, y, 0); env.add(b); } /* (the city's lights round the horizon, for the glass to catch) */
+    const pm = new THREE.PMREMGenerator(renderer); ENVS[mode] = pm.fromScene(env, 0.03).texture; pm.dispose(); sky.dispose(); return ENVS[mode]; };
   ORB = {
+    envOf,
     G, U, light, OUT, get dome() { return dome; }, time: orbTime, get mode() { return ORB_DAY.mode; },
     point(winner, reason) { const t = teams[winner]; U.uWaveT.value = 0; U.uWaveDir.value.set(0, 0.25, t.side).normalize(); U.uWaveCol.value.copy(showColour(t)); if (reason === 'ace' || reason === 'stuff') U.uBoltT.value = 0; },
     tick(dt) {
@@ -22104,6 +22127,7 @@ setMatchBall(ME?.ball | 0); // your ball in play from the start // only where on
 // night the pier, the Ferris wheel and the boardwalk are lit up — DUSK_SET in the venue
 function applyLight() {
   const tod = BEACH ? settings.tod : 'day', S = tod === 'sunset', N = tod === 'night';
+  bloom.strength = BLOOM0[0]; bloom.threshold = BLOOM0[1]; bloom.radius = BLOOM0[2]; // (a venue may change them below)
   DUSK = S || N; NIGHT = N;
   const G = BEACH && tod === 'day' ? DAY_G : 0; // a beach day sliding toward sunset (DAY_PASS)
   const env = DUSK_SET ? DUSK_SET(tod, G) : null;
@@ -22121,7 +22145,8 @@ function applyLight() {
   renderer.toneMappingExposure = expoBase = pick(1.0, 1.0, 0.95, 0.92);
   if (!BEACH && VENUE === 'orb') { // The Orb: a dark room under the screen; the dome's own light comes from ORB.light (outside in the intro, SAR_OUT: the night city)
     const ot = settings.orbTod === 'day' ? 0 : settings.orbTod === 'sunset' ? 1 : 2, o = SAR_OUT ? ot : 2; if (ORB) ORB.time(settings.orbTod || 'night'); // (settings.orbTod: the city outside)
-    scene.background.setHex(SAR_OUT ? [0x9ab8dc, 0x6a4a6a, 0x0a0c1c][ot] : 0x05040a); scene.fog.color.setHex(SAR_OUT ? [0xc4c0b8, 0x8a6a78, 0x1a1430][ot] : 0x07050d); scene.fog.near = SAR_OUT ? 700 : 90; scene.fog.far = SAR_OUT ? 3200 : 420;
+    scene.background.setHex(SAR_OUT ? [0x9ab8dc, 0x6a4a6a, 0x0a0c1c][ot] : 0x05040a); scene.fog.color.setHex(SAR_OUT ? [0xd6cfc2, 0x9a6e78, 0x2a1d3a][ot] : 0x07050d); scene.fog.near = SAR_OUT ? [650, 600, 420][ot] : 90; scene.fog.far = SAR_OUT ? [3400, 3000, 2600][ot] : 420; /* (outside: desert haze by day, a warm dusty glow at sunset, the city's light hanging in the air at night) */
+    if (SAR_OUT && ORB && ORB.envOf) { scene.environment = ORB.envOf(['day', 'sunset', 'night'][ot]); bloom.strength = BLOOM0[0] * [1.1, 1.8, 2.8][ot]; bloom.threshold = [0.95, 0.88, 0.8][ot]; bloom.radius = [0.5, 0.6, 0.7][ot]; } /* (the glass reflects the sky of the moment; neon glows into the air after dark) */
     if (hemi) { hemi.color.setHex([0xe4ecff, 0xffc0a0, 0xc8b8ff][o]); hemi.groundColor.setHex([0x9a8a70, 0x3a2a40, 0x1a1024][o]); hemi.intensity = [1.1, 0.7, 0.35][o]; }
     if (SAR_OUT) { sun.color.setHex([0xfff4e0, 0xffa060, 0x8890c0][ot]); sun.intensity = [3.2, 2.2, 0.3][ot]; if (ot === 0) sun.position.set(14, 30, -4); else if (ot === 1) sun.position.set(3, 5, 30); } // (the sun sets in the west, +z)
     renderer.toneMappingExposure = expoBase = 0.95;
@@ -22278,6 +22303,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // caught up (everything is new to them). Seen = localStorage `rallypoint-news` (the highest id seen). Add a line here
 // with every player-facing change (CLAUDE.md says so).
 const WHATS_NEW = [
+  [90, '2026-12-09', "Las Vegas looks richer on the way into The Orb: glass reflects the sky, neon glows into the night air, and buildings sit in soft shadow."],
   [89, '2026-12-09', "The Orb's intro is a wilder ride: a crane up over the welcome sign, a dive under the walkways, a run beside the fountain finale, a climb up the iron tower, past the big wheel, then over the towers for the big reveal of The Orb, banking into every turn."],
   [88, '2026-12-09', "Still more on The Orb's Strip: a drive-up wedding chapel, monorail stations, riders flying down a zipline to the big wheel, thrill rides swinging off the top of the tall needle, and new resort marquees."],
   [87, '2026-12-09', "More life on The Orb's Strip: traffic lights and crosswalks at the big crossings, LED billboard trucks, stretch limos and yellow cabs, and two more resorts off the Strip, with a neon palm and a live-music screen."],
