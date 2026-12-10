@@ -10049,7 +10049,12 @@ function flyUi() {
   $('#flyBack').hidden = !!FLY.free; $('#flyRestart').hidden = !FLY.free; $('#flySkip').textContent = FLY.free ? 'Exit' : 'Skip intro'; $('#flyRings').hidden = !FLY.free;
   if (on) $('#flyHint').textContent = pad.seen ? 'Left stick move · right stick look · R2 / L2 up and down · R1 faster · △ back to the tour' : document.body.classList.contains('touch') ? 'Left: move · drag: look · ▲▼ up and down' : 'WASD move · drag or arrows to look · E / Q up and down · Shift faster';
 }
-function orbUseRoute() { ORB_R = orbRoute(settings.orbTod || 'night'); ORB_KEYS = ORB_R.K; ORB_LOOK = ORB_R.L; ORB_IN.door = 54.2 + ORB_R.D; ORB_IN.shot0 = 70.3 + ORB_R.D; ORB_SAY[2][0] = 41 + ORB_R.D; }
+// The drive goes at ORB_R.sp times real time (on request: it was too long — 70–99 s to the doors): the intro's clock runs
+// fast while the drone is outside (updateSarIntro), so everything timed off it — the route, the fountains, the music's
+// cues, the commentary — stays together and the doors come at ~ORB_FAST.door s. It eases to real time over the last
+// few seconds before the doors; inside, and the starting six, are at normal speed.
+const ORB_FAST = { door: 36, max: 3, last: null };
+function orbUseRoute() { ORB_R = orbRoute(settings.orbTod || 'night'); ORB_R.sp = clamp((54.2 + ORB_R.D) / ORB_FAST.door, 1, ORB_FAST.max); ORB_FAST.last = null; ORB_KEYS = ORB_R.K; ORB_LOOK = ORB_R.L; ORB_IN.door = 54.2 + ORB_R.D; ORB_IN.shot0 = 70.3 + ORB_R.D; ORB_SAY[2][0] = 41 + ORB_R.D; }
 function keyAt(K, t) { // a Catmull-Rom through [t, x, y, z] keys, by time
   if (t <= K[0][0]) return new V3(K[0][1], K[0][2], K[0][3]); const n = K.length - 1; if (t >= K[n][0]) return new V3(K[n][1], K[n][2], K[n][3]);
   let i = 0; while (K[i + 1][0] < t) i++;
@@ -10195,8 +10200,12 @@ function sarPlanMake() {
   return { L, t0: Math.max(0.6, (sarSix.length ? sarShot0() - 0.15 : sarEnd() - 0.3) - total) }; // done as the first close-up begins
 }
 function updateSarIntro() {
-  if (introHolding('pa')) return;
-  if (flyHold()) return; // flying: the tour waits
+  if (introHolding('pa')) { ORB_FAST.last = now; return; }
+  if (flyHold()) { ORB_FAST.last = now; return; } // flying: the tour waits
+  if (VENUE === 'orb' && ORB_R.sp > 1) { // the drive runs fast (ORB_FAST), easing to real time before the doors
+    const d = clamp(now - (ORB_FAST.last ?? now), 0, 0.1), left = ORB_IN.door - (now - introT0); ORB_FAST.last = now;
+    if (left > 0) introT0 -= d * (ORB_R.sp - 1) * clamp(left / 5, 0, 1);
+  }
   const k = now - introT0;
   if (SAR_OUT && k >= (VENUE === 'orb' ? ORB_IN.door : SAR_IN.fly)) { SAR_OUT = false; applyLight(); } // under the roof
   if (VENUE === 'orb') orbSay(k);
@@ -10217,7 +10226,7 @@ const ORB_SAY = [[2.6, 'lv.0'], [15, 'lv.1'], [41, 'lv.2']];
 let orbSaid = 0;
 function orbSay(k) {
   const at = ORB_SAY[orbSaid]; if (!at || k < at[0]) return;
-  if (actx && voxBusy > actx.currentTime + 0.02 && k < at[0] + 6) return;
+  if (actx && voxBusy > actx.currentTime + 0.02 && k < at[0] + 6 * (ORB_R.sp || 1)) return; // (route seconds: the drive runs fast)
   orbSaid++; boothIntro([at[1]]);
 }
 function sarStarters(k) { // the close-ups: the player faces the drone, arms folded, then celebrates; the PA calls them
@@ -14592,10 +14601,12 @@ function arenaStep(i, t, s16) {
   }
   if (!built && s === 0 && bar % 2 === 0) musicPad(d, t, ch.map((n) => n + 12), s16 * 32); // the build sits on a pad
 }
-// ---- the Strip's track (STRIPM): a slow synthwave groove under The Orb's drive up the Las Vegas Strip — half-time
-// drums, an eighth-note octave bass, a soft square arpeggio and a warm pad over Cm7 – Abmaj7 – Ebmaj7 – Bb (92 BPM).
+// ---- the Strip's track (STRIPM): a driving 138 BPM track under The Orb's drive (on request: something to get the
+// pulse up). Am – F – C – G. Bars 0–1: hats, a plucked arpeggio and a pad; bars 2–3: the kick comes in and a snare roll
+// with a riser builds into THE DROP at bar 4 — four-on-the-floor kick pumping the rest (`duck`), offbeat saw-and-sub bass,
+// claps on 2 and 4, open hats, syncopated supersaw stabs and a 16th lead arp. Every 8 bars a fill and a riser into a crash.
 // It fades in as the intro starts, ducks under the commentary (`speaking`), and fades out at the doors (ORB_IN.door).
-const STRIP_BPM = 92, STRIP_CH = [[48, 51, 55, 58], [44, 48, 51, 55], [51, 55, 58, 62], [46, 50, 53, 58]];
+const STRIP_BPM = 138, STRIP_CH = [[45, 48, 52, 57], [41, 45, 48, 53], [48, 52, 55, 60], [43, 47, 50, 55]];
 let STRIPM = null;
 function stripMusicStart() {
   if (!actx || !audible()) return;
@@ -14616,20 +14627,30 @@ function stripMusicTick() {
   const a = STRIPM, t = actx.currentTime;
   if (!audible() || ((state !== 'intro' || !SARIN || VENUE !== 'orb') && !a.off)) { stripMusicStop(); return; }
   if (paused) { a.bus.gain.setTargetAtTime(0.0001, t, 0.1); return; }
-  if (!a.off) { const k = now - introT0; if (!introHold && k >= ORB_IN.door - 2) { stripMusicStop(); return; } a.bus.gain.setTargetAtTime((speaking ? 0.11 : 0.22) * smooth01((t - a.t0) / 3), t, 0.3); }
+  if (!a.off) { const k = now - introT0; if (!introHold && k >= ORB_IN.door - 2) { stripMusicStop(); return; } a.bus.gain.setTargetAtTime((speaking ? 0.12 : 0.26) * smooth01((t - a.t0) / 2), t, 0.3); }
   const s16 = 60 / STRIP_BPM / 4;
   if (a.t0 + a.step * s16 < t) a.step = Math.ceil((t - a.t0) / s16);
   while (a.t0 + a.step * s16 < t + 0.15 && !a.off) { stripStep(a.step, a.t0 + a.step * s16, s16); a.step++; }
 }
 function stripStep(i, t, s16) {
-  const a = STRIPM, b = a.bus, d = a.duck, s = i % 16, bar = (i / 16) | 0, ch = STRIP_CH[bar % 4], full = bar >= 2;
-  if (s === 0 || (s === 10 && full)) { tone(b, t, { f0: 120, f1: 44, glide: 0.12, peak: 0.55, a: 0.001, d: 0.35 }); d.gain.cancelScheduledValues(t); d.gain.setValueAtTime(0.55, t); d.gain.linearRampToValueAtTime(1, t + s16 * 4); } // the kick, and a gentle pump
-  if (s === 8 && full) { burst(b, t, { type: 'bandpass', f: 1800, q: 0.6, peak: 0.12, d: 0.32 }); tone(b, t, { f0: 210, f1: 150, glide: 0.08, peak: 0.12, a: 0.001, d: 0.12 }); } // the snare, with a long tail
-  if (s % 2 === 0 && bar >= 1) burst(b, t, { type: 'highpass', f: 9000, q: 0.5, peak: s % 4 === 2 ? 0.03 : 0.018, d: 0.03 }); // hats
-  if (s % 2 === 0) { const n = ch[0] - (s % 4 === 0 ? 24 : 12); tone(d, t, { type: 'sawtooth', f0: mtof(n), peak: 0.07, a: 0.004, d: s16 * 1.6 }); tone(d, t, { type: 'sine', f0: mtof(n), peak: 0.16, a: 0.004, d: s16 * 1.8 }); } // the octave bass
-  if (full) { const n = ch[[0, 1, 2, 3, 2, 1, 3, 2][(s >> 1) % 8]] + 12; if (s % 2 === 0) tone(d, t, { type: 'square', f0: mtof(n), peak: 0.012, a: 0.003, d: s16 * 1.5 }); } // the arpeggio
-  if (s === 0) musicPad(d, t, ch.map((n) => n + 12), s16 * 16); // the pad
-  { const k = now - introT0 + FLY.total - ORB_R.fo; if (k >= 8 && k < 24 && s === 0) { musicPad(d, t, ch.map((n) => n + 24), s16 * 16); if (k >= 13) musicPad(d, t, ch.map((n) => n + 24), s16 * 16); if (k >= 15) tone(b, t, { f0: mtof(ch[0] - 12), f1: mtof(ch[0] - 12) * 0.97, glide: 0.3, peak: 0.32, a: 0.005, d: 1.4 }); } } // (strings swell under the lake's fountain show, timpani into its finale)
+  const a = STRIPM, b = a.bus, d = a.duck, s = i % 16, bar = (i / 16) | 0, ch = STRIP_CH[bar % 4], drop = bar >= 4;
+  const ph = drop ? (bar - 4) % 8 : -1, fill = bar === 3 || ph === 7; // (the bar before each drop / phrase)
+  if ((bar >= 2 || drop) && s % 4 === 0) { // the kick; from the drop it pumps everything else
+    tone(b, t, { f0: 160, f1: 46, glide: 0.08, peak: drop ? 0.62 : 0.42, a: 0.001, d: 0.27 });
+    if (drop) { d.gain.cancelScheduledValues(t); d.gain.setValueAtTime(0.22, t); d.gain.linearRampToValueAtTime(1, t + s16 * 3.2); }
+  }
+  if (drop && s === 0 && ph === 0) { burst(b, t, { type: 'highpass', f: 4800, q: 0.4, peak: 0.13, d: 1.7 }); tone(b, t, { f0: 70, f1: 30, glide: 0.6, peak: 0.5, a: 0.002, d: 0.9 }); } // a crash and a boom on every phrase
+  burst(b, t, { type: 'highpass', f: 9500, q: 0.5, peak: s % 4 === 2 ? 0.034 : 0.015, d: 0.025 }); // 16th hats
+  if (drop && s % 4 === 2) burst(b, t, { type: 'highpass', f: 7000, q: 0.5, peak: 0.05, d: 0.15 }); // open hats on the offbeat
+  if (drop && (s === 4 || s === 12)) { burst(b, t, { type: 'bandpass', f: 1500, q: 0.7, peak: 0.17, d: 0.17 }); burst(b, t + 0.012, { type: 'bandpass', f: 1100, q: 0.9, peak: 0.08, d: 0.12 }); } // the clap
+  if (fill) { // a snare roll, eighths then sixteenths, climbing, and a riser under it
+    if (s < 8 ? s % 2 === 0 : true) burst(b, t, { type: 'bandpass', f: 1300 + s * 80, q: 0.8, peak: 0.05 + s * 0.008, d: 0.07 });
+    if (s === 0) { tone(b, t, { type: 'sawtooth', f0: 260, f1: 2600, glide: s16 * 16, peak: 0.028, a: s16 * 15, d: 0.06 }); burst(b, t, { type: 'highpass', f: 3000, q: 0.5, peak: 0.07, a: s16 * 15, d: 0.08 }); }
+  }
+  if (drop && s % 4 === 2) { const n = ch[0] - 12; tone(d, t, { type: 'sawtooth', f0: mtof(n), peak: 0.085, a: 0.003, d: s16 * 1.7 }); tone(d, t, { type: 'sine', f0: mtof(n - 12), peak: 0.2, a: 0.003, d: s16 * 1.9 }); } // offbeat bass + sub
+  if (drop && [0, 3, 6, 10, 13].includes(s)) for (const n of [ch[1], ch[2], ch[3]]) for (const dt of [0.994, 1, 1.007]) tone(d, t, { type: 'sawtooth', f0: mtof(n + 12) * dt, peak: 0.011, a: 0.002, d: s16 * 1.4 }); // supersaw stabs
+  { const n = ch[[0, 2, 1, 3, 2, 1, 3, 2][(s >> 1) % 8]] + (drop ? 24 : 12) + (drop && s % 2 ? 12 : 0); if (drop || s % 2 === 0) tone(d, t, { type: drop ? 'square' : 'triangle', f0: mtof(n), peak: drop ? 0.014 : 0.03, a: 0.002, d: s16 * 0.9 }); } // the arp
+  if (s === 0 && (!drop || ph % 2 === 0)) musicPad(d, t, ch.map((n) => n + 12), s16 * (drop ? 32 : 16)); // the pad
 }
 // ---- the voices (VOX): recorded announcers instead of the device's speech. Kokoro (an open-source neural voice,
 // Apache-2.0) recorded every fixed line once — the arena PA (`pa`, am_michael), the beach DJ (`dj`, am_puck) and the
