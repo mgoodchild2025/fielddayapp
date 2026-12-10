@@ -328,7 +328,21 @@ Menu-only in the app: mobile drawer (`mobile-nav.tsx`) + desktop nav user menu (
 - 6: the Moon as a lit sphere with maria and craters, drifting.
 - 7: the Earth from orbit across the dome, with clouds, an atmosphere glow and city lights on its night side.
 - 8: the match ball in play (`uBallM` = `ballMesh.material.map`), spinning overhead.
-The scenes use the per-pixel `el`/`az`, not `dq` (which isn't declared inside `scene()`). **Flying into The Orb** (on request): the shell isn't solid to the drone. `flyBox` checks which side of the dome it's on (`ORB.globe` = [CY, RX, R]). Inside, it keeps the drone 3 m inside the screen and 1.5 m off the floor, at 14 m/s. Crossing the wall flips `SAR_OUT` and calls `applyLight`, so the outside city hides (`outTick`'s inside test) and the crowd and the dome's light come on. `flyStop` puts `SAR_OUT` back for the outside tour. While you fly inside, the eye scene's `uLook` follows the camera instead of the ball. The scenes keep rotating during the intro.
+The scenes use the per-pixel `el`/`az`, not `dq` (which isn't declared inside `scene()`). **Flying into The Orb** (on request): the shell isn't solid to the drone. `flyBox` checks which side of the dome it's on (`ORB.globe` = [CY, RX, R]). Inside, it keeps the drone 3 m inside the screen and 1.5 m off the floor, at 14 m/s. Crossing the wall flips `SAR_OUT` and calls `applyLight`, so the outside city hides (`outTick`'s inside test) and the crowd and the dome's light come on. `flyStop` puts `SAR_OUT` back for the outside tour. While you fly inside, the eye scene's `uLook` follows the camera instead of the ball. The scenes keep rotating during the intro. **Free flight** (menu → 🎮 Free flight, on request). It sets `FLY.free` and calls `newMatch()`, which calls `freeFlyBegin()`: `startServe()`, then state `'fly'`, `SARIN` off and `SAR_OUT` on at the Orb and the Sar Centre. Nothing steps in state `'fly'`. `updateCamera`'s `'freefly'` shot flies the drone and calls `ringsTick()`. Free flight isn't counted by `stat`, and F / △ don't stop it. `showMenu` calls `freeFlyEnd()`, and the fly bar's Skip becomes Exit.
+- The course for each venue is in `RING_COURSE` ({r, p: points}), and each venue's start spot is in `FREE_START`.
+- `ringsBuild` faces each torus along the course. `ringsTick` counts a pass when the move since the last frame crosses the current ring's plane inside its radius.
+- The clock runs from the first ring to the last. The best time per venue is stored in localStorage `rallypoint-flybest`.
+- `#flyRings` shows the ring count, the time, the distance and the best. `#flyArrow` points at the current ring when it's off screen.
+- The Orb's course goes up the Strip, round the globe and in through the wall; the Sar Centre's goes round the tower's pod; the arena's goes round the bowl; the beach's goes round the venue.
+- The outside of the Orb, its crowd hiding, `SAR_OUT` flipping and the far plane all accept `state === 'fly'` as well as the intro.
+
+**The Orb's dome reacts to the match** (`ORB.point(winner, reason)`):
+- For 3 s of each dead ball it shows the score in the scorer's colour (`lastWin`).
+- An error (a reason other than ace, stuff or kill) makes the eye roll (`rollAt`, a 1.5 s arc of `uLook`, lids half down).
+- An ace or a stuff makes the Moon shake and crack with glowing seams that heal (`uCrackT`).
+- A kill makes the ball scene flash (`uBumpT`) and spin faster.
+- A long rally speeds up the Earth and the ball (`uSpin`, from `highlight.crossings`).
+- These run alongside the existing wave and lightning.
 - **Two copies of one page**: the game is also a Claude artifact. The hosted file = the artifact file plus everything above the `<base>` tag (doctype, `<html lang>`, the PWA links/metas and the worker registration) and the title/description/theme-color metas. When the game changes, update both (strip those additions for the artifact). Branding on it: KABOOM (the user's club, logos supplied by them); ORVEX/VANTRA/KADO/tidewell are made-up sponsors.
 
 ## Playoffs & brackets
