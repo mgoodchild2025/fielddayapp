@@ -240,7 +240,9 @@ body.free-fly #scorebug { visibility: hidden; } /* free flight has no match: the
 body:not(.touch) #flyUi .touch-only { display: none; }
 #flyRings { position: absolute; left: calc(12px + env(safe-area-inset-left)); top: calc(12px + env(safe-area-inset-top)); padding: 7px 12px; border-radius: 12px; background: rgba(0,0,0,.5); color: #fff; font: 700 14px/1.35 system-ui, sans-serif; pointer-events: none; font-variant-numeric: tabular-nums; }
 #flyRings small { display: block; font-weight: 600; opacity: .8; }
-#flyRings[hidden], #flyArrow[hidden], #flyRestart[hidden] { display: none; }
+#flyRings[hidden], #flyArrow[hidden], #flyRestart[hidden], #flyGhost[hidden] { display: none; }
+#flyGhost[aria-pressed="false"] { opacity: .55; text-decoration: line-through; }
+#flyRings .gh-ahead { color: #6dffa8; } #flyRings .gh-behind { color: #ff8a7a; }
 #flyArrow { position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; color: #ffd23c; font: 900 30px/34px system-ui, sans-serif; text-align: center; text-shadow: 0 0 8px rgba(0,0,0,.8); pointer-events: none; }
 #callout {
   position: absolute; left: 0; right: 0; top: 24%; text-align: center; font-family: var(--display);
@@ -730,7 +732,7 @@ body.pad-nav :focus { outline: 3px solid #ffb02e !important; outline-offset: 3px
 <button id="flyBtn" type="button" hidden title="Fly the drone yourself · F (△ on a controller)">🎮 Fly the drone</button>
 <div id="flyUi" hidden role="region" aria-label="Fly the drone">
   <div id="flyLook"></div>
-  <div class="fly-top"><button type="button" id="flyRestart" hidden>↺ Restart rings</button><button type="button" id="flyBack">↩ Back to the tour</button><button type="button" id="flySkip">Skip intro</button></div>
+  <div class="fly-top"><button type="button" id="flyRestart" hidden>↺ Restart rings</button><button type="button" id="flyGhost" hidden aria-pressed="true">👻 Ghost</button><button type="button" id="flyBack">↩ Back to the tour</button><button type="button" id="flySkip">Skip intro</button></div>
   <div id="flyRings" hidden aria-live="polite"></div>
   <div id="flyArrow" hidden aria-hidden="true">➤</div>
   <p id="flyHint"></p>
@@ -10076,10 +10078,10 @@ function flyMove(dt) {
 // and in through its wall under the dome; at the Sar Centre round the tower's pod; in the arena round the bowl.
 const FREE_START = { orb: [[2250, 110, 640], -Math.PI / 2], sar: [[-420, 150, 420], 2.36], arena: [[0, 12, 25], Math.PI], beach: [[0, 20, 58], Math.PI] };
 const RING_COURSE = {
-  orb: { r: 16, p: [[1950, 95, 640], [1650, 70, 615], [1350, 120, 662], [1080, 80, 610], [820, 140, 640], [540, 85, 668], [280, 110, 610], [120, 80, 300], [150, 70, 60], [60, 60, -150], [-120, 55, -40], [-60, 45, 60], [0, 35, 25], [0, 26, -25]] },
+  orb: { r: 16, p: [[1950, 95, 640], [1650, 70, 615], [1350, 120, 662], [1080, 80, 610], [820, 140, 640], [540, 85, 668], [280, 110, 610], [120, 80, 300], [150, 70, 60], [60, 60, -150], [-120, 55, -40], [-75, 48, 75], [0, 35, 25], [0, 42, -30]] }, /* (the last outside ring stands clear of the shell — it used to straddle it — the next is through the wall) */
   sar: { r: 16, p: [[-260, 120, 260], [-130, 105, 120], [0, 115, -18], [140, 150, -140], [260, 210, -80], [270, 260, 70], [150, 300, 90], [100, 330, 0], [190, 365, -90], [285, 345, 0], [190, 330, 95], [60, 200, 160], [-110, 120, 220]] },
-  arena: { r: 3.2, p: [[0, 9, 20], [17, 11, 12], [18, 8, -10], [8, 12, -22], [-10, 9, -21], [-17, 8, -4], [-16, 12, 16], [0, 6.5, 0], [12, 7, 18], [18, 14, 0], [0, 11, -20]] }, /* (inside the bowl: its walls are at x ±24.6 and z +30.9 / −28.2, the stands slope up below ~9 m; every ring and the line between them checked clear by raycasting) */
-  beach: { r: 6, p: [[0, 12, 34], [16, 11, 9], [26, 16, -22], [0, 24, -42], [-32, 10, -24], [-40, 17, 4], [-16, 18, 36], [0, 9.5, 0], [44, 26, 60], [0, 40, 110], [-60, 20, 40]] }, /* (moved off the stand corner, the sand, the −x bleachers and the net; every course checked clear by raycasting) */
+  arena: { r: 3.2, p: [[0, 9, 20], [17, 11, 12], [18, 10.5, -10], [8, 12, -22], [-10, 9, -21], [-17, 10.5, -4], [-16, 12, 16], [0, 6.5, 0], [12, 7, 18], [18, 14, 0], [0, 11, -20]] }, /* (inside the bowl: its walls are at x ±24.6 and z +30.9 / −28.2, the stands slope up below ~9 m; every ring and the line between them checked clear by raycasting) */
+  beach: { r: 6, p: [[0, 12, 34], [16, 11, 9], [26, 20, -22], [0, 24, -42], [-32, 10, -24], [-40, 17, 4], [-16, 18, 36], [0, 9.5, 0], [44, 26, 60], [0, 40, 110], [-60, 20, 40]] }, /* (moved off the stand corner, the sand, the −x bleachers and the net; every course checked clear by raycasting) */
 };
 const RINGS = { g: null, i: 0, t0: 0, done: false, last: new V3(), best: store.get('rallypoint-flybest') || {}, mats: null };
 const ringKey = () => (BEACH ? 'beach' : VENUE);
@@ -10092,7 +10094,46 @@ function ringsBuild() {
     m.lookAt(p.clone().add(nx.clone().sub(pv))); m.userData.n = new V3(0, 0, 1).applyQuaternion(m.quaternion); m.frustumCulled = false; g.add(m); });
   RINGS.g = g; RINGS.r = C.r; scene.add(g);
 }
+// ---- The ghost drone: your best run at each venue (this device), replayed beside you from the moment you pass the
+// first ring. Recorded every GHOST.dt s while the clock runs (position + heading), kept with each ring's split when the
+// run is a new best (localStorage rallypoint-flyghost, per ringKey). At every ring the panel says how far ahead or
+// behind the ghost you are. 👻 Ghost turns it off (settings.flyGhost).
+const GHOST = { dt: 0.12, runs: store.get('rallypoint-flyghost') || {}, rec: null, mesh: null, props: [], split: null };
+function ghostMesh() {
+  if (GHOST.mesh) return GHOST.mesh;
+  const m = new THREE.MeshBasicMaterial({ color: 0x8fefff, transparent: true, opacity: 0.5, depthWrite: false, fog: false, toneMapped: false });
+  const glow = new THREE.MeshBasicMaterial({ color: 0x6fe3ff, transparent: true, opacity: 0.22, depthWrite: false, fog: false, toneMapped: false, blending: THREE.AdditiveBlending });
+  const g = new THREE.Group(), body = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.42), m); g.add(body);
+  const cam = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), m); cam.position.set(0, -0.09, 0.17); g.add(cam);
+  for (const [x, z] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, 0.36), m); arm.position.set(x * 0.15, 0, z * 0.15); arm.rotation.y = Math.atan2(x, z); g.add(arm);
+    const pr = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.008, 18), glow); pr.position.set(x * 0.27, 0.06, z * 0.27); g.add(pr);
+    const bl = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.01, 0.035), m); bl.position.copy(pr.position).setY(0.07); g.add(bl); GHOST.props.push(bl);
+  }
+  const halo = new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 12), new THREE.MeshBasicMaterial({ color: 0x6fe3ff, transparent: true, opacity: 0.08, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
+  g.add(halo); g.renderOrder = 5; g.visible = false; g.traverse((o) => { o.frustumCulled = false; }); scene.add(g); GHOST.mesh = g; return g;
+}
+function ghostAt(run, t) { // position + heading of a recorded run at t s after its first ring (clamped to its ends)
+  const s = run.s, n = s.length / 4, f = clamp(t / run.dt, 0, n - 1), i = Math.min(Math.floor(f), n - 2), u = n > 1 ? f - i : 0, a = i * 4, b = Math.min(i + 1, n - 1) * 4;
+  let dy = s[b + 3] - s[a + 3]; dy -= Math.round(dy / (2 * Math.PI)) * 2 * Math.PI;
+  return { p: new V3(lerp(s[a], s[b], u), lerp(s[a + 1], s[b + 1], u), lerp(s[a + 2], s[b + 2], u)), yaw: s[a + 3] + dy * u };
+}
+function ghostTick() {
+  const run = GHOST.runs[ringKey()], g = run && settings.flyGhost !== false && FLY.free ? ghostMesh() : GHOST.mesh;
+  if (RINGS.t0 && !RINGS.done && GHOST.rec) { const t = (performance.now() - RINGS.t0) / 1000; if (t >= GHOST.rec.next) { GHOST.rec.s.push(+FLY.pos.x.toFixed(1), +FLY.pos.y.toFixed(1), +FLY.pos.z.toFixed(1), +FLY.yaw.toFixed(2)); GHOST.rec.next += GHOST.dt; } }
+  if (!g) return; g.visible = !!(run && settings.flyGhost !== false && FLY.free); if (!g.visible) return;
+  const t = RINGS.t0 ? (performance.now() - RINGS.t0) / 1000 : 0, end = (run.s.length / 4 - 1) * run.dt;
+  if (RINGS.done && t > end + 3) { g.visible = false; return; }
+  const q = ghostAt(run, t), sc = BEACH ? 2.2 : VENUE === 'arena' ? 1.2 : 5; g.scale.setScalar(sc); g.position.copy(q.p); g.rotation.set(0, q.yaw, 0);
+  const sp = q.p.distanceTo(ghostAt(run, t - 0.1).p) / 0.1; g.rotation.x = clamp(sp / 60, 0, 0.3); /* (it leans into speed) */
+  for (const b of GHOST.props) b.rotation.y += 0.9;
+}
+function ghostSplit(i) { // passing ring i: how far ahead of / behind the ghost
+  const run = GHOST.runs[ringKey()]; if (!run || !run.sp || run.sp[i] == null || !RINGS.t0 || settings.flyGhost === false) return;
+  const d = (performance.now() - RINGS.t0) / 1000 - run.sp[i]; GHOST.split = { d, at: performance.now() };
+}
 function ringsReset(toStart) {
+  GHOST.rec = { s: [], next: 0, sp: [] }; GHOST.split = null;
   RINGS.i = 0; RINGS.t0 = 0; RINGS.done = false; RINGS.g?.children.forEach((m, i) => { m.visible = i < 2; m.material = RINGS.mats[i === 0 ? 0 : 1]; });
   if (toStart) { const [p, yaw] = FREE_START[ringKey()]; FLY.pos.set(...p); FLY.yaw = yaw; FLY.pitch = -0.05; FLY.vel.set(0, 0, 0); }
   RINGS.last.copy(FLY.pos);
@@ -10102,14 +10143,18 @@ function ringsTick() {
   if (!RINGS.g) return; const ch = RINGS.g.children, n = ch.length, key = ringKey(), best = RINGS.best[key];
   if (!RINGS.done && RINGS.i < n) { const m = ch[RINGS.i], nv = m.userData.n, a = RINGS.last.clone().sub(m.position).dot(nv), b = FLY.pos.clone().sub(m.position).dot(nv);
     if (a * b <= 0 && a !== b) { const u = a / (a - b), hit = RINGS.last.clone().lerp(FLY.pos, u); if (hit.distanceTo(m.position) < RINGS.r * 1.05) {
-      try { sfxGreet('five', FLY.pos); } catch {} if (RINGS.i === 0) RINGS.t0 = performance.now(); m.visible = false; RINGS.i++;
-      if (RINGS.i >= n) { RINGS.done = true; const ms = performance.now() - RINGS.t0, nb = !best || ms < best; if (nb) { RINGS.best[key] = Math.round(ms); store.set('rallypoint-flybest', RINGS.best); } callout(nb ? 'New best!' : 'Course complete', 'c-gold', ringT(ms)); crowdCheer?.(1); RINGS.end = ms; }
+      try { sfxGreet('five', FLY.pos); } catch {} if (RINGS.i === 0) { RINGS.t0 = performance.now(); if (GHOST.rec) { GHOST.rec.s = []; GHOST.rec.next = 0; } }
+      if (GHOST.rec) GHOST.rec.sp[RINGS.i] = +((performance.now() - RINGS.t0) / 1000).toFixed(2); if (RINGS.i > 0) ghostSplit(RINGS.i); m.visible = false; RINGS.i++;
+      if (RINGS.i >= n) { RINGS.done = true; const ms = performance.now() - RINGS.t0, nb = !best || ms < best; if (nb) { RINGS.best[key] = Math.round(ms); store.set('rallypoint-flybest', RINGS.best); }
+        if ((nb || !GHOST.runs[key]) && GHOST.rec) { const s = GHOST.rec.s; s.push(+FLY.pos.x.toFixed(1), +FLY.pos.y.toFixed(1), +FLY.pos.z.toFixed(1), +FLY.yaw.toFixed(2));
+          GHOST.runs[key] = { dt: GHOST.dt, s, sp: GHOST.rec.sp, ms: Math.round(ms) }; try { store.set('rallypoint-flyghost', GHOST.runs); } catch {} flyUi(); } callout(nb ? 'New best!' : 'Course complete', 'c-gold', ringT(ms)); crowdCheer?.(1); RINGS.end = ms; }
       else { ch[RINGS.i].material = RINGS.mats[0]; ch[RINGS.i].visible = true; if (ch[RINGS.i + 1]) ch[RINGS.i + 1].visible = true; } } } }
-  RINGS.last.copy(FLY.pos);
+  RINGS.last.copy(FLY.pos); ghostTick();
+  const sp = GHOST.split && performance.now() - GHOST.split.at < 4000 ? GHOST.split.d : null, spT = sp == null ? '' : ` · <span class="${sp <= 0 ? 'gh-ahead' : 'gh-behind'}">👻 ${sp <= 0 ? '−' : '+'}${Math.abs(sp).toFixed(1)} s</span>`;
   const cur = ch[RINGS.i]; if (cur) { const k = 1 + 0.06 * Math.sin(performance.now() / 160); cur.scale.setScalar(k); }
   const run = RINGS.t0 ? (RINGS.done ? RINGS.end : performance.now() - RINGS.t0) : 0;
   $('#flyRings').innerHTML = RINGS.done ? `Course complete · ${ringT(run)}<small>${best ? 'Best ' + ringT(Math.min(best, run)) : ''} · ↺ to race again</small>`
-    : `Ring ${RINGS.i + 1} of ${n} · ${ringT(run)}<small>${cur ? Math.round(cur.position.distanceTo(FLY.pos)) + ' m away' : ''}${best ? ' · Best ' + ringT(best) : ''}</small>`;
+    : `Ring ${RINGS.i + 1} of ${n} · ${ringT(run)}${spT}<small>${cur ? Math.round(cur.position.distanceTo(FLY.pos)) + ' m away' : ''}${best ? ' · Best ' + ringT(best) : ''}${GHOST.runs[key] && settings.flyGhost !== false && !RINGS.t0 ? ' · 👻 your best run waits at ring 1' : ''}</small>`;
   const ar = $('#flyArrow'); if (!cur || RINGS.done) { ar.hidden = true; return; }
   const v = cur.position.clone().project(camera), off = v.z > 1 || Math.abs(v.x) > 0.92 || Math.abs(v.y) > 0.9; ar.hidden = !off; if (!off) return;
   let x = v.x, y = v.y; if (v.z > 1) { x = -x; y = -y; } const l = Math.max(Math.abs(x) / 0.88, Math.abs(y) / 0.82, 1e-3); x /= l; y /= l;
@@ -10123,11 +10168,11 @@ function freeFlyBegin() {
 }
 function freeFlyEnd() {
   if (!FLY.free) return; FLY.free = false; FLY.on = false; flyUi(); $('#flyRings').hidden = true; $('#flyArrow').hidden = true;
-  if (RINGS.g) { scene.remove(RINGS.g); RINGS.g = null; } if (SAR_OUT) { SAR_OUT = false; applyLight(); }
+  if (RINGS.g) { scene.remove(RINGS.g); RINGS.g = null; } if (GHOST.mesh) GHOST.mesh.visible = false; if (SAR_OUT) { SAR_OUT = false; applyLight(); }
 }
 function flyUi() {
   const ui = $('#flyUi'), on = FLY.on; ui.hidden = !on; document.body.classList.toggle('flying', on); document.body.classList.toggle('free-fly', on && !!FLY.free); $('#flyBtn').hidden = on || !flyAvail();
-  $('#flyBack').hidden = !!FLY.free; $('#flyRestart').hidden = !FLY.free; $('#flySkip').textContent = FLY.free ? 'Exit' : 'Skip intro'; $('#flyRings').hidden = !FLY.free;
+  $('#flyBack').hidden = !!FLY.free; $('#flyRestart').hidden = !FLY.free; $('#flyGhost').hidden = !FLY.free || !GHOST.runs[ringKey()]; $('#flyGhost').setAttribute('aria-pressed', String(settings.flyGhost !== false)); $('#flySkip').textContent = FLY.free ? 'Exit' : 'Skip intro'; $('#flyRings').hidden = !FLY.free;
   if (on) $('#flyHint').textContent = pad.seen ? (pad.xbox ? 'Left stick move · right stick look · RT / LT up and down · hold RB faster · Y back to the tour' : 'Left stick move · right stick look · R2 / L2 up and down · hold R1 faster · △ back to the tour') : document.body.classList.contains('touch') ? 'Left: move · drag: look · ▲▼ up and down' : 'WASD move · drag or arrows to look · E / Q up and down · Shift faster';
 }
 // The drive goes at ORB_R.sp times real time (on request: it was too long — 70–99 s to the doors): the intro's clock runs
@@ -11531,6 +11576,7 @@ const touch = { x: 0, y: 0, id: null, ox: 0, oy: 0 };
 const pad = { x: 0, y: 0, btn: false, start: false, rx: 0, ry: 0, up: 0, fast: false, seen: false };
 function stick() {
   if (NET.inOverride) return NET.inOverride; // the friend's stick, while their touch is played on the host
+  if (FLY.on) return { x: 0, y: 0 }; // flying the drone: the keys and the stick are the drone's, the players stay put
   let x = 0, y = 0;
   if (keys.has('ArrowLeft') || keys.has('KeyA')) x -= 1;
   if (keys.has('ArrowRight') || keys.has('KeyD')) x += 1;
@@ -11638,6 +11684,7 @@ zone.addEventListener('pointerup', endStick); zone.addEventListener('pointercanc
   $('#flyBtn').addEventListener('click', () => { audioInit(); flyStart(); });
   $('#flyBack').addEventListener('click', () => flyStop(true));
   $('#flyRestart').addEventListener('click', () => ringsReset(true));
+  $('#flyGhost').addEventListener('click', (e) => { settings.flyGhost = settings.flyGhost === false; store.set('rallypoint-settings', settings); flyUi(); e.currentTarget.blur(); });
   $('#flySkip').addEventListener('click', () => { if (FLY.free) { showMenu(); return; } flyStop(false); if (state === 'intro') { if (BEACH) endIntro(); else if (SARIN) endSarIntro(); else endIndoorIntro(); } });
   fz.addEventListener('pointerdown', (e) => { if (st.id != null) return; e.stopPropagation(); st.id = e.pointerId; st.ox = e.clientX; st.oy = e.clientY; fz.setPointerCapture(e.pointerId);
     const r = fz.getBoundingClientRect(); fb.style.left = `${e.clientX - r.left}px`; fb.style.top = `${e.clientY - r.top}px`; fb.hidden = false; fk.style.transform = ''; });
@@ -23597,6 +23644,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // WHATS_NEW lists only what players would care about: new venues, modes and leagues, new things to unlock or earn,
 // achievements, and real changes to how the game plays. NOT design polish, scenery detail, sound tweaks or small fixes.
 const WHATS_NEW = [
+  [104, '2026-12-10', 'Free flight has a ghost drone: your best run at each venue races beside you, and every ring shows how far ahead or behind it you are (👻 Ghost turns it off).'],
   [103, '2026-12-10', 'Controllers now work the menus: the d-pad or left stick moves, ✕ / A selects, ○ / B goes back and L1 R1 switch tabs, with the buttons shown at the bottom of the screen.'],
   [102, '2026-12-10', "Ranked now runs in monthly seasons (ratings ease halfway back to 1000 when a month starts), your past seasons sit on the Trophies tab, reaching Gold, Platinum, Diamond and Champion unlocks shoes, a hat, lenses and a kit, and your tier shows on your card in online rooms."],
   [101, '2026-12-10', "New players open the Sar Centre and The Orb by finishing Learn to play or winning a match, and each venue's extra conditions (sunset, night, an open roof, showers) open as you win there. Anything you were already using stays open."],
