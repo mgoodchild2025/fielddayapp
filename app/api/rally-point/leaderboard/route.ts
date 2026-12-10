@@ -2,22 +2,26 @@
  * GET → { top: [{ rank, name, wins, losses, matches, me }], me: { rank, wins, losses, matches, shown } | null }
  * The Rally Point leaderboard: confirmed online records only (rally_point_records), names as "Sam L."
  * (leaderboardName), players who switched it off left out. Anyone may read it; `me` needs a sign-in.
+ * GET ?board=ranked → the ranked ladder (migration 223): { top: [{ rank, name, rating, tier, wins, losses, me }], me }
+ * — players past their placement matches, by rating.
  */
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
-import { leaderboardName, rankRows } from '@/lib/rally-point'
+import { leaderboardName, rankRows, rankedTier, PLACEMENT_GAMES } from '@/lib/rally-point'
+import { loadRating } from '@/lib/rally-ranked-load'
 
 export const dynamic = 'force-dynamic'
 const TOP = 50
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const supabase = await createServerClient()
   const { data: { user } } = await supabase.auth.getUser()
   const db = createServiceRoleClient()
   const { data: hiddenRows } = await db.from('rally_point_players').select('user_id').eq('hide_from_leaderboard', true).limit(1000)
   const hidden = new Set((hiddenRows ?? []).map((r) => r.user_id))
   const notHidden = `(${[...hidden].join(',')})`
+  if (req.nextUrl.searchParams.get('board') === 'ranked') return rankedBoard(db, user?.id ?? null, hidden, notHidden)
   let q = db.from('rally_point_records').select('user_id, wins, losses, matches').gt('matches', 0)
     .order('wins', { ascending: false }).order('losses', { ascending: true }).order('matches', { ascending: false }).limit(TOP)
   if (hidden.size) q = q.not('user_id', 'in', notHidden)
@@ -47,4 +51,36 @@ export async function GET() {
     } else me = { rank: null, wins: 0, losses: 0, matches: 0, shown }
   }
   return NextResponse.json({ top, me }, { headers: { 'Cache-Control': user ? 'private, no-store' : 'public, max-age=30' } })
+}
+
+// The ranked ladder: by rating, then wins; only players past their placement matches (wins + losses >= PLACEMENT_GAMES).
+// Ties on rating share a rank. Players who switched the leaderboard off are left out, as on the records board.
+async function rankedBoard(db: ReturnType<typeof createServiceRoleClient>, userId: string | null, hidden: Set<string>, notHidden: string) {
+  const { data: raw, error } = await db.from('rally_point_ratings').select('user_id, rating, wins, losses')
+    .order('rating', { ascending: false }).order('wins', { ascending: false }).limit(400)
+  if (error) return NextResponse.json({ error: 'Couldn’t load the leaderboard' }, { status: 500 })
+  const placed = (raw ?? []).filter((r) => r.wins + r.losses >= PLACEMENT_GAMES && !hidden.has(r.user_id)).slice(0, TOP)
+  const { data: profiles } = placed.length
+    ? await db.from('profiles').select('id, full_name').in('id', placed.map((r) => r.user_id))
+    : { data: [] as { id: string; full_name: string | null }[] }
+  const nameOf = new Map((profiles ?? []).map((p) => [p.id, leaderboardName(p.full_name)]))
+  let prev = Infinity, rank = 0
+  const top = placed.map((r, i) => {
+    if (r.rating < prev) { rank = i + 1; prev = r.rating }
+    return { rank, name: nameOf.get(r.user_id) ?? 'Player', rating: r.rating, tier: rankedTier(r.rating, r.wins + r.losses), wins: r.wins, losses: r.losses, me: r.user_id === userId }
+  })
+  let me = null
+  if (userId) {
+    const mine = await loadRating(db, userId)
+    const shown = !hidden.has(userId)
+    let myRank = top.find((r) => r.me)?.rank ?? null
+    if (myRank == null && shown && mine.games >= PLACEMENT_GAMES) {
+      let better = db.from('rally_point_ratings').select('user_id', { count: 'exact', head: true }).gt('rating', mine.rating)
+      if (hidden.size) better = better.not('user_id', 'in', notHidden)
+      const { count } = await better
+      myRank = (count ?? 0) + 1
+    }
+    me = { ...mine, rank: shown ? myRank : null, shown }
+  }
+  return NextResponse.json({ top, me }, { headers: { 'Cache-Control': userId ? 'private, no-store' : 'public, max-age=30' } })
 }
