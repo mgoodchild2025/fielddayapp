@@ -334,7 +334,7 @@ The scenes use the per-pixel `el`/`az`, not `dq` (which isn't declared inside `s
 - `ringsBuild` faces each torus along the course. `ringsTick` counts a pass when the move since the last frame crosses the current ring's plane inside its radius.
 - The clock runs from the first ring to the last. The best time per venue is stored in localStorage `rallypoint-flybest`.
 - `#flyRings` shows the ring count, the time, the distance and the best. `#flyArrow` points at the current ring when it's off screen.
-- The Orb's course goes up the Strip, round the globe and in through the wall; the Sar Centre's goes round the tower's pod; the arena's goes round the bowl; the beach's goes round the venue.
+- The Orb's course goes up the Strip, round the globe and in through the wall; the Sar Centre's goes round the tower's pod; the arena's goes round the bowl, inside it: the bowl's walls are at x ±24.6, z +30.9 and −28.2, and the stands slope up below ~9 m. Rings placed past those walls hung inside the box seats. Every ring, and the line between them, was checked clear by raycasting against the scene (≥ 4.1 m round each 3.2 m ring); the free-flight start is at z 25; the beach's goes round the venue.
 - The outside of the Orb, its crowd hiding, `SAR_OUT` flipping and the far plane all accept `state === 'fly'` as well as the intro.
 
 **The Orb's dome reacts to the match** (`ORB.point(winner, reason)`):
