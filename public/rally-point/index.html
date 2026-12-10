@@ -20149,10 +20149,24 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     const sm = new THREE.MeshBasicMaterial({ map: scr, toneMapped: false }); ccM.push(sm); const s = put(new THREE.Mesh(new THREE.PlaneGeometry(110, 20), sm)); s.position.set(X, 13, Z - 30.2); s.rotation.y = Math.PI;
     taken.push([X, Z + 20, 60]); }
   { // CityCenter
-    const ariaM = glassM('#7a8a98', '#c8d4dc', 0.6), vdM = glassM('#8a8478', '#d0c4b0', 0.55), cg = [], vg = [];
-    mArc(cg, 1385, 870, 120, 26, 0.42, 182, 1385 + 200, 870 - 120); mArc(cg, 1400, 935, 110, 26, 0.4, 168, 1400 + 200, 935 + 150); // (the two curved towers, turned away from each other)
-    mArc(vg, 1300, 1005, 90, 24, 0.5, 176, 1300 - 120, 1005 - 60); mArc(vg, 1318, 1000, 76, 24, 0.42, 150, 1318 - 120, 1000 - 60);
-    put(new THREE.Mesh(mergeGeos(cg), ariaM)); put(new THREE.Mesh(mergeGeos(vg), vdM)); lmEm.push([ariaM, [0, 0.3, 0.65]], [vdM, [0, 0.3, 0.65]]);
+    // (rebuilt from photos: the two Aria-style towers are crescents of blue glass striped white at every floor, each
+    // stepped — a taller middle with lower ends set back behind it — and crowned with a band of white slats that glows
+    // after dark; the Vdara-style tower further back is the same glass on a tighter curve, also stepped)
+    const stripe = (night) => { const r = ((q) => () => (q = (q * 16807) % 2147483647) / 2147483647)(7717); return canvasTex(256, 256, (c, W, H) => { const fh = H / 8;
+      for (let f = 0; f < 8; f++) { if (night) { c.fillStyle = '#0e1a30'; c.fillRect(0, f * fh, W, fh); for (let k = 0; k < 16; k++) if (r() < 0.24) { c.fillStyle = r() < 0.6 ? '#ffe2b0' : '#d8e8ff'; c.fillRect(k * 16 + 1, f * fh + 6, 14, fh - 13); } c.fillStyle = '#8ab4ff'; c.fillRect(0, f * fh, W, 3); continue; }
+        const gr = c.createLinearGradient(0, f * fh, 0, (f + 1) * fh); gr.addColorStop(0, '#9cc0dc'); gr.addColorStop(0.55, '#5a86b0'); gr.addColorStop(1, '#3e6890'); c.fillStyle = gr; c.fillRect(0, f * fh, W, fh);
+        c.fillStyle = '#eef2f6'; c.fillRect(0, f * fh, W, 5); c.fillStyle = 'rgba(30,50,80,.25)'; for (let k = 0; k < 16; k++) c.fillRect(k * 16, f * fh + 5, 1, fh - 5); } }, [1, 1]); };
+    const ariaM = new THREE.MeshStandardMaterial({ map: stripe(false), emissive: 0xffffff, emissiveMap: stripe(true), metalness: 0.45, roughness: 0.18 }), vdM = ariaM; lmEm.push([ariaM, [0, 0.3, 0.72]]);
+    for (const t of [ariaM.map, ariaM.emissiveMap]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / 28, 1 / 27.2); }
+    const cg = [], vg = [], crown = [];
+    const crescent = (list, x, z, rad, span, h, fx, fz, cr) => { mArc(list, x, z, rad, 24, span, h, fx, fz); ARCS.pop(); /* (the middle: tallest) */
+      const d = Math.hypot(fx - x, fz - z), ux = (x - fx) / d, uz = (z - fz) / d; mArc(list, x + ux * 7, z + uz * 7, rad + 7, 24, span * 1.38, h - 16, fx, fz); ARCS.pop(); /* (the ends: lower, set back behind it) */
+      if (cr) { const t = []; mArc(t, x - ux * 0.6, z - uz * 0.6, rad - 0.6, 25.2, span, 6, fx, fz); ARCS.pop(); crown.push(t[0].translate(0, h - 1, 0)); } };
+    crescent(cg, 1385, 870, 130, 0.62, 186, 1385 + 200, 870 - 120, true); crescent(cg, 1400, 935, 120, 0.6, 172, 1400 + 200, 935 + 150, true); // (the two Aria-style towers, turned away from each other)
+    crescent(vg, 1300, 1005, 92, 0.72, 176, 1300 - 120, 1005 - 60, false);
+    put(new THREE.Mesh(mergeGeos(cg), ariaM)); put(new THREE.Mesh(mergeGeos(vg), vdM));
+    { const sl = (night) => canvasTex(64, 32, (c, W, H) => { c.fillStyle = night ? '#4a5a70' : '#c8ccd2'; c.fillRect(0, 0, W, H); c.fillStyle = night ? '#ffffff' : '#fafbfc'; for (let k = 0; k < 8; k++) c.fillRect(k * 8, 0, 5, H); }, [1, 1]);
+      const cm = new THREE.MeshStandardMaterial({ map: sl(false), emissive: 0xffffff, emissiveMap: sl(true), roughness: 0.5 }); for (const t of [cm.map, cm.emissiveMap]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / 4, 1 / 10); } lmEm.push([cm, [0.05, 0.6, 1.25]]); put(new THREE.Mesh(mergeGeos(crown), cm)); }
     box(pg, 1395, 900, 120, 110, 20, 0xc8ccd0);
     const nm = new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false, depthWrite: false, map: canvasTex(512, 128, (g, w, h) => { g.clearRect(0, 0, w, h); g.font = '300 100px "Helvetica Neue", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#e8eef4'; g.shadowColor = 'rgba(200,230,255,.7)'; g.shadowBlur = 8; g.fillText('SERENA', w / 2, h / 2); }) });
     const n = put(new THREE.Mesh(new THREE.PlaneGeometry(44, 11), nm)); n.position.set(1335, 170, 850); n.rotation.y = Math.PI - 0.55;
