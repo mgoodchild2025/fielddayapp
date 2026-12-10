@@ -229,3 +229,32 @@ export function ratingChangeFor(change: unknown, userId: string): number | null 
   const v = (change as Record<string, unknown>)[userId]
   return typeof v === 'number' && Number.isFinite(v) ? v : null
 }
+
+/** Ranked seasons (migration 224): UTC calendar months, keyed 'YYYY-MM'. */
+export function seasonKey(d: Date = new Date()): string {
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`
+}
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+/** "December 2026" for '2026-12'; '' for anything else. */
+export function seasonLabel(key: string): string {
+  const m = /^(\d{4})-(\d{2})$/.exec(key)
+  const i = m ? Number(m[2]) - 1 : -1
+  return m && i >= 0 && i < 12 ? `${MONTHS[i]} ${m[1]}` : ''
+}
+/** The soft reset at a new season (the same sum as rally_point_season_roll): halfway back to 1000. */
+export const seasonReset = (rating: number): number => Math.round(1000 + (rating - 1000) * 0.5)
+export type RankedSeason = { s: string; rating: number; peak: number; wins: number; losses: number; tier: string }
+/** Finished seasons from rally_point_ratings.history, newest first, each with the tier its best rating reached. */
+export function cleanSeasons(v: unknown): RankedSeason[] {
+  if (!Array.isArray(v)) return []
+  const out: RankedSeason[] = []
+  for (const h of v) {
+    if (!h || typeof h !== 'object') continue
+    const o = h as Record<string, unknown>
+    const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? Math.round(x) : 0)
+    if (typeof o.s !== 'string' || !seasonLabel(o.s)) continue
+    const peak = n(o.peak), wins = n(o.wins), losses = n(o.losses)
+    out.push({ s: o.s, rating: n(o.rating), peak, wins, losses, tier: rankedTier(peak, PLACEMENT_GAMES) })
+  }
+  return out.sort((a, b) => (a.s < b.s ? 1 : -1)).slice(0, 36)
+}

@@ -2594,9 +2594,9 @@ export type Database = {
         Relationships: []
       }
       rally_point_ratings: {
-        Row: { user_id: string; rating: number; wins: number; losses: number; peak: number; updated_at: string }
-        Insert: { user_id: string; rating?: number; wins?: number; losses?: number; peak?: number; updated_at?: string }
-        Update: { user_id?: string; rating?: number; wins?: number; losses?: number; peak?: number; updated_at?: string }
+        Row: { user_id: string; rating: number; wins: number; losses: number; peak: number; updated_at: string; season: string; season_wins: number; season_losses: number; season_peak: number; history: Json }
+        Insert: { user_id: string; rating?: number; wins?: number; losses?: number; peak?: number; updated_at?: string; season?: string; season_wins?: number; season_losses?: number; season_peak?: number; history?: Json }
+        Update: { user_id?: string; rating?: number; wins?: number; losses?: number; peak?: number; updated_at?: string; season?: string; season_wins?: number; season_losses?: number; season_peak?: number; history?: Json }
         Relationships: []
       }
       rally_point_ranked_starts: {
@@ -6417,6 +6417,10 @@ export type Database = {
       }
       current_org_id: { Args: never; Returns: string }
       rally_point_rate: { Args: { p_match: string }; Returns: Json }
+      rally_point_season_roll: {
+        Args: { p_user: string }
+        Returns: { user_id: string; rating: number; wins: number; losses: number; peak: number; updated_at: string; season: string; season_wins: number; season_losses: number; season_peak: number; history: Json }
+      }
       rally_point_ranked_start: { Args: { p_match: string; p_user: string; p_team: number }; Returns: string }
       rally_point_forfeit: { Args: { p_match: string; p_user: string }; Returns: Json }
       rally_point_report: {

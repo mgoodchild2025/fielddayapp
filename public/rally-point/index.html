@@ -530,6 +530,11 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
 .vtile.locked .vart { filter: grayscale(.85) brightness(.7); }
 .seg button.locked { opacity: .55; }
 .seg button.locked::before { content: '🔒 '; }
+.net-card .nc-tier { display: inline-block; margin-top: 3px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; letter-spacing: .04em; color: #111; background: var(--tc, #ccc); }
+.rk-seasons { list-style: none; margin: 6px 0 10px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.rk-seasons li { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 7px 10px; border-radius: 8px; background: rgba(255,255,255,.05); font-size: 14px; }
+.rk-seasons li span { font-weight: 700; }
+.rk-seasons li small { color: var(--muted); }
 .vlock { margin: 6px 0 2px; padding: 8px 10px; border-radius: 8px; background: rgba(255,168,0,.14); font-size: 14px; }
 .lb-empty { color: var(--muted); font-size: 15px; }
 .ach { display: flex; flex-direction: column; gap: 10px; }
@@ -2893,6 +2898,11 @@ const UNLOCKS = {
   'cel-5': { name: 'Comeback celebration', any: [{ k: 'comeback', n: 1 }] },
   'trail-1': { name: 'Fire trail', any: [{ k: 'kills', n: 50 }] },
   'song-3': { name: 'Chiptune walk-out song', any: [{ k: 'days', n: 3 }] },
+  // ranked play: reach a tier (your best rating ever, once past placement; RANKED_TIERS index: 2 Gold, 3 Platinum, 4 Diamond, 5 Champion)
+  'shoe-14': { name: 'Ranked Gold shoes', any: [{ k: 'rank', t: 2 }] },
+  'hatc-11': { name: 'Platinum hat', any: [{ k: 'rank', t: 3 }] },
+  'lens-9': { name: 'Diamond lenses', any: [{ k: 'rank', t: 4 }] },
+  'kit-rankchamp': { name: 'Ranked Champion kit', any: [{ k: 'rank', t: 5 }] },
   // venues and conditions (on request: the venues open after a first step, their conditions with wins there; VENUE_LOCK /
   // COND_LOCK say which tile or Conditions button each one is). The defaults (the Arena, the beach by day in the clear,
   // the Sar Centre by day with the roof closed, The Orb at night) are never locked.
@@ -2945,6 +2955,8 @@ function unlockHave(a) { // [have, need] for one way in
       case 'learn': return [store.get('rallypoint-tut', null) ? 1 : 0, 1];
       case 'cup': return [CUPS.length ? 1 : 0, 1];
       case 'vwin': return [PROG.vw?.[a.v] | 0, a.n];
+      case 'rank': { const r = typeof ACCT !== 'undefined' && ACCT?.signedIn ? ACCT.ranked : null; if (!r || r.games < PLACEMENT_GAMES) return [0, 1];
+        let b = 0; RANKED_TIERS.forEach((x, i) => { if (r.peak >= x[1]) b = i; }); return [b >= a.t ? 1 : 0, 1]; }
     }
   } catch { /* (before the account section has loaded) */ }
   return [0, 1];
@@ -2986,6 +2998,7 @@ function wayText(a) {
     case 'blocks': return `Get ${a.n} stuff blocks`;
     case 'comeback': return 'Lose the first set, then win the match';
     case 'won': return a.n > 1 ? `Win ${a.n} matches` : 'Win a match';
+    case 'rank': return `Reach ${RANKED_TIERS[a.t][0]} in ranked play (Play online → Ranked match)`;
     case 'vwin': return a.n > 1 ? `Win ${a.n} matches at ${VWIN_NAME[a.v]}` : `Win a match at ${VWIN_NAME[a.v]}`;
     case 'everyCourt': return 'Win a match indoors and a match on the sand';
     case 'unbeaten': return 'Win the KABOOM League without losing a match';
@@ -3006,7 +3019,7 @@ function unlockNeed(id) {
   const parts = u.any.map((a, i) => { const t = wayText(a); return i ? 'or ' + t[0].toLowerCase() + t.slice(1) : t; });
   const prog = u.any.map(unlockHave).filter(([h, n]) => n > 1 && h > 0).sort((x, y) => y[0] / y[1] - x[0] / x[1])[0];
   const out = parts.join(', ') + (prog ? ` · ${Math.min(prog[0], prog[1])} of ${prog[1]}` : '');
-  const signIn = u.any.every((a) => isClubWay(a) || a.k === 'online') && !(typeof ACCT !== 'undefined' && ACCT?.signedIn);
+  const signIn = u.any.every((a) => isClubWay(a) || a.k === 'online' || a.k === 'rank') && !(typeof ACCT !== 'undefined' && ACCT?.signedIn);
   return out + (signIn ? ' (sign in with your Fieldday account)' : '');
 }
 // how near it is (0..1), for the "next unlocks" lists: the best of its ways in that the game counts (not medals)
@@ -3055,13 +3068,13 @@ const WARDROBE = {
 // shoes (upper, sole, accent; null = the team's trim colour), hats, and the colour of sleeves and tape
 const SHOE_WAYS = [[0xf4f5f7, 0x1b1e26, null], [0x17181c, 0x0b0b0c, null], [null, 0x1b1e26, 0xf4f5f7], [0xd4f53c, 0x1b1e26, 0x17181c],
   [0xf4f5f7, 0x8a5a2b, 0xe63946], [0x2347c9, 0x111318, 0xf4f5f7], [0xff7a1a, 0x111318, 0xf4f5f7], [0xe8508a, 0xf4f5f7, 0x17181c], [0xd9a521, 0x17181c, 0xf4f5f7],
-  [0xb8733a, 0x2a1a10, 0xf4f5f7], [0xc9d0d8, 0x1b1e26, 0x17181c], [0x7fe0c4, 0x1b1e26, 0xf4f5f7], [0x17181c, 0x0b0b0c, 0xff4a1a], [0xff5a1f, 0x1b1e26, 0xffd23f]]; // from 8 on: unlocked (UNLOCKS)
-const SHOE_NAMES = ['White', 'Black', 'Team', 'Volt', 'Classic', 'Royal', 'Orange', 'Pink', 'Gold', 'Bronze', 'Silver', 'Mint', 'Lava', 'Hot streak'];
+  [0xb8733a, 0x2a1a10, 0xf4f5f7], [0xc9d0d8, 0x1b1e26, 0x17181c], [0x7fe0c4, 0x1b1e26, 0xf4f5f7], [0x17181c, 0x0b0b0c, 0xff4a1a], [0xff5a1f, 0x1b1e26, 0xffd23f], [0xf2c230, 0x101114, 0x7a3cff]]; // from 8 on: unlocked (UNLOCKS)
+const SHOE_NAMES = ['White', 'Black', 'Team', 'Volt', 'Classic', 'Royal', 'Orange', 'Pink', 'Gold', 'Bronze', 'Silver', 'Mint', 'Lava', 'Hot streak', 'Ranked Gold'];
 // shoe designs (the upper's shape and graphics; the colourway is SHOE_WAYS) and sizes (length; width grows half as much)
 const SHOE_DESIGNS = [['classic', 'Classic'], ['knit', 'Knit runner'], ['block', 'Colour block'], ['mid', 'Mid-top'], ['high', 'High-top'], ['retro', 'Retro']];
 const SHOE_SIZES = [['XS', 0.9], ['S', 0.95], ['M', 1], ['L', 1.06], ['XL', 1.12]];
-const HAT_COLS = [0xf4f5f7, 0x15161b, null, 0x0f8a9a, 0xff7a1a, 0xe8508a, 0xd9a521, 0xc9d0d8, 0x6ec3ff, 0x8b1e2d, 0x1d4ed8];
-const HAT_NAMES = ['White', 'Black', 'Team', 'Teal', 'Orange', 'Pink', 'Gold', 'Silver', 'Sky', 'Veteran', 'All-star'];
+const HAT_COLS = [0xf4f5f7, 0x15161b, null, 0x0f8a9a, 0xff7a1a, 0xe8508a, 0xd9a521, 0xc9d0d8, 0x6ec3ff, 0x8b1e2d, 0x1d4ed8, 0x7fd6d0];
+const HAT_NAMES = ['White', 'Black', 'Team', 'Teal', 'Orange', 'Pink', 'Gold', 'Silver', 'Sky', 'Veteran', 'All-star', 'Platinum'];
 const ACC_COLS = [0x111216, 0xf2f3f5, null, 0x2a5bd7, 0xe8508a, 0xd9b48f, 0xd9a521, 0xb8733a, 0x2fbf71];
 const ACC_NAMES = ['Black', 'White', 'Team', 'Blue', 'Pink', 'Tan', 'Gold', 'Bronze', 'Good sport'];
 const teamCol = (team, hex) => hex ?? (team.kitTrim ?? team.color);
@@ -3371,6 +3384,7 @@ const KITS = [
   { id: 'volcano', name: 'Volcano', j: 0x1a1214, s: 0x0b0809, t: 0xff4a1a },
   { id: 'cup', name: 'Cup winners', j: 0x0e3a8a, s: 0xf2f4f7, t: 0xd9a521 },
   { id: 'legend', name: 'Legend', j: 0x101114, s: 0x101114, t: 0xc9d0d8 },
+  { id: 'rankchamp', name: 'Ranked Champion', j: 0xff6a3d, s: 0x101114, t: 0xffd23f },
 ];
 // your club's own kit (ACCT.club.home, the club's brand colours and logo): added when the account says you're registered
 // there, and kept on the device (`rallypoint-club`) so a saved team wearing it still has it before the account loads
@@ -6636,8 +6650,8 @@ function addHat(inner, bones, sex, kind, hex, tpl) {
 } // skull centre above the Head bone, its radius, eyes below the centre
 // sport sunglasses for the beach: two curved, mirrored lenses that taper toward the temples, with a gap at the nose,
 // a thin brow bar and arms back to the ears, on the Head bone; shown only on the sand (courtVisibility)
-const SHADES_MATS = [0x2a5bd7, 0xff7a1a, 0x9aa3ad, 0x16a37c, 0x101214, 0xd4386c, 0xe0a823, 0x8a4dff, 0xff9f1c].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.08, metalness: 0.95, envMapIntensity: 1.6, side: THREE.DoubleSide })); // from 6 on: unlocked (UNLOCKS); generated players use % 6
-const LENS_NAMES = ['Blue', 'Fire', 'Silver', 'Green', 'Black', 'Rose', 'Gold mirror', 'Violet', 'Kudos'];
+const SHADES_MATS = [0x2a5bd7, 0xff7a1a, 0x9aa3ad, 0x16a37c, 0x101214, 0xd4386c, 0xe0a823, 0x8a4dff, 0xff9f1c, 0x8ab4ff].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.08, metalness: 0.95, envMapIntensity: 1.6, side: THREE.DoubleSide })); // from 6 on: unlocked (UNLOCKS); generated players use % 6
+const LENS_NAMES = ['Blue', 'Fire', 'Silver', 'Green', 'Black', 'Rose', 'Gold mirror', 'Violet', 'Kudos', 'Diamond'];
 const SHADES_FRAME = new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.4 });
 const LENS_GEO = new Map();
 function lensGeo(R, side) { // one lens on a cylinder of radius R round the head, from beside the nose round to the temple
@@ -13307,9 +13321,13 @@ function personCard(p, opts = {}) {
   const nm = Object.assign(document.createElement('strong'), { textContent: opts.cpu ? 'Computer' : (p.id === NET.id ? `${p.nm} (you)` : p.nm) });
   const bits = opts.cpu ? [] : [Number.isInteger(p.num) ? `#${p.num}` : '', p.pos || '', Array.isArray(p.rec) ? `${p.rec[0]}–${p.rec[1]} online` : ''].filter(Boolean);
   el.append(pic, nm, Object.assign(document.createElement('small'), { textContent: bits.join(' · ') }));
+  if (!opts.cpu && typeof p.rt === 'number') { const t = tierOf(p.rt), chip = Object.assign(document.createElement('span'), { className: 'nc-tier', textContent: `${t[0]} · ${p.rt}` }); chip.style.setProperty('--tc', t[2]); el.append(chip); }
   return el;
 }
 const myRec = () => (ACCT?.signedIn && ACCT.record ? [ACCT.record.wins | 0, ACCT.record.losses | 0] : null);
+// your ranked rating once you're past placement (the tier chip on the room and versus cards): sent as `rt` beside `rec`
+const myRt = () => { const r = myRank(); return r && r.games >= PLACEMENT_GAMES ? r.rating : null; };
+const cleanRt = (v) => (typeof v === 'number' && Number.isFinite(v) ? clamp(Math.round(v), 100, 4000) : null);
 const cleanRec = (r) => (Array.isArray(r) && r.length === 2 ? r.map((n) => clamp(Math.floor(+n || 0), 0, 99999)) : null);
 const lookPos = (me, beach) => (me ? (beach ? posName(clamp(me.beachSlot | 0, 0, 1), true) : POS_LABELS[clamp(me.slot | 0, 0, 5)]?.replace(/ \d$/, '')) : '');
 function makeLockerPlayer() {
@@ -13554,6 +13572,17 @@ function renderAch() {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'play'; b.textContent = 'Sign in'; b.addEventListener('click', acctSignIn);
     const act = document.createElement('div'); act.className = 'actions'; act.append(b); box.append(act); return;
   }
+  const rk = ACCT.ranked;
+  if (rk && rk.games) { // ranked: this season and the finished ones, each with the tier its best rating reached
+    const h = document.createElement('div'); h.className = 'lbl'; h.textContent = 'Ranked seasons'; box.append(h);
+    const ul = document.createElement('ul'); ul.className = 'rk-seasons';
+    const row = (label, peak, w, l, now_) => { const li = document.createElement('li'), t = tierOf(peak), b = document.createElement('b'), sp = document.createElement('span'), sm = document.createElement('small');
+      b.textContent = label; sp.textContent = `${t[0]} · best ${peak}`; sp.style.color = t[2]; sm.textContent = `${w}–${l}${now_ ? ' · so far' : ''}`; li.append(b, sp, sm); ul.append(li); };
+    if (rk.seasonWins + rk.seasonLosses) row(seasonName(rk.season), rk.games >= PLACEMENT_GAMES ? rk.seasonPeak : 1000, rk.seasonWins, rk.seasonLosses, true);
+    for (const x of rk.seasons) row(seasonName(x.s), x.peak, x.wins, x.losses, false);
+    box.append(ul);
+    if (rk.games >= PLACEMENT_GAMES) p(`Best ever: ${tierOf(rk.peak)[0]} ${rk.peak}. Gold, Platinum, Diamond and Champion each unlock a piece of gear.`, 'net-lead');
+  }
   const r = ACCT.record || {}, played = r.matches | 0, pct = played ? Math.round((100 * (r.wins | 0)) / played) : 0;
   const head = document.createElement('div'); head.className = 'ach-head';
   const big = document.createElement('b'); big.textContent = `${r.wins | 0}–${r.losses | 0}`;
@@ -13736,7 +13765,7 @@ const LB = { top: null, me: null, at: 0, board: 'records' };
 function lbTab(board) { // Records (confirmed online wins) or Ranked (the rating ladder)
   LB.board = board; $('#lbTabRec').setAttribute('aria-selected', String(board !== 'ranked')); $('#lbTabRank').setAttribute('aria-selected', String(board === 'ranked'));
   $('#lbTabRec').setAttribute('aria-pressed', String(board !== 'ranked')); $('#lbTabRank').setAttribute('aria-pressed', String(board === 'ranked'));
-  $('#lbLead').textContent = board === 'ranked' ? `The ranked ladder: Ranked match (Play online) rates every 1 v 1. You’re on it after ${PLACEMENT_GAMES} placement matches.`
+  $('#lbLead').textContent = board === 'ranked' ? `The ranked ladder: ${seasonName(new Date().toISOString().slice(0, 7)) || 'this month'}'s season. Ranked match (Play online) rates every 1 v 1; you're on it after ${PLACEMENT_GAMES} placement matches and a match this month. Ratings move halfway back to 1000 when a new month starts.`
     : 'Confirmed online records. A match counts once a player on each team reports the same score.';
   $('#lbMe').textContent = 'Loading…'; $('#lbList').replaceChildren();
   loadLeaderboard().then((j) => { if (LB.board === board) renderLeaderboard(!j); });
@@ -13776,7 +13805,8 @@ function renderRankedBoard() {
   const me = LB.me, sw = $('#lbShow');
   if (!ACCT || !ACCT.signedIn) $('#lbMe').textContent = 'Sign in with your Fieldday account (main menu) to play ranked.';
   else if (!me || me.games < PLACEMENT_GAMES) $('#lbMe').textContent = `You: Placement ${me ? me.games | 0 : 0} of ${PLACEMENT_GAMES} · play Ranked match (Play online) to get on the ladder.`;
-  else $('#lbMe').textContent = me.shown ? `You: #${me.rank} · ${tierOf(me.rating)[0]} ${me.rating} · ${me.wins}–${me.losses}` : `You: ${tierOf(me.rating)[0]} ${me.rating} · hidden from the leaderboard`;
+  else if (!(me.seasonWins + me.seasonLosses)) $('#lbMe').textContent = `You: ${tierOf(me.rating)[0]} ${me.rating} · play a ranked match this month to get on this season's ladder.`;
+  else $('#lbMe').textContent = me.shown ? `You: #${me.rank} · ${tierOf(me.rating)[0]} ${me.rating} · ${me.seasonWins}–${me.seasonLosses} this season` : `You: ${tierOf(me.rating)[0]} ${me.rating} · hidden from the leaderboard`;
   sw.hidden = !(ACCT && ACCT.signedIn); sw.setAttribute('aria-checked', String(!me || me.shown !== false));
 }
 $('#lbTabRec').addEventListener('click', () => lbTab('records'));
@@ -21838,7 +21868,7 @@ async function netCreate(fixed) {
   const code = typeof fixed === 'string' ? fixed : genCode();
   try { await netOpenTry(code, 'Opening a room'); } catch (e) { netClose(); if (CUP.playing) { cupBack(e.message); return; } if (NET.quick) { quickAgain(); return; } netStatus(e.message); netButtons(true); return; }
   NET.code = code; NET.waiting = true; NET.mine = myTeamPayload(); chatReset();
-  NET.lobby = [{ id: NET.id, nm: netWho(), num: netNum(), team: 0, me: ME && ME.on ? ME : null, host: true, rec: myRec(), payload: NET.mine }];
+  NET.lobby = [{ id: NET.id, nm: netWho(), num: netNum(), team: 0, me: ME && ME.on ? ME : null, host: true, rec: myRec(), rt: myRt(), payload: NET.mine }];
   if (NET.quick) { // they should arrive within seconds; if not, back to looking
     NET.quickAt = performance.now(); quickUI(true);
     setTimeout(() => { if (NET.quick && NET.waiting && performance.now() - NET.quickAt >= 14000) { netClose(); NET.waiting = false; quickAgain(); } }, 14500);
@@ -21860,7 +21890,7 @@ async function netJoin(fixed) {
   const hello = () => { // until the host answers; then it's how the host knows you're still here
     if (!NET.joining) return;
     if (!NET.inLobby && ++tries > (CUP.playing ? 80 : 12)) { NET.joining = false; netClose(); if (CUP.playing) { cupBack('Your opponent never arrived.'); return; } if (NET.quick) { quickAgain(); return; } netStatus('No room with that code. Check the letters, or ask your friend to create the room again.'); netButtons(true); return; }
-    netSend({ t: 'hello', team: NET.mine, me: ME && ME.on ? ME : null, nm: netWho(), num: netNum(), rec: myRec() });
+    netSend({ t: 'hello', team: NET.mine, me: ME && ME.on ? ME : null, nm: netWho(), num: netNum(), rec: myRec(), rt: myRt() });
   };
   hello(); netHelloTimer = setInterval(hello, 1500);
 }
@@ -21869,14 +21899,14 @@ function netLobby() { // host: send the list round and show it
   netSend({ t: 'lob', mode: NET.mode, players: NET.lobby.map((e) => ({ id: e.id, nm: e.nm, team: e.team })) });
   const key = NET.lobby.map((e) => e.id).join(','); // everyone's look, number, kit and record (the cards), when the room changes
   if (key !== NET.lksKey || performance.now() - (NET.lksAt || 0) > 10000) { NET.lksKey = key; NET.lksAt = performance.now();
-    netSend({ t: 'lks', p: NET.lobby.map((e) => ({ id: e.id, me: e.me || null, num: e.num ?? null, kit: e.payload?.kit || null, rec: e.rec || null })) }); }
+    netSend({ t: 'lks', p: NET.lobby.map((e) => ({ id: e.id, me: e.me || null, num: e.num ?? null, kit: e.payload?.kit || null, rec: e.rec || null, rt: e.rt ?? null })) }); }
   renderLobby();
 }
 // a lobby entry with the details the cards show (the host knows them; a guest has them from the host's `lks`)
 function lobbyPerson(e, beach) {
-  const d = NET.waiting ? e : (e.id === NET.id ? { me: ME && ME.on ? ME : null, num: netNum(), kit: NET.mine?.kit, rec: myRec() } : NET.lks?.get(e.id) || {});
+  const d = NET.waiting ? e : (e.id === NET.id ? { me: ME && ME.on ? ME : null, num: netNum(), kit: NET.mine?.kit, rec: myRec(), rt: myRt() } : NET.lks?.get(e.id) || {});
   const me = d.me || null;
-  return { id: e.id, nm: e.nm, me, num: d.num ?? null, kit: d.kit ?? d.payload?.kit ?? null, rec: d.rec || null, pos: lookPos(me, beach) };
+  return { id: e.id, nm: e.nm, me, num: d.num ?? null, kit: d.kit ?? d.payload?.kit ?? null, rec: d.rec || null, rt: d.rt ?? null, pos: lookPos(me, beach) };
 }
 function renderLobby() {
   queueMicrotask(chatPlace);
@@ -21918,14 +21948,14 @@ function hostLobbyMsg(m) {
       if (team < 0) { netSend({ t: 'full', to: m.f }); return; }
       e = { id: String(m.f).slice(0, 12), team }; NET.lobby.push(e); e.isNew = true;
     }
-    e.nm = cleanName(String(m.nm || '')) || 'FRIEND'; e.num = cleanNum(m.num); e.me = cleanMe(m.me); e.payload = cleanTeam(m.team); e.rec = cleanRec(m.rec); e.lastRx = performance.now();
+    e.nm = cleanName(String(m.nm || '')) || 'FRIEND'; e.num = cleanNum(m.num); e.me = cleanMe(m.me); e.payload = cleanTeam(m.team); e.rec = cleanRec(m.rec); e.rt = cleanRt(m.rt); e.lastRx = performance.now();
     if (NET.mode === '1v1') { netStartMatch(); return; }
     if (e.isNew) { e.isNew = false; netLobby(); }
   } else if (m.t === 'bye') { NET.lobby = NET.lobby.filter((x) => x.id !== m.f || x.host); netLobby(); }
 }
 function guestLobbyMsg(m) {
   if (m.t === 'lks' && Array.isArray(m.p)) { // the cards' details from the host
-    NET.lks = new Map(m.p.slice(0, 4).filter((x) => x && typeof x.id === 'string').map((x) => [x.id, { me: cleanMe(x.me), num: cleanNum(x.num), kit: typeof x.kit === 'string' ? x.kit.slice(0, 20) : null, rec: cleanRec(x.rec) }]));
+    NET.lks = new Map(m.p.slice(0, 4).filter((x) => x && typeof x.id === 'string').map((x) => [x.id, { me: cleanMe(x.me), num: cleanNum(x.num), kit: typeof x.kit === 'string' ? x.kit.slice(0, 20) : null, rec: cleanRec(x.rec), rt: cleanRt(x.rt) }]));
     if (NET.inLobby) renderLobby(); return;
   }
   if (m.t === 'full' && m.to === NET.id) { NET.joining = false; netClose(); netStatus('That room is full.'); netButtons(true); return; }
@@ -21944,7 +21974,7 @@ function guestLobbyMsg(m) {
     const s = { mode, court: mode === '2v2' || m.court === 'beach' ? 'beach' : 'indoor', match: MATCH[m.match] ? m.match : 'quick',
       teams: [cleanTeam(m.teams?.[0]), cleanTeam(m.teams?.[1])],
       seats: m.seats.slice(0, 4).filter((x) => x && typeof x.id === 'string').map((x) => ({ id: x.id, team: x.team === 1 ? 1 : 0,
-        seat: mode === '2v2' ? (x.seat === 1 ? 1 : 0) : null, nm: cleanName(String(x.nm || '')) || 'FRIEND', me: x.id === NET.id ? null : cleanMe(x.me), num: cleanNum(x.num), rec: cleanRec(x.rec) })), rk: m.rk === 1 ? 1 : 0 };
+        seat: mode === '2v2' ? (x.seat === 1 ? 1 : 0) : null, nm: cleanName(String(x.nm || '')) || 'FRIEND', me: x.id === NET.id ? null : cleanMe(x.me), num: cleanNum(x.num), rec: cleanRec(x.rec), rt: cleanRt(x.rt) })), rk: m.rk === 1 ? 1 : 0 };
     NET.host = m.f; NET.joining = NET.inLobby = false; clearInterval(netHelloTimer); netHelloTimer = null;
     netBegin('guest', s);
     return;
@@ -21958,7 +21988,7 @@ function netStartMatch() {
   if (!NET.waiting || L.length < 2) return;
   NET.waiting = false;
   const hostSeat = two ? (ME && ME.on ? clamp(ME.beachSlot, 0, 1) : 0) : null, open = [[0, 1].filter((i) => i !== hostSeat), [0, 1]];
-  const seats = L.map((e) => ({ id: e.id, team: e.team, seat: !two ? null : e.host ? hostSeat : open[e.team].shift(), nm: e.nm, num: e.num, me: e.me, rec: e.rec || null }));
+  const seats = L.map((e) => ({ id: e.id, team: e.team, seat: !two ? null : e.host ? hostSeat : open[e.team].shift(), nm: e.nm, num: e.num, me: e.me, rec: e.rec || null, rt: e.rt ?? null }));
   const opp = L.find((e) => e.team === 1);
   const t0 = JSON.parse(JSON.stringify(NET.mine));
   const t1 = opp ? JSON.parse(JSON.stringify(opp.payload)) : cleanTeam({ name: teamName(1), kit: kitOf(1).id, players: away.roster.map((pl, i) => ({ name: nameOf(away, i), num: numOf(away, i) })) });
@@ -22046,7 +22076,7 @@ function netVersus(s) {
   const side = (t) => { // a team's people: friends' cards, the computer for an empty 2 v 2 place
     const ppl = s.seats.filter((x) => x.team === t).map((x) => {
       const me = x.id === NET.id ? (ME && ME.on ? ME : null) : x.me;
-      return personCard({ id: x.id, nm: x.nm, me, num: x.id === NET.id ? netNum() : x.num, kit: s.teams[t]?.kit, rec: x.id === NET.id ? myRec() : x.rec, pos: lookPos(me, beach) }, { big: true });
+      return personCard({ id: x.id, nm: x.nm, me, num: x.id === NET.id ? netNum() : x.num, kit: s.teams[t]?.kit, rec: x.id === NET.id ? myRec() : x.rec, rt: x.id === NET.id ? myRt() : x.rt, pos: lookPos(me, beach) }, { big: true });
     });
     while (beach && ppl.length < 2) ppl.push(personCard({}, { cpu: true, big: true }));
     if (!ppl.length) ppl.push(personCard({}, { cpu: true, big: true }));
@@ -22738,6 +22768,17 @@ const NET_VER = 4; // (4: typed chat with players from Find a match)
 // rated once both report the same score (report with ranked: true), and a player who leaves loses it (rankedForfeit,
 // claimed by the one who stayed). Tiers: the same table as lib/rally-point.ts RANKED_TIERS — change both together.
 const RANKED_MATCH = 'standard', PLACEMENT_GAMES = 5;
+// ranked seasons (migration 224): monthly (UTC), the rating moves halfway back to 1000 at a new month; `seasons` = the
+// finished ones (newest first, each with the tier its best reached), shown on the Trophies tab
+const SEASON_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const seasonName = (k) => { const m = /^(\d{4})-(\d{2})$/.exec(String(k || '')); return m ? `${SEASON_MONTHS[+m[2] - 1] || ''} ${m[1]}` : ''; };
+function cleanRanked(r) {
+  if (!r || !Number.isFinite(r.rating)) return null;
+  const n = (v) => (Number.isFinite(v) ? Math.round(v) : 0);
+  return { rating: n(r.rating), wins: n(r.wins), losses: n(r.losses), peak: n(r.peak), games: n(r.games), season: typeof r.season === 'string' ? r.season.slice(0, 7) : '',
+    seasonWins: n(r.seasonWins), seasonLosses: n(r.seasonLosses), seasonPeak: n(r.seasonPeak),
+    seasons: Array.isArray(r.seasons) ? r.seasons.slice(0, 36).filter((x) => x && seasonName(x.s)).map((x) => ({ s: x.s.slice(0, 7), peak: n(x.peak), rating: n(x.rating), wins: n(x.wins), losses: n(x.losses) })) : [] };
+}
 const RANKED_TIERS = [['Bronze', 0, '#c47a3c'], ['Silver', 1050, '#b9c2cc'], ['Gold', 1150, '#f2c230'], ['Platinum', 1250, '#7fd6d0'], ['Diamond', 1375, '#8ab4ff'], ['Champion', 1500, '#ff6a3d']];
 const tierOf = (r) => { let t = RANKED_TIERS[0]; for (const x of RANKED_TIERS) if (r >= x[1]) t = x; return t; };
 const myRank = () => (ACCT?.signedIn && ACCT.ranked && Number.isFinite(ACCT.ranked.rating) ? ACCT.ranked : null);
@@ -22748,7 +22789,7 @@ function renderRankLine() {
   const rk = myRank();
   if (!ACCT?.signedIn) { el.textContent = 'Sign in with your Fieldday account (main menu) to play ranked.'; b.disabled = true; return; }
   if (!(NET.quickSince != null && !NET.on)) b.disabled = false;
-  el.textContent = rk ? `Your rank: ${rankText(rk)} · ${rk.wins}–${rk.losses}` + (rk.peak > rk.rating ? ` · best ${rk.peak}` : '') : 'Your rank: Placement 0 of 5';
+  el.textContent = rk ? `Your rank: ${rankText(rk)} · ${seasonName(rk.season) || 'this'} season ${rk.seasonWins}–${rk.seasonLosses}` + (rk.games >= PLACEMENT_GAMES && rk.peak > rk.rating ? ` · best ever ${tierOf(rk.peak)[0]} ${rk.peak}` : '') : 'Your rank: Placement 0 of 5';
 }
 function rankedStart() { // (each ranked match, rematches included: the server notes that both players began it)
   if (!NET.ranked || !NET.matchId || NET.rkStarted === NET.matchId || !ACCT?.signedIn || netLocal) return;
@@ -22759,7 +22800,7 @@ function rankedStart() { // (each ranked match, rematches included: the server n
 async function rankedForfeit(matchId) { // the other player left a ranked match: claim it
   if (!matchId || !ACCT?.signedIn || netLocal) return null;
   try { const r = await fetch('/api/rally-point/ranked', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ action: 'forfeit', matchId }) });
-    if (!r.ok) return null; const j = await r.json(); if (j.rating) ACCT.ranked = j.rating; return j; } catch { return null; }
+    if (!r.ok) return null; const j = await r.json(); if (j.rating) ACCT.ranked = cleanRanked(j.rating); return j; } catch { return null; }
 }
 const rankDelta = (d) => (d == null ? '' : ` (${d >= 0 ? '+' : '−'}${Math.abs(d)})`);
 // It looks until you tap Stop (a timer shows how long); a pairing that falls through goes straight back to looking.
@@ -22855,7 +22896,7 @@ async function acctLoad() {
   try { const r = await fetch('/api/rally-point/me', { cache: 'no-store', credentials: 'same-origin' }); if (!r.ok) return; a = await r.json(); } catch { return; }
   ACCT = a && a.signedIn ? { signedIn: true, name: String(a.name || 'Player').slice(0, 40), record: a.record || {}, unconfirmed: a.unconfirmed | 0,
     num: Number.isInteger(a.num) && a.num >= 0 && a.num <= 99 ? a.num : null, medals: cleanRealMedals(a.medals), club: cleanClub(a.club),
-    ranked: a.ranked && Number.isFinite(a.ranked.rating) ? { rating: a.ranked.rating | 0, wins: a.ranked.wins | 0, losses: a.ranked.losses | 0, peak: a.ranked.peak | 0, games: a.ranked.games | 0 } : null } : { signedIn: false, mfaPending: a?.mfaPending === true, why: a?.why === 'ended' ? 'ended' : 'none' };
+    ranked: cleanRanked(a.ranked) } : { signedIn: false, mfaPending: a?.mfaPending === true, why: a?.why === 'ended' ? 'ended' : 'none' };
   hangChampionBanners(bannerList());
   if (ACCT.signedIn) { const h = ACCT.club?.home || null; setClubKit(h); store.set('rallypoint-club', h); if (h && kitOf(0).id === 'club') applyTeamKits(); }
   setMatchBall(ME?.ball | 0); // (an unlocked ball comes with the record)
@@ -23089,7 +23130,7 @@ async function sendReport(rep, quiet) {
   if (!j) { if (!quiet) endAcct('This match couldn’t be saved to your record.'); return; }
   if (j.record) ACCT.record = j.record;
   const rkBefore = myRank()?.rating;
-  if (j.rating) ACCT.ranked = j.rating;
+  if (j.rating) ACCT.ranked = cleanRanked(j.rating);
   const rkLine = () => { const r = myRank(); return rep.ranked && r ? ` Rank: ${rankText(r)}${rankDelta(r.rating - (rkBefore ?? r.rating) || (j.change ?? null))}.` : ''; };
   if (j.result === 'pending') ACCT.unconfirmed = (ACCT.unconfirmed | 0) + 1;
   renderAcct();
@@ -23434,6 +23475,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // WHATS_NEW lists only what players would care about: new venues, modes and leagues, new things to unlock or earn,
 // achievements, and real changes to how the game plays. NOT design polish, scenery detail, sound tweaks or small fixes.
 const WHATS_NEW = [
+  [102, '2026-12-10', "Ranked now runs in monthly seasons (ratings ease halfway back to 1000 when a month starts), your past seasons sit on the Trophies tab, reaching Gold, Platinum, Diamond and Champion unlocks shoes, a hat, lenses and a kit, and your tier shows on your card in online rooms."],
   [101, '2026-12-10', "New players open the Sar Centre and The Orb by finishing Learn to play or winning a match, and each venue's extra conditions (sunset, night, an open roof, showers) open as you win there. Anything you were already using stays open."],
   [100, '2026-12-10', "Ranked play (Play online → Ranked match): get paired with someone near your rating for a 1 v 1, win to climb from Bronze to Champion, and see where you stand on the Ranked tab of the Leaderboard. Sign in with your Fieldday account to play."],
   [99, '2026-12-10', "Six new practice drills (Learn & practise): Defence has dig a tip, dig a roll shot and dig a cut shot, and Serve targets has serving deep to zone 1, deep to zone 5 and short over the net."],
