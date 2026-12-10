@@ -535,6 +535,12 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
 .rk-seasons li { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 7px 10px; border-radius: 8px; background: rgba(255,255,255,.05); font-size: 14px; }
 .rk-seasons li span { font-weight: 700; }
 .rk-seasons li small { color: var(--muted); }
+#padHint { position: fixed; left: 50%; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 9999; pointer-events: none;
+  display: flex; gap: 10px; align-items: center; padding: 7px 14px; border-radius: 999px; background: rgba(7,11,24,.88); border: 1px solid rgba(255,255,255,.16); color: #dfe6f3; font-size: 13px; white-space: nowrap; }
+#padHint[hidden] { display: none; }
+#padHint b { display: inline-block; min-width: 18px; padding: 1px 6px; margin-right: 4px; border-radius: 6px; background: rgba(255,255,255,.14); color: #fff; font-weight: 800; text-align: center; }
+#padHint i { width: 1px; height: 14px; background: rgba(255,255,255,.18); }
+body.pad-nav :focus { outline: 3px solid #ffb02e !important; outline-offset: 3px; }
 .vlock { margin: 6px 0 2px; padding: 8px 10px; border-radius: 8px; background: rgba(255,168,0,.14); font-size: 14px; }
 .lb-empty { color: var(--muted); font-size: 15px; }
 .ach { display: flex; flex-direction: column; gap: 10px; }
@@ -882,7 +888,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
       <dt>Set aim</dt><dd>You run a 5-1. When you set, steer toward any of your five hitters (or press 1–5): outside, quick, right side, pipe or a back-row attack. The gold tag gets the ball. While a set is coming the stick only aims: your setter gets under the ball by themselves (with Auto-move off, you steer them there until the last half second).</dd>
       <dt>Spike</dt><dd>Your hitter approaches and jumps on their own. Hold to load the swing (longer = harder; full power takes about half a second) and release as the ball reaches your hand. More power means tighter timing: release late and you drive it into the net, early and you can only push it. Steer with the stick: up for deep, down for a short shot.</dd>
       <dt>Block</dt><dd>At the net, press to jump with their hitter. Teammates join you for double and triple blocks against big hitters.</dd>
-      <dt>Controller</dt><dd>Plug in or pair a PlayStation or Xbox controller: left stick (or the d-pad) moves, ✕ / A is Action, ▢ / X tips, △ / Y rolls, Options / Menu pauses. In any arena's intro, △ / Y flies the drone: right stick looks, R2 / L2 up and down, R1 faster.</dd>
+      <dt>Controller</dt><dd>Plug in or pair a PlayStation or Xbox controller: left stick (or the d-pad) moves, ✕ / A is Action, ▢ / X tips, △ / Y rolls, Options / Menu pauses. In the menus the d-pad or left stick moves between buttons, ✕ / A selects, ○ / B goes back, L1 R1 / LB RB switch tabs and the right stick scrolls; a bar at the bottom of the screen shows the buttons. In any arena's intro, △ / Y flies the drone: right stick looks, R2 / L2 up and down, hold R1 / RB (or click the left stick) to fly 3× faster.</dd>
       <dt>Dig</dt><dd>Your player dives for balls just out of reach. You still have to press on time.</dd>
       <dt>Play as</dt><dd>Pick one player to be only them: teammates play their own touches and serves. Press Action while a teammate is about to set to call for the ball.</dd>
       <dt>Serve</dt><dd>Pick Standing (safe), Float (knuckles and dips late) or Jump serve (three-step approach, high toss, fastest but riskiest). Hold Action and let go while the bar is in the orange; gold is perfect. On the beach there's also the Skyball (4): underhand, twenty metres up, dropping almost straight down on the receivers.</dd>
@@ -10104,7 +10110,7 @@ function freeFlyEnd() {
 function flyUi() {
   const ui = $('#flyUi'), on = FLY.on; ui.hidden = !on; $('#flyBtn').hidden = on || !flyAvail();
   $('#flyBack').hidden = !!FLY.free; $('#flyRestart').hidden = !FLY.free; $('#flySkip').textContent = FLY.free ? 'Exit' : 'Skip intro'; $('#flyRings').hidden = !FLY.free;
-  if (on) $('#flyHint').textContent = pad.seen ? 'Left stick move · right stick look · R2 / L2 up and down · R1 faster · △ back to the tour' : document.body.classList.contains('touch') ? 'Left: move · drag: look · ▲▼ up and down' : 'WASD move · drag or arrows to look · E / Q up and down · Shift faster';
+  if (on) $('#flyHint').textContent = pad.seen ? (pad.xbox ? 'Left stick move · right stick look · RT / LT up and down · hold RB faster · Y back to the tour' : 'Left stick move · right stick look · R2 / L2 up and down · hold R1 faster · △ back to the tour') : document.body.classList.contains('touch') ? 'Left: move · drag: look · ▲▼ up and down' : 'WASD move · drag or arrows to look · E / Q up and down · Shift faster';
 }
 // The drive goes at ORB_R.sp times real time (on request: it was too long — 70–99 s to the doors): the intro's clock runs
 // fast while the drone is outside (updateSarIntro), so everything timed off it — the route, the fountains, the music's
@@ -11648,12 +11654,79 @@ const abUp = () => { actionUp(); heldShot = null; abDown = null; abtn.dataset.sh
 abtn.addEventListener('pointerup', abUp); abtn.addEventListener('pointercancel', abUp);
 abtn.addEventListener('contextmenu', (e) => e.preventDefault());
 
+// ---- Controller in the menus: the d-pad / left stick moves between the buttons on screen (to the nearest one that way),
+// ✕ / A presses it, ○ / B goes back (the menu's own Escape, else its Back / Close / Done button), L1 / R1 switch tabs,
+// the right stick scrolls, ←/→ on a slider moves it. A hint bar at the bottom says so (padHint), in PlayStation or Xbox words.
+const PAD_ROOTS = '.overlay:not([hidden]), #lockerMenu:not([hidden]), #hoCard:not([hidden])';
+const padVis = (el) => { if (!el || el.closest('[hidden]')) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
+function padMenuRoot() {
+  const roots = [...document.querySelectorAll(PAD_ROOTS)].filter(padVis); if (!roots.length) return null;
+  for (const [fx, fy] of [[0.5, 0.5], [0.3, 0.4], [0.7, 0.6], [0.85, 0.3]]) { const hit = document.elementFromPoint(innerWidth * fx, innerHeight * fy); const r = hit && roots.find((x) => x.contains(hit)); if (r) return r; }
+  return roots.at(-1);
+}
+const PAD_FOCUS = 'button, a[href], input, select, textarea, summary, [role="button"], [role="tab"], .vtile, [tabindex]:not([tabindex="-1"])';
+function padItems(root) {
+  return [...root.querySelectorAll(PAD_FOCUS)].filter((el) => !el.disabled && padVis(el) && !el.closest('details:not([open]) > :not(summary)') && !el.closest('#hud'));
+}
+function padMove(root, dx, dy) {
+  const items = padItems(root); if (!items.length) return;
+  const cur = document.activeElement && items.includes(document.activeElement) ? document.activeElement : null;
+  if (!cur) { const first = root.querySelector('.play:not([hidden])') || items.find((el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }) || items[0]; padFocus(first); return; }
+  if (cur.type === 'range' && dx) { const st = +cur.step || 1; cur.value = clamp(+cur.value + dx * st * (cur.max - cur.min > 20 ? 5 : 1), +cur.min, +cur.max); cur.dispatchEvent(new Event('input', { bubbles: true })); cur.dispatchEvent(new Event('change', { bubbles: true })); return; }
+  const a = cur.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2; let best = null, bs = Infinity;
+  for (const el of items) { if (el === cur) continue; const b = el.getBoundingClientRect(), bx = b.left + b.width / 2, by = b.top + b.height / 2;
+    const along = dx ? (bx - ax) * dx : (by - ay) * dy, across = dx ? Math.abs(by - ay) : Math.abs(bx - ax);
+    const gap = dx ? (dx > 0 ? b.left - a.right : a.left - b.right) : (dy > 0 ? b.top - a.bottom : a.top - b.bottom);
+    if (along <= 4 || gap < -Math.min(a.width, a.height) * 0.5) continue; const sc = Math.max(0, gap) + along * 0.3 + across * 2; if (sc < bs) { bs = sc; best = el; } }
+  if (best) padFocus(best); else if (dy) root.scrollBy({ top: dy * 160, behavior: 'smooth' });
+}
+function padFocus(el) { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); }
+function padBack(root) {
+  const before = root.hidden, ev = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true });
+  (root.contains(document.activeElement) ? document.activeElement : root).dispatchEvent(ev);
+  if (root.id === 'pauseMenu') { if (paused) togglePause(); return; }
+  if (root.hidden !== before || !padVis(root)) return;
+  const back = padItems(root).find((el) => /^(←\s*)?(back|close|done|cancel|not now|got it|menu|✕)$/i.test((el.textContent || el.getAttribute('aria-label') || '').trim()) || /back|close/i.test(el.id));
+  if (back) back.click();
+}
+function padTab(root, d) {
+  const tabs = [...root.querySelectorAll('[role="tab"]')].filter(padVis); if (tabs.length < 2) return;
+  const i = tabs.findIndex((t) => t.getAttribute('aria-selected') === 'true' || t.classList.contains('on')); const nx = tabs[(i + d + tabs.length) % tabs.length]; nx.click(); padFocus(nx);
+}
+function padMenu(gp, root, ax, ay) {
+  if (!pad.menuOn) { pad.menuOn = true; pad.mb = gp.buttons.map((b) => !!b?.pressed); pad.rep = 0; }
+  document.body.classList.add('pad-nav'); padHint('menu');
+  const B = gp.buttons.map((b) => !!b?.pressed), was = pad.mb, hit = (i) => B[i] && !was[i]; pad.mb = B;
+  let dx = B[14] ? -1 : B[15] ? 1 : Math.abs(ax) > 0.5 ? Math.sign(ax) : 0, dy = B[12] ? -1 : B[13] ? 1 : Math.abs(ay) > 0.5 ? Math.sign(ay) : 0;
+  if (dx && dy) { if (Math.abs(ax) >= Math.abs(ay)) dy = 0; else dx = 0; }
+  const t = performance.now(), dir = dx * 3 + dy;
+  if (dir && (dir !== pad.dir || t > pad.rep)) { padMove(root, dx, dy); pad.rep = t + (dir !== pad.dir ? 380 : 130); } pad.dir = dir;
+  const cur = root.contains(document.activeElement) ? document.activeElement : null;
+  if (hit(0)) { if (cur) { if (cur.type === 'checkbox' || cur.tagName !== 'INPUT') cur.click(); else cur.focus(); } else padMove(root, 0, 0); }
+  if (hit(1)) padBack(root);
+  if (hit(4)) padTab(root, -1); if (hit(5)) padTab(root, 1);
+  const ry = gp.axes[3] || 0; if (Math.abs(ry) > 0.25) { const sc = root.id === 'lockerMenu' ? root.querySelector('.lk-panel') : root; sc && (sc.scrollTop += ry * 14); }
+}
+function padHint(kind) {
+  let el = $('#padHint'); if (!el) { el = document.createElement('div'); el.id = 'padHint'; el.setAttribute('aria-hidden', 'true'); document.body.append(el); }
+  if (kind === el.dataset.k) return; el.dataset.k = kind; el.hidden = !kind; if (!kind) return;
+  const X = pad.xbox, b = (k) => `<b>${k}</b>`;
+  el.innerHTML = kind === 'menu' ? [`${b('✥')} move`, `${b(X ? 'A' : '✕')} select`, `${b(X ? 'B' : '○')} back`, `${b(X ? 'LB RB' : 'L1 R1')} tabs`, `${b(X ? 'R stick' : 'R stick')} scroll`].join('<i></i>')
+    : [`${b('L stick')} move`, `${b(X ? 'A' : '✕')} action`, `${b(X ? 'X' : '▢')} tip`, `${b(X ? 'Y' : '△')} roll`, `${b(X ? 'Menu' : 'Options')} pause`].join('<i></i>');
+}
+addEventListener('pointerdown', () => { document.body.classList.remove('pad-nav'); }, true);
 function pollPad() {
   const gps = navigator.getGamepads ? navigator.getGamepads() : [];
   pad.x = pad.y = pad.rx = pad.ry = pad.up = 0; pad.fast = false;
   for (const gp of gps) {
     if (!gp) continue;
     const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+    pad.xbox = /xbox|xinput|045e/i.test(gp.id || '');
+    { const s9 = !!gp.buttons[9]?.pressed, root = padMenuRoot(); // a menu is up: the controller works the menu, not the match
+      if (root) { padMenu(gp, root, ax, ay); if (s9 && !pad.start && paused && !$('#pauseMenu').hidden) togglePause(); pad.start = s9;
+        pad.btn = !!(gp.buttons[0]?.pressed || gp.buttons[1]?.pressed); pad.tipBtn = !!gp.buttons[2]?.pressed; pad.rollBtn = !!gp.buttons[3]?.pressed; pad.seen = true; break; }
+      if (pad.menuOn) { pad.menuOn = false; document.body.classList.remove('pad-nav'); padHint(''); } }
+    if (!pad.playHinted && (Math.abs(ax) > 0.5 || gp.buttons.some((x) => x?.pressed)) && (state === 'serve' || state === 'rally')) { pad.playHinted = true; padHint('play'); setTimeout(() => padHint(''), 7000); }
     pad.x = Math.abs(ax) > 0.2 ? ax : 0; pad.y = Math.abs(ay) > 0.2 ? -ay : 0;
     if (gp.buttons[14]?.pressed) pad.x = -1; if (gp.buttons[15]?.pressed) pad.x = 1;
     if (gp.buttons[12]?.pressed) pad.y = 1; if (gp.buttons[13]?.pressed) pad.y = -1;
@@ -11670,7 +11743,7 @@ function pollPad() {
     if (s && !pad.start && !demo && state !== 'over') togglePause(); pad.start = s;
     // flying the drone (The Orb's intro): right stick looks, R2 / L2 up and down, R1 faster; △ (Y) toggles it
     const rx = gp.axes[2] || 0, ry = gp.axes[3] || 0; pad.rx = Math.abs(rx) > 0.15 ? rx : 0; pad.ry = Math.abs(ry) > 0.15 ? -ry : 0;
-    pad.up = (gp.buttons[7]?.value || 0) - (gp.buttons[6]?.value || 0); pad.fast = !!gp.buttons[5]?.pressed; pad.seen = true;
+    pad.up = (gp.buttons[7]?.value || 0) - (gp.buttons[6]?.value || 0); pad.fast = !!(gp.buttons[5]?.pressed || gp.buttons[10]?.pressed); pad.seen = true; /* R1 or clicking the left stick: 3× */
     break;
   }
 }
@@ -23506,6 +23579,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // WHATS_NEW lists only what players would care about: new venues, modes and leagues, new things to unlock or earn,
 // achievements, and real changes to how the game plays. NOT design polish, scenery detail, sound tweaks or small fixes.
 const WHATS_NEW = [
+  [103, '2026-12-10', 'Controllers now work the menus: the d-pad or left stick moves, ✕ / A selects, ○ / B goes back and L1 R1 switch tabs, with the buttons shown at the bottom of the screen.'],
   [102, '2026-12-10', "Ranked now runs in monthly seasons (ratings ease halfway back to 1000 when a month starts), your past seasons sit on the Trophies tab, reaching Gold, Platinum, Diamond and Champion unlocks shoes, a hat, lenses and a kit, and your tier shows on your card in online rooms."],
   [101, '2026-12-10', "New players open the Sar Centre and The Orb by finishing Learn to play or winning a match, and each venue's extra conditions (sunset, night, an open roof, showers) open as you win there. Anything you were already using stays open."],
   [100, '2026-12-10', "Ranked play (Play online → Ranked match): get paired with someone near your rating for a 1 v 1, win to climb from Bronze to Champion, and see where you stand on the Ranked tab of the Leaderboard. Sign in with your Fieldday account to play."],
