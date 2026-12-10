@@ -214,6 +214,8 @@ button.net-card strong::after { content: ' ⇄'; color: var(--muted); }
 #chatMutes[hidden] { display: none; }
 #chatMutes .ghost { min-height: 30px; font-size: 12px; padding: 0 9px; background: rgba(0,0,0,.3); }
 body.net-on #keysHint { display: none; } /* (the chat has its corner) */
+body.flying #keysHint, body.flying #padHint { display: none; } /* flying the drone: its own hint is at the bottom */
+body.free-fly #scorebug { visibility: hidden; } /* free flight has no match: the ring count takes that corner */
 #camBtn { position: absolute; top: calc(58px + env(safe-area-inset-top, 0px)); right: calc(12px + env(safe-area-inset-right, 0px)); pointer-events: auto; width: 40px; height: 40px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); display: grid; place-items: center; padding: 0; }
 #pauseBtn {
   position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); right: calc(12px + env(safe-area-inset-right, 0px));
@@ -1532,10 +1534,24 @@ function cornerGaps(axis, sign, out, r = 0) { // the stretches of one row (along
   else if (r < END_ROWS) g.push([-99, -END_GAP], [END_GAP, 99]); // both end stands: the first rows stop short of the corners
   return g;
 }
+// The corners step up like a real bowl's: each end-stand row from END_ROWS on reaches out sideways to the side-stand
+// row of the same height (x ±(11 + 0.95 r)), and a side-stand seat that falls under an end-stand row at least as high
+// is left out (its box is hidden inside the end stand's). The end stands used to stop at x ±11 and rise as a sheer
+// block through the side stands' lower rows, cutting the fans there in half.
+const END_STANDS = [{ sign: -1, start: 14.5, rows: 14 }, { sign: 1, start: 19.0, rows: 11 }], SIDE_FRONT = 11.0;
+const hallBand = (out) => Math.abs(out - TUNNEL.z) < TUNNEL.hw + 0.1 + 0.475; // an end row over a corner hallway's band
+const endWraps = (es, r) => r >= END_ROWS && !(hallBand(es.start + r * 0.95) && 0.6 + r * 0.42 <= TUNNEL.top);
+function underEnd(x, z, rs) { // is a side-stand seat in row rs at (x, z) inside the end stand?
+  for (const es of END_STANDS) { if (Math.sign(z) !== es.sign) continue; const re = Math.round((Math.abs(z) - es.start) / 0.95);
+    if (re < 0 || re >= es.rows || !endWraps(es, re)) continue; if (re >= rs && Math.abs(x) - 0.3 < SIDE_FRONT + 0.95 * re) return true; }
+  return false;
+}
 function stand(axis, sign, start, len, rows, c0 = 0, aisles = [], voms = []) {
   STAND_SPECS.push({ axis, sign, start, len, rows, c0, aisles, voms });
+  const es = axis === 'z' ? END_STANDS.find((e) => e.sign === sign) : null;
   for (let r = 0; r < rows; r++) {
-    const out = start + r * 0.95, hgt = 0.6 + r * 0.42;
+    const out = start + r * 0.95, hgt = 0.6 + r * 0.42, wide = es && endWraps(es, r) ? 0.95 * r : 0; // (an end row's reach into the corners)
+    len += 2 * wide;
     // every TEAM ENTRANCE (the four corners at x ±TUNNEL.x0, z ±TUNNEL.z) runs out under the side stand behind it: the
     // rows are cut round its hallway and the rows over the roof are carried across on top of it. The players' tunnel
     // (TUNNEL, near corner on the bench side) runs all the way out to the locker room; the other three are short halls
@@ -1558,8 +1574,10 @@ function stand(axis, sign, start, len, rows, c0 = 0, aisles = [], voms = []) {
       if (r >= 5 && r <= 8 && voms.some((a) => Math.abs(s - a) < 1.45)) continue;        // an entry tunnel into the stand
       const filled = Math.random() > 0.08;
       const p = axis === 'x' ? new V3(sign * out, hgt, s) : new V3(s, hgt, sign * out);
+      if (axis === 'x' && underEnd(p.x, p.z, r)) continue; // under an end stand's corner
       crowdSeats.push({ p, filled, yaw: axis === 'x' ? (sign > 0 ? -Math.PI / 2 : Math.PI / 2) : (sign > 0 ? Math.PI : 0), ph: Math.random() * 6.28, fan: Math.random(), stand: Math.random() < 0.12 });
     }
+    len -= 2 * wide;
   }
 }
 // the side stands run the full length of the bowl, so their seating carries round into all four corners
@@ -10108,7 +10126,7 @@ function freeFlyEnd() {
   if (RINGS.g) { scene.remove(RINGS.g); RINGS.g = null; } if (SAR_OUT) { SAR_OUT = false; applyLight(); }
 }
 function flyUi() {
-  const ui = $('#flyUi'), on = FLY.on; ui.hidden = !on; $('#flyBtn').hidden = on || !flyAvail();
+  const ui = $('#flyUi'), on = FLY.on; ui.hidden = !on; document.body.classList.toggle('flying', on); document.body.classList.toggle('free-fly', on && !!FLY.free); $('#flyBtn').hidden = on || !flyAvail();
   $('#flyBack').hidden = !!FLY.free; $('#flyRestart').hidden = !FLY.free; $('#flySkip').textContent = FLY.free ? 'Exit' : 'Skip intro'; $('#flyRings').hidden = !FLY.free;
   if (on) $('#flyHint').textContent = pad.seen ? (pad.xbox ? 'Left stick move · right stick look · RT / LT up and down · hold RB faster · Y back to the tour' : 'Left stick move · right stick look · R2 / L2 up and down · hold R1 faster · △ back to the tour') : document.body.classList.contains('touch') ? 'Left: move · drag: look · ▲▼ up and down' : 'WASD move · drag or arrows to look · E / Q up and down · Shift faster';
 }
