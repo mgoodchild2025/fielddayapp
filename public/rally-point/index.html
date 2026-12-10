@@ -19340,8 +19340,8 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
   box(pg, 195, 260, 270, 240, 26, 0xe6e2d8); box(pg, 195, 260, 200, 160, 8, 0xd8d4ca, 26); taken.push([195, 260, 170]);
   for (let f = 0; f < 7; f++) box(pg, 88, 140, 92, 80, 1.1, 0xd6d4cc, f * 3.4); for (const [dx, dz] of [[-44, -38], [44, -38], [-44, 38], [44, 38]]) box(pg, 88 + dx, 140 + dz, 2.4, 2.4, 22, 0xc8c6be); taken.push([88, 140, 70]);
   box(pg, 150, 112, 6, 120, 3, 0xd0ccc4, 10, -0.9); // (the bridge from the garage toward the resorts)
-  box(fg, -170, 540, 96, 32, 190, 0xd8c39a); box(fg, -170, 540, 60, 22, 14, 0xd8c39a, 190); box(fg, -140, 505, 150, 70, 22, 0xcdb88e); taken.push([-170, 540, 70]); // the long tan tower
-  box(fg, 40, 540, 130, 28, 140, 0xdcc8a0); for (const sx of [-1, 1]) box(fg, 40 + sx * 52, 560, 28, 50, 132, 0xdcc8a0); box(fg, 40, 505, 190, 60, 20, 0xd2bd92); taken.push([40, 550, 90]); // the U-shaped one
+  taken.push([-170, 540, 70]); // (the long tan tower that stood here duplicated the Palazzo-style one just behind it: removed)
+  box(fg, 40, 505, 190, 60, 20, 0xd2bd92); taken.push([40, 550, 90]); // the U-shaped one's podium (its towers are built with the Palazzo-style one, from photos)
   // the Strip: a boulevard; hotels down both sides (the landmarks first, then the rest)
   // (street level: asphalt with three lanes each way, worn tyre tracks, repair patches and oil stains; the median and
   // sidewalks are raised on curbs, below)
@@ -20274,10 +20274,41 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     taken.push([FX + 30, FZ + 95, 100]); }
   { // pass 22: the Palazzo-style tower (east side, north of the Venetian-style resort, its sister): a tall sandstone slab with
     // stepped wings, a cornice and a low red hip roof, over a podium with an arcade of columns along the Strip; name made up (MERCATO)
-    const PX2 = -150, PZ2 = 500, tw = [];
-    for (const [dx, w, h] of [[0, 70, 196], [-55, 40, 168], [55, 40, 168], [-95, 34, 132], [95, 34, 132]]) { const b = new THREE.BoxGeometry(w, h, 30); tileUV2(b, w, h); b.translate(PX2 + dx, h / 2, PZ2); tw.push(colGeo(b, 0xdcc49a));
-      tw.push(colGeo(new THREE.BoxGeometry(w + 2, 3, 32).translate(PX2 + dx, h - 1.5, PZ2), 0xf0e4c8)); pg.push(colGeo(new THREE.ConeGeometry(Math.hypot(w, 30) / 2 + 1, 9, 4, 1).rotateY(Math.PI / 4).scale(w / Math.hypot(w, 30) * 1.41, 1, 30 / Math.hypot(w, 30) * 1.41).translate(PX2 + dx, h + 4.5, PZ2), 0xa04a30)); }
-    fg.push(...tw);
+    const PX2 = -150, PZ2 = 500;
+    // (rebuilt from photos, with the Venetian-style U tower behind the lagoon: both are cream stone with tall bronze glass
+    // strips between the piers, a band of arched windows under a cornice at the top, cream quoins at the corners, and
+    // the name running down a pier, letter over letter; at night they're floodlit gold all over, as in the photos)
+    const rnd = ((r) => () => (r = (r * 16807) % 2147483647) / 2147483647)(2231);
+    const vT = (night) => canvasTex(256, 256, (g, w, h) => { g.fillStyle = night ? '#8a6a3c' : '#efe3c8'; g.fillRect(0, 0, w, h);
+      for (let b = 0; b < 5; b++) { const x = b * 51.2 + 12, sw = 27;
+        if (night) { for (let f = 0; f < 6; f++) { const v = rnd(); g.fillStyle = v < 0.12 ? '#6a4a22' : v < 0.3 ? '#fff0c8' : '#e8b468'; g.fillRect(x, f * 42.7 + 2, sw, 39); } continue; } /* (gold strips, the odd floor brighter or dark, as in the night photos) */
+        const gr = g.createLinearGradient(x, 0, x + sw, 0); gr.addColorStop(0, '#4a3c30'); gr.addColorStop(0.5, '#7a6650'); gr.addColorStop(1, '#4a3c30'); g.fillStyle = gr; g.fillRect(x, 0, sw, h);
+        g.fillStyle = '#a89478'; for (let f = 0; f < 6; f++) g.fillRect(x, f * 42.7, sw, 3); g.fillRect(x + sw / 2, 0, 1, h); } }, [1, 1]);
+    const aT = (night) => canvasTex(256, 64, (g, w, h) => { g.fillStyle = night ? '#9a7a46' : '#f2e8d2'; g.fillRect(0, 0, w, h);
+      for (let b = 0; b < 5; b++) { const x = b * 51.2 + 14, aw = 23; g.fillStyle = night ? '#ffdc98' : '#3a3028'; g.beginPath(); g.moveTo(x, h - 6); g.lineTo(x, 26); g.arc(x + aw / 2, 26, aw / 2, Math.PI, 0); g.lineTo(x + aw, h - 6); g.closePath(); g.fill(); } }, [1, 1]);
+    const vm = new THREE.MeshStandardMaterial({ map: vT(false), emissive: 0xffffff, emissiveMap: vT(true), roughness: 0.6 }); lmEm.push([vm, [0, 0.5, 1.0]]);
+    const am = new THREE.MeshStandardMaterial({ map: aT(false), emissive: 0xffffff, emissiveMap: aT(true), roughness: 0.6 }); lmEm.push([am, [0, 0.55, 1.05]]);
+    const stM = new THREE.MeshStandardMaterial({ color: 0xf4ead6, roughness: 0.6, emissive: 0xffd890 }); lmEm.push([stM, [0, 0.5, 1.0]]);
+    const vUV = (g, w, d, h, tw, th) => { const uv = g.attributes.uv, n = g.attributes.normal; for (let i = 0; i < uv.count; i++) { if (Math.abs(n.getY(i)) > 0.5) { uv.setXY(i, 0.01, 0.99); continue; } uv.setXY(i, uv.getX(i) * (Math.abs(n.getX(i)) > 0.5 ? d : w) / tw, uv.getY(i) * h / th); } return g; };
+    const vb = [], ab = [], sb = [];
+    const vtower = (x, z, w, d, h) => { vb.push(vUV(new THREE.BoxGeometry(w, h - 10, d), w, d, h - 10, 20, 20).translate(x, (h - 10) / 2, z)); ab.push(vUV(new THREE.BoxGeometry(w + 0.6, 9, d + 0.6), w + 0.6, d + 0.6, 9, 20, 5).translate(x, h - 4.5, z));
+      sb.push(new THREE.BoxGeometry(w + 2.4, 1.6, d + 2.4).translate(x, h - 10, z), new THREE.BoxGeometry(w + 3.4, 2.4, d + 3.4).translate(x, h + 1.2, z), new THREE.BoxGeometry(w + 1.2, 1.8, d + 1.2).translate(x, h + 3.3, z));
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) sb.push(new THREE.BoxGeometry(2, h - 10, 2).translate(x + sx * (w / 2 - 0.6), (h - 10) / 2, z + sz * (d / 2 - 0.6)));
+      FOOT.push([x, z, w, d, 0, 0, null]); };
+    // the Palazzo-style tower: stepped blocks, the tallest in the middle
+    for (const [dx, w, h] of [[0, 70, 196], [-55, 40, 168], [55, 40, 168], [-95, 34, 132], [95, 34, 132]]) vtower(PX2 + dx, PZ2, w, 30, h);
+    // the Venetian-style U tower behind the lagoon: the long slab, two wings toward the Strip and a taller pavilion at each wing's end
+    vtower(40, 540, 130, 28, 140); for (const sx of [-1, 1]) { vtower(40 + sx * 52, 561, 28, 46, 132); vtower(40 + sx * 52, 577, 32, 20, 150); }
+    put(new THREE.Mesh(mergeGeos(vb), vm)); put(new THREE.Mesh(mergeGeos(ab), am)); put(new THREE.Mesh(mergeGeos(sb), stM));
+    // the names: down a pier, letter over letter (the Venetian-style one on its right pavilion, the Palazzo-style one at
+    // the left edge of its tallest block), and across the U's middle under the cornice
+    const vName = (word, x, y, z, hgt) => { const n = word.length, cv = (night) => canvasTex(64, 64 * n, (g, w, h) => { g.fillStyle = night ? '#a07c44' : '#f2e8d2'; g.fillRect(0, 0, w, h); g.fillStyle = night ? '#fff0c8' : '#5a4428'; g.font = 'bold 46px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; for (let i = 0; i < n; i++) g.fillText(word[i], w / 2, 64 * i + 34); }, [1, 1]);
+      const m = new THREE.MeshStandardMaterial({ map: cv(false), emissive: 0xffffff, emissiveMap: cv(true), roughness: 0.6 }); lmEm.push([m, [0, 0.55, 1.1]]);
+      const p = put(new THREE.Mesh(new THREE.BoxGeometry(hgt / n, hgt, 0.8), m)); p.position.set(x, y, z); };
+    vName('SERENISSIMA', 40 + 52 + 9, 86, 587.4, 92); vName('MERCATO', PX2 - 28, 128, PZ2 + 15.4, 64);
+    { const ht = (night) => canvasTex(512, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = night ? '#fff0c8' : '#5a4428'; g.font = 'bold 48px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('S E R E N I S S I M A', w / 2, h / 2 + 3, w - 16); }, [1, 1]);
+      const m = new THREE.MeshStandardMaterial({ map: ht(false), transparent: true, emissive: 0xffffff, emissiveMap: ht(true), roughness: 0.6 }); lmEm.push([m, [0, 0.6, 1.1]]);
+      const p = put(new THREE.Mesh(new THREE.PlaneGeometry(56, 7), m)); p.position.set(40, 135.5, 554.5); }
     box(pg, PX2, PZ2 + 58, 230, 70, 22, 0xe6d6b4); box(pg, PX2, PZ2 + 94, 230, 3, 2, 0xf2e8d0, 20);
     for (let i = 0; i < 22; i++) box(pg, PX2 - 105 + i * 10, PZ2 + 94, 1.6, 1.6, 12, 0xf4ecd8); /* (the arcade's columns) */
     box(pg, PX2 + 125, PZ2 + 110, 5, 5, 34, 0xc8a878);
@@ -20628,8 +20659,6 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
   for (let i = 0; i < 46; i++) box(pg, 100 + Math.random() * 190, 190 + Math.random() * 140, 3 + Math.random() * 4, 4 + Math.random() * 5, 1.6 + Math.random() * 1.6, i % 3 ? 0xb8b8b4 : 0x8a8e94, 34);
   for (let k = 0; k < 6; k++) box(pg, 115 + k * 32, 260, 3, 140, 0.7, 0x9cc0d8, 34);
   for (let k = 0; k < 9; k++) box(pg, 70 + k * 30, 145, 3.5, 2.5, 1.4, 0x9a9a98, 26);
-  box(fg, 40, 540, 134, 32, 4, 0xf2ead8, 140); for (const sx of [-1, 1]) box(fg, 40 + sx * 52, 560, 32, 54, 4, 0xf2ead8, 132); // (the U-shaped one's cornices)
-  box(fg, -170, 540, 100, 36, 3, 0xf2ead8, 190); box(fg, -170, 540, 40, 16, 10, 0xe8dcc0, 204); // (the long tan tower's cornice and crown)
   // pedestrian bridges over the Strip (either side of the crossing), with lift towers
   for (const bx of [-262, -194]) { box(pg, bx, SZ, 6, 66, 3.6, 0xe4e0d8, 8); box(pg, bx, SZ, 6.4, 66, 0.4, 0x7a9ab0, 11.6); for (const sd of [-1, 1]) box(pg, bx, SZ + sd * 33, 7, 7, 13, 0xd8d4cc); }
   // marquee screens: a pylon each, a screen on both faces
@@ -20832,8 +20861,6 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
       ['HORSESHOE BAY', '#ffd8e0', '#ff2a4a', 'bold 64px Georgia, serif', [[926.4, 470, 106, 1, 0, 96]]],
       ['Pink Plume', '#ffe0f0', '#ff3a9a', 'italic bold 96px "Brush Script MT", "Snell Roundhand", cursive', [[785.4, 470, 92, 1, 0, 110]]],
       ['MARDI GRAS', '#fff0b0', '#ff4020', 'bold 76px Georgia, serif', [[486.4, 500, 110, 1, 0, 100]]],
-      ['SERENISSIMA', '#fff4e0', '#ffc070', 'bold 70px Georgia, serif', 'auto', 150, 560, 130],
-      ['MERCATO', '#ffeac0', '#f2a040', 'bold 84px Georgia, serif', 'auto', -150, 500, 70],
       ['COCO BAY', '#e0fffa', '#20d0c0', 'bold 84px Georgia, serif', [[1895.4, 480, 88, 1, 0, 90]]]];
     // entrance canopies (porte-cochères) at the foot of the named towers: a deck on posts reaching out from the face, a
     // soffit of downlights under it, a fascia strip in the resort's colour and a pool of light on the drive after dark
