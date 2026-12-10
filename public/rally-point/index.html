@@ -9476,7 +9476,7 @@ function updateDead(dt) {
   bounceOffBoxes();
   if (TUT.on && state === 'dead') { if (now - deadT0 > 1.5) tutNext(); return; }
   if (state === 'dead' && challengeTick()) return; // a challenge on offer or being reviewed
-  if (now - deadT0 > Math.max(teams.some((t) => t.huddle) ? 2.6 : 2.1, pendingClip ? clipDelay(pendingClip) + 0.05 : 0, bounceWatch() + 0.1)) {
+  if (now - deadT0 > Math.max(teams.some((t) => t.huddle) ? 2.6 : 2.1, pendingClip ? clipDelay(pendingClip) + 0.05 : 0, bounceWatch() + 0.1, domeHold())) {
     for (const t of teams) t.huddle = null;
     if (afterDead === 'match') { endMatch(); return; }
     if (afterDead === 'tto') { startBreak('tto'); return; }
@@ -12437,7 +12437,7 @@ function showMenu() {
   if (replay) { replay = null; $('#replayBadge').hidden = true; $('#clipSave').hidden = true; if (REELS.rec) clipStop(REELS.rec, true); bokeh.enabled = false; gradePass.uniforms.uBars.value = 0; }
   demo = true; paused = false; humanPlayer = null; subsOff();
   $('#hud').hidden = true; $('#menu').hidden = false; $('#endMenu').hidden = true; $('#pauseMenu').hidden = true;
-  home.score = away.score = 0; home.sets = away.sets = 0; setNo = 1; matchNo++;
+  home.score = away.score = 0; home.sets = away.sets = 0; setNo = 1; matchNo++; DOME_LOOK.seen.clear(); DOME_LOOK.at = -99;
   servingTeam = Math.random() < 0.5 ? 0 : 1;
   placeTeams(true); startServe();
   $('#playBtn').focus({ preventScroll: true });
@@ -14430,7 +14430,7 @@ function sarCall() {
 }
 function crowdPoint(winner, reason) {
   try { alPoint(winner, reason); } catch {}
-  try { if (ORB && VENUE === 'orb' && !BEACH && !TUT.on) ORB.point(winner, reason); } catch {}
+  try { if (ORB && VENUE === 'orb' && !BEACH && !TUT.on) { ORB.point(winner, reason); domeLookPick(reason); } } catch {}
   const dump = set2Last && set2Last.kind === 'dump' && set2Last.team === winner && now - set2Last.at < 8; // SET2: the dump won it (clean, or the other side's scramble after it); cleared when the dumping side touches the ball again
   const big = ['ace', 'stuff', 'kill'].includes(reason) || highlight.crossings >= 5 || dump;
   if (dump && audible()) { if (!(BEACH && fanSay('ooh', 1))) crowdVoice('oohaah', 1, 0.05); if (BEACH) fanSay(winner === 0 ? 'nice' : 'ball', 0.9, null, 0.9); }
@@ -15064,6 +15064,20 @@ function cycleView() { // V, or the 🎥 button: the next camera
   const i = VIEWS.findIndex(([v]) => v === (settings.view || 'tv')), [v, name] = VIEWS[(i + 1) % VIEWS.length];
   settings.view = v; store.set('rallypoint-settings', settings); syncControls(); callout(name, 'c-gold', 'Camera');
 }
+// The Orb's dome shows (the eye, the Moon, the Earth, the ball, the score) sit above the match camera's frame, so
+// after the points where the dome does something worth seeing, the camera tilts up to it in place of the reaction
+// close-up: an ace or a stuff (the Moon cracks), a scene the match hasn't looked at yet, some errors (the eye rolls).
+// At most one every `gap` s; the dead ball waits for it (not online, where it fits in the usual dead ball).
+const DOME_LOOK = { at: -99, gap: 20, len: 2.7, scene: 0, seen: new Set(),
+  aim: { 5: [70, -4], 8: [52, -24], d: [46, -30] } }; // where to look per scene (5 the eye is overhead)
+function domeLookPick(reason) {
+  if (demo || TUT.on || reduceMotion || now - DOME_LOOK.at < DOME_LOOK.gap) return;
+  const sc = ORB.U.uScene.value | 0, big = reason === 'ace' || reason === 'stuff', err = !big && reason !== 'kill';
+  if (!(big || !DOME_LOOK.seen.has(sc) || (err && Math.random() < 0.4))) return;
+  DOME_LOOK.at = now; DOME_LOOK.scene = sc; DOME_LOOK.seen.add(sc);
+}
+const domeLookOn = () => VENUE === 'orb' && !BEACH && !CHAL.run && now - DOME_LOOK.at < (NET.on ? 1.9 : DOME_LOOK.len) && now - deadT0 > 0.3;
+const domeHold = () => (VENUE === 'orb' && !BEACH && !NET.on && now - DOME_LOOK.at < 5 ? DOME_LOOK.at - deadT0 + DOME_LOOK.len + 0.15 : 0);
 function updateCamera(dt) {
   const k = clamp((camera.aspect - 0.55) / (1.35 - 0.55), 0, 1);
   const baseFov = lerp(66, 47, k);
@@ -15071,6 +15085,7 @@ function updateCamera(dt) {
   const view = demo ? 'tv' : settings.view || 'tv'; // the camera you picked (Broadcast · Bird's-eye · Side · Close)
   if (state === 'serve' && server && !demo && (view === 'tv' || view === 'close' && server.team === home)) shot = server.team === home ? 'serveNear' : 'serveFar';
   else if (state === 'dead' && bounceWatch() && now - deadT0 < BOUNCE_WATCH && !reduceMotion) shot = 'sky'; // ride the bounce up and back down
+  else if (state === 'dead' && domeLookOn()) shot = 'domeLook'; // The Orb: tilt up to what the dome is doing
   else if (state === 'dead' && reactActor && now - deadT0 > 0.25 && now - deadT0 < 1.9 && !reduceMotion) shot = 'reaction';
   else if (state === 'rally' && now - skyBall < 6 && ball.pos.y > (director.shot === 'sky' ? 3.6 : 5)) shot = 'sky';
   else if ((state === 'over' || state === 'break') && HL.show && !NET.on) shot = 'screen'; // the highlights on the big screen
@@ -15114,6 +15129,9 @@ function updateCamera(dt) {
       tp.lerp(wide, u); tl.lerp(ball.pos.clone().lerp(R, 0.7), u);
       fov = lerp(fov, baseFov + 6, u); rate = 3.2 + 1.3 * u;
     }
+  } else if (shot === 'domeLook') { // low behind your end line, tilting up past the light trusses to the dome's show
+    const S = home.side, [ly, lz] = DOME_LOOK.aim[DOME_LOOK.scene] || DOME_LOOK.aim.d;
+    tp = new V3(2.5, 1.7, 15.5 * S); tl = new V3(0, ly, lz * S); fov = baseFov + 12; rate = 2.4;
   } else if (shot === 'reaction') {
     const g = reactActor.mesh.g.position, side = Math.sign(g.x || 1);
     tp = new V3(g.x + side * 2.4, 1.6, g.z + 2.6 * (g.z > 0 ? 1 : -1) * 0.6 + 1.2);
