@@ -20085,11 +20085,42 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
   // slim tower and the shard-roofed shops on the Strip, the two leaning towers with yellow panels), and the long cream
   // slab of the old Monte Carlo with its arched entrance. mBox/mArc keep the glass textures in metres.
   { // the Cosmopolitan-style pair
-    const cosM = glassM('#3a4c62', '#1a2430', 0.45), cg = [], X = 1300, Z = 712;
-    mBox(cg, X - 20, Z, 30, 44, 184, 0, 0.12); mBox(cg, X + 26, Z + 40, 30, 44, 180, 0, 0.12); put(new THREE.Mesh(mergeGeos(cg), cosM)); lmEm.push([cosM, [0, 0.3, 0.7]]);
-    box(pg, X, Z + 10, 130, 80, 24, 0x2a2e36); box(pg, X - 20, Z, 31, 45, 4, 0x1a1e24, 184); box(pg, X + 26, Z + 40, 31, 45, 4, 0x1a1e24, 180);
-    const strM = new THREE.MeshBasicMaterial({ color: 0xff3cc8, toneMapped: false }); lmNight.push(put(new THREE.Mesh(mergeGeos([new THREE.BoxGeometry(1.2, 182, 1.2).translate(-15, 91, -22).rotateY(0.12).translate(X - 20, 0, Z), new THREE.BoxGeometry(1.2, 178, 1.2).translate(15, 89, -22).rotateY(0.12).translate(X + 26, 0, Z + 40)]), strM)));
-    LED.cosStr = strM;
+    // (rebuilt from photos: blue-grey glass with a balcony slab round every floor — strongly horizontal, no vertical fins
+    // — under a dark overhanging cap; on the nearer tower's top a tilted LED billboard, on the other the name in white
+    // letters; after dark the glass stays dark with scattered rooms lit and blue LED dashes on the balcony edges, laid out
+    // so they run in diagonals across every face)
+    const X = 1300, Z = 712, cRnd = ((r) => () => (r = (r * 16807) % 2147483647) / 2147483647)(6113);
+    const flT = (night) => canvasTex(128, 256, (g, w, h) => { const fh = h / 8;
+      for (let f = 0; f < 8; f++) { if (night) { g.fillStyle = '#0c1018'; g.fillRect(0, f * fh, w, fh); for (let c = 0; c < 8; c++) if (cRnd() < 0.11) { g.fillStyle = cRnd() < 0.7 ? '#ffd8a0' : '#dfe8ff'; g.fillRect(c * 16 + 2, f * fh + 6, 12, fh - 12); } continue; }
+        const gr = g.createLinearGradient(0, f * fh, 0, (f + 1) * fh); gr.addColorStop(0, '#8aa4bc'); gr.addColorStop(0.6, '#5a7690'); gr.addColorStop(1, '#46607a'); g.fillStyle = gr; g.fillRect(0, f * fh, w, fh);
+        g.fillStyle = 'rgba(200,220,240,.12)'; for (let c = 0; c < 8; c++) g.fillRect(c * 16, f * fh, 1, fh); } }, [1, 1]);
+    const cosM = new THREE.MeshStandardMaterial({ map: flT(false), emissive: 0xffffff, emissiveMap: flT(true), metalness: 0.45, roughness: 0.2 }); lmEm.push([cosM, [0, 0.3, 0.7]]);
+    const cg = [], slab = [], cap = [], dash = [];
+    const ctower = (cx, cz, w, d, h, yaw) => { const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv, n = g.attributes.normal; for (let i = 0; i < uv.count; i++) { if (Math.abs(n.getY(i)) > 0.5) { uv.setXY(i, 0.01, 0.01); continue; } uv.setXY(i, uv.getX(i) * (Math.abs(n.getX(i)) > 0.5 ? d : w) / 16, (uv.getY(i) * h) / 27.2); }
+      const T = (geo) => geo.rotateY(yaw).translate(cx, 0, cz); cg.push(T(g.translate(0, h / 2, 0)));
+      for (let y = 8, f = 0; y < h - 4; y += 3.4, f++) { slab.push(T(new THREE.BoxGeometry(w + 2.6, 0.32, d + 2.6).translate(0, y, 0)));
+        for (const [len, nx, nz] of [[w, 0, -1], [w, 0, 1], [d, -1, 0], [d, 1, 0]]) for (let k = 0; k < 3; k++) { const u = ((f * 1.9 + k * (len / 3) + (nx + nz) * 7) % len) - len / 2; if (Math.abs(u) > len / 2 - 3) continue;
+          dash.push(T(new THREE.BoxGeometry(nx ? 0.25 : 4.5, 0.22, nx ? 4.5 : 0.25).translate(nx ? nx * (w / 2 + 1.35) : u, y + 0.3, nz ? nz * (d / 2 + 1.35) : u))); } }
+      cap.push(T(new THREE.BoxGeometry(w + 5, 5, d + 5).translate(0, h + 1.5, 0)), T(new THREE.BoxGeometry(w + 1, 4, d + 1).translate(0, h - 2, 0)));
+      FOOT.push([cx, cz, w, d, yaw, 0, null]); }; /* (h 0 keeps the generic fins and ledges off them) */
+    ctower(X - 20, Z, 30, 44, 184, 0.12); ctower(X + 26, Z + 40, 30, 44, 180, 0.12);
+    put(new THREE.Mesh(mergeGeos(cg), cosM));
+    { const m = new THREE.MeshStandardMaterial({ color: 0xc8d0d8, roughness: 0.5, metalness: 0.3 }); put(new THREE.Mesh(mergeGeos(slab), m)); put(new THREE.Mesh(mergeGeos(cap), new THREE.MeshStandardMaterial({ color: 0x1a1e26, roughness: 0.4, metalness: 0.5 }))); }
+    lmNight.push(put(new THREE.Mesh(mergeGeos(dash), new THREE.MeshBasicMaterial({ color: 0x78c8ff, toneMapped: false }))));
+    box(pg, X, Z + 10, 130, 80, 24, 0x2a2e36);
+    // the tilted billboard on the nearer tower's top (a made-up face, eyes that blink and glance) and the name on the other
+    { const c0 = Math.cos(0.12), s0 = Math.sin(0.12), top = (dx, dz, y) => [X - 20 + dx * c0 + dz * s0, y, Z - dx * s0 + dz * c0];
+      const bb = ledFace(512, 192, (g, w, h, t) => { const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#e8a070'); gr.addColorStop(1, '#b86040'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+        const blink = (t % 5) < 0.18 ? 0.1 : 1, look = Math.sin(t * 0.7) * 10;
+        for (const ex of [w * 0.3, w * 0.7]) { g.fillStyle = '#4a2a20'; g.beginPath(); g.ellipse(ex, h * 0.32, 92, 14, 0, 0, 7); g.fill();
+          g.save(); g.beginPath(); g.ellipse(ex, h * 0.58, 86, 44 * blink, 0, 0, 7); g.clip(); g.fillStyle = '#f4ece4'; g.fillRect(ex - 90, h * 0.2, 180, h * 0.8); g.fillStyle = '#5a9ab8'; g.beginPath(); g.arc(ex + look, h * 0.58, 32, 0, 7); g.fill(); g.fillStyle = '#101418'; g.beginPath(); g.arc(ex + look, h * 0.58, 13, 0, 7); g.fill(); g.restore();
+          g.strokeStyle = '#2a1410'; g.lineWidth = 5; g.beginPath(); g.ellipse(ex, h * 0.58, 86, 44 * blink, 0, Math.PI, 0); g.stroke(); } });
+      const bm = new THREE.MeshBasicMaterial({ map: bb, toneMapped: false }); ccM.push(bm);
+      const p = put(new THREE.Mesh(new THREE.PlaneGeometry(36, 13.5), bm)); const [px, py, pz] = top(0, -23.5, 191); p.position.set(px, py, pz); p.rotation.set(0, Math.PI + 0.12, 0); p.rotateX(-0.28);
+      const back = put(new THREE.Mesh(new THREE.BoxGeometry(36.6, 14, 1).translate(0, 0, -0.7), new THREE.MeshStandardMaterial({ color: 0x1a1e26 }))); back.position.copy(p.position); back.rotation.copy(p.rotation);
+      const nt = canvasTex(512, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = '#ffffff'; g.font = '600 50px "Helvetica Neue", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = 'rgba(200,230,255,.8)'; g.shadowBlur = 6; g.fillText('M E R I D I A N', w / 2, h / 2 + 2, w - 10); }, [1, 1]);
+      const nm = new THREE.MeshBasicMaterial({ map: nt, transparent: true, toneMapped: false, depthWrite: false });
+      const q = put(new THREE.Mesh(new THREE.PlaneGeometry(30, 3.8), nm)); q.position.set(X + 26 + -24.6 * Math.sin(0.12), 181.5, Z + 40 - 24.6 * Math.cos(0.12)); q.rotation.y = Math.PI + 0.12; }
     const scr = ledFace(512, 128, (g, w, h, t) => { const hue = (t * 40) % 360; const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, `hsl(${hue},90%,45%)`); gr.addColorStop(0.5, `hsl(${(hue + 90) % 360},90%,55%)`); gr.addColorStop(1, `hsl(${(hue + 180) % 360},90%,45%)`); g.fillStyle = gr; g.fillRect(0, 0, w, h);
       for (let i = 0; i < 9; i++) { g.fillStyle = `rgba(255,255,255,${0.12 + 0.1 * Math.sin(t * 2 + i)})`; g.beginPath(); g.arc(((i * 61 + t * 30) % (w + 80)) - 40, h / 2 + Math.sin(t + i) * 30, 24 + (i % 3) * 10, 0, 7); g.fill(); }
       g.fillStyle = '#fff'; g.font = 'bold 54px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('MERIDIAN', w / 2, h / 2 + 2); });
@@ -20830,7 +20861,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     [-150, 500, 70, 205, [1.06, 0.98, 0.88], [0.8, 0.7, 0.5]],       // the Palazzo-style tower: sandstone glow
     [-1220, 720, 70, 215, [1.04, 0.9, 0.9], [1.0, 0.14, 0.26]],      // the north Strip's dark towers: red
     [-1800, 520, 80, 115, [0.96, 0.94, 1.08], [0.6, 0.42, 1.0]],     // the white towers at the north end: violet
-    [1303, 732, 60, 184, [1.04, 0.92, 1.08], [0.9, 0.26, 0.78]],     // the Cosmopolitan-style pair: magenta
+    [1303, 732, 60, 184, [0.96, 0.98, 1.08], [0.12, 0.24, 0.5]],     // the Cosmopolitan-style pair: dark glass, a faint blue (its LED dashes do the rest)
   ];
   const NZU = { uNZ: { value: NZONES.map((z) => new THREE.Vector4(z[0], z[1], z[2], z[3])) }, uNT: { value: NZONES.map((z) => new V3(...z[4])) },
     uNW: { value: NZONES.map((z) => new V3(...z[5])) }, uNight: { value: 0 } };
@@ -20871,8 +20902,6 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
       for (let y = 13.6; y < h - 4; y += 13.6) ring(rad + 0.8, rad - th - 0.8, y, 0.55, 0xcabea8);
       ring(rad + 0.4, rad - 0.3, h, 1.8, 0xcabea8); ring(rad - th + 0.3, rad - th - 0.4, h, 1.8, 0xcabea8);
       const nb = 3 + ((rnd() * 3) | 0); for (let i = 0; i < nb; i++) { const [px, pz] = P(rad - th / 2, (rnd() - 0.5) * span * 0.8), bw = th * (0.25 + rnd() * 0.25), bh = 2.5 + rnd() * 3; plant.push(colGeo(new THREE.BoxGeometry(bw, bh, bw * 1.4).translate(px, h + bh / 2, pz), 0x9a9c9e)); } }
-    for (const [bx, bz, yaw] of [[1280, 712, 0.12], [1326, 752, 0.12]]) for (const sd of [-1, 1]) for (let y = 28; y < 182; y += 3.4) { /* (the Cosmopolitan-style pair's balconies: a slab and a glass rail every floor down both long faces) */
-      det.push(colGeo(new THREE.BoxGeometry(1.6, 0.3, 40).translate(sd * 15.8, y, 0).rotateY(yaw).translate(bx, 0, bz), 0xb8bec6), colGeo(new THREE.BoxGeometry(0.12, 1.05, 40).translate(sd * 16.5, y + 0.65, 0).rotateY(yaw).translate(bx, 0, bz), 0x6a8090)); }
     // the landmarks' names in lights on their crowns (made-up names, each the resort's own lettering), on the face of its
     // tallest tower that looks toward the Strip — straight towers from FOOT, curved slabs from ARCS (their concave or
     // convex face, whichever faces the Strip)
