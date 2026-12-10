@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { rankedTier, ratingChangeFor, cleanCups, cleanFinal, cleanLook, cleanPractice, cleanTour, cleanStats, cleanTeamSet, fielddayRoster, isOurStorageUrl, isUuid, jerseyNumber, leaderboardName, rankRows } from './rally-point'
+import { rankedTier, ratingChangeFor, seasonKey, seasonLabel, seasonReset, cleanSeasons, cleanCups, cleanFinal, cleanLook, cleanPractice, cleanTour, cleanStats, cleanTeamSet, fielddayRoster, isOurStorageUrl, isUuid, jerseyNumber, leaderboardName, rankRows } from './rally-point'
 
 describe('cleanPractice', () => {
   it('keeps known skill:level bests as whole numbers and drops the rest', () => {
@@ -226,5 +226,30 @@ describe('ratingChangeFor', () => {
     expect(ratingChangeFor('disputed', 'a')).toBeNull()
     expect(ratingChangeFor(null, 'a')).toBeNull()
     expect(ratingChangeFor({ a: 16 }, 'c')).toBeNull()
+  })
+})
+
+describe('ranked seasons', () => {
+  it('keys by UTC month', () => {
+    expect(seasonKey(new Date('2026-12-31T23:30:00Z'))).toBe('2026-12')
+    expect(seasonKey(new Date('2027-01-01T00:00:00Z'))).toBe('2027-01')
+  })
+  it('labels a season', () => {
+    expect(seasonLabel('2026-12')).toBe('December 2026')
+    expect(seasonLabel('2027-01')).toBe('January 2027')
+    expect(seasonLabel('2027-13')).toBe('')
+    expect(seasonLabel('nope')).toBe('')
+  })
+  it('resets halfway back to 1000', () => {
+    expect(seasonReset(1400)).toBe(1200)
+    expect(seasonReset(800)).toBe(900)
+    expect(seasonReset(1000)).toBe(1000)
+  })
+  it('cleans the history, newest first, with each season\'s best tier', () => {
+    const h = cleanSeasons([{ s: '2026-11', rating: 1120, peak: 1180, wins: 9, losses: 4 }, { s: '2026-12', rating: 1300, peak: 1390, wins: 12, losses: 3 }, { s: 'bad' }, null])
+    expect(h.map((x) => x.s)).toEqual(['2026-12', '2026-11'])
+    expect(h[0].tier).toBe('Diamond')
+    expect(h[1].tier).toBe('Gold')
+    expect(cleanSeasons('x')).toEqual([])
   })
 })
