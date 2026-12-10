@@ -9993,11 +9993,11 @@ function flyMove(dt) {
 // from the first ring to the last, best times per venue on this device (localStorage rallypoint-flybest). state 'fly':
 // nothing steps, updateCamera's 'freefly' shot flies the drone. At The Orb the course runs up the Strip, round the globe
 // and in through its wall under the dome; at the Sar Centre round the tower's pod; in the arena round the bowl.
-const FREE_START = { orb: [[2250, 110, 640], -Math.PI / 2], sar: [[-420, 150, 420], 2.36], arena: [[0, 12, 32], Math.PI], beach: [[0, 20, 58], Math.PI] };
+const FREE_START = { orb: [[2250, 110, 640], -Math.PI / 2], sar: [[-420, 150, 420], 2.36], arena: [[0, 12, 25], Math.PI], beach: [[0, 20, 58], Math.PI] };
 const RING_COURSE = {
   orb: { r: 16, p: [[1950, 95, 640], [1650, 70, 615], [1350, 120, 662], [1080, 80, 610], [820, 140, 640], [540, 85, 668], [280, 110, 610], [120, 80, 300], [150, 70, 60], [60, 60, -150], [-120, 55, -40], [-60, 45, 60], [0, 35, 25], [0, 26, -25]] },
   sar: { r: 16, p: [[-260, 120, 260], [-130, 105, 120], [0, 115, -18], [140, 150, -140], [260, 210, -80], [270, 260, 70], [150, 300, 90], [100, 330, 0], [190, 365, -90], [285, 345, 0], [190, 330, 95], [60, 200, 160], [-110, 120, 220]] },
-  arena: { r: 3.2, p: [[0, 8, 24], [24, 10, 12], [30, 6, -14], [12, 13, -30], [-14, 8, -22], [-30, 5, 0], [-20, 12, 24], [0, 5, 0], [18, 7, 28], [36, 14, 0], [0, 18, -40]] },
+  arena: { r: 3.2, p: [[0, 9, 20], [17, 11, 12], [18, 8, -10], [8, 12, -22], [-10, 9, -21], [-17, 8, -4], [-16, 12, 16], [0, 6.5, 0], [12, 7, 18], [18, 14, 0], [0, 11, -20]] }, /* (inside the bowl: its walls are at x ±24.6 and z +30.9 / −28.2, the stands slope up below ~9 m; every ring and the line between them checked clear by raycasting) */
   beach: { r: 6, p: [[0, 12, 34], [22, 8, 10], [26, 16, -22], [0, 24, -42], [-32, 10, -24], [-36, 6, 6], [-16, 18, 36], [0, 5, 0], [44, 26, 60], [0, 40, 110], [-60, 20, 40]] },
 };
 const RINGS = { g: null, i: 0, t0: 0, done: false, last: new V3(), best: store.get('rallypoint-flybest') || {}, mats: null };
