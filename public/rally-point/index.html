@@ -526,6 +526,11 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
 .lb li small { color: var(--muted); text-align: right; }
 .lb li .lb-tier { font-weight: 700; font-size: 13px; text-align: right; }
 .lb-tabs { margin: 4px 0 8px; }
+.vtile.locked { opacity: .62; }
+.vtile.locked .vart { filter: grayscale(.85) brightness(.7); }
+.seg button.locked { opacity: .55; }
+.seg button.locked::before { content: '🔒 '; }
+.vlock { margin: 6px 0 2px; padding: 8px 10px; border-radius: 8px; background: rgba(255,168,0,.14); font-size: 14px; }
 .lb-empty { color: var(--muted); font-size: 15px; }
 .ach { display: flex; flex-direction: column; gap: 10px; }
 .lk-need { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.06); font-size: 13px; line-height: 1.4; color: var(--muted); }
@@ -912,6 +917,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
     <div class="kicker">Match</div>
     <h2 id="venueH">Venue</h2>
     <div id="venueGroups"></div>
+    <p class="vlock" id="venueLock" role="status" aria-live="polite" hidden></p>
     <section class="menu-sec" aria-labelledby="condH">
       <h2 class="sec-h" id="condH">Conditions</h2>
       <div class="opt" id="roofOpt"><span class="lbl" id="roofLbl">Roof</span>
@@ -2887,7 +2893,25 @@ const UNLOCKS = {
   'cel-5': { name: 'Comeback celebration', any: [{ k: 'comeback', n: 1 }] },
   'trail-1': { name: 'Fire trail', any: [{ k: 'kills', n: 50 }] },
   'song-3': { name: 'Chiptune walk-out song', any: [{ k: 'days', n: 3 }] },
+  // venues and conditions (on request: the venues open after a first step, their conditions with wins there; VENUE_LOCK /
+  // COND_LOCK say which tile or Conditions button each one is). The defaults (the Arena, the beach by day in the clear,
+  // the Sar Centre by day with the roof closed, The Orb at night) are never locked.
+  'venue-sar': { name: 'The Sar Centre', any: [{ k: 'learn' }, { k: 'won', n: 1 }] },
+  'venue-orb': { name: 'The Orb', any: [{ k: 'learn' }, { k: 'won', n: 1 }] },
+  'cond-sar-roof': { name: 'Sar Centre: roof open', any: [{ k: 'vwin', v: 'sar', n: 1 }] },
+  'cond-sar-sunset': { name: 'Sar Centre at sunset', any: [{ k: 'vwin', v: 'sar', n: 2 }] },
+  'cond-sar-night': { name: 'Sar Centre at night', any: [{ k: 'vwin', v: 'sar', n: 4 }, { k: 'medal', t: 1 }] },
+  'cond-orb-sunset': { name: 'The Orb at sunset', any: [{ k: 'vwin', v: 'orb', n: 1 }] },
+  'cond-orb-day': { name: 'The Orb by day', any: [{ k: 'vwin', v: 'orb', n: 3 }, { k: 'medal', t: 1 }] },
+  'cond-beach-sunset': { name: 'Beach at sunset', any: [{ k: 'vwin', v: 'beach', n: 1 }] },
+  'cond-beach-showers': { name: 'Beach showers', any: [{ k: 'vwin', v: 'beach', n: 2 }] },
+  'cond-beach-night': { name: 'Beach at night', any: [{ k: 'vwin', v: 'beach', n: 3 }, { k: 'medal', t: 1 }] },
 };
+const VENUE_LOCK = { sar: 'venue-sar', orb: 'venue-orb' };
+const COND_LOCK = { 'roof:open': 'cond-sar-roof', 'sarTod:sunset': 'cond-sar-sunset', 'sarTod:night': 'cond-sar-night', 'orbTod:sunset': 'cond-orb-sunset', 'orbTod:day': 'cond-orb-day',
+  'tod:sunset': 'cond-beach-sunset', 'weather:showers': 'cond-beach-showers', 'tod:night': 'cond-beach-night' };
+const COND_DEFAULT = { roof: 'closed', sarTod: 'day', orbTod: 'night', tod: 'day', weather: 'clear' };
+const VWIN_NAME = { sar: 'the Sar Centre', orb: 'The Orb', beach: 'KABOOM Beach', arena: 'the KABOOM Arena' };
 const UNLOCKED = new Set(store.get('rallypoint-unlocks', []));
 // this device's own record: wins against the computer (cpu, hard, beach), your side's most aces in one match (aceMatch), digs,
 // jousts won, sets won by 10 or more (rose), a Friends Cup won (fcup), a tournament or league won with the opponent on Hard (cupHard)
@@ -2896,6 +2920,7 @@ const UNLOCKED = new Set(store.get('rallypoint-unlocks', []));
 // match's MVP (mvp), days you've played on (days, lastDay), an unbeaten league season (unbeaten)
 const PROG = Object.assign({ cpu: 0, hard: 0, beach: 0, aceMatch: 0, digs: 0, joust: 0, rose: 0, fcup: 0, cupHard: 0, played: 0, won: 0, inW: 0, bW: 0,
   kills: 0, aces: 0, blocks: 0, rally: 0, bounce: 0, quickWins: 0, mvp: 0, days: 0, lastDay: '', unbeaten: 0, comeback: 0 }, store.get('rallypoint-prog', {}));
+if (!PROG.vw || typeof PROG.vw !== 'object') PROG.vw = {}; // wins at each venue (arena, sar, orb, beach): the conditions' unlocks
 const MEDAL_RANK = { bronze: 1, silver: 2, gold: 3, tier_champion: 3 };
 const clubOf = () => (typeof ACCT !== 'undefined' && ACCT?.signedIn && ACCT.club) || null;
 const medalsOf = () => (typeof ACCT !== 'undefined' && ACCT?.signedIn && Array.isArray(ACCT.medals) ? ACCT.medals : []);
@@ -2919,6 +2944,7 @@ function unlockHave(a) { // [have, need] for one way in
       case 'practice': return [Math.max(0, ...Object.values(PRACTICE).map((v) => v | 0)), a.n];
       case 'learn': return [store.get('rallypoint-tut', null) ? 1 : 0, 1];
       case 'cup': return [CUPS.length ? 1 : 0, 1];
+      case 'vwin': return [PROG.vw?.[a.v] | 0, a.n];
     }
   } catch { /* (before the account section has loaded) */ }
   return [0, 1];
@@ -2959,7 +2985,8 @@ function wayText(a) {
     case 'kills': return `Get ${a.n} kills`;
     case 'blocks': return `Get ${a.n} stuff blocks`;
     case 'comeback': return 'Lose the first set, then win the match';
-    case 'won': return `Win ${a.n} matches`;
+    case 'won': return a.n > 1 ? `Win ${a.n} matches` : 'Win a match';
+    case 'vwin': return a.n > 1 ? `Win ${a.n} matches at ${VWIN_NAME[a.v]}` : `Win a match at ${VWIN_NAME[a.v]}`;
     case 'everyCourt': return 'Win a match indoors and a match on the sand';
     case 'unbeaten': return 'Win the KABOOM League without losing a match';
     case 'mvp': return `Have the match’s MVP on your side ${a.n} times`;
@@ -2985,6 +3012,22 @@ function unlockNeed(id) {
 // how near it is (0..1), for the "next unlocks" lists: the best of its ways in that the game counts (not medals)
 const unlockFrac = (id) => Math.max(0, ...UNLOCKS[id].any.filter((a) => !isClubWay(a)).map((a) => { const [h, n] = unlockHave(a); return Math.min(1, h / n); }));
 // newly earned: kept for good, and returned so they can be shown (the end screen, the home screen's card)
+// Venues and conditions when this release first runs: a player from before keeps what they're set to now, both new-to-
+// them venues (they've had them all along), and their beach wins so far count toward the beach's conditions. Then any
+// setting still locked goes back to its default (the picker never sets a locked one).
+{ if (!store.get('rallypoint-venue-gate', false)) {
+    if ((PROG.played | 0) > 0 || store.get('rallypoint-tut', null)) {
+      UNLOCKED.add('venue-sar'); UNLOCKED.add('venue-orb');
+      for (const [kv, id] of Object.entries(COND_LOCK)) { const [k, v] = kv.split(':'); if (settings[k] === v) UNLOCKED.add(id); }
+      if (!PROG.vw.beach) PROG.vw.beach = PROG.bW | 0;
+      store.set('rallypoint-unlocks', [...UNLOCKED]); store.set('rallypoint-prog', PROG);
+    }
+    store.set('rallypoint-venue-gate', 1);
+  }
+  let fixed = false;
+  for (const [kv, id] of Object.entries(COND_LOCK)) { const [k, v] = kv.split(':'); if (settings[k] === v && !owned(id)) { settings[k] = COND_DEFAULT[k]; fixed = true; } }
+  if (VENUE_LOCK[settings.venue] && !owned(VENUE_LOCK[settings.venue])) { settings.venue = 'arena'; fixed = true; }
+  if (fixed) store.set('rallypoint-settings', settings); }
 function checkUnlocks() {
   const fresh = Object.keys(UNLOCKS).filter((id) => !UNLOCKED.has(id) && unlockMet(UNLOCKS[id]));
   if (!fresh.length) return [];
@@ -11760,8 +11803,17 @@ function venueLine(v) { // the card's second line: this venue's conditions as pi
   if (v.court === 'beach') return [{ day: 'Afternoon', sunset: 'Sunset', night: 'Night' }[settings.tod] || 'Afternoon', settings.weather === 'showers' ? 'Showers' : 'Clear'].join(' · ');
   return v.group;
 };
+// locks in the picker: a locked tile shows how to open it in place of its tagline; a locked Conditions button gets a 🔒;
+// tapping either says what earns it (#venueLock) and changes nothing
+function renderVenueLocks() {
+  document.querySelectorAll('.vtile').forEach((t) => { const id = VENUE_LOCK[t.dataset.venue], lk = !!id && !owned(id), v = VENUES.find((x) => x.id === t.dataset.venue);
+    t.classList.toggle('locked', lk); t.querySelector('small').textContent = lk ? '🔒 ' + unlockNeed(id) : v.sub; });
+  for (const [kv, id] of Object.entries(COND_LOCK)) { const [k, v] = kv.split(':'), b = document.querySelector(`.seg[data-key="${k}"] button[data-val="${v}"]`); if (b) { const lk = !owned(id); b.classList.toggle('locked', lk); if (lk) b.title = unlockNeed(id); else b.removeAttribute('title'); } }
+}
+function venueLockSay(id) { const el = $('#venueLock'); if (!el) return; el.textContent = `🔒 ${UNLOCKS[id].name}: ${unlockNeed(id)}.`; el.hidden = false; }
 function renderVenueCard() {
   if (!VENUES) return; // (syncControls can run before the list is defined)
+  renderVenueLocks();
   const v = venueNow(), art = $('#venueArt'); if (!art) return;
   art.className = 'vart ' + v.id; $('#venueName').textContent = v.name; $('#venueSub').textContent = venueLine(v);
   const all = new Set(VENUES.flatMap((x) => x.conds)); for (const id of all) { const el = $('#' + id); if (el) el.hidden = !v.conds.includes(id); }
@@ -11799,14 +11851,15 @@ function pickVenue(v) {
     const grid = document.createElement('div'); grid.className = 'vgrid'; grid.setAttribute('role', 'group'); grid.setAttribute('aria-label', g);
     for (const v of VENUES.filter((x) => x.group === g)) { const b = document.createElement('button'); b.type = 'button'; b.className = 'vtile'; b.dataset.venue = v.id;
       const art = document.createElement('i'); art.className = 'vart ' + v.id; art.setAttribute('aria-hidden', 'true'); const n = document.createElement('b'); n.textContent = v.name; const sm = document.createElement('small'); sm.textContent = v.sub;
-      b.append(art, n, sm); b.addEventListener('click', () => pickVenue(v)); grid.append(b); }
+      b.append(art, n, sm); b.addEventListener('click', () => { const id = VENUE_LOCK[v.id]; if (id && !owned(id)) { venueLockSay(id); return; } $('#venueLock').hidden = true; pickVenue(v); }); grid.append(b); }
     sec.append(grid); box.append(sec); } }
 const closeVenues = () => { $('#venueMenu').hidden = true; $('#menu').hidden = false; $('#venueCard').focus({ preventScroll: true }); };
-$('#venueCard').addEventListener('click', () => { $('#menu').hidden = true; $('#venueMenu').hidden = false; renderVenueCard(); $(`.vtile[data-venue="${venueNow().id}"]`)?.focus(); });
+$('#venueCard').addEventListener('click', () => { $('#menu').hidden = true; $('#venueMenu').hidden = false; $('#venueLock').hidden = true; renderVenueCard(); $(`.vtile[data-venue="${venueNow().id}"]`)?.focus(); });
 $('#venueDone').addEventListener('click', closeVenues);
 $('#venueMenu').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeVenues(); } });
 document.querySelectorAll('.seg[data-key] button').forEach((b) => b.addEventListener('click', () => {
   const key = b.parentElement.dataset.key, changed = settings[key] !== b.dataset.val;
+  { const lk = COND_LOCK[`${key}:${b.dataset.val}`]; if (lk && !owned(lk)) { venueLockSay(lk); return; } if ($('#venueLock')) $('#venueLock').hidden = true; }
   settings[key] = b.dataset.val; store.set('rallypoint-settings', settings); syncControls();
   if (key === 'squad' && changed) rebuildPlayers();
   if (key === 'court' && changed) { applyCourt(); if (demo && state !== 'replay') { placeTeams(true); startServe(); } }
@@ -12496,7 +12549,7 @@ function endMatch() {
     PROG.aceMatch = Math.max(PROG.aceMatch | 0, stats[0].aces); PROG.digs = (PROG.digs | 0) + stats[0].digs;
     PROG.kills = (PROG.kills | 0) + stats[0].kills; PROG.aces = (PROG.aces | 0) + stats[0].aces; PROG.blocks = (PROG.blocks | 0) + stats[0].blocks; PROG.played = (PROG.played | 0) + 1;
     if (won && lostFirst && MATCH[settings.match].sets > 1) PROG.comeback = (PROG.comeback | 0) + 1;
-    if (won) { PROG.won = (PROG.won | 0) + 1; if (BEACH) PROG.bW = (PROG.bW | 0) + 1; else PROG.inW = (PROG.inW | 0) + 1; if (NET.on && NET.quick) PROG.quickWins = (PROG.quickWins | 0) + 1; }
+    if (won) { PROG.vw[BEACH ? 'beach' : VENUE] = (PROG.vw[BEACH ? 'beach' : VENUE] | 0) + 1; PROG.won = (PROG.won | 0) + 1; if (BEACH) PROG.bW = (PROG.bW | 0) + 1; else PROG.inW = (PROG.inW | 0) + 1; if (NET.on && NET.quick) PROG.quickWins = (PROG.quickWins | 0) + 1; }
     if (!NET.on) { const mv = pickMvp(won); if (mv && mv.pl.team.idx === 0) PROG.mvp = (PROG.mvp | 0) + 1; }
     store.set('rallypoint-prog', PROG);
   }
@@ -13576,6 +13629,14 @@ function renderUnlocks(box) {
 // put an unlocked piece on: the Locker room on its tab with it worn (or the Teams screen for a kit). Nothing is saved
 // until Done, as with any other change there.
 function tryOn(id) {
+  if (id.startsWith('venue-') || id.startsWith('cond-')) { // a venue or condition: the Venue screen, on it
+    if (LK.open) closeLocker(false);
+    document.querySelectorAll('.overlay').forEach((o) => { if (o.id !== 'venueMenu') o.hidden = true; });
+    const kv = Object.keys(COND_LOCK).find((x) => COND_LOCK[x] === id), vid = id.startsWith('venue-') ? id.slice(6) : id.startsWith('cond-sar') ? 'sar' : id.startsWith('cond-orb') ? 'orb' : 'beach';
+    const v = VENUES.find((x) => x.id === vid); if (v) pickVenue(v);
+    if (kv) { const [k, val] = kv.split(':'); document.querySelector(`.seg[data-key="${k}"] button[data-val="${val}"]`)?.click(); }
+    $('#venueMenu').hidden = false; $('#venueLock').hidden = true; renderVenueCard(); return;
+  }
   if (id.startsWith('kit-')) {
     if (LK.open) closeLocker(false);
     openTeams(); teamTab = 0; teamDraft[0].kit = id.slice(4);
@@ -23373,6 +23434,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // WHATS_NEW lists only what players would care about: new venues, modes and leagues, new things to unlock or earn,
 // achievements, and real changes to how the game plays. NOT design polish, scenery detail, sound tweaks or small fixes.
 const WHATS_NEW = [
+  [101, '2026-12-10', "New players open the Sar Centre and The Orb by finishing Learn to play or winning a match, and each venue's extra conditions (sunset, night, an open roof, showers) open as you win there. Anything you were already using stays open."],
   [100, '2026-12-10', "Ranked play (Play online → Ranked match): get paired with someone near your rating for a 1 v 1, win to climb from Bronze to Champion, and see where you stand on the Ranked tab of the Leaderboard. Sign in with your Fieldday account to play."],
   [99, '2026-12-10', "Six new practice drills (Learn & practise): Defence has dig a tip, dig a roll shot and dig a cut shot, and Serve targets has serving deep to zone 1, deep to zone 5 and short over the net."],
   [98, '2026-12-10', "Las Vegas has neighbourhoods now: streets of houses with backyard pools, apartment blocks, strip malls, parks and warehouses fill the land around the Strip. Best seen in Free flight at The Orb."],
