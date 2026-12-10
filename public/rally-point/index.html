@@ -1189,6 +1189,7 @@ let BEACH = false; // settings.court === 'beach', applied between rallies by app
 // a domed baseball stadium with a roof that opens (SAR, built the first time it's picked). settings.venue / settings.roof,
 // per device and cosmetic (not sent online). VENUE is what's showing ('arena' on the sand too).
 let ORB = null; // The Orb, Las Vegas (buildOrb)
+let ORB_FILL = null; // (the neighbourhoods' counts, for checking)
 const BOWL = { cheer: { value: 0 }, t: { value: 0 }, wave: { value: -99 }, waveT0: -99, waveRally: null, waveSet: -1, waveA0: 0, burst: 0 }; // the Sar Centre's painted crowd (bowlFans)
 let SAR_SCR = null, VENUE = 'arena', ARENA_BLDG = [], SAR = null, SARIN = false, SAR_OUT = false; // SARIN: the Sar Centre's intro is on; SAR_OUT: its drone is outside
 const tagBldg = (from) => { for (let i = from; i < scene.children.length; i++) if (!scene.children[i].isLight) scene.children[i].userData.bldg = true; };
@@ -20977,6 +20978,53 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
   for (let k = 0; k < 14; k++) { const x = 520 + (k % 4) * 80, z = -440 - (k >> 2) * 90; if (free(x, z, 20)) box(pg, x, z, 60, 40, 14, 0xd8c0a0); }
   for (let k = 0; k < 190; k++) { const x = (Math.random() - 0.5) * 3400, z = (Math.random() - 0.5) * 3000 - 100, d = Math.hypot(x, z); if (d < 700 || !free(x, z, 18) || Math.abs(z - SZ) < 150) continue;
     const h = under(x, z, 10 + Math.random() * (d < 1200 ? 50 : 26)); tower(x, z, 20 + Math.random() * 30, 20 + Math.random() * 30, h, TOWER_COL[k % TOWER_COL.length], 'box', Math.random() < 0.5 ? tg : pg); }
+  // ---- the neighbourhoods (on request: the open land round the Strip): every free 100 m block of the street grid (the
+  // ground texture's roads run along every multiple of 100) gets something: streets of stucco houses with hip roofs,
+  // backyard pools (lit after dark) and trees; low apartment blocks near the Strip; strip malls with a coloured fascia
+  // and a car park; parks; warehouses with trucks to the south-east by the airport; or desert scrub. Seeded, so the town
+  // is the same every visit. Blocks on the main roads, the airport, the golf course and anything already built are skipped.
+  { const rnd = ((q) => () => (q = (q * 16807) % 2147483647) / 2147483647)(7717);
+    const RL = [['x', SZ, 30], ['z', -228, 16], ['x', -270, 10], ['z', 880, 20], ['z', -1300, 18], ['x', -800, 18], ['z', 1765, 20], ['x', 1190, 26]];
+    const onRoad = (x, z) => RL.some(([a, c, h]) => Math.abs((a === 'x' ? z : x) - c) < h + 52);
+    const HB = [], HR = [], PL = [], TR = [], CR = [], SC = [], lotG = [], parkG = [], mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new V3(0, 1, 0);
+    const STUCCO = [0xe6d6bc, 0xd8c4a4, 0xeee4d2, 0xcdb89a, 0xe2cdb8, 0xd4c8b6], ROOF = [0xb4583e, 0x9a4a36, 0xc2703e, 0x6e6a68, 0x8a7a6a], CARC = [0xf2f2f2, 0x1a1a1e, 0x9aa0a8, 0xb02a2a, 0x2a4a8a, 0x6a6e74, 0xd8c8a8];
+    const SIGNC = [0xd83a3a, 0x2a6ad8, 0x2aa86a, 0xf0a020, 0x8a3ad8, 0x20b8c8];
+    const lot = (x0, z0, w, d, cars) => { const g = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / 2.8, uv.getY(i) * d / 12); lotG.push(g.translate(x0 + w / 2, 0.06, z0 + d / 2));
+      for (let r = 0; r < Math.floor(d / 12); r++) for (let c = 0; c < Math.floor(w / 2.8); c++) if (rnd() < cars) CR.push([x0 + c * 2.8 + 1.4, z0 + r * 12 + 6 + (r % 2 ? -2.4 : 2.4), Math.PI / 2, 1]); };
+    const house = (x, z, face) => { const w = 12 + rnd() * 4, d = 10 + rnd() * 3, h = 4.2 + rnd() * 2.6, two = rnd() < 0.25 ? 1.6 : 1; HB.push([x, z, w, h * two, d, STUCCO[(rnd() * 6) | 0]]); HR.push([x, z, w * 1.06, 2.4, d * 1.08, h * two, ROOF[(rnd() * 5) | 0]]);
+      if (rnd() < 0.55) PL.push([x + (rnd() - 0.5) * 5, z - face * 15, 7, 4]); for (let t = 0; t < 1 + (rnd() < 0.5); t++) TR.push([x + (rnd() - 0.5) * 16, z + face * (rnd() < 0.5 ? 9 : -17), 2.6 + rnd() * 1.6]);
+      if (rnd() < 0.6) CR.push([x + w * 0.3, z + face * 9.5, 0, 1]); };
+    let nH = 0, nB = 0;
+    for (let bx = -2400; bx < 2900; bx += 100) for (let bz = -1800; bz < 1900; bz += 100) {
+      const cx = bx + 52, cz = bz + 52; if (Math.hypot(cx - 250, cz - 100) > 3000) continue;
+      if (onRoad(cx, cz) || !free(cx, cz, 50) || (cx > 2100 && cz < -250) || (cx > 1850 && cz < -1150)) continue;
+      const dS = Math.abs(cz - SZ), r = rnd(), x0 = bx + 6, z0 = bz + 6; nB++;
+      const kind = dS < 420 && r < 0.38 ? 'apts' : r < 0.1 ? 'mall' : r < 0.16 ? 'park' : (cz < -700 && cx > 900 && r < 0.6) ? 'ware' : r < 0.22 ? 'desert' : 'houses';
+      if (kind !== 'desert') taken.push([cx, cz, 46]);
+      if (kind === 'houses') { for (let i = 0; i < 5; i++) { house(x0 + 9 + i * 18.4, z0 + 20, 1); house(x0 + 9 + i * 18.4, z0 + 70, -1); nH += 2; } }
+      else if (kind === 'apts') { const n = 2 + (rnd() < 0.5); for (let i = 0; i < n; i++) { const w = 24 + rnd() * 14, d = 16 + rnd() * 8, h = under(x0 + 18 + i * 30, z0 + 30, 12 + rnd() * 26); tower(x0 + 16 + i * (88 / n), z0 + 28, w * 0.9, d, h, STUCCO[(rnd() * 6) | 0], 'box', pg); } lot(x0 + 2, z0 + 52, 86, 34, 0.55); }
+      else if (kind === 'mall') { box(pg, cx, z0 + 12, 82, 22, 7, 0xd8ccb4); box(pg, cx, z0 + 23.4, 82, 1.2, 2.2, SIGNC[(rnd() * 6) | 0], 5.2); lot(x0 + 2, z0 + 30, 86, 58, 0.5); }
+      else if (kind === 'park') { parkG.push(new THREE.PlaneGeometry(90, 90).rotateX(-Math.PI / 2).translate(cx, 0.05, cz)); for (let t = 0; t < 22; t++) TR.push([x0 + 4 + rnd() * 82, z0 + 4 + rnd() * 82, 3 + rnd() * 2.5]); }
+      else if (kind === 'ware') { box(pg, cx - 8, z0 + 26, 70, 44, 11 + rnd() * 4, 0xc8c6c0); lot(x0 + 2, z0 + 56, 86, 30, 0.35); for (let t = 0; t < 4; t++) CR.push([x0 + 80, z0 + 12 + t * 10, 0, 2.6]); }
+      else for (let t = 0; t < 26; t++) SC.push([x0 + rnd() * 90, z0 + rnd() * 90, 0.8 + rnd() * 1.2]);
+    }
+    const inst = (geo, mat, list, set) => { if (!list.length) return null; const m = new THREE.InstancedMesh(geo, mat, list.length), c = new THREE.Color(); list.forEach((e, i) => { set(e, mtx); m.setMatrixAt(i, mtx); if (e.col !== undefined) m.setColorAt(i, c.setHex(e.col)); }); m.frustumCulled = false; put(m); return m; };
+    const bodyM = new THREE.MeshStandardMaterial({ roughness: 0.92 }), roofM = new THREE.MeshStandardMaterial({ roughness: 0.85 }); lowMs.push([bodyM, 0xffffff], [roofM, 0xffffff]);
+    inst(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), bodyM, HB.map(([x, z, w, h, d, col]) => ({ x, z, w, h, d, col })), (e, m) => m.compose(new V3(e.x, 0, e.z), q.identity(), new V3(e.w, e.h, e.d)));
+    inst(new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1).rotateY(Math.PI / 4).translate(0, 0.5, 0), roofM, HR.map(([x, z, w, h, d, y, col]) => ({ x, z, w, h, d, y, col })), (e, m) => m.compose(new V3(e.x, e.y, e.z), q.identity(), new V3(e.w, e.h, e.d)));
+    const poolM = new THREE.MeshStandardMaterial({ color: 0x3ab4dc, roughness: 0.15, emissive: 0x2ad0ff, emissiveIntensity: 0 }); lmEm.push([poolM, [0, 0.25, 0.75]]); lowMs.push([poolM, 0x3ab4dc]); // (the pools glow after dark)
+    inst(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), poolM, PL.map(([x, z, w, d]) => ({ x, z, w, d })), (e, m) => m.compose(new V3(e.x, 0.14, e.z), q.identity(), new V3(e.w, 1, e.d)));
+    const treeM = new THREE.MeshStandardMaterial({ color: 0x5a7a40, roughness: 1, flatShading: true }); lowMs.push([treeM, 0x5a7a40]);
+    inst(new THREE.IcosahedronGeometry(1, 0).translate(0, 1.4, 0), treeM, TR.map(([x, z, s2]) => ({ x, z, s: s2 })), (e, m) => m.compose(new V3(e.x, 0, e.z), q.identity(), new V3(e.s, e.s * 1.15, e.s)));
+    const scM = new THREE.MeshStandardMaterial({ color: 0x8a8a5a, roughness: 1, flatShading: true }); lowMs.push([scM, 0x8a8a5a]);
+    inst(new THREE.IcosahedronGeometry(1, 0).scale(1, 0.6, 1), scM, SC.map(([x, z, s2]) => ({ x, z, s: s2 })), (e, m) => m.compose(new V3(e.x, 0.2, e.z), q.identity(), new V3(e.s, e.s, e.s)));
+    const carM = new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.3 }); lowMs.push([carM, 0xffffff]);
+    inst(new THREE.BoxGeometry(4.4, 1.45, 1.9).translate(0, 0.75, 0), carM, CR.map(([x, z, yaw, k]) => ({ x, z, yaw, k, col: k > 1 ? 0xf4f4f4 : CARC[(rnd() * 7) | 0] })), (e, m) => m.compose(new V3(e.x, 0, e.z), q.setFromAxisAngle(up, e.yaw), new V3(e.k, e.k > 1 ? 1.9 : 1, e.k > 1 ? 1.3 : 1)));
+    if (lotG.length) { const lt = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#4a4a4e'; g.fillRect(0, 0, w, h); g.fillStyle = '#e8e4d8'; g.fillRect(0, 0, 3, h * 0.42); g.fillRect(0, h * 0.58, 3, h * 0.42); }, [1, 1]); lt.wrapS = lt.wrapT = THREE.RepeatWrapping;
+      const lm = new THREE.MeshStandardMaterial({ map: lt, roughness: 0.95 }); lowMs.push([lm, 0xffffff]); put(new THREE.Mesh(mergeGeos(lotG), lm)); }
+    if (parkG.length) { const pm = new THREE.MeshStandardMaterial({ color: 0x6a9a4a, roughness: 1 }); lowMs.push([pm, 0x6a9a4a]); put(new THREE.Mesh(mergeGeos(parkG), pm)); }
+    ORB_FILL = { blocks: nB, houses: nH, cars: CR.length, trees: TR.length };
+  }
   // ---- the details on the ground: palms down the Strip, round the plaza and on the resorts' grounds, trees on the golf
   // course and between the homes, cars parked in the globe's lot, pool decks on the resorts' podiums, the walkway bridge
   // from the garage up the side of the expo hall toward the resorts, and two glass pavilions either side of the gate
@@ -23180,6 +23228,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // WHATS_NEW lists only what players would care about: new venues, modes and leagues, new things to unlock or earn,
 // achievements, and real changes to how the game plays. NOT design polish, scenery detail, sound tweaks or small fixes.
 const WHATS_NEW = [
+  [98, '2026-12-10', "Las Vegas has neighbourhoods now: streets of houses with backyard pools, apartment blocks, strip malls, parks and warehouses fill the land around the Strip. Best seen in Free flight at The Orb."],
   [96, '2026-12-10', "Free flight (main menu): fly the drone round any venue with no match on, and race a course of gold rings for your best time. At The Orb the course runs up the Strip, round the globe and in under the dome."],
   [97, '2026-12-10', "The Orb's dome now reacts to the match: the score after every point, the eye rolls at an error, the Moon cracks on an ace or a stuff block, and the ball jumps on a kill."],
   [95, '2026-12-10', "Fly the drone right through The Orb's wall during its intro and around under the dome while the shows play. The giant eye watches you while you're in there."],
