@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { rankedTier, ratingChangeFor, seasonKey, seasonLabel, seasonReset, cleanSeasons, cleanCups, cleanFinal, cleanLook, cleanPractice, cleanTour, cleanStats, cleanTeamSet, fielddayRoster, isOurStorageUrl, isUuid, jerseyNumber, leaderboardName, rankRows } from './rally-point'
+import { cleanGhost, flightMs, isFlightVenue, rankedTier, ratingChangeFor, seasonKey, seasonLabel, seasonReset, cleanSeasons, cleanCups, cleanFinal, cleanLook, cleanPractice, cleanTour, cleanStats, cleanTeamSet, fielddayRoster, isOurStorageUrl, isUuid, jerseyNumber, leaderboardName, rankRows } from './rally-point'
 
 describe('cleanPractice', () => {
   it('keeps known skill:level bests as whole numbers and drops the rest', () => {
@@ -251,5 +251,30 @@ describe('ranked seasons', () => {
     expect(h[0].tier).toBe('Diamond')
     expect(h[1].tier).toBe('Gold')
     expect(cleanSeasons('x')).toEqual([])
+  })
+})
+
+describe('free flight', () => {
+  const run = (n: number, dt = 0.12) => ({ dt, s: Array.from({ length: n * 4 }, (_, i) => (i % 4 === 3 ? 1.234 : i * 0.37)), sp: [0, 3.2, 7.9] })
+  it('knows the venues and sane times', () => {
+    expect(isFlightVenue('orb')).toBe(true)
+    expect(isFlightVenue('moon')).toBe(false)
+    expect(flightMs(22950.4)).toBe(22950)
+    expect(flightMs(1200)).toBeNull()
+    expect(flightMs(Number.NaN)).toBeNull()
+  })
+  it('keeps a run that matches its time, rounded', () => {
+    const g = cleanGhost(run(101), 12_000)
+    expect(g?.s.length).toBe(404)
+    expect(g?.s[3]).toBe(1.23)
+    expect(g?.sp).toEqual([0, 3.2, 7.9])
+  })
+  it('refuses runs that are too short, too long, out of order or not numbers', () => {
+    expect(cleanGhost(run(20), 12_000)).toBeNull()
+    expect(cleanGhost(run(300), 12_000)).toBeNull()
+    expect(cleanGhost({ ...run(101), sp: [0, 5, 3] }, 12_000)).toBeNull()
+    expect(cleanGhost({ ...run(101), s: [...run(101).s.slice(0, 403), 'x'] }, 12_000)).toBeNull()
+    expect(cleanGhost({ ...run(101), dt: 2 }, 12_000)).toBeNull()
+    expect(cleanGhost(null, 12_000)).toBeNull()
   })
 })

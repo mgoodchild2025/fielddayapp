@@ -258,3 +258,38 @@ export function cleanSeasons(v: unknown): RankedSeason[] {
   }
   return out.sort((a, b) => (a.s < b.s ? 1 : -1)).slice(0, 36)
 }
+
+/** Free flight (migration 225): the venues with a ring course, and a run's "ghost" as the game records it. */
+export const FLIGHT_VENUES = ['arena', 'beach', 'sar', 'orb'] as const
+export type FlightVenue = (typeof FLIGHT_VENUES)[number]
+export const isFlightVenue = (v: unknown): v is FlightVenue => typeof v === 'string' && (FLIGHT_VENUES as readonly string[]).includes(v)
+export type FlightGhost = { dt: number; s: number[]; sp: number[] }
+/** A course time in ms worth keeping: 5 s to 30 min. */
+export const flightMs = (v: unknown): number | null =>
+  typeof v === 'number' && Number.isFinite(v) && v >= 5_000 && v <= 1_800_000 ? Math.round(v) : null
+/**
+ * A recorded run, checked before it is stored and handed to other players: samples every 0.05–0.5 s of
+ * [x, y, z, yaw] (at most 3000, coordinates within 5 km), ring splits in order, and a length that matches the time.
+ * Returns null for anything else.
+ */
+export function cleanGhost(v: unknown, ms: number): FlightGhost | null {
+  if (!v || typeof v !== 'object') return null
+  const o = v as Record<string, unknown>, dt = o.dt, s = o.s, sp = o.sp
+  if (typeof dt !== 'number' || !(dt >= 0.05 && dt <= 0.5)) return null
+  if (!Array.isArray(s) || s.length < 8 || s.length % 4 || s.length > 4 * 3000) return null
+  if (!Array.isArray(sp) || sp.length < 2 || sp.length > 32) return null
+  const out: number[] = []
+  for (let i = 0; i < s.length; i++) {
+    const n = s[i]
+    if (typeof n !== 'number' || !Number.isFinite(n) || Math.abs(n) > 5000) return null
+    out.push(Math.round(n * (i % 4 === 3 ? 100 : 10)) / (i % 4 === 3 ? 100 : 10))
+  }
+  const splits: number[] = []
+  for (const n of sp) {
+    if (typeof n !== 'number' || !Number.isFinite(n) || n < 0 || n > ms / 1000 + 1 || (splits.length && n < splits[splits.length - 1])) return null
+    splits.push(Math.round(n * 100) / 100)
+  }
+  const len = (out.length / 4 - 1) * dt, secs = ms / 1000
+  if (len < secs * 0.8 - 1 || len > secs * 1.2 + 1) return null
+  return { dt, s: out, sp: splits }
+}
