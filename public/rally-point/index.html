@@ -223,6 +223,19 @@ body.net-on #keysHint { display: none; } /* (the chat has its corner) */
 #holdNote { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30; padding: 5px 12px; border-radius: 999px; background: rgba(0,0,0,.45); color: rgba(255,255,255,.85); font: 600 12px/1.2 system-ui, sans-serif; pointer-events: none; }
 #hlSkip { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30; padding: 5px 12px; border-radius: 999px; background: rgba(0,0,0,.45); color: rgba(255,255,255,.85); font: 600 12px/1.2 system-ui, sans-serif; pointer-events: none; }
 #hlSkip[hidden] { display: none; }
+#flyBtn { position: fixed; right: calc(12px + env(safe-area-inset-right)); top: calc(12px + env(safe-area-inset-top)); z-index: 31; padding: 8px 14px; border: 1px solid rgba(255,255,255,.35); border-radius: 999px; background: rgba(0,0,0,.5); color: #fff; font: 700 14px/1.2 system-ui, sans-serif; cursor: pointer; }
+#flyBtn[hidden], #flyUi[hidden], #flyBase[hidden] { display: none; }
+#flyUi { position: fixed; inset: 0; z-index: 32; touch-action: none; user-select: none; -webkit-user-select: none; }
+#flyLook { position: absolute; inset: 0; cursor: grab; }
+#flyUi .fly-top { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); display: flex; gap: 8px; }
+#flyUi .fly-top button, #flyUpDown button { padding: 8px 14px; border: 1px solid rgba(255,255,255,.35); border-radius: 999px; background: rgba(0,0,0,.5); color: #fff; font: 700 14px/1.2 system-ui, sans-serif; cursor: pointer; }
+#flyHint { position: absolute; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); margin: 0; padding: 5px 12px; border-radius: 999px; background: rgba(0,0,0,.45); color: rgba(255,255,255,.85); font: 600 12px/1.2 system-ui, sans-serif; pointer-events: none; white-space: nowrap; }
+#flyStick { position: absolute; left: 0; bottom: 0; width: 45%; height: 55%; }
+#flyBase { position: absolute; width: 92px; height: 92px; margin: -46px 0 0 -46px; border-radius: 50%; background: rgba(255,255,255,.12); border: 2px solid rgba(255,255,255,.35); }
+#flyKnob { position: absolute; left: 26px; top: 26px; width: 40px; height: 40px; border-radius: 50%; background: rgba(255,255,255,.6); }
+#flyUpDown { position: absolute; right: calc(14px + env(safe-area-inset-right)); bottom: calc(44px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; }
+#flyUpDown button { width: 56px; height: 56px; padding: 0; font-size: 20px; }
+body:not(.touch) #flyUi .touch-only { display: none; }
 #callout {
   position: absolute; left: 0; right: 0; top: 24%; text-align: center; font-family: var(--display);
   font-weight: 800; font-style: italic; font-size: clamp(46px, 10vw, 104px); letter-spacing: .01em;
@@ -690,6 +703,14 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
 
 <div id="hlSkip" hidden>Tap to skip</div>
 <div id="holdNote" role="status" hidden>Getting the announcer ready…</div>
+<button id="flyBtn" type="button" hidden title="Fly the drone yourself · F">🎮 Fly the drone</button>
+<div id="flyUi" hidden role="region" aria-label="Fly the drone">
+  <div id="flyLook"></div>
+  <div class="fly-top"><button type="button" id="flyBack">↩ Back to the tour</button><button type="button" id="flySkip">Skip intro</button></div>
+  <p id="flyHint"></p>
+  <div id="flyStick" class="touch-only"><div id="flyBase" hidden><div id="flyKnob"></div></div></div>
+  <div id="flyUpDown" class="touch-only"><button type="button" id="flyUp" aria-label="Up">▲</button><button type="button" id="flyDown" aria-label="Down">▼</button></div>
+</div>
 <div id="hud" hidden>
   <div id="scorebug" aria-label="Score">
     <div class="sb-row home"><span class="sb-chev"></span><span class="sb-flag"></span><span class="sb-code">You</span><span class="sb-serve" id="homeServe"></span><span class="sb-sets" id="homeSets">0</span><span class="sb-pts" id="homePts">0</span></div>
@@ -9842,17 +9863,70 @@ const sarShot0 = () => (VENUE === 'orb' ? ORB_IN.shot0 : settings.roof === 'open
 // up over the near end stand and round under the dome to the first close-up. ORB_IN: door = through the doors (from
 // then on, inside light), shot0 = the first close-up. Keyframes [t, x, y, z] are a Catmull-Rom in time (`keyAt`).
 const ORB_IN = { door: 54.2, shot0: 70.3 };
-const ORB_KEYS = [[0, 2500, 5, 640], [2, 2478, 8, 640], [4.5, 2440, 48, 642], [6.5, 2340, 85, 644], /* (at eye height behind the welcome sign, then a crane up over it to the whole Strip) */
+const ORB_BASE_K = [[0, 2500, 5, 640], [2, 2478, 8, 640], [4.5, 2440, 48, 642], [6.5, 2340, 85, 644], /* (at eye height behind the welcome sign, then a crane up over it to the whole Strip) */
   [9, 2120, 40, 640], [11, 1930, 16, 640], [12.6, 1800, 7, 640], [13.6, 1720, 7, 640], [15, 1590, 26, 645], /* (a dive down the median, under the walkways at the Tropicana crossing, up again) */
   [16.8, 1380, 38, 660], [18.5, 1220, 36, 664], [20.5, 1100, 36, 664], [22.5, 990, 42, 650], /* (along the front of the lake through the fountain show's finale) */
   [24.5, 995, 95, 600], [26.5, 1012, 178, 580], [28.5, 900, 205, 600], [31, 700, 150, 600], /* (up the iron tower's face to its tip, over the top and on) */
   [33, 640, 100, 570], [35, 560, 100, 560], [37, 470, 132, 575], /* (across the big wheel's face, then up over the carnival tower behind it) */
   [39, 250, 40, 680], [41, 90, 30, 690], [42.5, 55, 75, 640], [44, 45, 172, 560], [46, 20, 115, 380], [49, 10, 70, 230], [51.5, 0, 14, 125], /* (low along the Strip with the globe hidden behind the tan towers, up over them: the reveal; down to the gate) */
   [53, 0, 3.4, 88], [54.2, 0, 3.3, 77], [56, 2.2, 3.7, 72.5], [57.2, 0.98, 2.7, 70.4], [60, 0.98, 7.9, 59.9], [61, 0, 8.1, 53], [62, 0, 8.2, 44], [63, 0, 8.4, 37], [63.8, 0, 8.6, 29], [65.1, 5, 12, 13], [67.1, 15, 14, -5], [68.9, 8, 11, -14]];
-const ORB_LOOK = [[0, 2450, 7, 640], [2, 2450, 7, 640], [4.5, 2300, 25, 645], [6.5, 1950, 40, 650], [9, 1850, 14, 640], [11, 1700, 9, 640], [13.6, 1500, 20, 650],
+const ORB_BASE_L = [[0, 2450, 7, 640], [2, 2450, 7, 640], [4.5, 2300, 25, 645], [6.5, 1950, 40, 650], [9, 1850, 14, 640], [11, 1700, 9, 640], [13.6, 1500, 20, 650],
   [15, 1250, 30, 690], [16.8, 1120, 30, 740], [18.5, 1080, 35, 745], [20.5, 1000, 40, 740], [22.5, 1040, 45, 552], [24.5, 1040, 150, 552], [26.5, 1040, 180, 540],
   [28.5, 600, 110, 700], [31, 560, 84, 470], [35, 560, 84, 470], [37, 150, 40, 680], [39, 60, 40, 680], [41, 30, 60, 560], [42.5, 30, 150, 500], [44, 0, 60, 0], [46, 0, 50, 0], [49, 0, 30, 60], [51.5, 0, 8, 60], [53, 0, 3, 50],
   [54.2, 0, 6, 62], [56, -3, 8.5, 62], [57.2, 0.9, 6, 58], [60, 0.4, 8.3, 46], [62, 0, 8, 30], [63.8, 0, 4, 0], [67.1, 0, 1, 0], [68.9, 0, 1, 0]];
+// a route for each time of day (passes beyond the first, on request: the drone covers the whole Strip). Each runs to
+// the point over the tan towers where the old drive revealed the globe (old key 44), and from there they share the way
+// down to the gate and inside (the base keys after 44, moved later by the route's extra time D). Day: the original start
+// (the welcome sign, under the walkways, the fountains, the iron tower, the wheel), then on up the Strip low past every
+// resort to the needle, round its pod and back high. Sunset: round the needle's pod, south down the whole Strip, round the
+// gold tower at the south end, back high on the west side. Night: a high vista from the south-east, north over the
+// Strip, a spiral round the needle's mast, back along the east side. fo: when the fountain show's clock starts (s).
+const ORB_ROUTE_DATA = {
+  day: { k: [[38.82,330,95,630],[40.95,150,80,645],[43.43,-60,80,648],[46.25,-300,95,648],[49.79,-600,115,645],[53.91,-950,120,640],[58.03,-1300,120,640],[61.56,-1600,135,648],[65.34,-1850,210,690],[67.28,-1943.2,290.0,717.3],[68.24,-1981.5,290.0,667.6],[69.21,-2040.1,290.0,645.4],[70.17,-2101.7,290.0,657.3],[71.14,-2147.9,290.0,699.7],[72.1,-2165.0,290.0,760.1],[73.07,-2147.8,290.0,820.4],[74.03,-2101.6,290.0,862.8],[75.0,-2039.9,290.0,874.6],[77.0,-1700,270,860],[80.54,-1100,250,830],[84.09,-500,235,770],[87.44,-120,205,640],[88.99,45,172,560]], l: [[38.82,-120,45,645],[40.95,-300,45,645],[43.43,-510,45,645],[46.25,-750,45,645],[49.79,-1050,45,645],[53.91,-1400,45,645],[58.03,-1750,45,645],[61.56,-2050,45,645],[65.34,-2050,285,760],[67.28,-2050,300,760],[68.24,-2050,300,760],[69.21,-2050,300,760],[70.17,-2050,300,760],[71.14,-2050,300,760],[72.1,-2050,300,760],[73.07,-2050,300,760],[74.03,-2050,300,760],[75.0,-2050,300,760],[77.0,-1100,70,700],[80.54,-500,70,700],[84.09,100,70,700],[87.44,0,80,0],[88.99,0,80,0]], fo: 0 },
+  sunset: { k: [[0.0,-2148.0,300.0,873.5],[0.0,-2148.0,300.0,873.5],[1.55,-2186.7,291.7,821.9],[3.1,-2200.0,283.3,758.8],[4.64,-2185.6,275.0,695.9],[6.19,-2146.2,266.7,644.9],[7.74,-2088.9,258.3,615.1],[9.29,-2024.5,250.0,612.2],[12.55,-1800,120,640],[15.41,-1500,110,640],[19.22,-1100,110,640],[23.03,-700,110,640],[26.84,-300,110,640],[30.65,100,110,640],[34.46,500,110,640],[38.27,900,95,640],[42.08,1300,95,640],[45.89,1700,110,640],[49.7,2100,110,640],[50.86,2156.1,160.0,720.9],[52.01,2247.4,161.2,662.4],[53.15,2355.8,162.5,663.4],[54.29,2446.1,163.8,723.5],[55.43,2488.7,165.0,823.2],[56.57,2469.9,166.2,930.0],[57.71,2395.8,167.5,1009.1],[58.85,2290.4,168.8,1034.8],[60.0,2188.2,170.0,998.6],[62.41,1800,260,900],[67.12,1000,250,900],[70.74,400,220,760],[74.16,45,172,560]], l: [[0.0,-2050,280,760],[0.0,-2050,280,760],[1.55,-2050,280,760],[3.1,-2050,280,760],[4.64,-2050,280,760],[6.19,-2050,280,760],[7.74,-2050,280,760],[9.29,-2050,280,760],[12.55,-1300,50,640],[15.41,-1050,45,719.4],[19.22,-650,45,613.1],[23.03,-250,45,534.0],[26.84,150,45,561.9],[30.65,550,45,668.6],[34.46,950,45,746.4],[38.27,1350,45,716.8],[42.08,1750,45,609.7],[45.89,2150,45,533.1],[49.7,2550,45,564.5],[50.86,2300,110,845],[52.01,2300,110,845],[53.15,2300,110,845],[54.29,2300,110,845],[55.43,2300,110,845],[56.57,2300,110,845],[57.71,2300,110,845],[58.85,2300,110,845],[60.0,2300,110,845],[62.41,1200,70,700],[67.12,400,70,700],[70.74,-200,70,700],[74.16,0,80,0]], fo: 20 },
+  night: { k: [[0.0,2900,420,250],[6.93,2600,320,520],[11.74,2350,240,640],[14.43,2000,230,640],[17.9,1550,230,640],[21.36,1100,230,640],[24.82,650,230,640],[28.28,200,230,640],[31.74,-250,230,640],[35.2,-700,230,640],[38.66,-1150,230,640],[42.13,-1600,230,640],[48.84,-1970.0,335.0,760.0],[49.62,-1983.5,336.2,804.4],[50.39,-2019.3,337.5,833.9],[51.16,-2065.5,338.8,838.5],[51.94,-2106.5,340.0,816.6],[52.71,-2128.4,341.2,775.7],[53.49,-2124.0,342.5,729.5],[54.26,-2094.6,343.8,693.6],[55.03,-2050.2,345.0,680.0],[57.6,-1700,270,430],[59.82,-1330,280,360],[62.37,-900,260,420],[65.04,-450,240,370],[67.64,-150,210,450],[69.53,45,172,560]], l: [[0.0,1200,110,700],[6.93,1200,110,700],[11.74,1200,110,700],[14.43,1480,55,518.9],[17.9,1030,55,646.7],[21.36,580,55,769.4],[24.82,130,55,794.2],[28.28,-320,55,702.3],[31.74,-770,55,563.3],[35.2,-1220,55,482.3],[38.66,-1670,55,520.7],[42.13,-2120,55,649.3],[48.84,-2050,345,760],[49.62,-2050,345,760],[50.39,-2050,345,760],[51.16,-2050,345,760],[51.94,-2050,345,760],[52.71,-2050,345,760],[53.49,-2050,345,760],[54.26,-2050,345,760],[55.03,-2050,345,760],[57.6,-1450,60,770],[59.82,-1080,60,770],[62.37,-650,60,770],[65.04,-200,60,770],[67.64,0,80,0],[69.53,0,80,0]], fo: 0 },
+};
+function orbRoute(tod) {
+  const R = ORB_ROUTE_DATA[tod] || ORB_ROUTE_DATA.night, end = R.k[R.k.length - 1][0], D = end - 44, day = R === ORB_ROUTE_DATA.day;
+  const K = [...(day ? ORB_BASE_K.filter((q) => q[0] <= 37) : []), ...R.k, ...ORB_BASE_K.filter((q) => q[0] > 44).map((q) => [q[0] + D, q[1], q[2], q[3]])];
+  const L = [...(day ? ORB_BASE_L.filter((q) => q[0] <= 37) : []), ...R.l, ...ORB_BASE_L.filter((q) => q[0] > 44).map((q) => [q[0] + D, q[1], q[2], q[3]])];
+  return { K, L, D, fo: R.fo, day };
+}
+let ORB_R = orbRoute('night'), ORB_KEYS = ORB_R.K, ORB_LOOK = ORB_R.L;
+// Fly it yourself (The Orb's intro, on request): "🎮 Fly the drone" takes the drone off its route while it's outside.
+// The intro's clock stops (introT0 moves on with now, FLY.total counts it for the fountains and the music) and the PA
+// waits; Back to the tour glides back onto the route from wherever you are (FLY.back, 2.5 s). Moves: WASD / the left
+// stick, look: drag / arrows, up and down: E or Space / Q (▲▼ on a phone), Shift faster. Kept above the ground, within
+// ~4.5 km and outside the globe; buildings aren't solid (it's a drone).
+const FLY = { on: false, pos: new V3(), yaw: 0, pitch: 0, vel: new V3(), last: 0, total: 0, back: -99, from: null, stick: { x: 0, y: 0, id: null, ox: 0, oy: 0 }, look: null, up: 0 };
+const flyAvail = () => state === 'intro' && SARIN && VENUE === 'orb' && !introHold && !NET.on && !paused && now - introT0 < ORB_IN.door - 9;
+function flyStart() {
+  if (FLY.on || !flyAvail()) return;
+  FLY.on = true; FLY.last = now; FLY.pos.copy(camera.position); FLY.vel.set(0, 0, 0); FLY.up = 0;
+  const d = camLook.clone().sub(camPos).normalize(); FLY.yaw = Math.atan2(d.x, d.z); FLY.pitch = Math.asin(clamp(d.y, -0.95, 0.95));
+  flyUi();
+}
+function flyStop(back = true) {
+  if (!FLY.on) return; FLY.on = false;
+  if (back) { FLY.back = now; FLY.from = { tp: FLY.pos.clone(), tl: FLY.pos.clone().add(flyDir()) }; }
+  FLY.stick.id = null; FLY.stick.x = FLY.stick.y = 0; FLY.look = null; flyUi();
+}
+const flyDir = () => new V3(Math.sin(FLY.yaw) * Math.cos(FLY.pitch), Math.sin(FLY.pitch), Math.cos(FLY.yaw) * Math.cos(FLY.pitch));
+function flyMove(dt) {
+  const k = (c) => keys.has(c) ? 1 : 0, fast = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 3 : 1;
+  FLY.yaw += (k('ArrowLeft') - k('ArrowRight')) * 1.4 * dt; FLY.pitch = clamp(FLY.pitch + (k('ArrowUp') - k('ArrowDown')) * 1.0 * dt, -1.35, 1.2);
+  const fw = k('KeyW') - k('KeyS') + FLY.stick.y + pad.y, st = k('KeyD') - k('KeyA') + FLY.stick.x + pad.x, up = k('KeyE') + k('Space') - k('KeyQ') + FLY.up;
+  const f = new V3(Math.sin(FLY.yaw), 0, Math.cos(FLY.yaw)), r = new V3(-f.z, 0, f.x), sp = 45 * fast;
+  const want = f.multiplyScalar(clamp(fw, -1, 1) * sp).addScaledVector(r, clamp(st, -1, 1) * sp).add(new V3(0, clamp(up, -1, 1) * sp * 0.7, 0));
+  FLY.vel.lerp(want, 1 - Math.exp(-3.5 * dt)); FLY.pos.addScaledVector(FLY.vel, dt);
+  FLY.pos.y = clamp(FLY.pos.y, 4, 700); const hr = Math.hypot(FLY.pos.x, FLY.pos.z); if (hr > 4500) { FLY.pos.x *= 4500 / hr; FLY.pos.z *= 4500 / hr; }
+  if (ORB) { const [cy, rx] = ORB.globe, g = new V3(0, cy, 0), o = FLY.pos.clone().sub(g), l = o.length(); if (l < rx + 6) FLY.pos.copy(g.add(o.multiplyScalar((rx + 6) / Math.max(l, 0.01)))); }
+}
+function flyUi() {
+  const ui = $('#flyUi'), on = FLY.on; ui.hidden = !on; $('#flyBtn').hidden = on || !flyAvail();
+  if (on) $('#flyHint').textContent = document.body.classList.contains('touch') ? 'Left: move · drag: look · ▲▼ up and down' : 'WASD move · drag or arrows to look · E / Q up and down · Shift faster';
+}
+function orbUseRoute() { ORB_R = orbRoute(settings.orbTod || 'night'); ORB_KEYS = ORB_R.K; ORB_LOOK = ORB_R.L; ORB_IN.door = 54.2 + ORB_R.D; ORB_IN.shot0 = 70.3 + ORB_R.D; ORB_SAY[2][0] = 41 + ORB_R.D; }
 function keyAt(K, t) { // a Catmull-Rom through [t, x, y, z] keys, by time
   if (t <= K[0][0]) return new V3(K[0][1], K[0][2], K[0][3]); const n = K.length - 1; if (t >= K[n][0]) return new V3(K[n][1], K[n][2], K[n][3]);
   let i = 0; while (K[i + 1][0] < t) i++;
@@ -9862,13 +9936,14 @@ function keyAt(K, t) { // a Catmull-Rom through [t, x, y, z] keys, by time
   return out;
 }
 function orbRoll(k) { // banking into turns: from how fast the heading turns at the drone's speed, at most ~10° (it's a phone screen)
-  if (k > 49) return 0; const a = keyAt(ORB_KEYS, k - 0.3), b = keyAt(ORB_KEYS, k), c = keyAt(ORB_KEYS, k + 0.3), v1 = b.clone().sub(a).setY(0), v2 = c.clone().sub(b).setY(0);
+  if (k > 49 + ORB_R.D) return 0; const a = keyAt(ORB_KEYS, k - 0.3), b = keyAt(ORB_KEYS, k), c = keyAt(ORB_KEYS, k + 0.3), v1 = b.clone().sub(a).setY(0), v2 = c.clone().sub(b).setY(0);
   if (k < 1 || v1.length() < 0.5 || v2.length() < 0.5) return 0; const sp = (v1.length() + v2.length()) / 0.6; /* (none at the start: still, or held waiting for the voices) */ const turn = Math.atan2(v1.x * v2.z - v1.z * v2.x, v1.x * v2.x + v1.z * v2.z) / 0.3; return clamp(-turn * sp * 0.012, -0.17, 0.17); /* (a left turn is a negative cross product here; the camera rolls left = positive rotateZ) */
 }
 function orbDrone(k) {
-  const tp = keyAt(ORB_KEYS, k), tl = keyAt(ORB_LOOK, k), [dh] = holdDrift(), dk = introHold ? 1 : 1 - smooth01((now - holdRel) / 5), off = new V3(-4, 0.8, 0).multiplyScalar(Math.min(dh, 8) * dk); tp.add(off); tl.add(off); /* waiting for the voices: creep slowly toward the sign, camera and its aim together so it never turns (moving the camera alone carried it past the sign and spun it round), and ease back over 5 s once they're ready */
-  const fov = k < 41 ? 66 + 10 * smooth01((k - 10) / 1.2) * smooth01((15 - k) / 1.4) : k < 49.4 ? lerp(66, 58, smooth01((k - 41) / 5)) : k < 63 ? lerp(58, 72, smooth01((k - 49.4) / 3)) : lerp(72, 62, smooth01((k - 63) / 2)); /* (wider and faster-feeling on the low run under the walkways) */
-  const w = smooth01((k - 68.9) / (ORB_IN.shot0 - 68.9)); if (w <= 0) return { tp, tl, fov, roll: orbRoll(k) };
+  const tp = keyAt(ORB_KEYS, k), tl = keyAt(ORB_LOOK, k), [dh] = holdDrift(), dk = introHold ? 1 : 1 - smooth01((now - holdRel) / 5), off = tl.clone().sub(tp).setY(0).normalize().multiplyScalar(4).setY(0.8).multiplyScalar(Math.min(dh, 8) * dk); tp.add(off); tl.add(off); /* waiting for the voices: creep slowly toward the sign, camera and its aim together so it never turns (moving the camera alone carried it past the sign and spun it round), and ease back over 5 s once they're ready */
+  const D = ORB_R.D, wk = ORB_R.day ? 10 * smooth01((k - 10) / 1.2) * smooth01((15 - k) / 1.4) : 0; k -= D;
+  const fov = k < 41 ? 66 + (k + D < 37 ? wk : 0) : k < 49.4 ? lerp(66, 58, smooth01((k - 41) / 5)) : k < 63 ? lerp(58, 72, smooth01((k - 49.4) / 3)) : lerp(72, 62, smooth01((k - 63) / 2)); /* (wider and faster-feeling on the low run under the walkways) */
+  const w = smooth01((k - 68.9) / (ORB_IN.shot0 - D - 68.9)); if (w <= 0) return { tp, tl, fov, roll: orbRoll(k + D) };
   const sv = sarLand(); return { tp: tp.lerp(sv.tp, w), tl: tl.lerp(sv.tl, w), fov: lerp(fov, sv.fov, w) };
 }
 const sarEnd = () => sarShot0() + sarSix.length * SAR_LU.gap + SAR_LU.out;
@@ -9882,7 +9957,7 @@ function startSarIntro() {
   state = 'intro'; introT0 = now; introPhase = -1; introList = []; SARIN = true; sarSaid = 0; sarPlan = null; sarLuSaid = -1; sarWx = Math.random() < 0.5 ? 0 : 1; inCalled = false; holdH = 0; holdRel = -99; BPASS.on = false;
   introHold = introVoicesReady('pa') ? 0 : now;
   ball.pos.set(0, -2, 0);
-  if (VENUE === 'orb') { SAR_OUT = true; applyLight(); orbSaid = 0; stripMusicStart(); return; } // The Orb: its own flight (orbDrone), with music and a welcome to Las Vegas over the Strip
+  if (VENUE === 'orb') { orbUseRoute(); FLY.total = 0; SAR_OUT = true; applyLight(); orbSaid = 0; stripMusicStart(); return; } // The Orb: its own flight (orbDrone), with music and a welcome to Las Vegas over the Strip
   // open: down to the opening over the infield; closed: to the dome's south-west side, then the cut inside
   const p0 = sarOrbitAt(SAR_IN.a1, SAR_IN.h);
   const PS = (r, a, y) => new V3(SAR_C.x + Math.sin(a) * r, y, SAR_C.z + Math.cos(a) * r), D = SAR_DOOR, V = SAR_VOM;
@@ -9998,6 +10073,8 @@ function sarPlanMake() {
 }
 function updateSarIntro() {
   if (introHolding('pa')) return;
+  if (FLY.on) { const d = now - FLY.last; FLY.last = now; introT0 += d; FLY.total += d; return; } // flying: the tour waits
+  if (VENUE === 'orb' && $('#flyBtn').hidden === flyAvail()) flyUi();
   const k = now - introT0;
   if (SAR_OUT && k >= (VENUE === 'orb' ? ORB_IN.door : SAR_IN.fly)) { SAR_OUT = false; applyLight(); } // under the roof
   if (VENUE === 'orb') orbSay(k);
@@ -10035,6 +10112,7 @@ function sarStarters(k) { // the close-ups: the player faces the drone, arms fol
   }
 }
 function endSarIntro() {
+  flyStop(false); $('#flyBtn').hidden = true; FLY.back = -99;
   for (const t of teams) for (const pl of t.players) { pl.introYaw = null; if (pl.anim.type === 'introPose' || pl.anim.type === 'celebrate') setAnim(pl, 'idle'); }
   introHold = 0; holdRel = -99; $("#holdNote").hidden = true; SARIN = false; if (SAR_OUT) { SAR_OUT = false; applyLight(); }
   callout('Game on', 'c-gold', `First to ${MATCH[settings.match].points}`);
@@ -11255,6 +11333,7 @@ function actionDown() {
   if (state === 'over' && hlBusy() && !paused) { hlStop(true); return; } // skip the highlights
   if (demo || paused) return;
   if (state === 'break') { endBreak(true); return; } // skip the rest
+  if (state === 'intro' && FLY.on) return; // flying the drone: Space is up (Skip is on screen)
   if (state === 'intro') { if (BEACH) endIntro(); else if (SARIN) endSarIntro(); else endIndoorIntro(); return; }     // skip the introductions
   $('#actionBtn').classList.add('down');
   if (state === 'serve' && youServe() && !charging && !serveSeq && !(NET.role === 'guest' && now - (NET.served ?? -9) < 2)) { charging = true; chargeT0 = now; $('#power').hidden = false; return; }
@@ -11340,6 +11419,28 @@ zone.addEventListener('pointermove', (e) => {
 });
 const endStick = (e) => { if (e.pointerId !== touch.id) return; touch.id = null; touch.x = touch.y = 0; base.hidden = true; };
 zone.addEventListener('pointerup', endStick); zone.addEventListener('pointercancel', endStick);
+{ // flying the drone (The Orb's intro): the button, the stick, the look drag, up and down, F to toggle
+  const fz = $('#flyStick'), fb = $('#flyBase'), fk = $('#flyKnob'), st = FLY.stick;
+  $('#flyBtn').addEventListener('click', () => { audioInit(); flyStart(); });
+  $('#flyBack').addEventListener('click', () => flyStop(true));
+  $('#flySkip').addEventListener('click', () => { flyStop(false); if (state === 'intro' && SARIN) endSarIntro(); });
+  fz.addEventListener('pointerdown', (e) => { if (st.id != null) return; e.stopPropagation(); st.id = e.pointerId; st.ox = e.clientX; st.oy = e.clientY; fz.setPointerCapture(e.pointerId);
+    const r = fz.getBoundingClientRect(); fb.style.left = `${e.clientX - r.left}px`; fb.style.top = `${e.clientY - r.top}px`; fb.hidden = false; fk.style.transform = ''; });
+  fz.addEventListener('pointermove', (e) => { if (e.pointerId !== st.id) return; let dx = e.clientX - st.ox, dy = e.clientY - st.oy; const l = Math.hypot(dx, dy); if (l > 46) { dx *= 46 / l; dy *= 46 / l; }
+    st.x = dx / 46; st.y = -dy / 46; fk.style.transform = `translate(${dx}px, ${dy}px)`; });
+  const sEnd = (e) => { if (e.pointerId !== st.id) return; st.id = null; st.x = st.y = 0; fb.hidden = true; };
+  fz.addEventListener('pointerup', sEnd); fz.addEventListener('pointercancel', sEnd);
+  const lk = $('#flyLook');
+  lk.addEventListener('pointerdown', (e) => { FLY.look = { id: e.pointerId, x: e.clientX, y: e.clientY }; lk.setPointerCapture(e.pointerId); });
+  lk.addEventListener('pointermove', (e) => { const L = FLY.look; if (!L || L.id !== e.pointerId) return; const s = 2.4 / Math.max(innerWidth, innerHeight);
+    FLY.yaw -= (e.clientX - L.x) * s * 1.6; FLY.pitch = clamp(FLY.pitch - (e.clientY - L.y) * s * 1.2, -1.35, 1.2); L.x = e.clientX; L.y = e.clientY; });
+  const lEnd = (e) => { if (FLY.look?.id === e.pointerId) FLY.look = null; };
+  lk.addEventListener('pointerup', lEnd); lk.addEventListener('pointercancel', lEnd);
+  for (const [id, v] of [['#flyUp', 1], ['#flyDown', -1]]) { const b = $(id);
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); FLY.up = v; });
+    for (const ev of ['pointerup', 'pointercancel']) b.addEventListener(ev, () => { if (FLY.up === v) FLY.up = 0; }); }
+  addEventListener('keydown', (e) => { if (e.code !== 'KeyF' || e.target instanceof HTMLInputElement) return; if (FLY.on) flyStop(true); else flyStart(); });
+}
 const abtn = $('#actionBtn');
 let abDown = null;
 abtn.addEventListener('pointerdown', (e) => { e.preventDefault(); abtn.setPointerCapture(e.pointerId); abDown = { x: e.clientX, y: e.clientY }; actionDown(); });
@@ -12119,7 +12220,7 @@ $('#clipsBtn').addEventListener('click', openClips);
 $('#clipsBack').addEventListener('click', () => { for (const u of REELS.urls) URL.revokeObjectURL(u); REELS.urls = []; $('#clipsList').replaceChildren(); $('#clipsMenu').hidden = true; $('#menu').hidden = false; $('#clipsBtn').focus({ preventScroll: true }); });
 if (REELS.can) { $('#clipsBtn').hidden = false; }
 function showMenu() {
-  $("#holdNote").hidden = true; introHold = 0;
+  $("#holdNote").hidden = true; introHold = 0; flyStop(false); $('#flyBtn').hidden = true;
   dayPassReset();
   if (SARIN || SAR_OUT) { SARIN = SAR_OUT = false; applyLight(); } // left mid-intro at the Sar Centre: under its roof again
   celebClear(); hideSetCard(); mvpShot = null; hlStop(); raiseFinish(); tourLeave(); $('#tourMenu').hidden = true; $('#seasonMenu').hidden = true; syncTourSum(); syncSeasonSum(); hangChampionBanners(bannerList());
@@ -12290,7 +12391,7 @@ function pause(on) {
   if (NET.on) { $('#pauseMenu').hidden = !on; if (on) $('#resumeBtn').focus({ preventScroll: true }); if (state !== 'over') netPause(on); return; } // online: everyone waits, and sees who paused
   if (demo || state === 'over' || state === 'replay') return;
   paused = on;
-  $('#pauseMenu').hidden = !on;
+  $('#pauseMenu').hidden = !on; if (FLY.on || on) { $('#flyUi').hidden = on || !FLY.on; $('#flyBtn').hidden = true; }
   keys.clear(); touch.x = touch.y = 0; charging = false; $('#power').hidden = true;
   if (on) $('#resumeBtn').focus({ preventScroll: true });
 }
@@ -14369,7 +14470,7 @@ function stripStep(i, t, s16) {
   if (s % 2 === 0) { const n = ch[0] - (s % 4 === 0 ? 24 : 12); tone(d, t, { type: 'sawtooth', f0: mtof(n), peak: 0.07, a: 0.004, d: s16 * 1.6 }); tone(d, t, { type: 'sine', f0: mtof(n), peak: 0.16, a: 0.004, d: s16 * 1.8 }); } // the octave bass
   if (full) { const n = ch[[0, 1, 2, 3, 2, 1, 3, 2][(s >> 1) % 8]] + 12; if (s % 2 === 0) tone(d, t, { type: 'square', f0: mtof(n), peak: 0.012, a: 0.003, d: s16 * 1.5 }); } // the arpeggio
   if (s === 0) musicPad(d, t, ch.map((n) => n + 12), s16 * 16); // the pad
-  { const k = now - introT0; if (k >= 8 && k < 24 && s === 0) { musicPad(d, t, ch.map((n) => n + 24), s16 * 16); if (k >= 13) musicPad(d, t, ch.map((n) => n + 24), s16 * 16); if (k >= 15) tone(b, t, { f0: mtof(ch[0] - 12), f1: mtof(ch[0] - 12) * 0.97, glide: 0.3, peak: 0.32, a: 0.005, d: 1.4 }); } } // (strings swell under the lake's fountain show, timpani into its finale)
+  { const k = now - introT0 + FLY.total - ORB_R.fo; if (k >= 8 && k < 24 && s === 0) { musicPad(d, t, ch.map((n) => n + 24), s16 * 16); if (k >= 13) musicPad(d, t, ch.map((n) => n + 24), s16 * 16); if (k >= 15) tone(b, t, { f0: mtof(ch[0] - 12), f1: mtof(ch[0] - 12) * 0.97, glide: 0.3, peak: 0.32, a: 0.005, d: 1.4 }); } } // (strings swell under the lake's fountain show, timpani into its finale)
 }
 // ---- the voices (VOX): recorded announcers instead of the device's speech. Kokoro (an open-source neural voice,
 // Apache-2.0) recorded every fixed line once — the arena PA (`pa`, am_michael), the beach DJ (`dj`, am_puck) and the
@@ -14753,6 +14854,8 @@ function updateCamera(dt) {
   } else if (shot.startsWith('intro')) {
     if (!BEACH) { // indoors: locker room, tunnel, the bowl (while the voices load, a slow drift along the lockers and back)
       const c = SARIN ? sarDrone(now - introT0) : indoorDrone(now - introT0); tp = c.tp; tl = c.tl; fov = c.fov; droneRoll = c.roll || 0;
+      if (FLY.on) { flyMove(dt); tp = FLY.pos.clone(); tl = FLY.pos.clone().add(flyDir()); fov = 66; droneRoll = 0; rate = 14; }
+      else if (now - FLY.back < 2.5 && FLY.from) { const w = smooth01((now - FLY.back) / 2.5); tp = FLY.from.tp.clone().lerp(tp, w); tl = FLY.from.tl.clone().lerp(tl, w); droneRoll *= w; }
       const [h, w] = holdDrift(); if (w > 0 && h > 0) { const s = Math.sin(h * 0.42), q = 1 - Math.cos(h * 0.42);
         tp = tp.clone().add(new V3(-0.8 * s * w, 0.1 * Math.sin(h * 0.7) * w, -0.3 * q * w)); tl = tl.clone().add(new V3(-1.6 * Math.sin(h * 0.3) * w, 0, 0)); }
     }
@@ -19399,7 +19502,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
   const NEON = [['STARLIGHT', '#ff3cc8'], ['DESERT ROSE', '#ff7a3c'], ['LUCKY 7', '#ffd23c'], ['THE ZENITH', '#3ad0ff'], ['NEON PALMS', '#3cff8a'], ['AURORA', '#b07aff'], ['CROWN JEWEL', '#ffd23c'], ['SAPPHIRE', '#3a8aff'], ['VELVET', '#ff3c6a'], ['OASIS', '#3cffd8']];
   const TOWER_COL = [0xd8c08a, 0xf2f0ea, 0x6a7fb0, 0xc89a5a, 0xe8e4dc, 0x5aa0b8, 0xe0e0e8, 0xd0b890];
   // (nothing tall under the drone's way in: a building within 80 m of the path stays 45 m under it)
-  const path = []; for (let t = 42; t <= 52; t += 0.25) path.push(keyAt(ORB_KEYS, t)); // (from leaving the Strip; up the Strip the drone keeps to the middle of the road)
+  const path = []; for (const n of ['day', 'sunset', 'night']) { const r = orbRoute(n); for (let t = 42; t <= 52; t += 0.25) path.push(keyAt(r.K, t + r.D)); } // (from leaving the Strip; up the Strip the drone keeps to the middle of the road)
   const under = (x, z, h) => { for (const q of path) if (Math.hypot(q.x - x, q.z - z) < 80) h = Math.min(h, (q.y - 45) / 1.2); return Math.max(8, h); }; // (/1.2: a tall one gets a crown)
   // ---- the run up the Strip (the drone's way in, ORB_KEYS): from the south, the welcome sign in the median, a black
   // glass pyramid with its sphinx and beam, a New York skyline with its statue, bridge and coaster, a lake whose fountains
@@ -19635,8 +19738,8 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
   const fBoom = (n) => { if (!actx || !audible() || !BUS) return; const d = camera.position.distanceTo(new V3(n.x, 0, n.z)), g = clamp(160 / (d + 60), 0.04, 0.9), t = actx.currentTime + d / 343;
     tone(BUS.fx, t, { f0: 70, f1: 32, glide: 0.5, peak: 0.6 * g, a: 0.004, d: 0.9 }); burst(BUS.fx, t, { type: 'lowpass', f: 900, q: 0.7, peak: 0.35 * g, a: 0.003, d: 0.5 }); burst(BUS.fx, t + 0.12, { type: 'bandpass', f: 2600, q: 0.5, peak: 0.08 * g, a: 0.3, d: 2.4 }); }; // the boom, then the hiss of the water falling
   const fTick = (dt, t) => {
-    const k = SARIN && VENUE === 'orb' ? now - introT0 : -1; let s;
-    if (k >= 0) s = k - 0.2; else { if (t - fShow > 40) fShow = t; s = t - fShow; }
+    const k = SARIN && VENUE === 'orb' ? now - introT0 + FLY.total : -1; let s;
+    if (k >= 0) { s = k - 0.2 - ORB_R.fo; if (s < 0) s += FT; } else { if (t - fShow > 40) fShow = t; s = t - fShow; }
     if (s < fLast - 1) fBoomed = 0; fLast = s;
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), pos = new V3(), sc = new V3(), night = fcK === 2, br = night ? 1.6 : fcK === 1 ? 1.15 : 0.55;
     let pi = 0; const P = (x, y, z, r, g2, b2, al, sz) => { if (pi >= FS.max) return; FS.pos[pi * 3] = x; FS.pos[pi * 3 + 1] = y; FS.pos[pi * 3 + 2] = z; FS.col[pi * 3] = r; FS.col[pi * 3 + 1] = g2; FS.col[pi * 3 + 2] = b2; FS.a[pi] = al; FS.sz[pi] = sz; pi++; };
@@ -21094,7 +21197,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
       b.position.set(Math.sin(a) * 480, y, Math.cos(a) * 480); b.lookAt(0, y, 0); env.add(b); } /* (the city's lights round the horizon, for the glass to catch) */
     const pm = new THREE.PMREMGenerator(renderer); ENVS[mode] = pm.fromScene(env, 0.03).texture; pm.dispose(); sky.dispose(); return ENVS[mode]; };
   ORB = {
-    envOf,
+    envOf, globe: [CY, RX],
     G, U, light, OUT, get dome() { return dome; }, time: orbTime, get mode() { return ORB_DAY.mode; },
     point(winner, reason) { const t = teams[winner]; U.uWaveT.value = 0; U.uWaveDir.value.set(0, 0.25, t.side).normalize(); U.uWaveCol.value.copy(showColour(t)); if (reason === 'ace' || reason === 'stuff') U.uBoltT.value = 0; },
     tick(dt) {
@@ -22901,6 +23004,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // WHATS_NEW lists only what players would care about: new venues, modes and leagues, new things to unlock or earn,
 // achievements, and real changes to how the game plays. NOT design polish, scenery detail, sound tweaks or small fixes.
 const WHATS_NEW = [
+  [92, '2026-12-09', "Fly the drone yourself at The Orb: during the intro, tap 🎮 Fly the drone (or press F) to take the controls over Las Vegas, then Back to the tour. Day, sunset and night now each take their own route, the whole length of the Strip."],
   [71, '2026-12-08', "The Orb has a Time setting (Venue → The Orb): fly in by day, at sunset or at night, over a Las Vegas laid out like the real one, with the golf course, the curved bronze towers, the expo hall and the big wheel."],
   [68, '2026-12-08', "New venue: The Orb in Las Vegas (Match → Venue). Play under a giant LED dome that shows a desert sunset, outer space, the ocean and neon, sweeps your colour round after every point, flashes lightning for aces and blocks, and lights up with fireworks when a set is won."],
   [51, '2026-12-08', 'A sky over the Sar Centre, and a new time to play there: Sunset, with the sun going down over the city (Match → Time).'],
