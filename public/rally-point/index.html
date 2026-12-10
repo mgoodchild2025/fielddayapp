@@ -703,7 +703,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
 
 <div id="hlSkip" hidden>Tap to skip</div>
 <div id="holdNote" role="status" hidden>Getting the announcer ready…</div>
-<button id="flyBtn" type="button" hidden title="Fly the drone yourself · F">🎮 Fly the drone</button>
+<button id="flyBtn" type="button" hidden title="Fly the drone yourself · F (△ on a controller)">🎮 Fly the drone</button>
 <div id="flyUi" hidden role="region" aria-label="Fly the drone">
   <div id="flyLook"></div>
   <div class="fly-top"><button type="button" id="flyBack">↩ Back to the tour</button><button type="button" id="flySkip">Skip intro</button></div>
@@ -863,6 +863,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
       <dt>Set aim</dt><dd>You run a 5-1. When you set, steer toward any of your five hitters (or press 1–5): outside, quick, right side, pipe or a back-row attack. The gold tag gets the ball. While a set is coming the stick only aims: your setter gets under the ball by themselves (with Auto-move off, you steer them there until the last half second).</dd>
       <dt>Spike</dt><dd>Your hitter approaches and jumps on their own. Hold to load the swing (longer = harder; full power takes about half a second) and release as the ball reaches your hand. More power means tighter timing: release late and you drive it into the net, early and you can only push it. Steer with the stick: up for deep, down for a short shot.</dd>
       <dt>Block</dt><dd>At the net, press to jump with their hitter. Teammates join you for double and triple blocks against big hitters.</dd>
+      <dt>Controller</dt><dd>Plug in or pair a PlayStation or Xbox controller: left stick (or the d-pad) moves, ✕ / A is Action, ▢ / X tips, △ / Y rolls, Options / Menu pauses. In The Orb's intro, △ / Y flies the drone: right stick looks, R2 / L2 up and down, R1 faster.</dd>
       <dt>Dig</dt><dd>Your player dives for balls just out of reach. You still have to press on time.</dd>
       <dt>Play as</dt><dd>Pick one player to be only them: teammates play their own touches and serves. Press Action while a teammate is about to set to call for the ball.</dd>
       <dt>Serve</dt><dd>Pick Standing (safe), Float (knuckles and dips late) or Jump serve (three-step approach, high toss, fastest but riskiest). Hold Action and let go while the bar is in the orange; gold is perfect. On the beach there's also the Skyball (4): underhand, twenty metres up, dropping almost straight down on the receivers.</dd>
@@ -9913,9 +9914,9 @@ function flyStop(back = true) {
 }
 const flyDir = () => new V3(Math.sin(FLY.yaw) * Math.cos(FLY.pitch), Math.sin(FLY.pitch), Math.cos(FLY.yaw) * Math.cos(FLY.pitch));
 function flyMove(dt) {
-  const k = (c) => keys.has(c) ? 1 : 0, fast = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 3 : 1;
-  FLY.yaw += (k('ArrowLeft') - k('ArrowRight')) * 1.4 * dt; FLY.pitch = clamp(FLY.pitch + (k('ArrowUp') - k('ArrowDown')) * 1.0 * dt, -1.35, 1.2);
-  const fw = k('KeyW') - k('KeyS') + FLY.stick.y + pad.y, st = k('KeyD') - k('KeyA') + FLY.stick.x + pad.x, up = k('KeyE') + k('Space') - k('KeyQ') + FLY.up;
+  const k = (c) => keys.has(c) ? 1 : 0, fast = keys.has('ShiftLeft') || keys.has('ShiftRight') || pad.fast ? 3 : 1;
+  FLY.yaw += (k('ArrowLeft') - k('ArrowRight') - pad.rx) * 1.4 * dt; FLY.pitch = clamp(FLY.pitch + (k('ArrowUp') - k('ArrowDown') + pad.ry) * 1.0 * dt, -1.35, 1.2);
+  const fw = k('KeyW') - k('KeyS') + FLY.stick.y + pad.y, st = k('KeyD') - k('KeyA') + FLY.stick.x + pad.x, up = k('KeyE') + k('Space') - k('KeyQ') + FLY.up + pad.up;
   const f = new V3(Math.sin(FLY.yaw), 0, Math.cos(FLY.yaw)), r = new V3(-f.z, 0, f.x), sp = 45 * fast;
   const want = f.multiplyScalar(clamp(fw, -1, 1) * sp).addScaledVector(r, clamp(st, -1, 1) * sp).add(new V3(0, clamp(up, -1, 1) * sp * 0.7, 0));
   FLY.vel.lerp(want, 1 - Math.exp(-3.5 * dt)); FLY.pos.addScaledVector(FLY.vel, dt);
@@ -9924,7 +9925,7 @@ function flyMove(dt) {
 }
 function flyUi() {
   const ui = $('#flyUi'), on = FLY.on; ui.hidden = !on; $('#flyBtn').hidden = on || !flyAvail();
-  if (on) $('#flyHint').textContent = document.body.classList.contains('touch') ? 'Left: move · drag: look · ▲▼ up and down' : 'WASD move · drag or arrows to look · E / Q up and down · Shift faster';
+  if (on) $('#flyHint').textContent = pad.seen ? 'Left stick move · right stick look · R2 / L2 up and down · R1 faster · △ back to the tour' : document.body.classList.contains('touch') ? 'Left: move · drag: look · ▲▼ up and down' : 'WASD move · drag or arrows to look · E / Q up and down · Shift faster';
 }
 function orbUseRoute() { ORB_R = orbRoute(settings.orbTod || 'night'); ORB_KEYS = ORB_R.K; ORB_LOOK = ORB_R.L; ORB_IN.door = 54.2 + ORB_R.D; ORB_IN.shot0 = 70.3 + ORB_R.D; ORB_SAY[2][0] = 41 + ORB_R.D; }
 function keyAt(K, t) { // a Catmull-Rom through [t, x, y, z] keys, by time
@@ -11314,7 +11315,7 @@ function pose(pl, dt, team) {
 // ------------------------------------------------------------------ input
 const keys = new Set();
 const touch = { x: 0, y: 0, id: null, ox: 0, oy: 0 };
-const pad = { x: 0, y: 0, btn: false, start: false };
+const pad = { x: 0, y: 0, btn: false, start: false, rx: 0, ry: 0, up: 0, fast: false, seen: false };
 function stick() {
   if (NET.inOverride) return NET.inOverride; // the friend's stick, while their touch is played on the host
   let x = 0, y = 0;
@@ -11458,7 +11459,7 @@ abtn.addEventListener('contextmenu', (e) => e.preventDefault());
 
 function pollPad() {
   const gps = navigator.getGamepads ? navigator.getGamepads() : [];
-  pad.x = pad.y = 0;
+  pad.x = pad.y = pad.rx = pad.ry = pad.up = 0; pad.fast = false;
   for (const gp of gps) {
     if (!gp) continue;
     const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
@@ -11467,12 +11468,18 @@ function pollPad() {
     if (gp.buttons[12]?.pressed) pad.y = 1; if (gp.buttons[13]?.pressed) pad.y = -1;
     const b = !!(gp.buttons[0]?.pressed || gp.buttons[1]?.pressed);
     if (b && !pad.btn) actionDown(); if (!b && pad.btn) actionUp(); pad.btn = b;
+    const tri = !!gp.buttons[3]?.pressed, flyNow = state === 'intro' && SARIN && VENUE === 'orb'; // △ during The Orb's intro: fly the drone / back to the tour
+    if (flyNow) { if (tri && !pad.rollBtn) { if (FLY.on) flyStop(true); else flyStart(); } pad.rollBtn = tri; }
     for (const [i, sh, k] of [[2, 'tip', 'tipBtn'], [3, 'roll', 'rollBtn']]) { // X tips, Y rolls (pressed like the action button)
+      if (flyNow && i === 3) continue;
       const on = !!gp.buttons[i]?.pressed;
       if (on && !pad[k]) { heldShot = sh; actionDown(); } if (!on && pad[k]) { actionUp(); heldShot = null; } pad[k] = on;
     }
     const s = !!gp.buttons[9]?.pressed;
     if (s && !pad.start && !demo && state !== 'over') togglePause(); pad.start = s;
+    // flying the drone (The Orb's intro): right stick looks, R2 / L2 up and down, R1 faster; △ (Y) toggles it
+    const rx = gp.axes[2] || 0, ry = gp.axes[3] || 0; pad.rx = Math.abs(rx) > 0.15 ? rx : 0; pad.ry = Math.abs(ry) > 0.15 ? -ry : 0;
+    pad.up = (gp.buttons[7]?.value || 0) - (gp.buttons[6]?.value || 0); pad.fast = !!gp.buttons[5]?.pressed; pad.seen = true;
     break;
   }
 }
@@ -23004,6 +23011,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // WHATS_NEW lists only what players would care about: new venues, modes and leagues, new things to unlock or earn,
 // achievements, and real changes to how the game plays. NOT design polish, scenery detail, sound tweaks or small fixes.
 const WHATS_NEW = [
+  [93, '2026-12-09', "Play with a controller: plug in or pair a PlayStation or Xbox controller (✕ / A is Action, ▢ tips, △ rolls). At The Orb, △ flies the drone: right stick to look, R2 / L2 up and down."],
   [92, '2026-12-09', "Fly the drone yourself at The Orb: during the intro, tap 🎮 Fly the drone (or press F) to take the controls over Las Vegas, then Back to the tour. Day, sunset and night now each take their own route, the whole length of the Strip."],
   [71, '2026-12-08', "The Orb has a Time setting (Venue → The Orb): fly in by day, at sunset or at night, over a Las Vegas laid out like the real one, with the golf course, the curved bronze towers, the expo hall and the big wheel."],
   [68, '2026-12-08', "New venue: The Orb in Las Vegas (Match → Venue). Play under a giant LED dome that shows a desert sunset, outer space, the ocean and neon, sweeps your colour round after every point, flashes lightning for aces and blocks, and lights up with fireworks when a set is won."],
