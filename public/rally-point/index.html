@@ -20978,6 +20978,8 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
   for (let k = 0; k < 14; k++) { const x = 520 + (k % 4) * 80, z = -440 - (k >> 2) * 90; if (free(x, z, 20)) box(pg, x, z, 60, 40, 14, 0xd8c0a0); }
   for (let k = 0; k < 190; k++) { const x = (Math.random() - 0.5) * 3400, z = (Math.random() - 0.5) * 3000 - 100, d = Math.hypot(x, z); if (d < 700 || !free(x, z, 18) || Math.abs(z - SZ) < 150) continue;
     const h = under(x, z, 10 + Math.random() * (d < 1200 ? 50 : 26)); tower(x, z, 20 + Math.random() * 30, 20 + Math.random() * 30, h, TOWER_COL[k % TOWER_COL.length], 'box', Math.random() < 0.5 ? tg : pg); }
+  let hoodTick = () => {}; // (the neighbourhoods' local traffic, from outTick)
+  const farGlow = (lp, px) => { const m = lp.material.clone(); m.size = px; m.sizeAttenuation = false; m.map = null; m.opacity = 0.85; const f = put(new THREE.Points(lp.geometry, m)); f.frustumCulled = false; return f; }; // (a fixed-size twin, so lights far off still twinkle)
   // ---- the neighbourhoods (on request: the open land round the Strip): every free 100 m block of the street grid (the
   // ground texture's roads run along every multiple of 100) gets something: streets of stucco houses with hip roofs,
   // backyard pools (lit after dark) and trees; low apartment blocks near the Strip; strip malls with a coloured fascia
@@ -20991,16 +20993,17 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     const SIGNC = [0xd83a3a, 0x2a6ad8, 0x2aa86a, 0xf0a020, 0x8a3ad8, 0x20b8c8];
     const lot = (x0, z0, w, d, cars) => { const g = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / 2.8, uv.getY(i) * d / 12); lotG.push(g.translate(x0 + w / 2, 0.06, z0 + d / 2));
       for (let r = 0; r < Math.floor(d / 12); r++) for (let c = 0; c < Math.floor(w / 2.8); c++) if (rnd() < cars) CR.push([x0 + c * 2.8 + 1.4, z0 + r * 12 + 6 + (r % 2 ? -2.4 : 2.4), Math.PI / 2, 1]); };
-    const house = (x, z, face) => { const w = 12 + rnd() * 4, d = 10 + rnd() * 3, h = 4.2 + rnd() * 2.6, two = rnd() < 0.25 ? 1.6 : 1; HB.push([x, z, w, h * two, d, STUCCO[(rnd() * 6) | 0]]); HR.push([x, z, w * 1.06, 2.4, d * 1.08, h * two, ROOF[(rnd() * 5) | 0]]);
+    const house = (x, z, face) => { const w = 12 + rnd() * 4, d = 10 + rnd() * 3, h = 4.2 + rnd() * 2.6, two = rnd() < 0.25 ? 1.6 : 1; HB.push([x, z, w, h * two, d, STUCCO[(rnd() * 6) | 0], face]); HR.push([x, z, w * 1.06, 2.4, d * 1.08, h * two, ROOF[(rnd() * 5) | 0]]);
       if (rnd() < 0.55) PL.push([x + (rnd() - 0.5) * 5, z - face * 15, 7, 4]); for (let t = 0; t < 1 + (rnd() < 0.5); t++) TR.push([x + (rnd() - 0.5) * 16, z + face * (rnd() < 0.5 ? 9 : -17), 2.6 + rnd() * 1.6]);
       if (rnd() < 0.6) CR.push([x + w * 0.3, z + face * 9.5, 0, 1]); };
-    let nH = 0, nB = 0;
+    let nH = 0, nB = 0; const HBK = []; // (blocks with something on them: the local traffic circles them)
     for (let bx = -2400; bx < 2900; bx += 100) for (let bz = -1800; bz < 1900; bz += 100) {
       const cx = bx + 52, cz = bz + 52; if (Math.hypot(cx - 250, cz - 100) > 3000) continue;
       if (onRoad(cx, cz) || !free(cx, cz, 50) || (cx > 2100 && cz < -250) || (cx > 1850 && cz < -1150)) continue;
       const dS = Math.abs(cz - SZ), r = rnd(), x0 = bx + 6, z0 = bz + 6; nB++;
       const kind = dS < 420 && r < 0.38 ? 'apts' : r < 0.1 ? 'mall' : r < 0.16 ? 'park' : (cz < -700 && cx > 900 && r < 0.6) ? 'ware' : r < 0.22 ? 'desert' : 'houses';
       if (kind !== 'desert') taken.push([cx, cz, 46]);
+      if (kind !== 'desert' && kind !== 'park') HBK.push([bx, bz]);
       if (kind === 'houses') { for (let i = 0; i < 5; i++) { house(x0 + 9 + i * 18.4, z0 + 20, 1); house(x0 + 9 + i * 18.4, z0 + 70, -1); nH += 2; } }
       else if (kind === 'apts') { const n = 2 + (rnd() < 0.5); for (let i = 0; i < n; i++) { const w = 24 + rnd() * 14, d = 16 + rnd() * 8, h = under(x0 + 18 + i * 30, z0 + 30, 12 + rnd() * 26); tower(x0 + 16 + i * (88 / n), z0 + 28, w * 0.9, d, h, STUCCO[(rnd() * 6) | 0], 'box', pg); } lot(x0 + 2, z0 + 52, 86, 34, 0.55); }
       else if (kind === 'mall') { box(pg, cx, z0 + 12, 82, 22, 7, 0xd8ccb4); box(pg, cx, z0 + 23.4, 82, 1.2, 2.2, SIGNC[(rnd() * 6) | 0], 5.2); lot(x0 + 2, z0 + 30, 86, 58, 0.5); }
@@ -21023,6 +21026,23 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     if (lotG.length) { const lt = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#4a4a4e'; g.fillRect(0, 0, w, h); g.fillStyle = '#e8e4d8'; g.fillRect(0, 0, 3, h * 0.42); g.fillRect(0, h * 0.58, 3, h * 0.42); }, [1, 1]); lt.wrapS = lt.wrapT = THREE.RepeatWrapping;
       const lm = new THREE.MeshStandardMaterial({ map: lt, roughness: 0.95 }); lowMs.push([lm, 0xffffff]); put(new THREE.Mesh(mergeGeos(lotG), lm)); }
     if (parkG.length) { const pm = new THREE.MeshStandardMaterial({ color: 0x6a9a4a, roughness: 1 }); lowMs.push([pm, 0x6a9a4a]); put(new THREE.Mesh(mergeGeos(parkG), pm)); }
+    // after dark (on request): lit windows on the houses' fronts (warm, a few TV-blue), and local traffic with head and tail
+    // lights going round the blocks on the street grid (the cars show by day too). Points in nightPts: sunset and night.
+    { const warm = [], tv = []; for (const [x, z, w, h, d, , face] of HB) { if (rnd() > 0.68) continue; const y = Math.min(h * 0.55, 3.2), zf = z + face * (d / 2 + 0.25);
+        for (const sx of [-0.27, 0.27]) if (rnd() < 0.8) (rnd() < 0.14 ? tv : warm).push([x + sx * w, y, zf]); if (h > 8 && rnd() < 0.7) warm.push([x + (rnd() - 0.5) * w * 0.6, y + 3.4, zf]); }
+      for (const [list, col] of [[warm, 0xffb45a], [tv, 0x7ab4ff]]) if (list.length) { const lp = glowPts(list.length, 6.5, col), a = lp.geometry.attributes.position; list.forEach(([x, y, z], i) => a.setXYZ(i, x, y, z)); nightPts.push(lp, farGlow(lp, 2.2)); } }
+    { const N = Math.min(420, HBK.length), cars = [], body = new THREE.InstancedMesh(new THREE.BoxGeometry(4.4, 1.45, 1.9).translate(0, 0.75, 0), carM, N), c = new THREE.Color();
+      for (let i = 0; i < N; i++) { const [bx, bz] = HBK[(rnd() * HBK.length) | 0]; cars.push({ bx: bx + 2.2, bz: bz + 2.2, s: rnd() * 400, v: (8 + rnd() * 6) * (rnd() < 0.5 ? 1 : -1) }); body.setColorAt(i, c.setHex(CARC[(rnd() * 7) | 0])); }
+      body.frustumCulled = false; put(body); const head = glowPts(N, 10, 0xfff2c8), tail = glowPts(N, 7, 0xff2a1a); nightPts.push(head, tail, farGlow(head, 2.6), farGlow(tail, 2.2));
+      const HP = head.geometry.attributes.position, TP = tail.geometry.attributes.position, P = new V3(), D = new V3(); let acc = 1;
+      const at = (k, s) => { const u = ((s % 400) + 400) % 400, side = Math.floor(u / 100), f = u - side * 100;
+        if (side === 0) { P.set(k.bx + f, 0, k.bz); D.set(1, 0, 0); } else if (side === 1) { P.set(k.bx + 100, 0, k.bz + f); D.set(0, 0, 1); } else if (side === 2) { P.set(k.bx + 100 - f, 0, k.bz + 100); D.set(-1, 0, 0); } else { P.set(k.bx, 0, k.bz + 100 - f); D.set(0, 0, -1); }
+        if (k.v < 0) D.negate(); P.addScaledVector(new V3(-D.z, 0, D.x), 1.1); }; // (keep right)
+      hoodTick = (dt) => { acc += dt; if (acc < 1 / 30) return; const st = acc; acc = 0;
+        cars.forEach((k, i) => { k.s += k.v * st; at(k, k.s); mtx.compose(P, q.setFromAxisAngle(up, Math.atan2(-D.z, D.x)), new V3(1, 1, 1)); body.setMatrixAt(i, mtx);
+          HP.setXYZ(i, P.x + D.x * 2.3, 0.8, P.z + D.z * 2.3); TP.setXYZ(i, P.x - D.x * 2.3, 0.9, P.z - D.z * 2.3); });
+        body.instanceMatrix.needsUpdate = true; HP.needsUpdate = true; TP.needsUpdate = true; };
+      hoodTick(1); }
     ORB_FILL = { blocks: nB, houses: nH, cars: CR.length, trees: TR.length };
   }
   // ---- the details on the ground: palms down the Strip, round the plaza and on the resorts' grounds, trees on the golf
@@ -21272,7 +21292,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     if (key !== txtMode) { txtMode = key; if (custom) drawRing(teamName(home).toUpperCase(), teamName(away).toUpperCase(), '#' + showColour(home).getHexString(), '#' + showColour(away).getHexString()); }
     if (!custom) { const want = Math.atan2(cp.x, cp.z - 0); if (faceAz === null) faceAz = want; const da = Math.atan2(Math.sin(want - faceAz), Math.cos(want - faceAz)); faceAz += da * (1 - Math.exp(-0.35 * dt)); XU.uFaceAz.value = faceAz; /* (turns slowly; the eyes lead) */
       faceAcc += dt; if (faceAcc > 0.066) { faceAcc = 0; const el = Math.atan2(cp.y - CY, Math.hypot(cp.x, cp.z)); drawFace(t % 16, Math.max(-1, Math.min(1, da / 0.45)), Math.max(-1, Math.min(1, (el - 0.47) / 0.5))); } } else faceAz = null;
-    traffic(dt); outLife(dt, t); lmTick(dt, t); vvTick(dt, t); SKU.uT.value = t; // (the cars on every road; the train, planes, searchlights; the clouds drift)
+    traffic(dt); hoodTick(dt); outLife(dt, t); lmTick(dt, t); vvTick(dt, t); SKU.uT.value = t; // (the cars on every road; the train, planes, searchlights; the clouds drift)
   };
   // ---- the lighting pass: soft shading where every building meets the ground (one instanced decal per footprint, a
   // blurred dark rectangle a little bigger than the building), and reflections for the glass: a sky of the moment
