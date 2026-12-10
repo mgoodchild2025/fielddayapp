@@ -7529,10 +7529,26 @@ const SKILLS = {
     how: 'No spin, so the ball wobbles and drops late. Toss low and steady, step in and hit the centre of the ball with a firm flat palm, then stop your hand there: no follow-through.' },
   jump: { title: 'Jump serve', short: 'Topspin power', base: 'serve', serve: 'jump', text: () => `Your serve is set to Jump serve. ${HOLD()}: your server tosses and runs in. Let go while the bar is in the orange (it's narrower).`,
     how: 'A powerful topspin serve. Toss high and in front with your hitting hand, run in like an attack approach, jump and snap your wrist over the top of the ball.' },
+  digTip: { title: 'Dig a tip', short: 'Soft and short', base: 'dig', foeShot: 'tip', text: () => `You serve, then their hitter tips it over the block, short. Get to it and ${PRESS().toLowerCase()} as the ring closes.`,
+    how: 'A tip drops just over the block, so the defender behind it has to read it early. Stay low and on your toes, watch the hitter\'s arm slow down (a tip has no swing through it), then move forward and get your platform, or your hands, under the ball before it drops.' },
+  digRoll: { title: 'Dig a roll shot', short: 'Loopy and deep', base: 'dig', foeShot: 'roll', text: () => `You serve, then their hitter rolls it deep over the block. Get under it and ${PRESS().toLowerCase()} as the ring closes.`,
+    how: 'A roll shot is slow and loopy and lands deep, so don\'t lunge forward: take a step or two back, turn your shoulders to keep it in front, and play it high to the middle of the court with your forearms.' },
+  digCut: { title: 'Dig a cut shot', short: 'The sharp angle', base: 'dig', foeShot: 'cut', text: () => `You serve, then their hitter cuts it sharp across the court. Get across and ${PRESS().toLowerCase()} as the ring closes.`,
+    how: 'A cut shot crosses short, inside the 3 m line near the sideline. Start a little in from the line, read the hitter\'s wrist turning across the ball, and shuffle sideways and down, platform angled back at the middle of the court.' },
+  serveZ1: { title: 'Serve zone 1', short: 'Deep, your left', base: 'serve', zone: 'z1', text: () => `Serve deep into the corner on your left, their zone 1. ${ZONE_HOW('left')}`,
+    how: 'Zone 1 is their right-back corner, where their setter often starts. A deep serve there makes the setter or the passer move, which slows down their whole attack. Aim at the corner and hit through the ball a little harder than usual.' },
+  serveZ5: { title: 'Serve zone 5', short: 'Deep, your right', base: 'serve', zone: 'z5', text: () => `Serve deep into the corner on your right, their zone 5. ${ZONE_HOW('right')}`,
+    how: 'Zone 5 is their left-back corner, usually an outside hitter\'s. Make them pass from deep in the corner and they\'re late into their attack. Aim at the corner and hit through the ball.' },
+  serveShort: { title: 'Short serve', short: 'Just over the net', base: 'serve', zone: 'short', text: () => `Drop it short, just over the net, in front of their 3 m line. ${touchUI() ? 'Let go early' : 'Let go early'} in the bar for a softer serve.`,
+    how: 'A short serve pulls a passer forward onto the net and drags a hitter out of their approach. Toss a little lower, swing slower and stop your hand at the ball so it just clears the tape. Rare is good: once their passers back up, they\'re open to it.' },
   curve: { title: 'Curving serve', short: 'Sidespin', text: () => `A jump serve with sidespin bends in the air. ${CURVE_HOW()}, then let go in the orange.`,
     how: 'A jump serve hit off-centre: brush across the side of the ball as you snap your wrist so it spins sideways and bends away from the passers.' },
 };
-const SKILL_GROUPS = [['Basics', ['pass', 'dig', 'set', 'spike', 'serve', 'block']], ['Sets', ['setHigh', 'setQuick', 'setBack', 'setPipe', 'dump', 'onTwo']], ['Hits', ['line', 'cross', 'deep', 'cut', 'quick', 'quick31', 'quickA']], ['Shots', ['tip', 'roll']], ['Serves', ['float', 'jump', 'curve']]];
+const SKILL_GROUPS = [['Basics', ['pass', 'dig', 'set', 'spike', 'serve', 'block']], ['Sets', ['setHigh', 'setQuick', 'setBack', 'setPipe', 'dump', 'onTwo']], ['Hits', ['line', 'cross', 'deep', 'cut', 'quick', 'quick31', 'quickA']], ['Shots', ['tip', 'roll']], ['Serves', ['float', 'jump', 'curve']], ['Defence', ['digTip', 'digRoll', 'digCut']], ['Serve targets', ['serveZ1', 'serveZ5', 'serveShort']]];
+const ZONE_HOW = (side) => `${STEER(side)} as you serve and let go late in the orange for a deep one.`;
+// the serve target drills (SKILLS.zone): where you aimed (performServe's target: x from your side, d from the net), scaled to the court
+const zoneOk = (z) => { const t = lastServeTo; if (!t) return false; const lx = t.lx / CX(), d = t.d / CZ(); return z === 'z1' ? lx >= 2.2 && d >= 6.2 : z === 'z5' ? lx <= -2.2 && d >= 6.2 : d <= 3.6; };
+const zoneWhy = (z) => { const t = lastServeTo, lx = t ? t.lx / CX() : 0, d = t ? t.d / CZ() : 6; if (z === 'short') return 'Too deep for a short serve · let go earlier in the bar'; if (d < 6.2) return 'In, but not deep · let go later in the orange'; return `In, but not in the corner · ${STEER(z === 'z1' ? 'left' : 'right')} as you serve`; };
 const drill = () => (practising() ? SKILLS[TUT.skill] : null);
 const serveName = (t) => { const l = SERVES[t]?.label || 'serve'; return /serve/i.test(l) ? l.toLowerCase() : `${l.toLowerCase()} serve`; };
 const serveTypeWhy = (want) => `That was a ${serveName(lastServeType)} · pick ${SERVES[want].label}`;
@@ -7556,7 +7572,7 @@ function tutAuto(a) {
 }
 const tutAutoServe = () => TUT.on && lesson() !== 'serve' && lesson() !== 'point';
 // what went wrong on your last touch, for the "Their point" banner (and the lessons)
-let lastSpikeAim = null, lastMiss = null, lastServeP = null, lastServeType = null, lastServeCurve = 0, touchNo = 0;
+let lastSpikeAim = null, lastServeTo = null, lastMiss = null, lastServeP = null, lastServeType = null, lastServeCurve = 0, touchNo = 0;
 const noteMiss = (why) => { lastMiss = { t: now, why }; };
 const ball = { p0: new V3(), v0: new V3(), t0: 0, pos: new V3(0, 1, 0), dv: new V3(), inPlay: false, spinAxis: new V3(1, 0, 0), spin: 0, acc: new V3() };
 const diff = () => (TUT.on ? DIFF[TUT.mode === 'practice' ? TUT.level : 'easy'] : DIFF[TOUR.live ? TOUR.live.lvl : settings.diff]);
@@ -8343,6 +8359,7 @@ function resolveContact(team, a, q) {
     const bounceOk = !BEACH && !offNet && Math.abs(from.z) < BOUNCE_NET && bounceSpot(from) && !bounceBlocked(team, from) && (shot === 'hit' || shot === 'cut');
     // yours: a perfect swing with most of the power, or a good one with all of it; the computer's: 30% of its clean swings
     if (bounceOk && (human ? (q === 'perfect' && (a.power ?? 0) >= 0.75) || (q === 'good' && (a.power ?? 0) >= 0.92 && !a.late && !a.early) : q !== 'poor' && Math.random() < 0.3)) shot = 'bounce';
+    if (!human && practising() && drill()?.foeShot && team !== home) shot = drill().foeShot; // the defence drills: their hitter plays the shot you're practising
     if (NET.applyingRemote && NET.flight?.shot) shot = NET.flight.shot; // the shot your friend's screen played
     ball.shot = shot;
   }
@@ -8997,7 +9014,7 @@ function performServe(p, aimX, type = 'standing', from = null) {
   if (type === 'sky' && !demo) djSay('Skyball!', false, ['sky']);
   sfxContact(type === 'float' ? 'float' : 'serve', type === 'jump' ? 1.1 : perfect ? 0.95 : 0.7, ball.pos);
   if (type === 'jump' && server && Math.random() < GRUNT.serve) sfxGrunt(server, ball.pos, perfect ? 1.05 : 0.9); // a jump serve: a grunt
-  if (isHuman(server)) { lastServeP = p; lastServeType = type; }
+  if (isHuman(server)) { lastServeP = p; lastServeType = type; lastServeTo = { lx: -to.x * s, d }; }
   if (isHuman(server)) {
     if (perfect) feedback(type === 'jump' ? 'Perfect jump serve' : type === 'float' ? 'Nasty float' : type === 'sky' ? 'Perfect skyball' : 'Perfect serve', 'c-gold');
     if (p >= cfg.zone[0] && p <= cfg.zone[1]) tipSeen.serve++;
@@ -12719,7 +12736,7 @@ function tutTouch(team, a, q, human) {
   if (k === 'point') return;
   if (team === away) {
     if (a.type === 'spike') TUT.spikeSeen = true;
-    if (k === 'serve' && touches === 1) { const want = drill()?.serve; if (want && lastServeType && lastServeType !== want) tutMiss(serveTypeWhy(want)); else if (TUT.skill === 'curve' && practising() && Math.abs(lastServeCurve) < 0.35) tutMiss(`In, but straight · ${CURVE_MISS()}`); else tutHit(TUT.skill === 'curve' && practising() ? 'Bent it in!' : 'Good serve! They had to play it'); }
+    if (k === 'serve' && touches === 1) { const want = drill()?.serve, zn = drill()?.zone; if (zn && !zoneOk(zn)) tutMiss(zoneWhy(zn)); else if (want && lastServeType && lastServeType !== want) tutMiss(serveTypeWhy(want)); else if (TUT.skill === 'curve' && practising() && Math.abs(lastServeCurve) < 0.35) tutMiss(`In, but straight · ${CURVE_MISS()}`); else tutHit(TUT.skill === 'curve' && practising() ? 'Bent it in!' : 'Good serve! They had to play it'); }
     return;
   }
   if (k === 'block') { if (TUT.spikeSeen) tutMiss(blockWhy()); else { TUT.judged = true; TUT.cutAt = now + 0.3; } return; } // (no attack came: go again)
@@ -12777,7 +12794,8 @@ function tutEnd(winner, reason) {
   if (k === 'serve') {
     const want = drill()?.serve;
     if (want && lastServeType && lastServeType !== want) { tutMiss(serveTypeWhy(want)); return; }
-    const flat = TUT.skill === 'curve' && practising() && Math.abs(lastServeCurve) < 0.35;
+    const flat = TUT.skill === 'curve' && practising() && Math.abs(lastServeCurve) < 0.35, zn = drill()?.zone;
+    if (winner === 0 && zn && !zoneOk(zn)) { tutMiss(zoneWhy(zn)); return; }
     if (winner === 0) { if (flat) tutMiss(`In, but straight · ${CURVE_MISS()}`); else tutHit(reason === 'ace' ? (TUT.skill === 'curve' ? 'Curving ace!' : 'Ace!') : 'In!'); } else tutMiss(serveWhy(reason));
     return;
   }
@@ -23248,6 +23266,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // WHATS_NEW lists only what players would care about: new venues, modes and leagues, new things to unlock or earn,
 // achievements, and real changes to how the game plays. NOT design polish, scenery detail, sound tweaks or small fixes.
 const WHATS_NEW = [
+  [99, '2026-12-10', "Six new practice drills (Learn & practise): Defence has dig a tip, dig a roll shot and dig a cut shot, and Serve targets has serving deep to zone 1, deep to zone 5 and short over the net."],
   [98, '2026-12-10', "Las Vegas has neighbourhoods now: streets of houses with backyard pools, apartment blocks, strip malls, parks and warehouses fill the land around the Strip. Best seen in Free flight at The Orb."],
   [96, '2026-12-10', "Free flight (main menu): fly the drone round any venue with no match on, and race a course of gold rings for your best time. At The Orb the course runs up the Strip, round the globe and in under the dome."],
   [97, '2026-12-10', "The Orb's dome now reacts to the match: the score after every point, the eye rolls at an error, the Moon cracks on an ace or a stuff block, and the ball jumps on a kill."],
