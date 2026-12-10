@@ -20447,15 +20447,47 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     put(new THREE.Mesh(mergeGeos(rg), rM)); box(pg, RX + 30, RZ - 40, 150, 70, 14, 0xe6d6c0);
     signAt(neon(256, 64, (c, W, H, t) => { c.fillStyle = '#14060a'; c.fillRect(0, 0, W, H); c.fillStyle = `hsl(${(t * 50) % 360},90%,62%)`; c.font = 'bold 46px Arial'; c.textAlign = 'center'; c.fillText('CARNIVAL', W / 2, 48); }), 34, 8.5, RX, 140, RZ - 12.3, Math.PI);
     taken.push([RX + 30, RZ, 90]); }
-  { // the Strat-style needle: tripod legs, a tiered pod, the mast and its ride (a ring that shoots up and drops)
-    const nx = -2050, nz = 760, g = [];
-    for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2 + 0.3; g.push(colGeo(toward(new THREE.CylinderGeometry(3.4, 5, 231, 8), new V3(nx + Math.cos(a) * 26, 0, nz + Math.sin(a) * 26), new V3(nx + Math.cos(a) * 6, 230, nz + Math.sin(a) * 6)), 0xeeece6)); }
-    for (const [y, r0, r1, h] of [[262, 18, 24, 6], [268, 24, 26, 8], [276, 26, 24, 8], [284, 24, 20, 6], [290, 18, 12, 4]]) g.push(colGeo(new THREE.CylinderGeometry(r1, r0, h, 28).translate(nx, y + h / 2, nz), 0xe6e4de));
-    g.push(colGeo(new THREE.CylinderGeometry(6.3, 10.3, 262, 16).translate(nx, 131, nz), 0xeeece6)); /* (over the old shaft: washed in light after dark) */
-    const sm2 = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, emissive: 0x9a8aff }); lmEm.push([sm2, [0, 0.12, 0.35]]); put(new THREE.Mesh(mergeGeos(g), sm2));
-    const bandM = new THREE.MeshStandardMaterial({ color: 0x2a3a4a, emissive: 0x8ad0ff, emissiveIntensity: 0, roughness: 0.2, metalness: 0.5 }); lmEm.push([bandM, [0, 0.4, 1.1]]);
-    put(new THREE.Mesh(mergeGeos([new THREE.CylinderGeometry(26.2, 26.2, 5, 28, 1, true).translate(nx, 272, nz), new THREE.CylinderGeometry(24.2, 26.2, 4, 28, 1, true).translate(nx, 280, nz)]), bandM));
-    const ring = put(new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.7, 6, 16).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xd02a2a, emissive: 0xff3030, emissiveIntensity: 0.4 }))); ring.position.set(nx, 296, nz); LED.ride = ring; LED.rideY = 296; }
+  { // the Strat-style needle, rebuilt from photos (made-up name ZENITH): a white shaft of three legs that join into one
+    // tapering column (open slits between them low down, a flared collar under the pod), the pod in two tiers of dark glass
+    // (the lower one braced with a white X lattice, the upper one wider at the top), a white deck, a red coaster track
+    // looping round the roof, and a red-and-white lattice mast; at its foot a curved white hotel with ribbon windows.
+    // At night the shaft is floodlit white, the pod glows and the mast is lit red.
+    const nx = -2050, nz = 760, g = [], wM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, emissive: 0xfff4e8 }); lmEm.push([wM, [0, 0.18, 0.62]]);
+    for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2 + 0.3, c = Math.cos(a), sn = Math.sin(a); /* (each leg a tapered wedge: wide and splayed at the foot, merged into the column higher up) */
+      const leg = new THREE.CylinderGeometry(4.2, 9.5, 236, 12).scale(1.25, 1, 0.85); leg.rotateY(-a); g.push(colGeo(toward(leg, new V3(nx + c * 21, 0, nz + sn * 21), new V3(nx + c * 3.2, 236, nz + sn * 3.2)), 0xf4f2ec)); }
+    g.push(colGeo(new THREE.CylinderGeometry(6.2, 9, 170, 16).translate(nx, 82 + 85, nz), 0xf2f0ea)); /* (the core, from where the legs meet) */
+    g.push(colGeo(new THREE.CylinderGeometry(15.5, 7.2, 18, 24).translate(nx, 238 + 9, nz), 0xf4f2ec)); /* (the collar flaring out under the pod) */
+    g.push(colGeo(new THREE.CylinderGeometry(15.8, 15.8, 3, 28).translate(nx, 257.5, nz), 0xf4f2ec)); /* (the pod's base ring) */
+    g.push(colGeo(new THREE.CylinderGeometry(25.4, 22.6, 1.4, 32).translate(nx, 271.7, nz), 0xf0a8b8)); /* (the pink line between the tiers) */
+    g.push(colGeo(new THREE.CylinderGeometry(28.2, 28.2, 2.2, 32).translate(nx, 287.1, nz), 0xf6f4f0), colGeo(new THREE.CylinderGeometry(21.5, 23, 6, 28).translate(nx, 291.2, nz), 0xf2f0ec)); /* (the deck rim, the upper deck) */
+    g.push(colGeo(new THREE.BoxGeometry(9, 9, 9).translate(nx, 298.7, nz), 0xf6f4f0), colGeo(new THREE.CylinderGeometry(3.2, 3.6, 12, 10).translate(nx, 309, nz), 0xf6f4f0)); /* (the roof house and the mast's base) */
+    put(new THREE.Mesh(mergeGeos(g), wM));
+    // the pod's glass: lower tier with the white X lattice, upper tier in a plain grid; both lit at night
+    const podT = (x, night) => canvasTex(512, 64, (c, W, H) => { c.fillStyle = night ? '#e8eef4' : '#1a2228'; c.fillRect(0, 0, W, H);
+      if (!night) { const gr = c.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, 'rgba(150,180,200,.35)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = gr; c.fillRect(0, 0, W, H); }
+      c.strokeStyle = night ? '#9aa4ae' : '#5a6670'; c.lineWidth = 1.5; for (let i = 0; i <= 48; i++) { c.beginPath(); c.moveTo(i * W / 48, 0); c.lineTo(i * W / 48, H); c.stroke(); } c.beginPath(); c.moveTo(0, H / 2); c.lineTo(W, H / 2); c.stroke();
+      if (x) { c.strokeStyle = night ? '#ffffff' : '#f0f0ec'; c.lineWidth = 3.5; for (let i = 0; i < 16; i++) { const x0 = i * W / 16; c.beginPath(); c.moveTo(x0, H); c.lineTo(x0 + W / 16, 0); c.moveTo(x0, 0); c.lineTo(x0 + W / 16, H); c.stroke(); } } }, [1, 1]);
+    for (const [x, y, h, r0, r1] of [[true, 259, 12, 16, 22.8], [false, 272.4, 13.6, 25.2, 28]]) { const m = new THREE.MeshStandardMaterial({ map: podT(x, false), emissive: 0xffffff, emissiveMap: podT(x, true), metalness: 0.5, roughness: 0.18 }); lmEm.push([m, [0, 0.35, 0.8]]);
+      put(new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, h, 48, 1, true).translate(nx, y + h / 2, nz), m)); }
+    // the coaster track round the roof (two red rails on posts) and the red-and-white lattice mast, lit red at night
+    { const tr = [], rd = new THREE.MeshStandardMaterial({ color: 0xd8262a, roughness: 0.45, metalness: 0.3, emissive: 0xff2020 }); lmEm.push([rd, [0, 0.25, 0.6]]);
+      const path = new THREE.CatmullRomCurve3(Array.from({ length: 24 }, (_, i) => { const a = (i / 24) * Math.PI * 2; return new V3(nx + Math.cos(a) * 18.5, 296.5 + 3.2 * Math.max(0, Math.sin(a * 2)), nz + Math.sin(a) * 18.5); }), true);
+      for (const o of [-0.7, 0.7]) tr.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path.points.map((p) => { const d = new V3(p.x - nx, 0, p.z - nz).normalize(); return p.clone().addScaledVector(d, o); }), true), 96, 0.32, 5, true));
+      for (let i = 0; i < 24; i++) { const q = path.points[i]; tr.push(new THREE.CylinderGeometry(0.25, 0.25, q.y - 294, 5).translate(q.x, (q.y + 294) / 2, q.z)); }
+      for (let i = 0; i < 18; i++) { const y0 = 315 + i * 2.6; tr.push(new THREE.CylinderGeometry(1.5 - i * 0.04, 1.5 - i * 0.04, 2.6, 6, 1, true).translate(nx, y0 + 1.3, nz)); }
+      put(new THREE.Mesh(mergeGeos(tr), rd));
+      const wh = []; for (let i = 0; i < 18; i += 2) wh.push(new THREE.CylinderGeometry(1.52 - i * 0.04, 1.52 - i * 0.04, 2.6, 6, 1, true).translate(nx, 315 + i * 2.6 + 1.3, nz)); wh.push(new THREE.CylinderGeometry(0.25, 0.4, 14, 5).translate(nx, 369, nz));
+      put(new THREE.Mesh(mergeGeos(wh), new THREE.MeshStandardMaterial({ color: 0xf2f2f0, roughness: 0.5 })));
+      const mr = new THREE.MeshBasicMaterial({ color: 0xff2a20, toneMapped: false }); lmNight.push(put(new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.75, 50, 8, 1, true).translate(nx, 340, nz), mr))); }
+    const ring = put(new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.6, 6, 16).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xf2c020, emissive: 0xffc030, emissiveIntensity: 0.4 }))); ring.position.set(nx, 318, nz); LED.ride = ring; LED.rideY = 318;
+    // the hotel at its foot: a curved white slab, concave to the Strip, ribbon windows; the name down its end and over the door
+    { const hT = (night) => canvasTex(128, 128, (c, W, H) => { c.fillStyle = night ? '#8a8680' : '#f4f2ee'; c.fillRect(0, 0, W, H); for (let f = 0; f < 4; f++) { c.fillStyle = night ? (Math.random() < 0.5 ? '#ffe4b8' : '#3a3428') : '#4a5a68'; c.fillRect(0, f * 32 + 12, W, 15); } }, [1, 1]);
+      hT(false); const hm = new THREE.MeshStandardMaterial({ map: hT(false), emissive: 0xffffff, emissiveMap: hT(true), roughness: 0.55 }); lmEm.push([hm, [0, 0.3, 0.75]]);
+      for (const t of [hm.map, hm.emissiveMap]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / 12, 1 / 12.8); }
+      const hg = []; arcSlab(hg, -2005, 705, 110, 20, 1.05, 100, -2005, 560); ARCS.pop(); put(new THREE.Mesh(mergeGeos(hg), hm)); FOOT.push([-2005, 705, 110, 20, 0, 0, null]); /* (concave to the Strip; ARCS.pop keeps the generic pilasters off it) */
+      box(pg, -1990, 690, 140, 50, 12, 0xeceae4);
+      signAt(neon(128, 512, (c, W, H) => { c.fillStyle = '#ffffff'; c.fillRect(0, 0, W, H); c.fillStyle = '#2a6ae0'; c.font = 'bold 84px "Helvetica Neue", Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; [...'ZENITH'].forEach((ch, i) => c.fillText(ch, W / 2, 50 + i * 82)); }), 9, 36, -1946, 62, 674, Math.PI);
+      signAt(neon(512, 128, (c, W, H, t) => { c.fillStyle = '#0a1430'; c.fillRect(0, 0, W, H); c.shadowColor = '#4ab0ff'; c.shadowBlur = 12 + 5 * Math.sin(t * 3); c.fillStyle = '#e8f4ff'; c.font = 'bold 92px "Helvetica Neue", Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('ZENITH', W / 2, H / 2 + 4); c.strokeStyle = '#4ab0ff'; c.lineWidth = 6; c.strokeRect(5, 5, W - 10, H - 10); }), 28, 7, -2030, 18, 664.6, Math.PI); } }
   // ---- pass 34: a wedding chapel at the north end of the Strip (east side): white clapboard, a steeple, a drive-up
   // arbour of lights and a pink neon sign (made-up name)
   { const WX = -2110, WZ = 572, wc = [];
