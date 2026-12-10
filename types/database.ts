@@ -2599,6 +2599,12 @@ export type Database = {
         Update: { user_id?: string; rating?: number; wins?: number; losses?: number; peak?: number; updated_at?: string; season?: string; season_wins?: number; season_losses?: number; season_peak?: number; history?: Json }
         Relationships: []
       }
+      rally_point_flight_times: {
+        Row: { user_id: string; venue: string; ms: number; ghost: Json; updated_at: string }
+        Insert: { user_id: string; venue: string; ms: number; ghost: Json; updated_at?: string }
+        Update: { user_id?: string; venue?: string; ms?: number; ghost?: Json; updated_at?: string }
+        Relationships: []
+      }
       rally_point_ranked_starts: {
         Row: { match_id: string; user_id: string; team: number; forfeit: boolean; created_at: string }
         Insert: { match_id: string; user_id: string; team: number; forfeit?: boolean; created_at?: string }

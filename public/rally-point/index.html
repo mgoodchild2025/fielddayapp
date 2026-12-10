@@ -545,6 +545,8 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
 #padHint b { display: inline-block; min-width: 18px; padding: 1px 6px; margin-right: 4px; border-radius: 6px; background: rgba(255,255,255,.14); color: #fff; font-weight: 800; text-align: center; }
 #padHint i { width: 1px; height: 14px; background: rgba(255,255,255,.18); }
 body.pad-nav :focus { outline: 3px solid #ffb02e !important; outline-offset: 3px; }
+.lb-ven { margin: 6px 0 2px; } .lb-ven[hidden] { display: none; }
+.lb-ven button[aria-pressed="true"] { background: var(--accent, #ff7a1a); color: #111; }
 .vlock { margin: 6px 0 2px; padding: 8px 10px; border-radius: 8px; background: rgba(255,168,0,.14); font-size: 14px; }
 .lb-empty { color: var(--muted); font-size: 15px; }
 .ach { display: flex; flex-direction: column; gap: 10px; }
@@ -877,6 +879,7 @@ body.pad-nav :focus { outline: 3px solid #ffb02e !important; outline-offset: 3px
       <button class="toggle" id="zoomToggle" role="switch" data-key="zoom"><i></i>Zoom in on spikes &amp; blocks</button>
       <button class="toggle" id="replayToggle" role="switch" data-key="replays"><i></i>Replays of great plays</button>
       <button class="toggle" id="hintsToggle" role="switch" data-key="hints"><i></i>Hints for new players</button>
+      <button class="toggle" id="rumbleToggle" role="switch" data-key="rumble"><i></i>Controller vibration</button>
       <button class="toggle" id="commToggle" role="switch" data-key="commentary"><i></i>TV commentary</button>
       <button class="toggle" id="chatCleanToggle" role="switch" data-key="chatClean"><i></i>Hide swearing in online chat</button>
     </div>
@@ -969,7 +972,8 @@ body.pad-nav :focus { outline: 3px solid #ffb02e !important; outline-offset: 3px
   <div class="panel">
     <div class="kicker">Online</div>
     <h2>Leaderboard</h2>
-    <div class="seg lb-tabs" role="tablist" aria-label="Leaderboard"><button type="button" role="tab" id="lbTabRec" aria-selected="true" aria-pressed="true">Records</button><button type="button" role="tab" id="lbTabRank" aria-selected="false">Ranked</button></div>
+    <div class="seg lb-tabs" role="tablist" aria-label="Leaderboard"><button type="button" role="tab" id="lbTabRec" aria-selected="true" aria-pressed="true">Records</button><button type="button" role="tab" id="lbTabRank" aria-selected="false">Ranked</button><button type="button" role="tab" id="lbTabFly" aria-selected="false">Free flight</button></div>
+    <div class="seg lb-ven" id="lbFlyVen" hidden aria-label="Venue"><button type="button" data-v="arena">Arena</button><button type="button" data-v="beach">Beach</button><button type="button" data-v="sar">Sar Centre</button><button type="button" data-v="orb">The Orb</button></div>
     <p class="net-lead" id="lbLead">Confirmed online records. A match counts once a player on each team reports the same score.</p>
     <p class="net-status" id="lbMe"></p>
     <ol class="lb" id="lbList" aria-label="Top online records"></ol>
@@ -1275,7 +1279,7 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
 const TOUR = { live: null, t: store.get('rallypoint-tour', null), endAt: store.get('rallypoint-tour-end', 0) || 0, confirmNew: 0 }; // the tournament (see TOUR_NATIONS)
-const settings = Object.assign({ commentary: true, court: 'indoor', venue: 'arena', roof: 'closed', sarTod: 'day', orbTod: 'night', tod: 'day', weather: 'clear', gfx: 'auto', diff: 'normal', match: 'quick', squad: 'mixed', assist: true, sound: true, zoom: true, replays: true, serveType: 'float', hints: true, pracLevel: 'easy', pracHelp: true, view: 'tv' }, store.get('rallypoint-settings', {}));
+const settings = Object.assign({ commentary: true, court: 'indoor', venue: 'arena', roof: 'closed', sarTod: 'day', orbTod: 'night', tod: 'day', weather: 'clear', gfx: 'auto', diff: 'normal', match: 'quick', squad: 'mixed', assist: true, sound: true, zoom: true, replays: true, serveType: 'float', hints: true, pracLevel: 'easy', pracHelp: true, view: 'tv', rumble: true }, store.get('rallypoint-settings', {}));
 // volume of each kind of sound, 0..1 (the Sound screen); merged so older saved settings pick up new channels
 settings.vol = Object.assign({ master: 1, fx: 1, crowd: 1, whistle: 1, music: 1, voice: 1, ocean: 1 }, settings.vol || {});
 const hot = window.claude?.hot;
@@ -8561,6 +8565,7 @@ function resolveContact(team, a, q) {
   if (human && q !== 'perfect' && q !== 'good') noteMiss(a.type === 'spike' && a.late ? 'Swung late · let go a moment sooner' : a.type === 'spike' && a.early ? 'Swung early · let go a moment later' : timingWhy(a));
   if (TUT.on) tutTouch(team, a, q, human);
   if (human && team === home) xpTouch(a, q); // RATINGS
+  if (human) rumble(a.type === 'spike' ? 'spike' : q === 'perfect' ? 'perfect' : 'touch', a.type === 'spike' ? clamp(0.55 + (a.power ?? 0.7) * 0.5, 0.5, 1) : 1);
   if (human) {
     const call = team.libFront ? ' · Libero set: no attack above the net' : (a.type === 'set' || a.type === 'bumpset') && team.lastSet ? ` · ${team.lastSet}`
       : a.type === 'spike' && SHOT_NAME[ball.shot] ? ` · ${SHOT_NAME[ball.shot]}` : '';
@@ -8818,7 +8823,7 @@ function tryBlock(x, y, fromIdx) {
     setBall(at, launchTime(at, new V3(x + rand(-2, 2), BALL_R, atk.side * rand(1.0, 4.5)), rand(0.36, 0.52)));
     lastAction = { team: def.idx, type: 'block', n };
     sfxContact('block', 1, at); crowdReact('oohaah', 0.9); shake = 0.3;
-    if (humanIn) feedback(n >= 3 ? 'Triple block!' : n === 2 ? 'Double block!' : 'Stuff!', 'c-gold');
+    if (humanIn) { feedback(n >= 3 ? 'Triple block!' : n === 2 ? 'Double block!' : 'Stuff!', 'c-gold'); rumble('block'); }
   } else if (r < (solid ? 0.8 : 0.55)) {
     at.z = def.side * 0.2;
     setBall(at, launchApex(at, new V3(x + rand(-2, 2), H_PASS, def.side * rand(2.5, 5.5)), at.y + rand(0.8, 1.8)));
@@ -9042,6 +9047,7 @@ function tossPos(seq, t) {
   return new V3(p.x + v.x * k, p.y + v.y * k - 0.5 * G * k * k, p.z + v.z * k);
 }
 function performServe(p, aimX, type = 'standing', from = null) {
+  if (youServe()) rumble('serve', type === 'jump' ? 1 : 0.6);
   const team = teams[servingTeam], s = team.side;
   const d = (14 * p - 3.2) * CZ();
   const cfg = SERVES[type];
@@ -10098,7 +10104,27 @@ function ringsBuild() {
 // first ring. Recorded every GHOST.dt s while the clock runs (position + heading), kept with each ring's split when the
 // run is a new best (localStorage rallypoint-flyghost, per ringKey). At every ring the panel says how far ahead or
 // behind the ghost you are. 👻 Ghost turns it off (settings.flyGhost).
-const GHOST = { dt: 0.12, runs: store.get('rallypoint-flyghost') || {}, rec: null, mesh: null, props: [], split: null };
+const GHOST = { dt: 0.12, runs: store.get('rallypoint-flyghost') || {}, rec: null, mesh: null, props: [], split: null, top: {}, mats: [] };
+// which ghost flies: settings.flyGhost 'mine' (your best on this device) · 'top' (the fastest player's, from
+// /api/rally-point/flight) · 'off'; one that isn't there falls back to the other. (Old saves: true/false.)
+function ghostRun() {
+  const key = ringKey(), mine = GHOST.runs[key], top = GHOST.top[key], pick = settings.flyGhost === false || settings.flyGhost === 'off' ? 'off' : settings.flyGhost === 'top' ? 'top' : 'mine';
+  if (pick === 'off' || !FLY.free) return null;
+  const t = top && !top.me ? { run: top.ghost, kind: 'top', name: top.name } : null, m = mine ? { run: mine, kind: 'mine' } : null;
+  return pick === 'top' ? t || m : m || t;
+}
+const ghostChoices = () => { const key = ringKey(); return ['mine', GHOST.top[key] && !GHOST.top[key].me ? 'top' : null, 'off'].filter((c) => c && (c !== 'mine' || GHOST.runs[key])); };
+async function ghostFetchTop() { // the fastest run at this venue (anyone's), for racing
+  const key = ringKey(); if (!ACCT_OK()) return;
+  try { const r = await fetch(`/api/rally-point/flight?venue=${key}&ghost=1`, { credentials: 'same-origin', cache: 'no-store' }); if (!r.ok) return; const j = await r.json();
+    if (j && j.ghost && Array.isArray(j.ghost.s) && j.ghost.s.length >= 8 && j.ghost.dt > 0) { GHOST.top[key] = { name: String(j.name || 'Player').replace(/[^\p{L}\p{M} .'’-]/gu, '').trim().slice(0, 24) || 'Player', ms: j.ms | 0, ghost: j.ghost, me: !!j.me }; flyUi(); } } catch {}
+}
+const ACCT_OK = () => !FRAMED; /* (the game's own site, where the server is; anyone may race the record) */
+async function flightSend(key, ms, run) { // your finished run, to the board (the server keeps your best)
+  if (!(typeof ACCT !== 'undefined' && ACCT?.signedIn) || FRAMED) return;
+  try { const r = await fetch('/api/rally-point/flight', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ venue: key, ms: Math.round(ms), ghost: run }) });
+    if (r.ok) { const j = await r.json(); if (j.best) feedback('Your time is on the Free flight leaderboard', 'c-gold'); GHOST.top[key] = null; ghostFetchTop(); } } catch {}
+}
 function ghostMesh() {
   if (GHOST.mesh) return GHOST.mesh;
   const m = new THREE.MeshBasicMaterial({ color: 0x8fefff, transparent: true, opacity: 0.5, depthWrite: false, fog: false, toneMapped: false });
@@ -10119,9 +10145,10 @@ function ghostAt(run, t) { // position + heading of a recorded run at t s after 
   return { p: new V3(lerp(s[a], s[b], u), lerp(s[a + 1], s[b + 1], u), lerp(s[a + 2], s[b + 2], u)), yaw: s[a + 3] + dy * u };
 }
 function ghostTick() {
-  const run = GHOST.runs[ringKey()], g = run && settings.flyGhost !== false && FLY.free ? ghostMesh() : GHOST.mesh;
+  const act = ghostRun(), run = act?.run, g = run ? ghostMesh() : GHOST.mesh;
   if (RINGS.t0 && !RINGS.done && GHOST.rec) { const t = (performance.now() - RINGS.t0) / 1000; if (t >= GHOST.rec.next) { GHOST.rec.s.push(+FLY.pos.x.toFixed(1), +FLY.pos.y.toFixed(1), +FLY.pos.z.toFixed(1), +FLY.yaw.toFixed(2)); GHOST.rec.next += GHOST.dt; } }
-  if (!g) return; g.visible = !!(run && settings.flyGhost !== false && FLY.free); if (!g.visible) return;
+  if (!g) return; g.visible = !!run; if (!g.visible) return;
+  if (GHOST.kindNow !== act.kind) { GHOST.kindNow = act.kind; const col = act.kind === 'top' ? 0xffc46b : 0x8fefff; g.traverse((o) => o.material?.color?.setHex(col)); }
   const t = RINGS.t0 ? (performance.now() - RINGS.t0) / 1000 : 0, end = (run.s.length / 4 - 1) * run.dt;
   if (RINGS.done && t > end + 3) { g.visible = false; return; }
   const q = ghostAt(run, t), sc = BEACH ? 2.2 : VENUE === 'arena' ? 1.2 : 5; g.scale.setScalar(sc); g.position.copy(q.p); g.rotation.set(0, q.yaw, 0);
@@ -10129,7 +10156,7 @@ function ghostTick() {
   for (const b of GHOST.props) b.rotation.y += 0.9;
 }
 function ghostSplit(i) { // passing ring i: how far ahead of / behind the ghost
-  const run = GHOST.runs[ringKey()]; if (!run || !run.sp || run.sp[i] == null || !RINGS.t0 || settings.flyGhost === false) return;
+  const run = ghostRun()?.run; if (!run || !run.sp || run.sp[i] == null || !RINGS.t0) return;
   const d = (performance.now() - RINGS.t0) / 1000 - run.sp[i]; GHOST.split = { d, at: performance.now() };
 }
 function ringsReset(toStart) {
@@ -10144,17 +10171,18 @@ function ringsTick() {
   if (!RINGS.done && RINGS.i < n) { const m = ch[RINGS.i], nv = m.userData.n, a = RINGS.last.clone().sub(m.position).dot(nv), b = FLY.pos.clone().sub(m.position).dot(nv);
     if (a * b <= 0 && a !== b) { const u = a / (a - b), hit = RINGS.last.clone().lerp(FLY.pos, u); if (hit.distanceTo(m.position) < RINGS.r * 1.05) {
       try { sfxGreet('five', FLY.pos); } catch {} if (RINGS.i === 0) { RINGS.t0 = performance.now(); if (GHOST.rec) { GHOST.rec.s = []; GHOST.rec.next = 0; } }
-      if (GHOST.rec) GHOST.rec.sp[RINGS.i] = +((performance.now() - RINGS.t0) / 1000).toFixed(2); if (RINGS.i > 0) ghostSplit(RINGS.i); m.visible = false; RINGS.i++;
+      if (GHOST.rec) GHOST.rec.sp[RINGS.i] = +((performance.now() - RINGS.t0) / 1000).toFixed(2); if (RINGS.i > 0) ghostSplit(RINGS.i); m.visible = false; RINGS.i++; rumble('ring');
       if (RINGS.i >= n) { RINGS.done = true; const ms = performance.now() - RINGS.t0, nb = !best || ms < best; if (nb) { RINGS.best[key] = Math.round(ms); store.set('rallypoint-flybest', RINGS.best); }
         if ((nb || !GHOST.runs[key]) && GHOST.rec) { const s = GHOST.rec.s; s.push(+FLY.pos.x.toFixed(1), +FLY.pos.y.toFixed(1), +FLY.pos.z.toFixed(1), +FLY.yaw.toFixed(2));
-          GHOST.runs[key] = { dt: GHOST.dt, s, sp: GHOST.rec.sp, ms: Math.round(ms) }; try { store.set('rallypoint-flyghost', GHOST.runs); } catch {} flyUi(); } callout(nb ? 'New best!' : 'Course complete', 'c-gold', ringT(ms)); crowdCheer?.(1); RINGS.end = ms; }
+          GHOST.runs[key] = { dt: GHOST.dt, s, sp: GHOST.rec.sp, ms: Math.round(ms) }; try { store.set('rallypoint-flyghost', GHOST.runs); } catch {} flyUi(); }
+        if (GHOST.rec) flightSend(key, ms, { dt: GHOST.dt, s: GHOST.rec.s, sp: GHOST.rec.sp }); rumble('finish'); callout(nb ? 'New best!' : 'Course complete', 'c-gold', ringT(ms)); crowdCheer?.(1); RINGS.end = ms; }
       else { ch[RINGS.i].material = RINGS.mats[0]; ch[RINGS.i].visible = true; if (ch[RINGS.i + 1]) ch[RINGS.i + 1].visible = true; } } } }
   RINGS.last.copy(FLY.pos); ghostTick();
   const sp = GHOST.split && performance.now() - GHOST.split.at < 4000 ? GHOST.split.d : null, spT = sp == null ? '' : ` · <span class="${sp <= 0 ? 'gh-ahead' : 'gh-behind'}">👻 ${sp <= 0 ? '−' : '+'}${Math.abs(sp).toFixed(1)} s</span>`;
   const cur = ch[RINGS.i]; if (cur) { const k = 1 + 0.06 * Math.sin(performance.now() / 160); cur.scale.setScalar(k); }
   const run = RINGS.t0 ? (RINGS.done ? RINGS.end : performance.now() - RINGS.t0) : 0;
   $('#flyRings').innerHTML = RINGS.done ? `Course complete · ${ringT(run)}<small>${best ? 'Best ' + ringT(Math.min(best, run)) : ''} · ↺ to race again</small>`
-    : `Ring ${RINGS.i + 1} of ${n} · ${ringT(run)}${spT}<small>${cur ? Math.round(cur.position.distanceTo(FLY.pos)) + ' m away' : ''}${best ? ' · Best ' + ringT(best) : ''}${GHOST.runs[key] && settings.flyGhost !== false && !RINGS.t0 ? ' · 👻 your best run waits at ring 1' : ''}</small>`;
+    : `Ring ${RINGS.i + 1} of ${n} · ${ringT(run)}${spT}<small>${cur ? Math.round(cur.position.distanceTo(FLY.pos)) + ' m away' : ''}${best ? ' · Best ' + ringT(best) : ''}${(() => { const a = ghostRun(); return a && !RINGS.t0 ? (a.kind === 'top' ? ` · 👻 ${a.name}'s record run waits at ring 1` : ' · 👻 your best run waits at ring 1') : ''; })()}</small>`;
   const ar = $('#flyArrow'); if (!cur || RINGS.done) { ar.hidden = true; return; }
   const v = cur.position.clone().project(camera), off = v.z > 1 || Math.abs(v.x) > 0.92 || Math.abs(v.y) > 0.9; ar.hidden = !off; if (!off) return;
   let x = v.x, y = v.y; if (v.z > 1) { x = -x; y = -y; } const l = Math.max(Math.abs(x) / 0.88, Math.abs(y) / 0.82, 1e-3); x /= l; y /= l;
@@ -10163,7 +10191,7 @@ function ringsTick() {
 function freeFlyBegin() {
   startServe(); officialQueue.length = 0; aiServeAt = Infinity; serveRoutine = null; ball.pos.set(0, -2, 0);
   state = 'fly'; SARIN = false; if (VENUE === 'orb' || VENUE === 'sar') SAR_OUT = !BEACH; applyLight();
-  FLY.on = true; FLY.total = 0; FLY.last = now; ringsBuild(); ringsReset(true); flyUi();
+  FLY.on = true; FLY.total = 0; FLY.last = now; ringsBuild(); ringsReset(true); flyUi(); ghostFetchTop();
   callout('Free flight', 'c-gold', `${venueNow().name} · fly through the gold rings`);
 }
 function freeFlyEnd() {
@@ -10172,7 +10200,8 @@ function freeFlyEnd() {
 }
 function flyUi() {
   const ui = $('#flyUi'), on = FLY.on; ui.hidden = !on; document.body.classList.toggle('flying', on); document.body.classList.toggle('free-fly', on && !!FLY.free); $('#flyBtn').hidden = on || !flyAvail();
-  $('#flyBack').hidden = !!FLY.free; $('#flyRestart').hidden = !FLY.free; $('#flyGhost').hidden = !FLY.free || !GHOST.runs[ringKey()]; $('#flyGhost').setAttribute('aria-pressed', String(settings.flyGhost !== false)); $('#flySkip').textContent = FLY.free ? 'Exit' : 'Skip intro'; $('#flyRings').hidden = !FLY.free;
+  $('#flyBack').hidden = !!FLY.free; $('#flyRestart').hidden = !FLY.free; { const ch = ghostChoices(), a = ghostRun(), b = $('#flyGhost'); b.hidden = !FLY.free || ch.length < 2; b.setAttribute('aria-pressed', String(!!a));
+    b.textContent = !a ? '👻 Ghost off' : a.kind === 'top' ? `👻 Record: ${a.name}` : '👻 Your best'; } $('#flySkip').textContent = FLY.free ? 'Exit' : 'Skip intro'; $('#flyRings').hidden = !FLY.free;
   if (on) $('#flyHint').textContent = pad.seen ? (pad.xbox ? 'Left stick move · right stick look · RT / LT up and down · hold RB faster · Y back to the tour' : 'Left stick move · right stick look · R2 / L2 up and down · hold R1 faster · △ back to the tour') : document.body.classList.contains('touch') ? 'Left: move · drag: look · ▲▼ up and down' : 'WASD move · drag or arrows to look · E / Q up and down · Shift faster';
 }
 // The drive goes at ORB_R.sp times real time (on request: it was too long — 70–99 s to the doors): the intro's clock runs
@@ -11684,7 +11713,9 @@ zone.addEventListener('pointerup', endStick); zone.addEventListener('pointercanc
   $('#flyBtn').addEventListener('click', () => { audioInit(); flyStart(); });
   $('#flyBack').addEventListener('click', () => flyStop(true));
   $('#flyRestart').addEventListener('click', () => ringsReset(true));
-  $('#flyGhost').addEventListener('click', (e) => { settings.flyGhost = settings.flyGhost === false; store.set('rallypoint-settings', settings); flyUi(); e.currentTarget.blur(); });
+  $('#flyGhost').addEventListener('click', (e) => { // cycle: your best → the record holder's → off
+    const ch = ghostChoices(), a = ghostRun(), cur = a ? a.kind : 'off', nx = ch[(ch.indexOf(cur) + 1) % ch.length] || 'off';
+    settings.flyGhost = nx; store.set('rallypoint-settings', settings); GHOST.split = null; flyUi(); e.currentTarget.blur(); });
   $('#flySkip').addEventListener('click', () => { if (FLY.free) { showMenu(); return; } flyStop(false); if (state === 'intro') { if (BEACH) endIntro(); else if (SARIN) endSarIntro(); else endIndoorIntro(); } });
   fz.addEventListener('pointerdown', (e) => { if (st.id != null) return; e.stopPropagation(); st.id = e.pointerId; st.ox = e.clientX; st.oy = e.clientY; fz.setPointerCapture(e.pointerId);
     const r = fz.getBoundingClientRect(); fb.style.left = `${e.clientX - r.left}px`; fb.style.top = `${e.clientY - r.top}px`; fb.hidden = false; fk.style.transform = ''; });
@@ -11780,6 +11811,15 @@ function padHint(kind) {
     : [`${b('L stick')} move`, `${b(X ? 'A' : '✕')} action`, `${b(X ? 'X' : '▢')} tip`, `${b(X ? 'Y' : '△')} roll`, `${b(X ? 'Menu' : 'Options')} pause`].join('<i></i>');
 }
 addEventListener('pointerdown', () => { document.body.classList.remove('pad-nav'); }, true);
+// ---- Controller vibration (settings.rumble): a short buzz from the controller you're playing with — a tap for a touch,
+// firmer for a perfect one, a jolt for a spike, a serve or a stuff block, a tick through each free-flight ring. Chrome /
+// Edge with a PS or Xbox controller (vibrationActuator 'dual-rumble'); elsewhere nothing happens.
+const RUMBLE = { touch: [70, 0.1, 0.35], perfect: [110, 0.3, 0.6], spike: [150, 0.85, 0.5], serve: [120, 0.55, 0.4], block: [200, 1, 0.7], ring: [60, 0.2, 0.55], finish: [380, 0.7, 0.8], point: [90, 0.25, 0.3] };
+function rumble(kind, k = 1) {
+  if (settings.rumble === false || !pad.seen || demo) return; const R = RUMBLE[kind]; if (!R) return;
+  try { for (const gp of navigator.getGamepads ? navigator.getGamepads() : []) { const v = gp?.vibrationActuator; if (!v?.playEffect) continue;
+    v.playEffect('dual-rumble', { startDelay: 0, duration: R[0], strongMagnitude: clamp(R[1] * k, 0, 1), weakMagnitude: clamp(R[2] * k, 0, 1) }).catch(() => {}); break; } } catch {}
+}
 function pollPad() {
   const gps = navigator.getGamepads ? navigator.getGamepads() : [];
   pad.x = pad.y = pad.rx = pad.ry = pad.up = 0; pad.fast = false;
@@ -13898,12 +13938,14 @@ function dressMyLocker() { // your name and number on the card, a medal on each 
   L.trophies.forEach((tg, i) => { const c = cups[[1, 0, 2][i]]; tg.visible = !!c; if (c) tg.scale.setScalar(big(c) ? 1.3 : 0.95); }); // the biggest in the middle
 }
 async function loadLeaderboard() {
-  try { const r = await fetch('/api/rally-point/leaderboard' + (LB.board === 'ranked' ? '?board=ranked' : ''), { cache: 'no-store', credentials: 'same-origin' }); if (!r.ok) return null; const j = await r.json(); LB.top = Array.isArray(j.top) ? j.top : []; LB.me = j.me || null; LB.at = performance.now(); return j; } catch { return null; }
+  try { const r = await fetch(LB.board === 'flight' ? `/api/rally-point/flight?venue=${LB.venue}` : '/api/rally-point/leaderboard' + (LB.board === 'ranked' ? '?board=ranked' : ''), { cache: 'no-store', credentials: 'same-origin' }); if (!r.ok) return null; const j = await r.json(); LB.top = Array.isArray(j.top) ? j.top : []; LB.me = j.me || null; LB.at = performance.now(); return j; } catch { return null; }
 }
-const LB = { top: null, me: null, at: 0, board: 'records' };
-function lbTab(board) { // Records (confirmed online wins) or Ranked (the rating ladder)
-  LB.board = board; $('#lbTabRec').setAttribute('aria-selected', String(board !== 'ranked')); $('#lbTabRank').setAttribute('aria-selected', String(board === 'ranked'));
-  $('#lbTabRec').setAttribute('aria-pressed', String(board !== 'ranked')); $('#lbTabRank').setAttribute('aria-pressed', String(board === 'ranked'));
+const LB = { top: null, me: null, at: 0, board: 'records', venue: null };
+function lbTab(board) { // Records (confirmed online wins), Ranked (the rating ladder) or Free flight (ring-course times per venue)
+  LB.board = board; for (const [id, b] of [['#lbTabRec', 'records'], ['#lbTabRank', 'ranked'], ['#lbTabFly', 'flight']]) { $(id).setAttribute('aria-selected', String(board === b)); $(id).setAttribute('aria-pressed', String(board === b)); }
+  LB.venue = LB.venue || (settings.court === 'beach' ? 'beach' : settings.venue || 'arena'); $('#lbFlyVen').hidden = board !== 'flight';
+  $('#lbFlyVen').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === LB.venue)));
+  if (board === 'flight') { $('#lbLead').textContent = 'Fastest times round each venue’s ring course (menu → Free flight). Signed in, your best goes up, and the record run flies as a ghost you can race.'; $('#lbMe').textContent = 'Loading…'; $('#lbList').replaceChildren(); loadLeaderboard().then((j) => { if (LB.board === board) renderLeaderboard(!j); }); return; }
   $('#lbLead').textContent = board === 'ranked' ? `The ranked ladder: ${seasonName(new Date().toISOString().slice(0, 7)) || 'this month'}'s season. Ranked match (Play online) rates every 1 v 1; you're on it after ${PLACEMENT_GAMES} placement matches and a match this month. Ratings move halfway back to 1000 when a new month starts.`
     : 'Confirmed online records. A match counts once a player on each team reports the same score.';
   $('#lbMe').textContent = 'Loading…'; $('#lbList').replaceChildren();
@@ -13917,6 +13959,7 @@ function renderLeaderboard(failed) {
   const list = $('#lbList'); list.replaceChildren();
   if (failed) { $('#lbMe').textContent = 'Couldn’t load the leaderboard. Check your connection and try again.'; return; }
   if (LB.board === 'ranked') { renderRankedBoard(); return; }
+  if (LB.board === 'flight') { renderFlightBoard(); return; }
   for (const r of LB.top.slice(0, 50)) {
     const li = document.createElement('li'); if (r.me) { li.className = 'me'; li.setAttribute('aria-current', 'true'); }
     const pct = r.matches ? Math.round((100 * r.wins) / r.matches) : 0;
@@ -13948,6 +13991,23 @@ function renderRankedBoard() {
   else $('#lbMe').textContent = me.shown ? `You: #${me.rank} · ${tierOf(me.rating)[0]} ${me.rating} · ${me.seasonWins}–${me.seasonLosses} this season` : `You: ${tierOf(me.rating)[0]} ${me.rating} · hidden from the leaderboard`;
   sw.hidden = !(ACCT && ACCT.signedIn); sw.setAttribute('aria-checked', String(!me || me.shown !== false));
 }
+function renderFlightBoard() {
+  const list = $('#lbList');
+  for (const r of LB.top.slice(0, 20)) {
+    const li = document.createElement('li'); if (r.me) { li.className = 'me'; li.setAttribute('aria-current', 'true'); }
+    const rk = document.createElement('b'), nm = document.createElement('span'), tm = document.createElement('span');
+    rk.textContent = String(r.rank | 0); nm.textContent = String(r.name || 'Player').slice(0, 24) + (r.me ? ' (you)' : ''); tm.className = 'lb-tier'; tm.textContent = ringT(r.ms | 0);
+    li.append(rk, nm, tm); list.append(li);
+  }
+  if (!LB.top.length) { const li = document.createElement('li'); li.className = 'lb-empty'; li.style.display = 'block'; li.textContent = 'Nobody has flown this course yet. Free flight (main menu) and set the record.'; list.append(li); }
+  const me = LB.me, local = RINGS.best[LB.venue], sw = $('#lbShow');
+  if (!ACCT || !ACCT.signedIn) $('#lbMe').textContent = `Sign in with your Fieldday account (main menu) and your best time goes on the board${local ? ` (your best here on this device: ${ringT(local)})` : ''}.`;
+  else if (!me) $('#lbMe').textContent = local ? `Your best on this device is ${ringT(local)}: finish the course again while signed in to put it on the board.` : 'Not on the board yet: fly the course in Free flight (main menu).';
+  else $('#lbMe').textContent = me.rank ? `You: #${me.rank} · ${ringT(me.ms)}` : `You: ${ringT(me.ms)} · hidden from the leaderboard`;
+  sw.hidden = !(ACCT && ACCT.signedIn);
+}
+$('#lbFlyVen').addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (!b) return; LB.venue = b.dataset.v; lbTab('flight'); });
+$('#lbTabFly').addEventListener('click', () => lbTab('flight'));
 $('#lbTabRec').addEventListener('click', () => lbTab('records'));
 $('#lbTabRank').addEventListener('click', () => lbTab('ranked'));
 $('#lbShow').addEventListener('click', async () => {
@@ -23644,6 +23704,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // WHATS_NEW lists only what players would care about: new venues, modes and leagues, new things to unlock or earn,
 // achievements, and real changes to how the game plays. NOT design polish, scenery detail, sound tweaks or small fixes.
 const WHATS_NEW = [
+  [105, '2026-12-10', 'Free flight has a leaderboard: signed in, your best time at each venue goes up (Leaderboard → Free flight), and 👻 lets you race the record holder\'s ghost. Controllers now vibrate on touches, spikes, blocks and rings (Settings → Controller vibration).'],
   [104, '2026-12-10', 'Free flight has a ghost drone: your best run at each venue races beside you, and every ring shows how far ahead or behind it you are (👻 Ghost turns it off).'],
   [103, '2026-12-10', 'Controllers now work the menus: the d-pad or left stick moves, ✕ / A selects, ○ / B goes back and L1 R1 switch tabs, with the buttons shown at the bottom of the screen.'],
   [102, '2026-12-10', "Ranked now runs in monthly seasons (ratings ease halfway back to 1000 when a month starts), your past seasons sit on the Trophies tab, reaching Gold, Platinum, Diamond and Champion unlocks shoes, a hat, lenses and a kit, and your tier shows on your card in online rooms."],
