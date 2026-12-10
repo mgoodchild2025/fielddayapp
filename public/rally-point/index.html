@@ -19160,10 +19160,17 @@ void main() {
   const OUT = new THREE.Group(); OUT.visible = false; add(OUT); const put = (m) => { OUT.add(m); return m; };
   const RX = R + 1; // the globe's outside: an LED shader of its own
   const txtCv = document.createElement('canvas'); txtCv.width = 2048; txtCv.height = 256; const txtTex = new THREE.CanvasTexture(txtCv); txtTex.wrapS = THREE.RepeatWrapping;
-  const XU = { uT: { value: 0 }, uTxt: { value: 0 }, uText: { value: txtTex }, uC1: { value: new THREE.Color(0xffa800) }, uBri: { value: 1.25 } };
+  txtTex.colorSpace = THREE.SRGBColorSpace;
+  // the sleepy face (after a video of the real globe dozing off): drawn on a canvas each few frames, laid on the side that
+  // faces the drone; shown while both teams keep their stock names. Otherwise the globe is the match ball in play, with
+  // the two teams' names running round a band near its foot.
+  const faceCv = document.createElement('canvas'); faceCv.width = 768; faceCv.height = 480; const faceTex = new THREE.CanvasTexture(faceCv); faceTex.colorSpace = THREE.SRGBColorSpace;
+  const XU = { uT: { value: 0 }, uTxt: { value: 0 }, uText: { value: txtTex }, uC1: { value: new THREE.Color(0xffa800) }, uBri: { value: 1.25 },
+    uMode: { value: 0 }, uFace: { value: faceTex }, uFaceAz: { value: 0 }, uBall: { value: ballMesh.material.map }, uRing: { value: 0 } };
+  const ELB = Math.asin(Math.max(-1, Math.min(1, -CY / RX)));
   const extM = new THREE.ShaderMaterial({ uniforms: XU, fog: false,
     vertexShader: `varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `uniform float uT, uTxt, uBri; uniform sampler2D uText; uniform vec3 uC1; varying vec3 vP;
+    fragmentShader: `uniform float uT, uTxt, uBri, uMode, uFaceAz, uRing; uniform sampler2D uText, uFace, uBall; uniform vec3 uC1; varying vec3 vP;
 #define PI 3.14159265
 void main() {
   vec3 d = normalize(vP); float az = atan(d.x, d.z), el = asin(clamp(d.y, -1.0, 1.0));
@@ -19175,14 +19182,18 @@ void main() {
   vec2 cell = vec2((az + PI) / colW + 0.5 * mod(row, 2.0), el / rowH), cs = vec2(colW, rowH), q = vec2((floor(cell.x) + 0.5 - 0.5 * mod(row, 2.0)) * colW - PI, rowLat);
   vec3 dq = vec3(cos(q.y) * sin(q.x), sin(q.y), cos(q.y) * cos(q.x));
   float a = uT * 0.1, t = 0.42; vec3 p = vec3(cos(a) * dq.x - sin(a) * dq.z, dq.y, sin(a) * dq.x + cos(a) * dq.z); p = vec3(p.x, p.y * cos(t) - p.z * sin(t), p.y * sin(t) + p.z * cos(t));
-  // a match ball in yellow and blue (on request, after photos of a modern eight-panel indoor ball): blue bands that swoop
-  // from pole to pole in an S, widening and narrowing as they go, between broad yellow panels, each split by a seam; no maker's marks
-  float tw = 2.2 * p.y + 0.75 * sin(PI * p.y), ang = atan(p.z, p.x) + tw, f = ang / (2.0 * PI) * 4.0, k4 = floor(f), fr = fract(f), rr = sqrt(max(0.0, 1.0 - p.y * p.y));
-  float bw = 0.31 + 0.13 * sin(2.8 * p.y + k4 * 1.7), lo = 0.16 * max(0.0, sin(3.4 * p.y - 0.8 + k4 * 1.7)), sp = 2.0 * PI / 4.0 * rr; /* (lo: the band reaching back into the panel behind it, which gives the swoosh its bulge) */ // (the band's width, as a share of a quarter round)
-  float inBlue = max(step(fr, bw), step(1.0 - lo, fr)), dB = min(abs(fr - bw), min(abs(fr - (1.0 - lo)), fr + 0.5 * step(0.001, lo))) * sp, dY = abs(fr - (bw + 1.0 - lo) * 0.5) * sp; // (to the band's edges; to the yellow panel's middle seam)
-  vec3 col = mix(vec3(1.0, 0.8, 0.04), vec3(0.06, 0.11, 0.52), inBlue);
-  col *= mix(0.45, 1.0, smoothstep(0.003, 0.014, dB)); col *= mix(0.62, 1.0, smoothstep(0.002, 0.01, dY) + inBlue); col *= mix(0.5, 1.0, smoothstep(0.985, 0.95, abs(p.y)));
-  col *= 0.8 + 0.3 * dq.y;
+  vec3 col;
+  if (uMode > 0.5) { /* the sleepy face: yellow all over, the face's canvas on the side toward uFaceAz (not turning with the spin) */
+    float da = atan(sin(q.x - uFaceAz), cos(q.x - uFaceAz)); vec2 fu = vec2(0.5 + da / 1.6, (q.y + 0.25) / 1.0);
+    col = vec3(1.0, 0.46, 0.0);
+    if (fu.x > 0.0 && fu.x < 1.0 && fu.y > 0.0 && fu.y < 1.0) { vec4 fc = textureLod(uFace, fu, 0.0); col = mix(col, fc.rgb, fc.a); }
+    col *= 0.78 + 0.32 * dq.y;
+  } else { /* the match ball in play: its own map (an equirectangular sphere map, as the ball's SphereGeometry reads it) */
+    vec2 bu = vec2(fract(atan(p.z, -p.x) / (2.0 * PI)), 1.0 - acos(clamp(p.y, -1.0, 1.0)) / PI);
+    col = textureLod(uBall, bu, 1.5).rgb * 1.1; col *= 0.8 + 0.3 * dq.y;
+  }
+  if (uRing > 0.01) { float b0 = ${(ELB + 0.075).toFixed(4)}, b1 = ${(ELB + 0.185).toFixed(4)}; /* the band of names near the foot, scrolling round */
+    if (q.y > b0 && q.y < b1) { vec2 tu = vec2(fract((q.x + uT * 0.035) / (2.0 * PI) * 6.0), (q.y - b0) / (b1 - b0)); vec4 tc = textureLod(uText, tu, 0.0); col = mix(col, mix(vec3(0.015, 0.015, 0.04), tc.rgb * 1.4, tc.a), uRing); } }
   vec2 f2 = (fract(cell) - 0.5) * vec2(colW * cos(rowLat), rowH) / rowH; float pr = length(f2), fw = clamp(max(fwidth(el / rowH), fwidth(az / colW)) * 1.2, 0.0, 1.0);
   float puck = 1.0 - smoothstep(0.3, 0.38, pr), rib = step(0.94, fract(row / 12.0)); /* (a steel rib every 12 rows) */
   vec3 near = col * (puck * (1.3 - 0.35 * pr) + 0.07) + vec3(0.025, 0.026, 0.03) * (1.0 - puck) * (1.0 + 2.0 * rib);
@@ -20909,14 +20920,38 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     XU.uBri.value = [0.95, 1.1, 1.25][k]; };
   const drawTxt = (lines, col) => { const g = txtCv.getContext('2d'); g.clearRect(0, 0, 2048, 256); g.font = 'bold 150px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.shadowColor = col; g.shadowBlur = 30; g.fillStyle = '#ffffff'; g.fillText(lines, 1024, 132, 1960); txtTex.needsUpdate = true; };
-  let txtMode = -1;
+  let txtMode = -1, faceAz = null, faceAcc = 1;
+  // the names round the foot: home in its colour, a dot, away in its colour (six times round the globe)
+  const drawRing = (h, a, ch, ca) => { const g = txtCv.getContext('2d'), W = 2048, H = 256; g.clearRect(0, 0, W, H); g.font = 'bold 150px "Helvetica Neue", Arial, sans-serif'; g.textBaseline = 'middle';
+    const parts = [[h, ch], ['  ·  ', '#ffffff'], [a, ca], ['  ·  ', '#ffffff']], wd = parts.reduce((s2, [x]) => s2 + g.measureText(x).width, 0), k = Math.min(1, (W - 40) / wd);
+    g.save(); g.translate(W / 2 - (wd * k) / 2, 134); g.scale(k, 1); let x = 0; for (const [str, c] of parts) { g.shadowColor = c; g.shadowBlur = 26; g.fillStyle = c === '#ffffff' ? '#ffffff' : '#ffffff'; g.fillText(str, x, 0); g.shadowBlur = 0; g.fillStyle = c; g.globalAlpha = 0.55; g.fillText(str, x, 0); g.globalAlpha = 1; x += g.measureText(str).width; } g.restore(); txtTex.needsUpdate = true; };
+  // the face, after the video: awake and content → brows up, a little "o" → eyelids sink → a ring floats up (dozing) →
+  // eyes shut, a sleepy smile → snoring, z's rising → wakes with a start (18 s round)
+  const drawFace = (T) => { const g = faceCv.getContext('2d'), W = 768, H = 480, cx = W / 2, ey = H * 0.44, ex = W * 0.165, rx = 60, ry = 50, lerp = (a2, b2, u) => a2 + (b2 - a2) * Math.max(0, Math.min(1, u));
+    g.clearRect(0, 0, W, H);
+    const lid = T < 3.5 ? 0.12 : T < 6 ? lerp(0.12, 0.55, (T - 3.5) / 2.5) : T < 8 ? 0.55 : T < 9 ? lerp(0.55, 1, T - 8) : T < 16.6 ? 1 : lerp(1, 0.12, (T - 16.6) / 0.25), worry = T < 2 ? 0 : T < 3.5 ? (T - 2) / 1.5 : T < 8 ? 1 : 0;
+    const ink = '#2a1e2a';
+    for (const sd of [-1, 1]) { const x = cx + sd * ex;
+      if (lid > 0.92) { g.fillStyle = ink; g.beginPath(); g.roundRect(x - 68, ey - 6, 136, 14, 7); g.fill(); continue; }
+      g.save(); g.beginPath(); g.ellipse(x, ey, rx, ry, 0, 0, Math.PI * 2); const eg = g.createRadialGradient(x, ey, 10, x, ey, rx); eg.addColorStop(0, '#ffffff'); eg.addColorStop(0.75, '#f4e6ff'); eg.addColorStop(1, '#d8b4f4'); g.fillStyle = eg; g.fill(); g.clip();
+      g.fillStyle = ink; g.beginPath(); g.arc(x + sd * 4, ey + 10, 27, 0, Math.PI * 2); g.fill();
+      const ly = ey - ry + lid * 2 * ry; g.globalCompositeOperation = 'destination-out'; g.fillRect(x - rx - 4, ey - ry - 8, 2 * rx + 8, ly - (ey - ry - 8)); g.globalCompositeOperation = 'source-over';
+      g.fillStyle = ink; g.fillRect(x - rx - 4, ly - 5, 2 * rx + 8, 11); g.restore();
+      const by = ey - ry - 26 + lid * 34, tilt = -sd * (worry * 0.18 - lid * 0.05); g.save(); g.translate(x, by); g.rotate(-tilt); g.fillStyle = ink; g.beginPath(); g.roundRect(-64, -8, 128, 16, 8); g.fill(); g.restore(); }
+    const my = H * 0.64, smile = T < 2 || (T >= 9 && T < 12) || T >= 16.8; g.fillStyle = ink; g.strokeStyle = ink; g.lineWidth = 7; g.lineCap = 'round';
+    if (smile) { g.beginPath(); g.arc(cx, my - 14, 22, 0.25 * Math.PI, 0.75 * Math.PI); g.stroke(); } else { const r = T >= 12 ? 9 + 3 * Math.sin(T * 2.6) : 13; g.beginPath(); g.ellipse(cx, my, r * 1.3, r, 0, 0, Math.PI * 2); g.fill(); }
+    if (T > 6.5 && T < 12) { g.strokeStyle = '#7a2ab0'; g.lineWidth = 6; g.globalAlpha = Math.min(1, (T - 6.5) * 2); g.beginPath(); g.arc(W * 0.71 - (T - 6.5) * 2, H * 0.2 - (T - 6.5) * 3, 24, 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1; }
+    if (T > 12 && T < 16.6) for (let i = 0; i < 4; i++) { const u = (T - 12 - i * 1.1) / 2.4; if (u < 0 || u > 1) continue; g.globalAlpha = Math.sin(u * Math.PI); g.fillStyle = '#2a3ad8'; g.font = `bold ${44 + u * 30}px "Arial Rounded MT Bold", Arial, sans-serif`; g.fillText('z', W * 0.68 + u * 40 + i * 6, H * 0.34 - u * 130); g.globalAlpha = 1; }
+    faceTex.needsUpdate = true; };
   const outTick = (dt, t) => {
     const cp = camera.position, inside = Math.hypot(cp.x, cp.y - CY, cp.z) < R - 0.5 || (Math.abs(cp.x) < GAP_W + 0.5 && cp.z < RX + 0.5 && cp.y < 5); // (in the tunnel counts as inside)
     OUT.visible = !inside && (SARIN || state === 'intro'); if (!OUT.visible) return;
     XU.uT.value = t; wheel.rotation.z = t * 0.05;
-    const mode = 0; // (the globe is the ball the whole way now)
-    if (mode !== txtMode) { txtMode = mode; if (mode === 1) drawTxt('THE ORB  ·  LAS VEGAS  ·', '#ff3cc8'); if (mode === 2) drawTxt(`${teamName(home).toUpperCase()}  v  ${teamName(away).toUpperCase()}  ·`, '#' + showColour(home).getHexString()); XU.uC1.value.copy(showColour(home)); }
-    XU.uTxt.value += ((mode ? 1 : 0) - XU.uTxt.value) * (1 - Math.exp(-3 * dt));
+    const custom = teamName(home) !== DEFAULT_TEAM[0].name || teamName(away) !== DEFAULT_TEAM[1].name, key = custom ? teamName(home) + '|' + teamName(away) : '';
+    XU.uMode.value = custom ? 0 : 1; XU.uRing.value = custom ? 1 : 0; XU.uBall.value = ballMesh.material.map;
+    if (key !== txtMode) { txtMode = key; if (custom) drawRing(teamName(home).toUpperCase(), teamName(away).toUpperCase(), '#' + showColour(home).getHexString(), '#' + showColour(away).getHexString()); }
+    if (!custom) { const want = Math.atan2(cp.x, cp.z - 0); if (faceAz === null) faceAz = want; faceAz += Math.atan2(Math.sin(want - faceAz), Math.cos(want - faceAz)) * (1 - Math.exp(-0.9 * dt)); XU.uFaceAz.value = faceAz;
+      faceAcc += dt; if (faceAcc > 0.066) { faceAcc = 0; drawFace(t % 18); } } else faceAz = null;
     traffic(dt); outLife(dt, t); lmTick(dt, t); vvTick(dt, t); SKU.uT.value = t; // (the cars on every road; the train, planes, searchlights; the clouds drift)
   };
   // ---- the lighting pass: soft shading where every building meets the ground (one instanced decal per footprint, a
