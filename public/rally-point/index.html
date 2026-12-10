@@ -20167,13 +20167,44 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     const g = []; mBox(g, 846, 575, 40, 34, 52); put(new THREE.Mesh(mergeGeos(g), glassM('#14161a', '#3a3e44', 0.6)));
     signAt(neon(128, 128, (c, w, h, t) => { c.clearRect(0, 0, w, h); c.strokeStyle = '#f4e8d0'; c.lineWidth = 9; c.beginPath(); c.arc(w / 2, h / 2, 40, 0.6, Math.PI * 2 - 0.6); c.stroke(); }), 10, 10, 846, 44, 592.2, 0);
     taken.push([846, 575, 26]); }
-  { // the Flamingo-style resort
-    const g = []; for (const [x, z, w, d, h] of [[770, 470, 28, 110, 92], [720, 420, 90, 26, 84], [700, 520, 26, 70, 70]]) { const b = new THREE.BoxGeometry(w, h, d); tileUV2(b, Math.max(w, d), h); b.translate(x, h / 2, z); g.push(colGeo(b, 0xf2d6dc)); g.push(colGeo(new THREE.BoxGeometry(w + 0.8, 3, d + 0.8).translate(x, h + 1.5, z), 0xe86a9a)); }
-    fg.push(...g); box(pg, 760, 560, 120, 60, 14, 0xf4e4e8);
-    const feather = neon(512, 128, (c, w, h, t) => { c.fillStyle = '#2a0614'; c.fillRect(0, 0, w, h); for (let i = 0; i < 26; i++) { const x = i * 20 + 6, on = (Math.floor(t * 6) + i) % 6 < 3; const gr = c.createLinearGradient(0, h, 0, 0); gr.addColorStop(0, on ? '#ff3a8a' : '#7a1a40'); gr.addColorStop(0.6, on ? '#ff9a3a' : '#6a2a10'); gr.addColorStop(1, on ? '#ffe08a' : '#4a2a10'); c.fillStyle = gr;
-        c.beginPath(); c.moveTo(x, h); c.quadraticCurveTo(x - 10, h * 0.45, x + 8, 4); c.quadraticCurveTo(x + 16, h * 0.45, x + 12, h); c.fill(); } });
-    const can = put(new THREE.Mesh(new THREE.CylinderGeometry(40, 40, 16, 32, 1, true, -Math.PI * 0.38, Math.PI * 0.76), feather)); can.position.set(760, 18, 562); can.material.side = THREE.DoubleSide;
-    signAt(neon(512, 128, (c, w, h, t) => { c.clearRect(0, 0, w, h); c.font = 'italic bold 92px "Brush Script MT", "Snell Roundhand", cursive'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.shadowColor = '#ff3a8a'; c.shadowBlur = 16 + 6 * Math.sin(t * 4); c.fillStyle = '#ffd0e4'; c.fillText('Pink Plume', w / 2, h / 2); }), 44, 11, 760, 40, 590.5, 0);
+  { // the Flamingo-style resort, rebuilt from photos (made-up name Pink Plume): white towers with a grid of dark blue
+    // windows, washed pink after dark, the script name on the main tower's top; on the Strip the famous bloom: a giant
+    // bud of chasing bulbs (pink and red ribs) in a fan of feather petals with gold sprays between them, the name in gold
+    // bulbs above it, all on a bulb-lit marquee with blue neon trim; beside it pink flamingo statues in a fountain
+    const fRnd = ((r) => () => (r = (r * 16807) % 2147483647) / 2147483647)(9013);
+    const flT = (night) => canvasTex(256, 256, (g, w, h) => { g.fillStyle = night ? '#a83c7a' : '#f4f0ee'; g.fillRect(0, 0, w, h);
+      for (let f = 0; f < 6; f++) for (let c = 0; c < 6; c++) { const x = c * 42.7 + 5, y = f * 42.7 + 6; if (night) { const v = fRnd(); g.fillStyle = v < 0.3 ? '#ffd8e8' : v < 0.4 ? '#fff0c8' : '#4a1438'; } else { const gr = g.createLinearGradient(0, y, 0, y + 30); gr.addColorStop(0, '#5a7898'); gr.addColorStop(1, '#24364c'); g.fillStyle = gr; } g.fillRect(x, y, 33, 30); } }, [1, 1]);
+    const flM = new THREE.MeshStandardMaterial({ map: flT(false), emissive: 0xffffff, emissiveMap: flT(true), roughness: 0.6 }); lmEm.push([flM, [0, 0.45, 0.95]]);
+    const tg3 = [], tr = [];
+    for (const [x, z, w, d, h] of [[770, 470, 28, 110, 92], [720, 420, 90, 26, 84], [700, 520, 26, 70, 70]]) { const b = new THREE.BoxGeometry(w, h, d), uv = b.attributes.uv, n = b.attributes.normal; for (let i = 0; i < uv.count; i++) { if (Math.abs(n.getY(i)) > 0.5) { uv.setXY(i, 0.01, 0.01); continue; } uv.setXY(i, uv.getX(i) * (Math.abs(n.getX(i)) > 0.5 ? d : w) / 20, uv.getY(i) * h / 20); }
+      tg3.push(b.translate(x, h / 2, z)); tr.push(new THREE.BoxGeometry(w + 1, 3.4, d + 1).translate(x, h + 1.4, z)); FOOT.push([x, z, w, d, 0, 0, null]); }
+    put(new THREE.Mesh(mergeGeos(tg3), flM)); { const m = new THREE.MeshStandardMaterial({ color: 0xf4eef0, roughness: 0.5, emissive: 0xff5aa8 }); lmEm.push([m, [0, 0.5, 1.0]]); put(new THREE.Mesh(mergeGeos(tr), m)); }
+    box(pg, 760, 560, 120, 60, 14, 0xf4e4e8);
+    // the marquee: a white-and-pink box with rows of bulbs and blue neon lines, under the bloom
+    const BX = 762, BZ = 597, mq = neon(512, 128, (c, w, h, t) => { c.fillStyle = '#ff4aa0'; c.fillRect(0, 0, w, h); for (let y = 10; y < h - 6; y += 10) for (let x = 6; x < w; x += 10) { const on = ((x / 10 + y / 10 + Math.floor(t * 5)) | 0) % 4; c.fillStyle = on ? '#ffe8f4' : '#ff90c8'; c.beginPath(); c.arc(x, y, 3, 0, 7); c.fill(); }
+      c.fillStyle = '#4ad0ff'; c.fillRect(0, 2, w, 4); c.fillRect(0, h - 6, w, 4); });
+    { const g = mergeGeos([new THREE.CylinderGeometry(26, 26, 9, 32, 1, true, -Math.PI * 0.42, Math.PI * 0.84)]), m = put(new THREE.Mesh(g, mq)); mq.side = THREE.DoubleSide; m.position.set(BX, 9.5, BZ - 20); box(pg, BX, BZ - 6, 44, 18, 5, 0xf6eef2); }
+    // the bloom: the bud (a lathe of chasing bulb ribs), the petals fanned out round it, gold sprays and the name above
+    const bud = neon(256, 256, (c, w, h, t) => { c.fillStyle = '#5a0a24'; c.fillRect(0, 0, w, h); for (let i = 0; i < 16; i++) { const x = (i / 16) * w; c.fillStyle = i % 2 ? '#ff2a4a' : '#ff5aa0'; c.fillRect(x + 1, 0, w / 16 - 2, h); for (let y = 4; y < h; y += 9) { const on = (Math.floor(y / 9) + Math.floor(t * 8)) % 5 === 0; c.fillStyle = on ? '#fff4d0' : 'rgba(255,220,200,.35)'; c.beginPath(); c.arc(x + w / 32, h - y, 2.2, 0, 7); c.fill(); } } });
+    const prof = [[0, 0], [3, 0.5], [7.5, 3], [10, 7], [10.4, 10], [9, 14], [6, 17.4], [2.6, 19.6], [0.6, 21], [0, 22]].map(([x, y]) => new THREE.Vector2(x, y));
+    const bd = put(new THREE.Mesh(new THREE.LatheGeometry(prof, 32), bud)); bd.position.set(BX, 14, BZ - 6);
+    const pet = neon(256, 64, (c, w, h, t) => { const gr = c.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, '#ff3a6a'); gr.addColorStop(0.6, '#ff6ab0'); gr.addColorStop(1, '#ffb0d8'); c.fillStyle = gr; c.fillRect(0, 0, w, h);
+      for (let x = 4; x < w; x += 8) { const on = (Math.floor(x / 8) - Math.floor(t * 10)) % 6 === 0; c.fillStyle = on ? '#fffbe8' : '#ffd6a0'; c.beginPath(); c.arc(x, 4, 2.2, 0, 7); c.arc(x, h - 4, 2.2, 0, 7); c.fill(); } });
+    pet.side = THREE.DoubleSide;
+    const leaf = new THREE.Shape(); leaf.moveTo(0, -1.2); leaf.quadraticCurveTo(9, -3.6, 21, 0.6); leaf.quadraticCurveTo(10, 3.2, 0, 1.2); leaf.closePath();
+    const lg = new THREE.ShapeGeometry(leaf, 10); { const uv = lg.attributes.uv, p2 = lg.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, p2.getX(i) / 21, (p2.getY(i) + 3.6) / 7.2); }
+    for (const sd of [-1, 1]) for (let k = 0; k < 4; k++) { const m = put(new THREE.Mesh(lg, pet)); m.position.set(BX + sd * 4, 18 + k * 1.2, BZ - 9 - k * 0.6); m.rotation.set(0, sd > 0 ? 0 : Math.PI, 0.05 + k * 0.32); m.rotateY(sd * -0.25 * (k + 1) * 0.3); }
+    { const sp = [], m = new THREE.MeshBasicMaterial({ color: 0xffd060, toneMapped: false }); for (const sd of [-1, 1]) for (let k = 0; k < 11; k++) { const a = 0.2 + k * 0.12, l = 8 + (k % 3) * 3; sp.push(new THREE.ConeGeometry(0.7, l, 4).translate(0, l / 2, 0).rotateZ(-sd * a).translate(BX + sd * (4 + k * 0.8), 26 + k * 0.6, BZ - 10)); }
+      put(new THREE.Mesh(mergeGeos(sp), m)); }
+    signAt(neon(512, 128, (c, w, h, t) => { c.clearRect(0, 0, w, h); c.font = 'italic bold 92px "Brush Script MT", "Snell Roundhand", cursive'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.shadowColor = '#ffb030'; c.shadowBlur = 14 + 6 * Math.sin(t * 4); c.fillStyle = '#ffe6a0'; c.fillText('Pink Plume', w / 2, h / 2 + 4); }), 30, 7.5, BX, 41, BZ - 6, 0);
+    // the flamingo statues in their fountain, by the bloom on the Strip
+    { const FX = 712, FZ = 600, fg2 = [], pk = new THREE.MeshStandardMaterial({ color: 0xf07ab8, roughness: 0.4, metalness: 0.3, emissive: 0xff5aa8 }); lmEm.push([pk, [0, 0.25, 0.55]]);
+      pg.push(colGeo(new THREE.CylinderGeometry(9, 9.4, 0.9, 28).translate(FX, 0.45, FZ), 0xe8a8c0)); const wm = new THREE.MeshStandardMaterial({ color: 0xff8ac8, roughness: 0.1, metalness: 0.3, emissive: 0xff4aa0 }); lmEm.push([wm, [0, 0.35, 0.8]]); put(new THREE.Mesh(new THREE.CylinderGeometry(8.4, 8.4, 0.2, 28).translate(FX, 0.95, FZ), wm));
+      pg.push(colGeo(new THREE.CylinderGeometry(0.6, 1.2, 3, 10).translate(FX, 2.4, FZ), 0xe8a8c0), colGeo(new THREE.CylinderGeometry(2.6, 1, 1.2, 14).translate(FX, 4.4, FZ), 0xe8a8c0));
+      for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2 + 0.3, x = FX + Math.cos(a) * 5.4, z = FZ + Math.sin(a) * 5.4, yaw = -a + Math.PI / 2, T = (g) => g.rotateY(yaw).translate(x, 0, z);
+        fg2.push(T(new THREE.SphereGeometry(0.75, 10, 8).scale(1.5, 0.8, 0.8).translate(0, 2.4, 0)), T(new THREE.CylinderGeometry(0.11, 0.14, 1.7, 6).rotateZ(0.35).translate(0.7, 3.2, 0)), T(new THREE.SphereGeometry(0.26, 8, 6).translate(1, 4.1, 0)), T(new THREE.ConeGeometry(0.09, 0.5, 5).rotateZ(Math.PI / 2 + 0.6).translate(1.3, 3.95, 0)));
+        for (const lz of [-0.2, 0.2]) fg2.push(T(new THREE.CylinderGeometry(0.05, 0.05, 2, 5).translate(0, 1, lz))); }
+      put(new THREE.Mesh(mergeGeos(fg2), pk)); taken.push([FX, FZ, 10]); }
     taken.push([745, 480, 90], [760, 600, 40]); }
   { // the LINQ-style tower and the promenade to the wheel
     const g = []; mBox(g, 640, 520, 22, 60, 118); put(new THREE.Mesh(mergeGeos(g), glassM('#c8ccd2', '#8a9098', 0.4)));
@@ -20914,7 +20945,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
       ["LAGO D'ORO", '#ffeec0', '#ffb040', 'italic bold 84px Georgia, serif', [[1100, 879.6, 159.4, 0, -1, 24]]], /* (on the lantern's band, as in the photos) */
       ['LUMIÈRE', '#ffe8b0', '#ff9a30', 'bold 88px Didot, Georgia, serif', [[1061, 446.4, 104, 0, 1, 40], [1139, 446.4, 104, 0, 1, 40]]],
       ['HORSESHOE BAY', '#ffd8e0', '#ff2a4a', 'bold 64px Georgia, serif', [[926.4, 470, 106, 1, 0, 96]]],
-      ['Pink Plume', '#ffe0f0', '#ff3a9a', 'italic bold 96px "Brush Script MT", "Snell Roundhand", cursive', [[785.4, 470, 92, 1, 0, 110]]],
+      ['Pink Plume', '#ffe0f0', '#ff3a9a', 'italic bold 96px "Brush Script MT", "Snell Roundhand", cursive', [[720, 433.6, 80, 0, 1, 62]]], /* (the main tower's top, facing the Strip, as in the photos) */
       ['MARDI GRAS', '#fff0b0', '#ff4020', 'bold 76px Georgia, serif', [[486.4, 500, 110, 1, 0, 100]]],
       ['COCO BAY', '#e0fffa', '#20d0c0', 'bold 84px Georgia, serif', [[1895.4, 480, 88, 1, 0, 90]]]];
     // entrance canopies (porte-cochères) at the foot of the named towers: a deck on posts reaching out from the face, a
