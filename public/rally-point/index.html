@@ -236,6 +236,10 @@ body.net-on #keysHint { display: none; } /* (the chat has its corner) */
 #flyUpDown { position: absolute; right: calc(14px + env(safe-area-inset-right)); bottom: calc(44px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; }
 #flyUpDown button { width: 56px; height: 56px; padding: 0; font-size: 20px; }
 body:not(.touch) #flyUi .touch-only { display: none; }
+#flyRings { position: absolute; left: calc(12px + env(safe-area-inset-left)); top: calc(12px + env(safe-area-inset-top)); padding: 7px 12px; border-radius: 12px; background: rgba(0,0,0,.5); color: #fff; font: 700 14px/1.35 system-ui, sans-serif; pointer-events: none; font-variant-numeric: tabular-nums; }
+#flyRings small { display: block; font-weight: 600; opacity: .8; }
+#flyRings[hidden], #flyArrow[hidden], #flyRestart[hidden] { display: none; }
+#flyArrow { position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; color: #ffd23c; font: 900 30px/34px system-ui, sans-serif; text-align: center; text-shadow: 0 0 8px rgba(0,0,0,.8); pointer-events: none; }
 #callout {
   position: absolute; left: 0; right: 0; top: 24%; text-align: center; font-family: var(--display);
   font-weight: 800; font-style: italic; font-size: clamp(46px, 10vw, 104px); letter-spacing: .01em;
@@ -706,7 +710,9 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
 <button id="flyBtn" type="button" hidden title="Fly the drone yourself · F (△ on a controller)">🎮 Fly the drone</button>
 <div id="flyUi" hidden role="region" aria-label="Fly the drone">
   <div id="flyLook"></div>
-  <div class="fly-top"><button type="button" id="flyBack">↩ Back to the tour</button><button type="button" id="flySkip">Skip intro</button></div>
+  <div class="fly-top"><button type="button" id="flyRestart" hidden>↺ Restart rings</button><button type="button" id="flyBack">↩ Back to the tour</button><button type="button" id="flySkip">Skip intro</button></div>
+  <div id="flyRings" hidden aria-live="polite"></div>
+  <div id="flyArrow" hidden aria-hidden="true">➤</div>
   <p id="flyHint"></p>
   <div id="flyStick" class="touch-only"><div id="flyBase" hidden><div id="flyKnob"></div></div></div>
   <div id="flyUpDown" class="touch-only"><button type="button" id="flyUp" aria-label="Up">▲</button><button type="button" id="flyDown" aria-label="Down">▼</button></div>
@@ -768,6 +774,7 @@ button.net-chip::after { content: ' ⇄'; color: var(--muted); }
       <button class="ghost" id="tourBtn">Tournament<small id="tourSum">8 nations · pools · finals</small></button>
       <button class="ghost" id="seasonBtn">Season<small id="seasonSum">KABOOM League · 7 rounds · playoffs</small></button>
       <button class="ghost" id="learnBtn">Learn &amp; practise<small>lessons · skill drills</small></button>
+      <button class="ghost" id="freeFlyBtn">🎮 Free flight<small id="freeFlySum">fly the drone · race the rings</small></button>
     </div>
     <p class="install-hint" id="netNote" hidden></p>
     <div id="newsCard" hidden role="region" aria-labelledby="newsTitle">
@@ -9922,7 +9929,7 @@ function flyBox(p) {
     const [cy, , r] = ORB ? ORB.globe : [0, 0, 0], g = new V3(0, cy, 0), o = p.clone().sub(g), l = o.length(), inside = ORB && l < r;
     if (inside) { if (l > r - 3) p.copy(g.add(o.multiplyScalar((r - 3) / l))); p.y = Math.max(p.y, 1.5); }
     else { p.y = clamp(p.y, 4, 700); const hr = Math.hypot(p.x, p.z); if (hr > 4500) { p.x *= 4500 / hr; p.z *= 4500 / hr; } }
-    if (SARIN && SAR_OUT === !!inside) { SAR_OUT = !inside; applyLight(); } // the light (and the crowd) follow you in and out
+    if ((SARIN || state === 'fly') && SAR_OUT === !!inside) { SAR_OUT = !inside; applyLight(); } // the light (and the crowd) follow you in and out
     return; }
   box(FLY_ARENA.x, 1.2, FLY_ARENA.y, FLY_ARENA.z); // the KABOOM Arena: inside the bowl, under the roof
 }
@@ -9956,8 +9963,65 @@ function flyMove(dt) {
   FLY.vel.lerp(want, 1 - Math.exp(-3.5 * dt)); FLY.pos.addScaledVector(FLY.vel, dt);
   flyBox(FLY.pos);
 }
+// ---- Free flight (menu → Free flight, on request): the picked venue with no match. The drone starts at the venue's own
+// spot (FREE_START) and races a ring course (RING_COURSE): pass through the gold ring, the next one shows; the clock runs
+// from the first ring to the last, best times per venue on this device (localStorage rallypoint-flybest). state 'fly':
+// nothing steps, updateCamera's 'freefly' shot flies the drone. At The Orb the course runs up the Strip, round the globe
+// and in through its wall under the dome; at the Sar Centre round the tower's pod; in the arena round the bowl.
+const FREE_START = { orb: [[2250, 110, 640], -Math.PI / 2], sar: [[-420, 150, 420], 2.36], arena: [[0, 12, 32], Math.PI], beach: [[0, 20, 58], Math.PI] };
+const RING_COURSE = {
+  orb: { r: 16, p: [[1950, 95, 640], [1650, 70, 615], [1350, 120, 662], [1080, 80, 610], [820, 140, 640], [540, 85, 668], [280, 110, 610], [120, 80, 300], [150, 70, 60], [60, 60, -150], [-120, 55, -40], [-60, 45, 60], [0, 35, 25], [0, 26, -25]] },
+  sar: { r: 16, p: [[-260, 120, 260], [-130, 105, 120], [0, 115, -18], [140, 150, -140], [260, 210, -80], [270, 260, 70], [150, 300, 90], [100, 330, 0], [190, 365, -90], [285, 345, 0], [190, 330, 95], [60, 200, 160], [-110, 120, 220]] },
+  arena: { r: 3.2, p: [[0, 8, 24], [24, 10, 12], [30, 6, -14], [12, 13, -30], [-14, 8, -22], [-30, 5, 0], [-20, 12, 24], [0, 5, 0], [18, 7, 28], [36, 14, 0], [0, 18, -40]] },
+  beach: { r: 6, p: [[0, 12, 34], [22, 8, 10], [26, 16, -22], [0, 24, -42], [-32, 10, -24], [-36, 6, 6], [-16, 18, 36], [0, 5, 0], [44, 26, 60], [0, 40, 110], [-60, 20, 40]] },
+};
+const RINGS = { g: null, i: 0, t0: 0, done: false, last: new V3(), best: store.get('rallypoint-flybest') || {}, mats: null };
+const ringKey = () => (BEACH ? 'beach' : VENUE);
+function ringsBuild() {
+  if (RINGS.g) { scene.remove(RINGS.g); RINGS.g.traverse((o) => o.geometry?.dispose()); }
+  const C = RING_COURSE[ringKey()], g = new THREE.Group();
+  RINGS.mats = RINGS.mats || [new THREE.MeshBasicMaterial({ color: 0xffc83c, toneMapped: false, fog: false }), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, fog: false, transparent: true, opacity: 0.45 })];
+  const pts = C.p.map((q) => new V3(...q)), geo = new THREE.TorusGeometry(C.r, C.r * 0.11, 10, 48);
+  pts.forEach((p, i) => { const m = new THREE.Mesh(geo, RINGS.mats[1]); m.position.copy(p); const nx = pts[i + 1] || p.clone().add(p.clone().sub(pts[i - 1])); const pv = pts[i - 1] || p.clone().sub(nx.clone().sub(p));
+    m.lookAt(p.clone().add(nx.clone().sub(pv))); m.userData.n = new V3(0, 0, 1).applyQuaternion(m.quaternion); m.frustumCulled = false; g.add(m); });
+  RINGS.g = g; RINGS.r = C.r; scene.add(g);
+}
+function ringsReset(toStart) {
+  RINGS.i = 0; RINGS.t0 = 0; RINGS.done = false; RINGS.g?.children.forEach((m, i) => { m.visible = i < 2; m.material = RINGS.mats[i === 0 ? 0 : 1]; });
+  if (toStart) { const [p, yaw] = FREE_START[ringKey()]; FLY.pos.set(...p); FLY.yaw = yaw; FLY.pitch = -0.05; FLY.vel.set(0, 0, 0); }
+  RINGS.last.copy(FLY.pos);
+}
+const ringT = (ms) => { const s = ms / 1000; return `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`; };
+function ringsTick() {
+  if (!RINGS.g) return; const ch = RINGS.g.children, n = ch.length, key = ringKey(), best = RINGS.best[key];
+  if (!RINGS.done && RINGS.i < n) { const m = ch[RINGS.i], nv = m.userData.n, a = RINGS.last.clone().sub(m.position).dot(nv), b = FLY.pos.clone().sub(m.position).dot(nv);
+    if (a * b <= 0 && a !== b) { const u = a / (a - b), hit = RINGS.last.clone().lerp(FLY.pos, u); if (hit.distanceTo(m.position) < RINGS.r * 1.05) {
+      try { sfxGreet('five', FLY.pos); } catch {} if (RINGS.i === 0) RINGS.t0 = performance.now(); m.visible = false; RINGS.i++;
+      if (RINGS.i >= n) { RINGS.done = true; const ms = performance.now() - RINGS.t0, nb = !best || ms < best; if (nb) { RINGS.best[key] = Math.round(ms); store.set('rallypoint-flybest', RINGS.best); } callout(nb ? 'New best!' : 'Course complete', 'c-gold', ringT(ms)); crowdCheer?.(1); RINGS.end = ms; }
+      else { ch[RINGS.i].material = RINGS.mats[0]; ch[RINGS.i].visible = true; if (ch[RINGS.i + 1]) ch[RINGS.i + 1].visible = true; } } } }
+  RINGS.last.copy(FLY.pos);
+  const cur = ch[RINGS.i]; if (cur) { const k = 1 + 0.06 * Math.sin(performance.now() / 160); cur.scale.setScalar(k); }
+  const run = RINGS.t0 ? (RINGS.done ? RINGS.end : performance.now() - RINGS.t0) : 0;
+  $('#flyRings').innerHTML = RINGS.done ? `Course complete · ${ringT(run)}<small>${best ? 'Best ' + ringT(Math.min(best, run)) : ''} · ↺ to race again</small>`
+    : `Ring ${RINGS.i + 1} of ${n} · ${ringT(run)}<small>${cur ? Math.round(cur.position.distanceTo(FLY.pos)) + ' m away' : ''}${best ? ' · Best ' + ringT(best) : ''}</small>`;
+  const ar = $('#flyArrow'); if (!cur || RINGS.done) { ar.hidden = true; return; }
+  const v = cur.position.clone().project(camera), off = v.z > 1 || Math.abs(v.x) > 0.92 || Math.abs(v.y) > 0.9; ar.hidden = !off; if (!off) return;
+  let x = v.x, y = v.y; if (v.z > 1) { x = -x; y = -y; } const l = Math.max(Math.abs(x) / 0.88, Math.abs(y) / 0.82, 1e-3); x /= l; y /= l;
+  ar.style.left = `${(x + 1) / 2 * innerWidth}px`; ar.style.top = `${(1 - y) / 2 * innerHeight}px`; ar.style.transform = `rotate(${-Math.atan2(y, x)}rad)`;
+}
+function freeFlyBegin() {
+  startServe(); officialQueue.length = 0; aiServeAt = Infinity; serveRoutine = null; ball.pos.set(0, -2, 0);
+  state = 'fly'; SARIN = false; if (VENUE === 'orb' || VENUE === 'sar') SAR_OUT = !BEACH; applyLight();
+  FLY.on = true; FLY.total = 0; FLY.last = now; ringsBuild(); ringsReset(true); flyUi();
+  callout('Free flight', 'c-gold', `${venueNow().name} · fly through the gold rings`);
+}
+function freeFlyEnd() {
+  if (!FLY.free) return; FLY.free = false; FLY.on = false; flyUi(); $('#flyRings').hidden = true; $('#flyArrow').hidden = true;
+  if (RINGS.g) { scene.remove(RINGS.g); RINGS.g = null; } if (SAR_OUT) { SAR_OUT = false; applyLight(); }
+}
 function flyUi() {
   const ui = $('#flyUi'), on = FLY.on; ui.hidden = !on; $('#flyBtn').hidden = on || !flyAvail();
+  $('#flyBack').hidden = !!FLY.free; $('#flyRestart').hidden = !FLY.free; $('#flySkip').textContent = FLY.free ? 'Exit' : 'Skip intro'; $('#flyRings').hidden = !FLY.free;
   if (on) $('#flyHint').textContent = pad.seen ? 'Left stick move · right stick look · R2 / L2 up and down · R1 faster · △ back to the tour' : document.body.classList.contains('touch') ? 'Left: move · drag: look · ▲▼ up and down' : 'WASD move · drag or arrows to look · E / Q up and down · Shift faster';
 }
 function orbUseRoute() { ORB_R = orbRoute(settings.orbTod || 'night'); ORB_KEYS = ORB_R.K; ORB_LOOK = ORB_R.L; ORB_IN.door = 54.2 + ORB_R.D; ORB_IN.shot0 = 70.3 + ORB_R.D; ORB_SAY[2][0] = 41 + ORB_R.D; }
@@ -11457,7 +11521,8 @@ zone.addEventListener('pointerup', endStick); zone.addEventListener('pointercanc
   const fz = $('#flyStick'), fb = $('#flyBase'), fk = $('#flyKnob'), st = FLY.stick;
   $('#flyBtn').addEventListener('click', () => { audioInit(); flyStart(); });
   $('#flyBack').addEventListener('click', () => flyStop(true));
-  $('#flySkip').addEventListener('click', () => { flyStop(false); if (state === 'intro') { if (BEACH) endIntro(); else if (SARIN) endSarIntro(); else endIndoorIntro(); } });
+  $('#flyRestart').addEventListener('click', () => ringsReset(true));
+  $('#flySkip').addEventListener('click', () => { if (FLY.free) { showMenu(); return; } flyStop(false); if (state === 'intro') { if (BEACH) endIntro(); else if (SARIN) endSarIntro(); else endIndoorIntro(); } });
   fz.addEventListener('pointerdown', (e) => { if (st.id != null) return; e.stopPropagation(); st.id = e.pointerId; st.ox = e.clientX; st.oy = e.clientY; fz.setPointerCapture(e.pointerId);
     const r = fz.getBoundingClientRect(); fb.style.left = `${e.clientX - r.left}px`; fb.style.top = `${e.clientY - r.top}px`; fb.hidden = false; fk.style.transform = ''; });
   fz.addEventListener('pointermove', (e) => { if (e.pointerId !== st.id) return; let dx = e.clientX - st.ox, dy = e.clientY - st.oy; const l = Math.hypot(dx, dy); if (l > 46) { dx *= 46 / l; dy *= 46 / l; }
@@ -11473,7 +11538,8 @@ zone.addEventListener('pointerup', endStick); zone.addEventListener('pointercanc
   for (const [id, v] of [['#flyUp', 1], ['#flyDown', -1]]) { const b = $(id);
     b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); FLY.up = v; });
     for (const ev of ['pointerup', 'pointercancel']) b.addEventListener(ev, () => { if (FLY.up === v) FLY.up = 0; }); }
-  addEventListener('keydown', (e) => { if (e.code !== 'KeyF' || e.target instanceof HTMLInputElement) return; if (FLY.on) flyStop(true); else flyStart(); });
+  addEventListener('keydown', (e) => { if (e.code !== 'KeyF' || e.target instanceof HTMLInputElement || FLY.free) return; if (FLY.on) flyStop(true); else flyStart(); });
+  $('#freeFlyBtn').addEventListener('click', () => { FLY.free = true; newMatch(); });
 }
 const abtn = $('#actionBtn');
 let abDown = null;
@@ -11502,7 +11568,7 @@ function pollPad() {
     const b = !!(gp.buttons[0]?.pressed || gp.buttons[1]?.pressed);
     if (b && !pad.btn) actionDown(); if (!b && pad.btn) actionUp(); pad.btn = b;
     const tri = !!gp.buttons[3]?.pressed, flyNow = state === 'intro'; // △ during The Orb's intro: fly the drone / back to the tour
-    if (flyNow) { if (tri && !pad.rollBtn) { if (FLY.on) flyStop(true); else flyStart(); } pad.rollBtn = tri; }
+    if (flyNow && !FLY.free) { if (tri && !pad.rollBtn) { if (FLY.on) flyStop(true); else flyStart(); } pad.rollBtn = tri; }
     for (const [i, sh, k] of [[2, 'tip', 'tipBtn'], [3, 'roll', 'rollBtn']]) { // X tips, Y rolls (pressed like the action button)
       if (flyNow && i === 3) continue;
       const on = !!gp.buttons[i]?.pressed;
@@ -12260,7 +12326,7 @@ $('#clipsBtn').addEventListener('click', openClips);
 $('#clipsBack').addEventListener('click', () => { for (const u of REELS.urls) URL.revokeObjectURL(u); REELS.urls = []; $('#clipsList').replaceChildren(); $('#clipsMenu').hidden = true; $('#menu').hidden = false; $('#clipsBtn').focus({ preventScroll: true }); });
 if (REELS.can) { $('#clipsBtn').hidden = false; }
 function showMenu() {
-  $("#holdNote").hidden = true; introHold = 0; flyStop(false); $('#flyBtn').hidden = true;
+  $("#holdNote").hidden = true; introHold = 0; flyStop(false); $('#flyBtn').hidden = true; freeFlyEnd();
   dayPassReset();
   if (SARIN || SAR_OUT) { SARIN = SAR_OUT = false; applyLight(); } // left mid-intro at the Sar Centre: under its roof again
   celebClear(); hideSetCard(); mvpShot = null; hlStop(); raiseFinish(); tourLeave(); $('#tourMenu').hidden = true; $('#seasonMenu').hidden = true; syncTourSum(); syncSeasonSum(); hangChampionBanners(bannerList());
@@ -12329,9 +12395,10 @@ function newMatch() {
   setEnds(false); ttoSet = 0; momo = 0; rollWind(true); windSway(); setSnapshot(); hideSetCard(); mvpShot = null; pointRun = [0, 0]; toUsed = [-1, -1]; toCnt = [0, 0]; serveRun = 0; subsOff(); freshLegs(); for (const t of teams) t.subN = null; resetChallenges(); // back to your own end
   placeTeams(true); updateScorebug();
   if (NET.role === 'host') NET.matchId = crypto.randomUUID ? crypto.randomUUID() : null; // each online match is filed under its own id
-  stat(TUT.on ? 'practice' : NET.on ? 'online' : 'match'); // (anonymous play counts)
+  if (!FLY.free) stat(TUT.on ? 'practice' : NET.on ? 'online' : 'match'); // (anonymous play counts)
   if (BEACH && !NET.on) store.set('rallypoint-beach-seen', true);
-  if (TUT.on) tutDrill(); // Learn to play: the first lesson's drill
+  if (FLY.free) freeFlyBegin(); // Free flight: the venue, no match
+  else if (TUT.on) tutDrill(); // Learn to play: the first lesson's drill
   else if (BEACH && !NET.on) startIntro(); // on the sand the players are introduced first (not online: straight to it)
   else if (!NET.on && (VENUE === 'sar' || VENUE === 'orb')) startSarIntro(); // the Sar Centre: the drone from the CN Tower (SAR_IN); The Orb: in over the Strip (ORB_IN)
   else if (!NET.on && VENUE === 'arena') startIndoorIntro(); // indoors: the drone from the locker room (IN_INTRO; the arena's tunnel)
@@ -14848,6 +14915,7 @@ function updateCamera(dt) {
   else if (state === 'break' && CUBECAM.on && CUBECAM.k > 0.6 && CUBECAM.k < CUBECAM.len - 0.4) shot = 'cubecam';
   else if (state === 'break' && now < breakEnd - BREAK_BACK + 0.6) shot = 'break';
   else if (state === 'intro') shot = 'intro' + introPhase;
+  else if (state === 'fly') shot = 'freefly';
   if (state === 'dead' && CHAL.run && CHAL.last) shot = 'challenge';
   let tp, tl, fov = baseFov, rate = 3;
   // the main camera follows the ball, pulled toward whoever is about to play it, and tightens on the far court
@@ -14932,7 +15000,8 @@ function updateCamera(dt) {
     if (FLY.on) { flyMove(dt); tp = FLY.pos.clone(); tl = FLY.pos.clone().add(flyDir()); fov = 66; droneRoll = 0; rate = 14; }
     else if (now - FLY.back < 2.5 && FLY.from) { const w = smooth01((now - FLY.back) / 2.5); tp = FLY.from.tp.clone().lerp(tp, w); tl = FLY.from.tl.clone().lerp(tl, w); droneRoll *= w; }
   }
-  const cut = shot !== director.shot && (shot === 'serveNear' || shot === 'reaction' || shot === 'break' || shot === 'fireworks' || shot === 'challenge' || shot === 'mvp' || shot === 'trophy' || shot === 'cubecam' || shot === 'screen' || shot.startsWith('intro') || director.shot === 'reaction');
+  if (shot === 'freefly') { flyMove(dt); tp = FLY.pos.clone(); tl = FLY.pos.clone().add(flyDir()); fov = 66; rate = 14; ringsTick(); }
+  const cut = shot !== director.shot && (shot === 'freefly' || shot === 'serveNear' || shot === 'reaction' || shot === 'break' || shot === 'fireworks' || shot === 'challenge' || shot === 'mvp' || shot === 'trophy' || shot === 'cubecam' || shot === 'screen' || shot.startsWith('intro') || director.shot === 'reaction');
   director.shot = shot;
   if (cut) { camPos.copy(tp); camLook.copy(tl); director.fov = fov; }
   else { const s = 1 - Math.exp(-rate * dt); camPos.lerp(tp, s); camLook.lerp(tl, s); director.fov += (fov - director.fov) * s; }
@@ -14959,7 +15028,7 @@ function updateCamera(dt) {
       zoomFov = lerp(director.fov, Math.min(director.fov, 50), ww);
     }
   }
-  const farW = SARIN ? 2400 : state === 'intro' && introPhase < 0 ? 460 : !BEACH && VENUE === 'sar' ? 1600 : 200; // the drone sees the far side of the sky and the sea
+  const farW = state === 'fly' ? (BEACH ? 460 : VENUE === 'arena' ? 200 : 2400) : SARIN ? 2400 : state === 'intro' && introPhase < 0 ? 460 : !BEACH && VENUE === 'sar' ? 1600 : 200; // the drone sees the far side of the sky and the sea
   // at the Sar Centre the far plane is 1.6–2.4 km: with the near plane at 0.1 m the depth buffer can't tell the turf, the
   // track and the court floor apart from high up (they flickered as the drone came in through the roof), so the near plane
   // moves out with the camera's height — 0.1 m low down (the concourse, the serve close-ups), ~2.5 m over the field
@@ -16276,7 +16345,7 @@ function arenaLife(dt) {
   LIGHTS.pts.visible = LIGHTS.on > 0.02; LIGHTS.pts.material.uniforms.opacity.value = Math.min(1, LIGHTS.on * 1.2); LIGHTS.pts.material.uniforms.uScale.value = renderer.domElement.height * camera.projectionMatrix.elements[5] / 2; LIGHTS.pts.material.uniforms.boost.value = 1.6 * expoBase / renderer.toneMappingExposure;
 }
 function practiceGym() {
-  const gym = TUT.on && !BEACH, crowd = !BEACH && !gym && !(SARIN && SAR_OUT); // (not while an intro's drone is still outside the building: ~2 million triangles nobody can see)
+  const gym = TUT.on && !BEACH, crowd = !BEACH && !gym && !((SARIN || state === 'fly') && SAR_OUT); // (not while an intro's drone is still outside the building: ~2 million triangles nobody can see)
   for (const m of CROWD_MESHES) m.visible = crowd;
   for (const m of CROWD_PROPS) if (!m.isSprite) m.visible = crowd; if (!crowd) for (const f of FLASH.pool) f.sp.visible = false;
   for (const p of PHOTOGS) p.visible = crowd;
@@ -19110,10 +19179,11 @@ float bfHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
     uBoltT: { value: -9 }, uFwT: { value: -99 }, uMsg: { value: msgTex }, uMsgA: { value: 0 }, uPulse: { value: 0 }, uPulseHz: { value: 1 }, uPulseCol: { value: new THREE.Color() },
     uCol1: { value: new THREE.Color(0xffa800) }, uCol2: { value: new THREE.Color(0x3ad0ff) }, uBright: { value: 1 },
     uScr: { value: msgTex }, uOver: { value: msgTex }, uScrA: { value: 0 }, uOverA: { value: 0 }, uSpon: { value: sponTex },
-    uLook: { value: new THREE.Vector2() }, uBlink: { value: 0 }, uBallM: { value: msgTex } }; // (the screen panels: the kiss cam, the top plays)
+    uLook: { value: new THREE.Vector2() }, uBlink: { value: 0 }, uBallM: { value: msgTex }, uSpin: { value: 0 }, uCrackT: { value: -9 }, uBumpT: { value: -9 } };
+  let rollAt = -9, lastWin = 0, spinV = 0; // the dome reacts (ORB.point): the eye rolls at an error, the moon cracks on an ace or a stuff, the ball jumps on a kill; long rallies spin the Earth and the ball // (the screen panels: the kiss cam, the top plays)
   const domeM = new THREE.ShaderMaterial({ uniforms: U, side: THREE.BackSide, depthWrite: false, fog: false,
     vertexShader: `varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `uniform float uT, uScene, uScene2, uMix, uWaveT, uBoltT, uFwT, uMsgA, uPulse, uPulseHz, uBright; uniform vec3 uWaveDir, uWaveCol, uPulseCol, uCol1, uCol2; uniform sampler2D uMsg, uScr, uOver, uSpon, uBallM; uniform float uScrA, uOverA, uBlink; uniform vec2 uLook; varying vec3 vDir;
+    fragmentShader: `uniform float uT, uScene, uScene2, uMix, uWaveT, uBoltT, uFwT, uMsgA, uPulse, uPulseHz, uBright; uniform vec3 uWaveDir, uWaveCol, uPulseCol, uCol1, uCol2; uniform sampler2D uMsg, uScr, uOver, uSpon, uBallM; uniform float uScrA, uOverA, uBlink, uSpin, uCrackT, uBumpT; uniform vec2 uLook; varying vec3 vDir;
 #define PI 3.14159265
 float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
@@ -19162,19 +19232,20 @@ vec3 scene(float k, float az, float el, vec2 sp) { // sp: the direction seen fro
     return c;
   } else if (k > 5.5 && k < 6.5) { // the moon, filling the dome, turning slowly in a black sky
     vec2 sc = floor(p * 220.0); vec3 c = vec3(0.005, 0.005, 0.015) + step(0.995, h21(sc)) * 0.8;
-    vec2 mp = sp - vec2(0.18 * sin(uT * 0.03), 0.1); float R = 0.52, mr = length(mp) / R;
+    vec2 mp = sp - vec2(0.18 * sin(uT * 0.03), 0.1) + (uCrackT >= 0.0 && uCrackT < 0.6 ? vec2(sin(uT * 70.0), cos(uT * 53.0)) * 0.012 * (0.6 - uCrackT) : vec2(0.0)); float R = 0.52, mr = length(mp) / R;
     c += vec3(0.25, 0.27, 0.32) * exp(-max(mr - 1.0, 0.0) * 9.0) * step(1.0, mr) * 0.5;
     if (mr < 1.0) { vec3 n = vec3(mp / R, sqrt(1.0 - mr * mr)); vec2 tc = vec2(atan(n.x, n.z) + uT * 0.012, asin(n.y));
       float al = 0.62 + 0.25 * fbm(tc * 4.0) - 0.28 * smoothstep(0.5, 0.62, fbm(tc * 1.3 + 7.0));
       vec2 cc = tc * 9.0, ci = floor(cc), cf = fract(cc) - 0.5 - (vec2(h21(ci), h21(ci + 3.1)) - 0.5) * 0.5; float cr = 0.12 + 0.25 * h21(ci + 9.0), cd = length(cf);
       al += (smoothstep(cr, cr * 0.7, cd) * -0.18 + smoothstep(cr * 1.25, cr, cd) * smoothstep(cr * 0.9, cr, cd) * 0.22) * step(0.55, h21(ci + 5.0));
-      float lit = max(dot(n, normalize(vec3(-0.55, 0.35, 0.75))), 0.0); c = vec3(0.86, 0.85, 0.82) * al * (0.04 + 1.1 * pow(lit, 0.8)); }
+      float lit = max(dot(n, normalize(vec3(-0.55, 0.35, 0.75))), 0.0); c = vec3(0.86, 0.85, 0.82) * al * (0.04 + 1.1 * pow(lit, 0.8));
+      if (uCrackT >= 0.0 && uCrackT < 3.0) { float sp2 = min(1.0, uCrackT * 2.5) * 1.1, cd = length(mp - vec2(0.05, -0.04)) / R, ck = abs(fbm(tc * 7.0 + 3.0) - 0.5); c += vec3(1.0, 0.55, 0.2) * smoothstep(0.03, 0.0, ck) * step(cd, sp2) * (1.0 - smoothstep(1.5, 3.0, uCrackT)) * 2.2; } } // (an ace or a stuff: it shakes and cracks, glowing, then heals)
     return c;
   } else if (k > 6.5 && k < 7.5) { // the Earth from orbit: a blue planet across the dome, clouds drifting, city lights on its night side
     vec2 sc = floor(p * 220.0); vec3 c = vec3(0.003, 0.004, 0.02) + step(0.996, h21(sc)) * 0.7;
     vec2 mp = sp - vec2(0.0, -0.75); float R = 1.25, mr = length(mp) / R;
     c += vec3(0.25, 0.5, 1.0) * exp(-abs(mr - 1.0) * 22.0) * 0.9;
-    if (mr < 1.0) { vec3 n = vec3(mp / R, sqrt(1.0 - mr * mr)); vec2 tc = vec2(atan(n.x, n.z) + uT * 0.02, asin(n.y));
+    if (mr < 1.0) { vec3 n = vec3(mp / R, sqrt(1.0 - mr * mr)); vec2 tc = vec2(atan(n.x, n.z) + uT * 0.02 + uSpin * 0.25, asin(n.y));
       float land = smoothstep(0.52, 0.56, fbm(tc * 2.2 + 1.7)), cl = smoothstep(0.5, 0.75, fbm(tc * 3.0 + vec2(uT * 0.01, 0.0)));
       vec3 sf = mix(vec3(0.02, 0.12, 0.35), mix(vec3(0.15, 0.35, 0.12), vec3(0.55, 0.45, 0.28), fbm(tc * 6.0)), land); sf = mix(sf, vec3(0.95), cl * 0.85);
       float lit = dot(n, normalize(vec3(0.7, 0.3, 0.6))), day = smoothstep(-0.1, 0.25, lit);
@@ -19182,9 +19253,9 @@ vec3 scene(float k, float az, float el, vec2 sp) { // sp: the direction seen fro
       c = mix(night, sf * (0.25 + 0.9 * max(lit, 0.0)), day) + vec3(0.2, 0.4, 0.9) * pow(mr, 6.0) * 0.6; }
     return c;
   } else if (k > 7.5 && k < 8.5) { // the match ball: the whole dome turns into the ball in play, spinning overhead
-    float a = uT * 0.18; vec3 v = vec3(cos(el) * sin(az), sin(el), cos(el) * cos(az)); v = vec3(v.x * cos(a) - v.z * sin(a), v.y, v.x * sin(a) + v.z * cos(a)); float tl = 0.45; v = vec3(v.x, v.y * cos(tl) - v.z * sin(tl), v.y * sin(tl) + v.z * cos(tl));
+    float a = uT * 0.18 + uSpin; vec3 v = vec3(cos(el) * sin(az), sin(el), cos(el) * cos(az)); v = vec3(v.x * cos(a) - v.z * sin(a), v.y, v.x * sin(a) + v.z * cos(a)); float tl = 0.45; v = vec3(v.x, v.y * cos(tl) - v.z * sin(tl), v.y * sin(tl) + v.z * cos(tl));
     vec2 bu = vec2(1.0 - fract(atan(v.z, -v.x) / (2.0 * PI)), 1.0 - acos(clamp(v.y, -1.0, 1.0)) / PI);
-    return textureLod(uBallM, bu, 1.0).rgb * (0.75 + 0.35 * e);
+    return textureLod(uBallM, bu, 1.0).rgb * (0.75 + 0.35 * e) * (1.0 + (uBumpT >= 0.0 ? 0.7 * exp(-uBumpT * 4.0) : 0.0));
   } else { // neon: a striped sun over a grid
     vec3 c = mix(vec3(0.95, 0.12, 0.55), vec3(0.07, 0.02, 0.2), smoothstep(0.0, 0.6, e));
     float sd = length(vec2(wrapA(az) * cos(el), el - 0.22)), bandOK = step(0.45, fract((0.42 - el) * 40.0)) + step(0.3, el);
@@ -21146,7 +21217,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     faceTex.needsUpdate = true; };
   const outTick = (dt, t) => {
     const cp = camera.position, inside = Math.hypot(cp.x, cp.y - CY, cp.z) < R - 0.5 || (Math.abs(cp.x) < GAP_W + 0.5 && cp.z < RX + 0.5 && cp.y < 5); // (in the tunnel counts as inside)
-    OUT.visible = !inside && (SARIN || state === 'intro'); if (!OUT.visible) return;
+    OUT.visible = !inside && (SARIN || state === 'intro' || state === 'fly'); if (!OUT.visible) return;
     XU.uT.value = t; wheel.rotation.z = t * 0.05;
     const custom = teamName(home) !== DEFAULT_TEAM[0].name || teamName(away) !== DEFAULT_TEAM[1].name, key = custom ? teamName(home) + '|' + teamName(away) : '';
     XU.uMode.value = custom ? 0 : 1; XU.uRing.value = custom ? 1 : 0; XU.uBall.value = ballMesh.material.map;
@@ -21297,7 +21368,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
   ORB = {
     envOf, globe: [CY, RX, R],
     G, U, light, OUT, get dome() { return dome; }, time: orbTime, get mode() { return ORB_DAY.mode; },
-    point(winner, reason) { const t = teams[winner]; U.uWaveT.value = 0; U.uWaveDir.value.set(0, 0.25, t.side).normalize(); U.uWaveCol.value.copy(showColour(t)); if (reason === 'ace' || reason === 'stuff') U.uBoltT.value = 0; },
+    point(winner, reason) { const t = teams[winner]; lastWin = winner; if (reason === 'ace' || reason === 'stuff') U.uCrackT.value = 0; else if (reason === 'kill') { U.uBumpT.value = 0; spinV += 2.6; } else rollAt = now; U.uWaveT.value = 0; U.uWaveDir.value.set(0, 0.25, t.side).normalize(); U.uWaveCol.value.copy(showColour(t)); if (reason === 'ace' || reason === 'stuff') U.uBoltT.value = 0; },
     tick(dt) {
       if (!(dt >= 0 && dt < 1)) dt = 0; const t = now, on = G.visible; light.intensity = on ? 0.55 : 0; if (!on) { OUT.visible = false; return; }
       outTick(dt, t);
@@ -21306,7 +21377,10 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
       U.uCol1.value.copy(showColour(home)); U.uCol2.value.copy(showColour(away));
       { const live = state === 'rally' || state === 'serve' || state === 'dead', cam = FLY.on && !SAR_OUT, bx = cam ? camera.position.x * 0.6 : live ? ball.pos.x : 3 * Math.sin(t * 0.4), bz = cam ? camera.position.z * 0.6 : live ? ball.pos.z : 2 * Math.sin(t * 0.27); /* (flying the drone inside: the eye watches you) */ // the eye: where the ball is (between points it looks around)
         U.uLook.value.x += (clamp(bx * 0.045, -0.4, 0.4) - U.uLook.value.x) * (1 - Math.exp(-5 * dt)); U.uLook.value.y += (clamp(bz * 0.03, -0.25, 0.25) - U.uLook.value.y) * (1 - Math.exp(-5 * dt));
-        const bk = (t % 4.3) / 0.22; U.uBlink.value = bk < 1 ? Math.sin(bk * Math.PI) : 0; U.uBallM.value = ballMesh.material.map || msgTex; }
+        const bk = (t % 4.3) / 0.22; U.uBlink.value = bk < 1 ? Math.sin(bk * Math.PI) : 0;
+        const ru = (now - rollAt) / 1.5; if (ru >= 0 && ru < 1) { const a = Math.PI * (1 - ru); U.uLook.value.set(0.36 * Math.cos(a), 0.12 + 0.22 * Math.sin(a)); U.uBlink.value = Math.max(U.uBlink.value, 0.3); } /* an error: the eye rolls */
+        if (U.uCrackT.value >= 0) U.uCrackT.value += dt; if (U.uBumpT.value >= 0) U.uBumpT.value += dt;
+        const cx2 = state === 'rally' ? Math.min(highlight.crossings, 12) : 0; spinV += ((cx2 * 0.12) - spinV) * (1 - Math.exp(-0.8 * dt)); U.uSpin.value += spinV * dt; /* long rallies spin the Earth and the ball faster */ U.uBallM.value = ballMesh.material.map || msgTex; }
       BOWL.t.value = t; BOWL.cheer.value += (clamp((cheer - 0.35) / 0.6, 0, 1) - BOWL.cheer.value) * (1 - Math.exp(-4 * dt));
       const wk = t - BOWL.waveT0; BOWL.wave.value = wk > 0 && wk < 12 && !TUT.on ? (BOWL.waveA0 ?? 0) + wk * 1.05 : -99;
       // what the dome shows: a scene for the match, the teams in breaks, words for the big moments
@@ -21315,6 +21389,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
       if (breakNow && (breakKind === 'timeout' || breakKind === 'tto')) { msg = 'TIMEOUT'; mcol = showColour(teams[timeoutTeam ?? 0] || home); want = 2; }
       else if (breakNow && breakKind === 'set') { const w = teams[home.sets > away.sets ? 0 : 1]; msg = `SET ${setNo - 1}`; mcol = showColour(w); want = 2; }
       else if (state === 'over' && !demo) { const w = teams[home.sets > away.sets ? 0 : 1]; msg = 'WINNER'; mcol = showColour(w); want = 2; if (t > overFw) { overFw = t + 5.5; U.uFwT.value = 0; } }
+      else if (state === 'dead' && !demo && !TUT.on && now - deadT0 < 3) { msg = `${home.score} – ${away.score}`; mcol = showColour(teams[lastWin] || home); } // the score, after every point
       else if ((state === 'serve' || state === 'rally') && !demo && !TUT.on) {
         const tg = curTarget(), need = Math.ceil(MATCH[settings.match].sets / 2), stake = teams.find((x) => x.score >= tg - 1 && x.score > teams[1 - x.idx].score);
         if (stake) { pulse = 0.6; hz = stake.sets === need - 1 ? 2.2 : 1.2; U.uPulseCol.value.copy(showColour(stake)); if (state === 'serve') { msg = stake.sets === need - 1 ? 'MATCH POINT' : 'SET POINT'; mcol = showColour(stake); } }
@@ -23105,6 +23180,8 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // WHATS_NEW lists only what players would care about: new venues, modes and leagues, new things to unlock or earn,
 // achievements, and real changes to how the game plays. NOT design polish, scenery detail, sound tweaks or small fixes.
 const WHATS_NEW = [
+  [96, '2026-12-10', "Free flight (main menu): fly the drone round any venue with no match on, and race a course of gold rings for your best time. At The Orb the course runs up the Strip, round the globe and in under the dome."],
+  [97, '2026-12-10', "The Orb's dome now reacts to the match: the score after every point, the eye rolls at an error, the Moon cracks on an ace or a stuff block, and the ball jumps on a kill."],
   [95, '2026-12-10', "Fly the drone right through The Orb's wall during its intro and around under the dome while the shows play. The giant eye watches you while you're in there."],
   [94, '2026-12-09', "Fly the drone in every intro: tap 🎮 Fly the drone (F, or △ on a controller) in the KABOOM Arena, the Sar Centre and on the beach too. And The Orb's dome has new shows: a giant eye that watches the ball, the Moon, the Earth from orbit and the match ball itself."],
   [93, '2026-12-09', "Play with a controller: plug in or pair a PlayStation or Xbox controller (✕ / A is Action, ▢ tips, △ rolls). At The Orb, △ flies the drone: right stick to look, R2 / L2 up and down."],
