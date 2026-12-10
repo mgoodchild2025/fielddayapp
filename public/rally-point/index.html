@@ -10111,6 +10111,7 @@ function flyUi() {
 // cues, the commentary — stays together and the doors come at ~ORB_FAST.door s. It eases to real time over the last
 // few seconds before the doors; inside, and the starting six, are at normal speed.
 const ORB_FAST = { door: 36, max: 3, last: null };
+const ORB_AIM = { tau: 0.9, tauIn: 0.3, rollTau: 0.45, dir: null, vel: null, roll: 0, shot: null }; // (the drive's smoothed aim: updateCamera)
 function orbUseRoute() { ORB_R = orbRoute(settings.orbTod || 'night'); ORB_R.sp = clamp((54.2 + ORB_R.D) / ORB_FAST.door, 1, ORB_FAST.max); ORB_FAST.last = null; ORB_KEYS = ORB_R.K; ORB_LOOK = ORB_R.L; ORB_IN.door = 54.2 + ORB_R.D; ORB_IN.shot0 = 70.3 + ORB_R.D; ORB_SAY[2][0] = 41 + ORB_R.D; }
 function keyAt(K, t) { // a Catmull-Rom through [t, x, y, z] keys, by time
   if (t <= K[0][0]) return new V3(K[0][1], K[0][2], K[0][3]); const n = K.length - 1; if (t >= K[n][0]) return new V3(K[n][1], K[n][2], K[n][3]);
@@ -15165,6 +15166,18 @@ function updateCamera(dt) {
     else if (now - FLY.back < 2.5 && FLY.from) { const w = smooth01((now - FLY.back) / 2.5); tp = FLY.from.tp.clone().lerp(tp, w); tl = FLY.from.tl.clone().lerp(tl, w); droneRoll *= w; }
   }
   if (shot === 'freefly') { flyMove(dt); tp = FLY.pos.clone(); tl = FLY.pos.clone().add(flyDir()); fov = 66; rate = 14; ringsTick(); }
+  // The Orb's drive runs fast (ORB_FAST), so its keyframed turns came 2–3× quicker and some were abrupt (up to ~1000°/s
+  // at the top of the iron tower). The drone now follows its path closely (rate 14) and AIMS through a critically
+  // damped spring on the view direction (ORB_AIM.tau, real seconds); the banking eases the same way. Until the first
+  // close-up; the drone you fly yourself isn't smoothed.
+  if (VENUE === 'orb' && SARIN && shot.startsWith('intro') && !FLY.on && now - introT0 < ORB_IN.shot0) {
+    const A = ORB_AIM, want = tl.clone().sub(tp), dist = Math.max(1, want.length()); want.normalize();
+    if (!A.dir || A.shot !== director.shot || shot !== director.shot) { A.dir = want.clone(); A.vel = new V3(); A.roll = droneRoll; A.shot = shot; }
+    const w = 2 / (SAR_OUT ? A.tau : A.tauIn), h = Math.min(dt, 0.05);
+    A.vel.add(want.clone().sub(A.dir).multiplyScalar(w * w * h)).multiplyScalar(Math.max(0, 1 - 2 * w * h)); A.dir.addScaledVector(A.vel, h).normalize();
+    tl = tp.clone().addScaledVector(A.dir, dist); rate = 14;
+    A.roll += (droneRoll - A.roll) * (1 - Math.exp(-h / A.rollTau)); droneRoll = A.roll;
+  } else ORB_AIM.dir = null;
   const cut = shot !== director.shot && (shot === 'freefly' || shot === 'serveNear' || shot === 'reaction' || shot === 'break' || shot === 'fireworks' || shot === 'challenge' || shot === 'mvp' || shot === 'trophy' || shot === 'cubecam' || shot === 'screen' || shot.startsWith('intro') || director.shot === 'reaction');
   director.shot = shot;
   if (cut) { camPos.copy(tp); camLook.copy(tl); director.fov = fov; }
