@@ -1,6 +1,6 @@
 /**
  * Rally Point and your Fieldday account.
- *   GET  → { signedIn: false } or { signedIn: true, name, num, look, team, record, unconfirmed, onLeaderboard, medals, tutorialDone, practice }
+ *   GET  → { signedIn: false } or { signedIn: true, name, num, look, team, record, ranked, unconfirmed, onLeaderboard, medals, tutorialDone, practice }
  *          num = the jersey number on your newest Fieldday player card; medals = the ones you've won in Fieldday leagues (with the team's colour and logo id,
  *          for the championship banners); { signedIn: false, mfaPending: true } while a two-factor code is still owed;
  *          club = the rest of your club life for unlocks (lib/rally-club.ts: seasons, kudos, attendance streak, finished card, home club kit);
@@ -15,6 +15,7 @@ import { createServerClient, getUserBeforeMfa } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { createRateLimiter } from '@/lib/rate-limit'
 import { loadClubStats } from '@/lib/rally-club'
+import { loadRating } from '@/lib/rally-ranked-load'
 import { cleanCups, cleanLook, cleanPractice, cleanTeamSet, cleanTour } from '@/lib/rally-point'
 
 /** `unconfirmed` counts your matches still waiting for the other team's score from the last WAITING_DAYS days only. */
@@ -41,7 +42,7 @@ export async function GET() {
   }
   const db = createServiceRoleClient()
   const hostOrg = (await headers()).get('x-org-id') // (the proxy's own: set on org sites, stripped from what browsers send)
-  const [player, record, pending, profile, bio, medals, club] = await Promise.all([
+  const [player, record, pending, profile, bio, medals, club, ranked] = await Promise.all([
     db.from('rally_point_players').select('look, team, hide_from_leaderboard, tutorial_done_at, practice, tour, cups').eq('user_id', user.id).maybeSingle(),
     db.from('rally_point_records').select('matches, wins, losses, aces, kills, blocks, perfects').eq('user_id', user.id).maybeSingle(),
     db.from('rally_point_reports').select('match_id', { count: 'exact', head: true }).eq('user_id', user.id).eq('credited', false).gte('created_at', new Date(Date.now() - WAITING_DAYS * 864e5).toISOString()), // recent ones only: an old one won't be confirmed now
@@ -49,6 +50,7 @@ export async function GET() {
     db.from('player_bios').select('jersey_number').eq('user_id', user.id).not('jersey_number', 'is', null).order('updated_at', { ascending: false }).limit(1),
     loadRealMedals(db, user.id),
     loadClubStats(db, user.id, hostOrg),
+    loadRating(db, user.id).catch(() => null),
   ])
   return NextResponse.json({
     signedIn: true,
@@ -58,6 +60,7 @@ export async function GET() {
     team: player.data?.team ?? null,
     record: record.data ?? { matches: 0, wins: 0, losses: 0, aces: 0, kills: 0, blocks: 0, perfects: 0 },
     unconfirmed: pending.count ?? 0,
+    ranked, // (KABOOM ranked play: rating, wins, losses, peak, games, tier)
     onLeaderboard: !player.data?.hide_from_leaderboard,
     medals,
     club,

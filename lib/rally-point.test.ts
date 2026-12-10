@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { cleanCups, cleanFinal, cleanLook, cleanPractice, cleanTour, cleanStats, cleanTeamSet, fielddayRoster, isOurStorageUrl, isUuid, jerseyNumber, leaderboardName, rankRows } from './rally-point'
+import { rankedTier, ratingChangeFor, cleanCups, cleanFinal, cleanLook, cleanPractice, cleanTour, cleanStats, cleanTeamSet, fielddayRoster, isOurStorageUrl, isUuid, jerseyNumber, leaderboardName, rankRows } from './rally-point'
 
 describe('cleanPractice', () => {
   it('keeps known skill:level bests as whole numbers and drops the rest', () => {
@@ -197,5 +197,34 @@ describe('cleanCups', () => {
     expect(cleanCups(Array(9).fill(cup))!.length).toBe(6)
     expect(cleanCups([{ ...cup, placement: 'silver' }, { ...cup, color: 'red' }])).toEqual([{ placement: 'gold', color: null, team: 'KABOOM', event: 'KABOOM Cup', org: 'Indoor · 8 nations', year: 2026 }])
     expect(cleanCups('x')).toBeNull()
+  })
+})
+
+describe('rankedTier', () => {
+  it('is a placement match for the first five', () => {
+    expect(rankedTier(1400, 0)).toBe('Placement 0 of 5')
+    expect(rankedTier(1400, 4)).toBe('Placement 4 of 5')
+  })
+  it('follows the rating after that', () => {
+    expect(rankedTier(1000, 5)).toBe('Bronze')
+    expect(rankedTier(1050, 9)).toBe('Silver')
+    expect(rankedTier(1149, 9)).toBe('Silver')
+    expect(rankedTier(1150, 9)).toBe('Gold')
+    expect(rankedTier(1374, 9)).toBe('Platinum')
+    expect(rankedTier(1499, 9)).toBe('Diamond')
+    expect(rankedTier(2200, 9)).toBe('Champion')
+    expect(rankedTier(100, 9)).toBe('Bronze')
+  })
+})
+describe('ratingChangeFor', () => {
+  it('reads one player out of the change', () => {
+    expect(ratingChangeFor({ a: 16, b: -16 }, 'a')).toBe(16)
+    expect(ratingChangeFor({ a: 16, b: -16 }, 'b')).toBe(-16)
+  })
+  it('is null for a capped pair, a string answer or a stranger', () => {
+    expect(ratingChangeFor({ capped: true }, 'a')).toBeNull()
+    expect(ratingChangeFor('disputed', 'a')).toBeNull()
+    expect(ratingChangeFor(null, 'a')).toBeNull()
+    expect(ratingChangeFor({ a: 16 }, 'c')).toBeNull()
   })
 })

@@ -209,3 +209,23 @@ export function rankRows<T extends RankRow>(rows: T[]): (T & { rank: number })[]
     return { ...r, rank }
   })
 }
+
+/** KABOOM ranked play (migration 223): the tier a rating is in. The first PLACEMENT_GAMES ranked matches are placement
+ *  matches. The game has the same table (RANKED_TIERS in public/rally-point/index.html): change both together. */
+export const PLACEMENT_GAMES = 5
+export const RANKED_TIERS = [
+  { name: 'Bronze', from: 0 }, { name: 'Silver', from: 1050 }, { name: 'Gold', from: 1150 },
+  { name: 'Platinum', from: 1250 }, { name: 'Diamond', from: 1375 }, { name: 'Champion', from: 1500 },
+] as const
+export function rankedTier(rating: number, games: number): string {
+  if (games < PLACEMENT_GAMES) return `Placement ${games} of ${PLACEMENT_GAMES}`
+  let t: string = RANKED_TIERS[0].name
+  for (const x of RANKED_TIERS) if (rating >= x.from) t = x.name
+  return t
+}
+/** A ranked match's rating change for one player, from rally_point_rate / rally_point_forfeit's answer. */
+export function ratingChangeFor(change: unknown, userId: string): number | null {
+  if (!change || typeof change !== 'object' || Array.isArray(change)) return null
+  const v = (change as Record<string, unknown>)[userId]
+  return typeof v === 'number' && Number.isFinite(v) ? v : null
+}
