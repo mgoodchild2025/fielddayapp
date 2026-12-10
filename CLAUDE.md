@@ -328,7 +328,7 @@ Menu-only in the app: mobile drawer (`mobile-nav.tsx`) + desktop nav user menu (
 - 6: the Moon as a lit sphere with maria and craters, drifting.
 - 7: the Earth from orbit across the dome, with clouds, an atmosphere glow and city lights on its night side.
 - 8: the match ball in play (`uBallM` = `ballMesh.material.map`), spinning overhead.
-The scenes use the per-pixel `el`/`az`, not `dq` (which isn't declared inside `scene()`).
+The scenes use the per-pixel `el`/`az`, not `dq` (which isn't declared inside `scene()`). **Flying into The Orb** (on request): the shell isn't solid to the drone. `flyBox` checks which side of the dome it's on (`ORB.globe` = [CY, RX, R]). Inside, it keeps the drone 3 m inside the screen and 1.5 m off the floor, at 14 m/s. Crossing the wall flips `SAR_OUT` and calls `applyLight`, so the outside city hides (`outTick`'s inside test) and the crowd and the dome's light come on. `flyStop` puts `SAR_OUT` back for the outside tour. While you fly inside, the eye scene's `uLook` follows the camera instead of the ball. The scenes keep rotating during the intro.
 - **Two copies of one page**: the game is also a Claude artifact. The hosted file = the artifact file plus everything above the `<base>` tag (doctype, `<html lang>`, the PWA links/metas and the worker registration) and the title/description/theme-color metas. When the game changes, update both (strip those additions for the artifact). Branding on it: KABOOM (the user's club, logos supplied by them); ORVEX/VANTRA/KADO/tidewell are made-up sponsors.
 
 ## Playoffs & brackets
