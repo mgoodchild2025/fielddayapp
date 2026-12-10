@@ -19643,6 +19643,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     FS.n = pi; FS.geo.setDrawRange(0, pi); for (const a of ['position', 'color', 'aA', 'aS']) FS.geo.attributes[a].needsUpdate = true; FS.pts.visible = pi > 0;
     FS.pts.material.uniforms.uScale.value = renderer.domElement.height * camera.projectionMatrix.elements[5] / 2; FS.pts.material.uniforms.boost.value = 1;
     fstM.opacity = night ? 0.75 : 0.6; fstM.color.set(night ? 0xf4f8ff : 0xdfeeff); fstM.blending = night ? THREE.AdditiveBlending : THREE.NormalBlending; };
+  const PSP = { g: [], night: false }; // (the iron tower's sparkle: four sets of white lights, flickered for a few seconds each minute after dark)
   // the half-size iron tower over its casino, the hotel behind, and the balloon sign
   { const EX = 1040, EZ = 552;
     const lat = canvasTex(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = '#fff'; g.lineWidth = 5; g.strokeRect(0, 0, w, h); g.lineWidth = 3; g.beginPath(); g.moveTo(0, 0); g.lineTo(w, h); g.moveTo(w, 0); g.lineTo(0, h); g.stroke(); g.lineWidth = 2; g.strokeRect(w / 4, h / 4, w / 2, h / 2); }, [1, 1]);
@@ -19659,6 +19660,21 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     lg.push(rep(new THREE.CylinderGeometry(8.5, 20, 56, 4, 1, true).rotateY(Math.PI / 4).translate(EX, 88, EZ), 6, 10), rep(new THREE.CylinderGeometry(2.2, 8, 44, 4, 1, true).rotateY(Math.PI / 4).translate(EX, 139.5, EZ), 3, 10));
     put(new THREE.Mesh(mergeGeos(lg), ironM)); put(new THREE.Mesh(mergeGeos(sg), solidM));
     const beacon = glowPts(1, 14, 0xffe8c0); beacon.geometry.attributes.position.setXYZ(0, EX, 176, EZ); nightPts.push(beacon);
+    // (from the night photos: the lattice is lit gold along every edge, with rings round the shafts and the platforms'
+    // rims, and for a few seconds each minute after dark white lights sparkle all over it; the first platform carries a
+    // frieze of arches lit gold)
+    { const P = [], add = (x, y, z) => P.push(x, y, z);
+      for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) for (let y = 0; y <= 58; y += 1.4) { const o = off(y); for (const e of [-1.6, 1.6]) add(EX + sx * (o + e * (sx === sz ? 1 : 0)), y, EZ + sz * (o + e * (sx === sz ? 0 : 1))); }
+      const shaft = (y0, y1, r0, r1) => { for (let y = y0; y <= y1; y += 1.4) { const r = (r0 + ((r1 - r0) * (y - y0)) / (y1 - y0)) / Math.SQRT2; for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(EX + sx * r, y, EZ + sz * r); }
+        for (let y = y0 + 6; y < y1; y += 9) { const r = (r0 + ((r1 - r0) * (y - y0)) / (y1 - y0)) / Math.SQRT2; for (let u = -r; u <= r; u += 2.2) { add(EX + u, y, EZ - r); add(EX + u, y, EZ + r); add(EX - r, y, EZ + u); add(EX + r, y, EZ + u); } } };
+      shaft(60, 116, 20, 8.5); shaft(117.5, 161.5, 8, 2.2);
+      for (const [hw, y] of [[18.3, 60.4], [8.2, 117.6]]) for (let u = -hw; u <= hw; u += 1.8) { add(EX + u, y, EZ - hw); add(EX + u, y, EZ + hw); add(EX - hw, y, EZ + u); add(EX + hw, y, EZ + u); }
+      const n = P.length / 3, gold = glowPts(n, 2.6, 0xffc860), ga = gold.geometry.attributes.position; for (let i = 0; i < n; i++) ga.setXYZ(i, P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); nightPts.push(gold);
+      for (let k = 0; k < 4; k++) { const ids = []; for (let i = k; i < n; i += 4) ids.push(i); const sp = glowPts(ids.length, 4.2, 0xffffff), sa = sp.geometry.attributes.position; ids.forEach((i, j) => sa.setXYZ(j, P[i * 3], P[i * 3 + 1], P[i * 3 + 2])); sp.visible = false; PSP.g.push(sp); } }
+    { const fr = (night) => canvasTex(256, 32, (g, w, h) => { g.fillStyle = night ? '#a8742c' : '#6a4a32'; g.fillRect(0, 0, w, h); g.fillStyle = night ? '#ffe2a0' : '#2a1c12'; for (let x = 4; x < w; x += 21.3) { g.beginPath(); g.moveTo(x, h - 4); g.lineTo(x, 15); g.arc(x + 6.5, 15, 6.5, Math.PI, 0); g.lineTo(x + 13, h - 4); g.closePath(); g.fill(); } g.fillStyle = night ? '#ffd070' : '#b08a5a'; g.fillRect(0, 0, w, 3); g.fillRect(0, h - 3, w, 3); }, [1, 1]);
+      const fd = fr(false), fn = fr(true); for (const t of [fd, fn]) t.wrapS = THREE.RepeatWrapping; fd.repeat.x = fn.repeat.x = 3;
+      const fm = new THREE.MeshStandardMaterial({ map: fd, emissive: 0xffffff, emissiveMap: fn, roughness: 0.6, metalness: 0.3 }); lmEm.push([fm, [0, 0.5, 1.05]]);
+      put(new THREE.Mesh(new THREE.BoxGeometry(37, 4.6, 37).translate(EX, 58, EZ), fm)); put(new THREE.Mesh(new THREE.BoxGeometry(16.8, 3, 16.8).translate(EX, 116, EZ), fm)); }
     box(pg, EX + 10, 480, 210, 80, 18, 0xdcccaa); // (the casino; the hotel is built with the Paris resort below)
     // the balloon (from photos): royal blue gores split by gold meridians, gold bands with a scalloped trim, and the name in
     // pink-red neon script round its middle
@@ -19790,7 +19806,15 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     // (rebuilt from photos: a long gold-floodlit slab with return wings behind, end pavilions and a taller stepped centre
     // pavilion with a clock, all under blue mansard roofs crowded with lit dormers and gilt cresting; cream quoins and
     // string courses)
-    const HX = 1100, HZ = 432, HL = 176, HH = 104, stone = [], blueM = new THREE.MeshStandardMaterial({ color: 0x35558c, roughness: 0.45, metalness: 0.35 });
+    const HX = 1100, HZ = 432, HL = 176, HH = 104, stone = [], blueM = new THREE.MeshStandardMaterial({ color: 0x35558c, roughness: 0.45, metalness: 0.35, });
+    // (its own facade, from the photos: cream stone with tall windows in rows, a pier every fourth window and a string
+    // course every floor; at night the whole face is floodlit gold and the windows glow paler)
+    const pRnd = ((r) => () => (r = (r * 16807) % 2147483647) / 2147483647)(5521);
+    const paT = (night) => canvasTex(256, 256, (g, w, h) => { g.fillStyle = night ? '#b8883c' : '#efdcb8'; g.fillRect(0, 0, w, h);
+      for (let f = 0; f < 5; f++) { g.fillStyle = night ? '#d8a850' : '#e2ccA0'; g.fillRect(0, f * 51.2, w, 3);
+        for (let c = 0; c < 8; c++) { const x = c * 32 + 10, y = f * 51.2 + 10; if (night) { const v = pRnd(); g.fillStyle = v < 0.5 ? '#ffe8b8' : v < 0.6 ? '#fff6e0' : '#7a5222'; } else g.fillStyle = '#4a5868'; g.fillRect(x, y, 12, 34); } }
+      g.fillStyle = night ? '#e8bc68' : '#f8ecd4'; for (let c = 0; c < 2; c++) g.fillRect(c * 128 + 1, 0, 6, h); }, [1, 1]);
+    const paM = new THREE.MeshStandardMaterial({ map: paT(false), /* (no vertex tint: the cream reads as in the photos) */ emissive: 0xffffff, emissiveMap: paT(true), roughness: 0.65 }); lmEm.push([paM, [0, 0.55, 1.05]]);
     box(pr, HX, HZ, HL, 26, HH, 0xead9b6); for (const sx of [-1, 1]) box(pr, HX + sx * (HL / 2 - 13), HZ - 42, 26, 60, HH - 6, 0xead9b6);
     const PAV = [[-HL / 2 + 15, 30, 32, HH + 10], [HL / 2 - 15, 30, 32, HH + 10], [0, 36, 34, HH + 16]];
     for (const [dx, w, d, h] of PAV) { box(pr, HX + dx, HZ + 3, w, d, h, 0xead9b6);
@@ -19807,7 +19831,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     for (let x = HX - HL / 2 + 33; x <= HX + HL / 2 - 33; x += 5.2) { if (Math.abs(x - HX) < 21) continue; for (const sd of [-1, 1]) for (const [y, o] of [[HH + 2.6, 11.6], [HH + 7.2, 9.5]]) gilt.push(new THREE.BoxGeometry(2, 2.4, 1.4).translate(x, y, HZ + sd * o)); } // (two rows of dormers, lit at night)
     for (const sx of [-1, 1]) for (let z = HZ - 66; z <= HZ - 18; z += 5.2) for (const [y, o] of [[HH - 3.4, 11.6], [HH + 1.2, 9.5]]) for (const sd of [-1, 1]) gilt.push(new THREE.BoxGeometry(1.4, 2.4, 2).translate(HX + sx * (HL / 2 - 13) + sd * o, y, z));
     for (const [dx, w] of [[-HL / 2 + 15, 32], [HL / 2 - 15, 32], [0, 26]]) for (const k of [-1, 0, 1]) gilt.push(new THREE.BoxGeometry(2, 2.6, 1.4).translate(HX + dx + k * w * 0.26, HH + (dx ? 14 : 20), HZ + 3 + (dx ? 13.6 : 14.2)));
-    put(new THREE.Mesh(mergeGeos(pr), floodM)); put(new THREE.Mesh(mergeGeos(slate), blueM));
+    put(new THREE.Mesh(mergeGeos(pr), paM)); put(new THREE.Mesh(mergeGeos(slate), blueM));
     const stoneM = new THREE.MeshStandardMaterial({ color: 0xf6ecd6, roughness: 0.6, emissive: 0xffe6b0 }); lmEm.push([stoneM, [0, 0.3, 0.7]]); put(new THREE.Mesh(mergeGeos(stone), stoneM));
     const giltM = new THREE.MeshStandardMaterial({ color: 0xe8c050, metalness: 0.4, roughness: 0.4, emissive: 0xffd080 }); lmEm.push([giltM, [0, 0.5, 1.1]]); put(new THREE.Mesh(mergeGeos(gilt), giltM));
     taken.push([HX, HZ, 80]);
@@ -20532,7 +20556,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     for (const e of LED.cvs) { e.draw(e.g, e.c.width, e.c.height, t); e.tex.needsUpdate = true; }
     if (LED.wfall) LED.wfall.offset.y = (t * 0.8) % 1; if (LED.ride) { const u = (t % 14) / 14; LED.ride.position.y = LED.rideY + (u < 0.15 ? 0 : u < 0.2 ? smooth01((u - 0.15) / 0.05) * 48 : u < 0.5 ? 48 - (u - 0.2) * 40 * Math.abs(Math.sin(u * 40)) * 0.3 - smooth01((u - 0.2) / 0.3) * 48 : 0); }
     if (LED.cosStr) LED.cosStr.color.setHSL((t * 0.05) % 1, 0.9, 0.55); if (LED.fig) { if (vvK) LED.fig.color.setHSL((t * 0.06) % 1, 0.85, 0.62); else LED.fig.color.set(0xbfc8d0); } if (LED.tube) LED.tube.color.setHSL(0.55 + 0.08 * Math.sin(t * 0.7), 0.85, 0.6 + 0.1 * Math.sin(t * 3)); };
-  const lmTick = (dt, t) => { fTick(dt, t); ledTick(dt, t); };
+  const lmTick = (dt, t) => { fTick(dt, t); ledTick(dt, t); const on = vvK === 2 && t % 60 < 7; for (const g of PSP.g) g.visible = on && Math.random() < 0.35; };
   const lmTime = (k) => { vvK = k; for (const [m, v] of lmEm) m.emissiveIntensity = v[k]; for (const o of lmNight) o.visible = k === 2;
     fcK = k; fstM.needsUpdate = true; };
   let ni = 0;
