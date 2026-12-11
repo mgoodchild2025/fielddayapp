@@ -12,7 +12,7 @@
 # Base image from AWS's public mirror of the Docker official images: Railway's
 # shared builders hit Docker Hub's anonymous pull limit (429 Too Many
 # Requests on node:22-alpine), failing deploys before the build started.
-FROM public.ecr.aws/docker/library/node:22-alpine
+FROM public.ecr.aws/docker/library/node:24-alpine
 
 WORKDIR /app
 COPY scripts/run-cron.mjs ./scripts/run-cron.mjs
