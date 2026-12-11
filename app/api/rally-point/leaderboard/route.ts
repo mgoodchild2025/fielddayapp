@@ -23,11 +23,12 @@ export async function GET(req: NextRequest) {
   const notHidden = `(${[...hidden].join(',')})`
   if (req.nextUrl.searchParams.get('board') === 'ranked') return rankedBoard(db, user?.id ?? null, hidden, notHidden)
   let q = db.from('rally_point_records').select('user_id, wins, losses, matches').gt('matches', 0)
-    .order('wins', { ascending: false }).order('losses', { ascending: true }).order('matches', { ascending: false }).limit(TOP)
+    .order('wins', { ascending: false }).order('losses', { ascending: true }).order('matches', { ascending: false }).limit(TOP * 2)
   if (hidden.size) q = q.not('user_id', 'in', notHidden)
   const { data: rows, error } = await q
   if (error) return NextResponse.json({ error: 'Couldn’t load the leaderboard' }, { status: 500 })
-  const ranked = rankRows(rows ?? [])
+  const off = await hiddenAmong(db, (rows ?? []).map((r) => r.user_id)) // (the set above is capped: check the shown rows themselves)
+  const ranked = rankRows((rows ?? []).filter((r) => !off.has(r.user_id)).slice(0, TOP))
   const { data: profiles } = ranked.length
     ? await db.from('profiles').select('id, full_name').in('id', ranked.map((r) => r.user_id))
     : { data: [] as { id: string; full_name: string | null }[] }
@@ -36,7 +37,7 @@ export async function GET(req: NextRequest) {
 
   let me = null
   if (user) {
-    const shown = !hidden.has(user.id)
+    const shown = !(await hiddenAmong(db, [user.id])).has(user.id)
     const { data: mine } = await db.from('rally_point_records').select('wins, losses, matches').eq('user_id', user.id).maybeSingle()
     if (mine && mine.matches > 0) {
       let rank = top.find((r) => r.me)?.rank ?? null
@@ -53,6 +54,13 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({ top, me }, { headers: { 'Cache-Control': user ? 'private, no-store' : 'public, max-age=30' } })
 }
 
+/** Which of these players took themselves off the leaderboard (asked for exactly the rows about to be shown). */
+async function hiddenAmong(db: ReturnType<typeof createServiceRoleClient>, ids: string[]) {
+  if (!ids.length) return new Set<string>()
+  const { data } = await db.from('rally_point_players').select('user_id').eq('hide_from_leaderboard', true).in('user_id', ids)
+  return new Set((data ?? []).map((r) => r.user_id))
+}
+
 // The ranked ladder: by rating, then wins; only players past their placement matches (wins + losses >= PLACEMENT_GAMES).
 // Ties on rating share a rank. Players who switched the leaderboard off are left out, as on the records board.
 async function rankedBoard(db: ReturnType<typeof createServiceRoleClient>, userId: string | null, hidden: Set<string>, notHidden: string) {
@@ -60,7 +68,9 @@ async function rankedBoard(db: ReturnType<typeof createServiceRoleClient>, userI
   const { data: raw, error } = await db.from('rally_point_ratings').select('user_id, rating, wins, losses, season_wins, season_losses')
     .eq('season', season).order('rating', { ascending: false }).order('season_wins', { ascending: false }).limit(400)
   if (error) return NextResponse.json({ error: 'Couldn’t load the leaderboard' }, { status: 500 })
-  const placed = (raw ?? []).filter((r) => r.wins + r.losses >= PLACEMENT_GAMES && r.season_wins + r.season_losses > 0 && !hidden.has(r.user_id)).slice(0, TOP)
+  const eligible = (raw ?? []).filter((r) => r.wins + r.losses >= PLACEMENT_GAMES && r.season_wins + r.season_losses > 0 && !hidden.has(r.user_id)).slice(0, TOP * 2)
+  const off = await hiddenAmong(db, eligible.map((r) => r.user_id))
+  const placed = eligible.filter((r) => !off.has(r.user_id)).slice(0, TOP)
   const { data: profiles } = placed.length
     ? await db.from('profiles').select('id, full_name').in('id', placed.map((r) => r.user_id))
     : { data: [] as { id: string; full_name: string | null }[] }
@@ -73,7 +83,7 @@ async function rankedBoard(db: ReturnType<typeof createServiceRoleClient>, userI
   let me = null
   if (userId) {
     const mine = await loadRating(db, userId)
-    const shown = !hidden.has(userId)
+    const shown = !(await hiddenAmong(db, [userId])).has(userId)
     let myRank = top.find((r) => r.me)?.rank ?? null
     if (myRank == null && shown && mine.games >= PLACEMENT_GAMES && mine.seasonWins + mine.seasonLosses > 0) {
       let better = db.from('rally_point_ratings').select('user_id', { count: 'exact', head: true }).eq('season', season).gt('rating', mine.rating)

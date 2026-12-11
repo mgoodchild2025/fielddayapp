@@ -1196,7 +1196,26 @@ body.pad-nav :focus { outline: 3px solid #ffb02e !important; outline-offset: 3px
 </div>
 
 <script type="importmap">
-{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" },
+"integrity": {
+  "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js": "sha256-dt6oFRvJNSrvNSi0Ji4kmyYE9iVDgoMo25eNBg1hpJU=",
+  "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js": "sha256-0HO0OOagfhNZdB3V1sdslTQgzA1P2E6xvd6UMVVA5qM=",
+  "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/objects/Reflector.js": "sha256-AS7PmPX8m9Jihx4z15OSolwEwlc+1ohS6zuNLTn5gIs=",
+  "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/BokehPass.js": "sha256-WBrWBgNXZPkqbFEkmA3et4wJywdtK962x2DKnQqDMuw=",
+  "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/EffectComposer.js": "sha256-0jTleGGPqBaVXr3AWcBJxXfiA+ZQ4zzyK94/Iywp5mk=",
+  "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/MaskPass.js": "sha256-Moz32w2l2b6D/+OdVLAdWsH93xCMyYGC3bsFb1yLU38=",
+  "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/OutputPass.js": "sha256-E4F/x6h/Zi0p0sXgD0TTpFiMmvrEo3LeDKyw5E42j/0=",
+  "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/Pass.js": "sha256-s8YSg0Dqo35ApqLxtzjolMhVI5QX1QlZdZs0orXon5I=",
+  "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/RenderPass.js": "sha256-HJDAhTEoccS83M/PUZSZxidt1QM2P898t/cDrdRc9KI=",
+  "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/ShaderPass.js": "sha256-Oyih7ifg65bA6rE3ofRCzPEnqSaQTs7S1R4SXsRK94E=",
+  "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/UnrealBloomPass.js": "sha256-jwkxXAzsEXoMoklNPjWGA1s8QyPW3LA3U3zFGwTDzbo=",
+  "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/shaders/BokehShader.js": "sha256-plWMxLryw3LBkoKOn//PCI0i+AKRrHKhOlvm07ehjdw=",
+  "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/shaders/CopyShader.js": "sha256-TjNG2xlNtWpZbNB06b2zn7XrUgQMMz4NKdxOsTJNOx0=",
+  "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/shaders/LuminosityHighPassShader.js": "sha256-PYQcxZSgwXZ9GwGFcgsydhoBM8XxtwtWZY4o8vubeQA=",
+  "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/shaders/OutputShader.js": "sha256-U6UuQwwnvDbOqriukKK0r3sCZy1+5LKda6PCjgnJLCo=",
+  "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/BufferGeometryUtils.js": "sha256-m+BB6WMId10A4mlcxgdkW5qbZP18DnWd2PfACo2Svss=",
+  "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/SkeletonUtils.js": "sha256-g3SMUHKlzpbp1o2O/akIofGgbAtf0mGO3D5Uo2Go/Vs="
+} }
 </script>
 <script type="module">
 import * as THREE from 'three';
@@ -3435,7 +3454,7 @@ const beachPair = (t) => { const b = teamSet(t)?.beach; return Array.isArray(b) 
 const pidx = (t, i) => (BEACH && i < 2 ? beachPair(t)[i] : i);
 const teamName = (t) => teamSet(t)?.name || DEFAULT_TEAM[t.idx ?? t].name;
 const cityOf = (t) => teamSet(t)?.city || '';
-const cleanCity = (v) => String(v || '').replace(/[^\p{L} '’.-]/gu, '').replace(/\s+/g, ' ').slice(0, 16);
+const cleanCity = (v) => String(v || '').slice(0, 80).replace(/[^\p{L} '’.-]/gu, '').replace(/\s+/g, ' ').slice(0, 16);
 const spokenName = (n) => n.split(/(\s+|-)/).map((w) => w.charAt(0) + w.slice(1).toLowerCase()).join('');
 // the scorebug's three letters: the team's name ("KAB"); a beach pair or a friend online still on a stock name goes by
 // its players ("O/E" for Okafor and Ellie, "SAM" for Sam L.). boardName is the full name, for the cell's title.
@@ -13139,7 +13158,7 @@ $('#soundMenu').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e
 // ---- the Teams screen: a draft of both teams, committed (players rebuilt in their new kits) on Done
 let teamTab = 0, teamDraft = null;
 const hexCss = (n) => '#' + n.toString(16).padStart(6, '0');
-const cleanName = (v) => v.toUpperCase().replace(/[^\p{L}\p{N} '.-]/gu, '').slice(0, 12);
+const cleanName = (v) => String(v).slice(0, 80).toUpperCase().replace(/[^\p{L}\p{N} '.-]/gu, '').slice(0, 12);
 const defaultsFor = (t) => ({ name: DEFAULT_TEAM[t].name, kit: DEFAULT_TEAM[t].kit, country: null, city: '',
   players: teams[t].roster.map((pl, i) => ({ name: ellieRow(teams[t], i) ? 'ELLIE' : NAMES[t][i], num: NUMBERS[t][i] })), libero: { name: NAMES[t][11], num: NUMBERS[t][11] } });
 function openTeams() {
@@ -21945,7 +21964,7 @@ function relayOpen(code) {
   return new Promise((resolve, reject) => {
     if (netEs) { netEs.onerror = null; netEs.close(); }
     if (netWs) { const w = netWs; netWs = null; w.onclose = null; try { w.close(); } catch {} }
-    const es = netEs = new EventSource(`/api/rally-point/relay?room=${encodeURIComponent(code)}&id=${encodeURIComponent(NET.id)}`);
+    const es = netEs = new EventSource(`/api/rally-point/relay?room=${encodeURIComponent(code)}&id=${encodeURIComponent(NET.id)}&k=${relayKey()}`);
     let ok = false;
     es.onopen = () => { netSrvAt = performance.now(); if (!ok) { ok = true; NET.via = 'relay'; NET.want = code; resolve(); } };
     es.onmessage = (e) => { netSrvAt = performance.now(); let m; try { m = JSON.parse(e.data); } catch { return; } if (m && m.f !== NET.id) netOnMsg(m); };
@@ -21953,10 +21972,13 @@ function relayOpen(code) {
     setTimeout(() => { if (!ok) { es.close(); if (netEs === es) netEs = null; reject(new Error('backup route timed out')); } }, 10000);
   });
 }
+// the relay's proof that a post is from this page's own stream (made here, never sent to the room; lib/rally-relay.ts)
+let relayK = null;
+const relayKey = () => (relayK ??= Array.from(crypto.getRandomValues(new Uint8Array(18)), (b) => 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_'[b & 63]).join(''));
 function relayFlush() { // up to 24 messages a post, in order
   netOutT = null; if (!netOut.length || NET.via !== 'relay') return;
   const msgs = netOut.splice(0, 24);
-  fetch('/api/rally-point/relay', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ room: NET.want, id: NET.id, msgs }), keepalive: true }).catch(() => {});
+  fetch('/api/rally-point/relay', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ room: NET.want, id: NET.id, k: relayKey(), msgs }), keepalive: true }).catch(() => {});
   if (netOut.length) netOutT = setTimeout(relayFlush, 20);
 }
 function netOpen(code, timeoutMs = 15000) {
@@ -22025,7 +22047,7 @@ function netClose() {
   if (netBc) { netBc.close(); netBc = null; }
   if (netWs) { const w = netWs; netWs = null; w.onclose = null; try { w.close(1000); } catch {} }
 }
-const genCode = () => Array.from({ length: 4 }, () => ROOM_LETTERS[(Math.random() * ROOM_LETTERS.length) | 0]).join('');
+const genCode = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => ROOM_LETTERS[b % ROOM_LETTERS.length]).join(''); // (24 letters: 256 % 24 leaves a slight lean, fine for a room code)
 // what you bring: your team (name, kit, names and numbers), your Locker room player and the name and number you play as
 const myTeamPayload = () => ({ name: teamName(0), kit: kitOf(0).id, country: countryOf(0), ...(logoOf(0) ? { logo: logoOf(0) } : {}), players: home.roster.map((pl, i) => ({ name: nameOf(home, i), num: numOf(home, i) })) });
 const mySlot = () => (ME && ME.on ? meSlot(ME) : settings.playAs ?? 0);
@@ -22033,7 +22055,7 @@ const netName = () => nameOf(home, mySlot()), netNum = () => numOf(home, mySlot(
 const cleanNum = (v, d = 0) => (Number.isInteger(v) && v >= 0 && v < 100 ? v : d);
 function cleanTeam(t, side = 1) { // what a friend sends is data: names through the same filters as the Teams screen, numbers in range
   const kit = KITS.some((k) => k.id === t?.kit) ? t.kit : DEFAULT_TEAM[side].kit;
-  const name = String(t?.name || '').toUpperCase().replace(/[^\p{L}\p{N} '.&-]/gu, '').slice(0, 14) || 'FRIENDS';
+  const name = String(t?.name || '').slice(0, 80).toUpperCase().replace(/[^\p{L}\p{N} '.&-]/gu, '').slice(0, 14) || 'FRIENDS';
   const players = Array.from({ length: 6 }, (_, i) => { const p = t?.players?.[i] || {};
     return { name: cleanName(String(p.name || '')) || NAMES[side][i], num: cleanNum(p.num, NUMBERS[side][i]), ...(p.sex === 'F' || p.sex === 'M' ? { sex: p.sex } : {}) }; });
   const city = cleanCity(t?.city).trim();
@@ -22114,7 +22136,7 @@ async function netJoin(fixed) {
   if (code.length !== 4) { netStatus('Enter the four letters of your friend’s code.'); $('#netCodeIn').focus(); return; }
   netButtons(false); netStatus(NET.quick ? 'Found a player · starting…' : `Joining ${code}…`);
   try { await netOpenTry(code, `Joining ${code}`); } catch (e) { netClose(); if (CUP.playing) { cupBack(e.message); return; } if (NET.quick) { quickAgain(); return; } netStatus(e.message); netButtons(true); return; }
-  NET.code = code; NET.joining = true; NET.inLobby = false; NET.lobbyView = null; NET.mine = myTeamPayload(); chatReset();
+  NET.code = code; NET.host = null; NET.joining = true; NET.inLobby = false; NET.lobbyView = null; NET.mine = myTeamPayload(); chatReset();
   let tries = 0;
   const hello = () => { // until the host answers; then it's how the host knows you're still here
     if (!NET.joining) return;
@@ -22183,6 +22205,7 @@ function hostLobbyMsg(m) {
   } else if (m.t === 'bye') { NET.lobby = NET.lobby.filter((x) => x.id !== m.f || x.host); netLobby(); }
 }
 function guestLobbyMsg(m) {
+  if ((m.t === 'lob' || m.t === 'start' || m.t === 'lks' || m.t === 'bye') && NET.host && m.f !== NET.host) return; // (the host is whoever answered first)
   if (m.t === 'lks' && Array.isArray(m.p)) { // the cards' details from the host
     NET.lks = new Map(m.p.slice(0, 4).filter((x) => x && typeof x.id === 'string').map((x) => [x.id, { me: cleanMe(x.me), num: cleanNum(x.num), kit: typeof x.kit === 'string' ? x.kit.slice(0, 20) : null, rec: cleanRec(x.rec), rt: cleanRt(x.rt) }]));
     if (NET.inLobby) renderLobby(); return;
@@ -22266,7 +22289,7 @@ function netOnMsg(m) {
     if (m.f !== NET.host) return; // other guests' messages are for the host
     NET.lastRx = performance.now();
     if (m.t === 'bye') netLost(`${NET.hostNm} left the match.`);
-    else if (m.t === 's') applySnap(m);
+    else if (m.t === 's' && snapOk(m)) { try { applySnap(m); } catch (e) { console.warn('[net] snapshot dropped', e); } }
     else if (m.t === 'rmv') showVotes(m.n | 0, m.of | 0);
   }
 }
@@ -22320,6 +22343,7 @@ function netVersus(s) {
   NET.vsT = setTimeout(close, 4200); el.onclick = close;
 }
 function guestNewMatch(first) { // the guest's screen: a match is starting (the host's snapshots fill it in)
+  NET.matchId = null;
   audioInit(); voxPrefetch(); demo = false; paused = false; resetStats(); NET.voted = false;
   stat('online');
   $('#menu').hidden = true; $('#endMenu').hidden = true; $('#pauseMenu').hidden = true; $('#hud').hidden = false;
@@ -22800,6 +22824,27 @@ function snapState(wait) {
 
 // ---- a guest: the host's match from your own end (mirrored when you're on the other team: NET.flip)
 const cleanStats = (o) => Object.fromEntries(['aces', 'kills', 'blocks', 'errors', 'perfects'].map((k) => [k, clamp(Math.floor(+o?.[k] || 0), 0, 999)]));
+// A host's snapshot, checked before any of it is used (security review): a broken or forged one is dropped whole, so it
+// can't leave NaN in a position or the clock, an unknown game state, or a huge list for the frame loop to walk.
+const SNAP_STATES = new Set(['serve', 'rally', 'dead', 'break', 'over']);
+function snapOk(s) {
+  let nodes = 0;
+  const walk = (v, d) => {
+    if (++nodes > 4000 || d > 6) return false;
+    if (v == null || typeof v === 'boolean') return true;
+    if (typeof v === 'number') return Number.isFinite(v) && Math.abs(v) < 1e7;
+    if (typeof v === 'string') return v.length <= 60;
+    if (Array.isArray(v)) return v.length <= 48 && v.every((x) => walk(x, d + 1));
+    if (typeof v === 'object') { const ks = Object.keys(v); return ks.length <= 40 && ks.every((k) => walk(v[k], d + 1)); }
+    return false;
+  };
+  const pair = (a) => Array.isArray(a) && a.length === 2;
+  return !!s && SNAP_STATES.has(s.st) && Number.isFinite(s.n) && (s.sv === 0 || s.sv === 1) && Number.isInteger(s.sn) && s.sn >= 1 && s.sn <= 9
+    && ['sc', 'ss', 'sd', 'sr'].every((k) => pair(s[k]) && s[k].every(Number.isFinite)) && pair(s.sp) && pair(s.ac) && pair(s.bp) && pair(s.hd)
+    && Array.isArray(s.b) && s.b.length === 17 && Array.isArray(s.pl) && s.pl.length <= 16
+    && s.pl.every((r) => Array.isArray(r) && (r[0] === 0 || r[0] === 1) && Number.isInteger(r[1]) && r[1] >= 0 && r[1] < 16 && typeof (r[10] ?? '') === 'string')
+    && walk(s, 0);
+}
 function applySnap(s) {
   const F = NET.flip, K = (k) => (F ? 1 - k : k), T = (k) => teams[K(k)], sx = F ? -1 : 1, first = !NET.snapSeen;
   const mv = (a, i = 0, out = new V3()) => out.set(sx * a[i], a[i + 1], sx * a[i + 2]);
@@ -22872,7 +22917,7 @@ function applySnap(s) {
     const hd = s.hd[k]; team.huddle = hd ? { t0: hd[0], c: mv(hd, 1) } : null;
   }
   if (s.pt && s.pt.id !== NET.ptSeen) { NET.ptSeen = s.pt.id; if (!first) { guestPoint(K(s.pt.w), s.pt.r, s.pt.lp ? mv(s.pt.lp) : null); if (s.pt.bu) bounceUp = deadT0 = s.dt; } }
-  if (typeof s.mid === 'string' && /^[0-9a-f-]{36}$/i.test(s.mid)) { NET.matchId = s.mid; rankedStart(); }
+  if (typeof s.mid === 'string' && /^[0-9a-f-]{36}$/i.test(s.mid) && !NET.matchId) { NET.matchId = s.mid; rankedStart(); } // (once a match: guestNewMatch clears it)
   if (s.stt && Array.isArray(s.stt.t)) {
     stats = [cleanStats(s.stt.t[H]), cleanStats(s.stt.t[A])];
     plStats.clear(); // everyone's own numbers, kept in the host's frame (your report is in it too)
@@ -22990,7 +23035,7 @@ function guestPoint(winner, reason, landPos) { // the host scored a point: the o
 // ---- Find a match: a 1 v 1 against someone else who's looking. Everyone looking shares one channel and says so every
 // 2 s; of two who see each other, the one with the lower id proposes a room code, the other accepts, and they meet in
 // that room as host and guest (the usual 1 v 1). NET_VER keeps different releases of the game apart.
-const NET_VER = 4; // (4: typed chat with players from Find a match)
+const NET_VER = 5; // (4: typed chat with players from Find a match; 5: secret rooms — the pairing swaps ECDH keys)
 // ---- Ranked (migration 223, /api/rally-point/ranked): a separate queue (channel rally-point-RANKED) that pairs players
 // whose ratings are close — the window widens the longer either has waited (rankWindow). Signed in only. The host plays
 // it indoors, best of three to 15 (RANKED_MATCH), and both players tell the server the match began (rankedStart); it's
@@ -23040,7 +23085,10 @@ async function netQuick(since, ranked) {
   quickUI(true); netStatus('Connecting…');
   try { await netOpenTry(NET.rankQ ? 'RANKED' : 'MATCH', 'Connecting'); } catch (e) { netClose(); quickUI(false); netStatus(`${e.message} Tap Find a match to try again.`); return; }
   if (NET.quickSince == null) { netClose(); return; } // stopped while connecting
-  NET.queue = { pair: null, lookAt: 0, shownAt: 0 };
+  const keys = await quickKeys().catch(() => null);
+  if (!keys) { netClose(); quickUI(false); netStatus('Online matches need a newer browser.'); return; }
+  if (NET.quickSince == null) { netClose(); return; }
+  NET.queue = { pair: null, lookAt: 0, shownAt: 0, kp: keys.kp, pk: keys.pk };
   if (typeof since !== 'number') lookPing(); // a new look, not a pairing that fell through
   queueTick(performance.now());
 }
@@ -23056,17 +23104,48 @@ const mmss = (ms) => { const s = Math.floor(ms / 1000); return `${Math.floor(s /
 function queueTick(t) {
   const q = NET.queue;
   if (q.pair && t - q.pair.at > 4000) q.pair = null; // they never answered: keep looking
-  if (t - q.lookAt > 2000) { q.lookAt = t; const rk = myRank(); netSend(NET.rankQ ? { t: 'look', v: NET_VER, rk: 1, r: rk ? rk.rating : 1000, w: Math.round((t - NET.quickSince) / 1000) } : { t: 'look', v: NET_VER }); }
+  if (t - q.lookAt > 2000) { q.lookAt = t; const rk = myRank(); netSend(NET.rankQ ? { t: 'look', v: NET_VER, pk: q.pk, rk: 1, r: rk ? rk.rating : 1000, w: Math.round((t - NET.quickSince) / 1000) } : { t: 'look', v: NET_VER, pk: q.pk }); }
   if (t - q.shownAt > 500) { // the timer, and a word once it's been a while
     q.shownAt = t; const el = t - NET.quickSince;
     netStatus(`Looking for ${NET.rankQ ? 'a ranked opponent' : 'a player'}… ${mmss(el)}` + (el > 30000 ? ' · Nobody else is looking right now. Keep this open and the match starts as soon as someone does.' : ''));
   }
 }
+// The room two strangers meet in is worked out by the two of them, never said on the queue (everyone looking hears the
+// queue: a room code sent there let anyone walk into the match, read its id and file its result). Each search makes a
+// fresh ECDH key pair; `look` and `pair` carry the public halves, and both ends derive the same secret: its hash gives
+// the room's four letters and a check (`h`) that `ok` sends back.
+async function quickKeys() {
+  const kp = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
+  const raw = new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey));
+  return { kp, pk: btoa(String.fromCharCode(...raw)) };
+}
+async function quickSecret(kp, pk) { // → { code, h }, or null for a key that isn't one
+  try {
+    if (typeof pk !== 'string' || pk.length > 100) return null;
+    const raw = Uint8Array.from(atob(pk), (c) => c.charCodeAt(0));
+    if (raw.length !== 65) return null;
+    const pub = await crypto.subtle.importKey('raw', raw, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+    const bits = await crypto.subtle.deriveBits({ name: 'ECDH', public: pub }, kp.privateKey, 256);
+    const d = new Uint8Array(await crypto.subtle.digest('SHA-256', bits));
+    const hex = (a) => [...a].map((b) => b.toString(16).padStart(2, '0')).join('');
+    return { code: [...d.slice(0, 4)].map((b) => ROOM_LETTERS[b % ROOM_LETTERS.length]).join(''), h: hex(d.slice(8, 14)) };
+  } catch { return null; }
+}
 function queueMsg(m) {
   const q = NET.queue;
-  if (m.t === 'look' && m.v === NET_VER && !q.pair && NET.id < m.f && (!NET.rankQ || (m.rk === 1 && rankOk(m)))) { q.pair = { id: m.f, code: genCode(), at: performance.now() }; netSend({ t: 'pair', to: m.f, code: q.pair.code }); }
-  else if (m.t === 'pair' && m.to === NET.id && NET.id > m.f && (!q.pair || q.pair.id === m.f) && /^[A-Z]{4}$/.test(m.code)) { netSend({ t: 'ok', to: m.f, code: m.code }); quickGo(m.code, false); }
-  else if (m.t === 'ok' && m.to === NET.id && q.pair && q.pair.id === m.f && m.code === q.pair.code) quickGo(q.pair.code, true);
+  if (m.t === 'look' && m.v === NET_VER && !q.pair && NET.id < m.f && (!NET.rankQ || (m.rk === 1 && rankOk(m)))) {
+    const pair = q.pair = { id: m.f, code: null, h: null, at: performance.now() };
+    quickSecret(q.kp, m.pk).then((k) => {
+      if (NET.queue !== q || q.pair !== pair) return;
+      if (!k) { q.pair = null; return; }
+      pair.code = k.code; pair.h = k.h; netSend({ t: 'pair', to: m.f, pk: q.pk });
+    });
+  }
+  else if (m.t === 'pair' && m.to === NET.id && NET.id > m.f && (!q.pair || q.pair.id === m.f) && !q.busy) {
+    q.busy = true;
+    quickSecret(q.kp, m.pk).then((k) => { q.busy = false; if (NET.queue !== q || !k) return; netSend({ t: 'ok', to: m.f, h: k.h }); quickGo(k.code, false); });
+  }
+  else if (m.t === 'ok' && m.to === NET.id && q.pair && q.pair.id === m.f && q.pair.code && m.h === q.pair.h) quickGo(q.pair.code, true);
 }
 function rankOk(m) { // a ranked look close enough to pair with (the window of whichever of you has waited longer)
   const mine = myRank()?.rating ?? 1000, theirs = Number.isFinite(m.r) ? m.r : 1000, w = Math.max(Number.isFinite(m.w) ? m.w : 0, (performance.now() - NET.quickSince) / 1000);
@@ -23400,8 +23479,10 @@ const CHAT_QUICK = ['Too easy', 'Was that a serve?', 'Ace’d you', 'Is that all
 // slurs, kept out of the source as plain text: `sub` anywhere in a word, `word` as a whole word (so "spicy", "raccoon" pass)
 const SLURS = JSON.parse(atob('eyJzdWIiOiBbIm5pZ2dlciIsICJuaWdnYSIsICJmYWdnb3QiLCAidHJhbm55IiwgInJldGFyZCIsICJzYW5kbmlnZ2VyIiwgInRvd2VsaGVhZCIsICJyYWdoZWFkIiwgIndldGJhY2siLCAiYmVhbmVyIl0sICJ3b3JkIjogWyJmYWciLCAiZmFncyIsICJraWtlIiwgImtpa2VzIiwgInNwaWMiLCAic3BpY3MiLCAiY2hpbmsiLCAiY2hpbmtzIiwgImNvb24iLCAiY29vbnMiLCAiZ29vayIsICJnb29rcyIsICJwYWtpIiwgInBha2lzIiwgImR5a2UiLCAiZHlrZXMiLCAibmVncm8iLCAibmlncyIsICJuaWciXX0='));
 const CHAT_LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '@': 'a', $: 's', '!': 'i', '|': 'i' };
+// accents off and lookalike Cyrillic/Greek letters folded first: "nïgger" lost its ï outright before, which let it through
+const CHAT_LOOK = { а: 'a', е: 'e', і: 'i', ї: 'i', о: 'o', р: 'p', с: 'c', у: 'y', х: 'x', к: 'k', т: 't', н: 'h', в: 'b', м: 'm', ο: 'o', α: 'a', ε: 'e', ι: 'i', κ: 'k', ν: 'v', ρ: 'p', τ: 't', υ: 'u', χ: 'x' };
 function chatSlur(text) {
-  const t = String(text).toLowerCase().replace(/[013457@$!|]/g, (c) => CHAT_LEET[c]);
+  const t = String(text).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[а-яёіїαεικνορτυχ]/g, (c) => CHAT_LOOK[c] ?? c).replace(/[013457@$!|]/g, (c) => CHAT_LEET[c]);
   const squash = t.replace(/[^a-z]/g, '').replace(/(.)\1+/g, '$1'); // "n.i-g g e r", "niiigger"
   if (SLURS.sub.some((w) => squash.includes(w.replace(/(.)\1+/g, '$1')))) return true;
   const words = t.split(/[^a-z]+/).filter(Boolean);
@@ -23429,7 +23510,7 @@ function chatRecv(m) { // from anyone in this room: a typed line (or an old rele
   const t = performance.now(), hist = (CHAT.rx.get(m.f) || []).filter((x) => t - x < 5000); if (hist.length >= 5) return; hist.push(t); CHAT.rx.set(m.f, hist);
   let text = null;
   if (Number.isInteger(m.q) && m.q >= 0 && m.q < CHAT_QUICK.length) text = CHAT_QUICK[m.q];
-  else if (typeof m.x === 'string') { const x = m.x.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, CHAT_MAX); if (x && !chatSlur(x)) text = x; }
+  else if (typeof m.x === 'string') { const x = m.x.slice(0, CHAT_MAX * 4).replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, CHAT_MAX); if (x && !chatSlur(x)) text = x; }
   if (text) chatShow(seat.nm, text, false);
 }
 // who you can chat with: the match's players, else the room's lobby, else the Friends Cup room's friends (null = no chat)

@@ -13,9 +13,15 @@ export type VoiceKind = 'n' | 't' // a player's name, a team's name
 const SLUR_SUB = ['nigger', 'nigga', 'faggot', 'tranny', 'retard', 'sandnigger', 'towelhead', 'raghead', 'wetback', 'beaner']
 const SLUR_WORD = ['fag', 'fags', 'kike', 'kikes', 'spic', 'spics', 'chink', 'chinks', 'coon', 'coons', 'gook', 'gooks', 'paki', 'pakis', 'dyke', 'dykes', 'negro', 'nigs', 'nig']
 const LEET: Record<string, string> = { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '@': 'a', $: 's', '!': 'i', '|': 'i' }
+// letters that look like Latin ones in other alphabets (Cyrillic/Greek): folded so "niggеr" with a Cyrillic е is caught
+const LOOKALIKE: Record<string, string> = { а: 'a', е: 'e', і: 'i', ї: 'i', о: 'o', р: 'p', с: 'c', у: 'y', х: 'x', к: 'k', т: 't', н: 'h', в: 'b', м: 'm', ο: 'o', α: 'a', ε: 'e', ι: 'i', κ: 'k', ν: 'v', ρ: 'p', τ: 't', υ: 'u', χ: 'x' }
+/** Accents off and lookalike letters folded: "Nïgger" → "nigger" (stripping the ï outright left "ngger", which passed). */
+export function foldLetters(text: string): string {
+  return text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[а-яёіїαεικνορτυχ]/g, (c) => LOOKALIKE[c] ?? c)
+}
 export function isSlur(text: string): boolean {
   // (the country: squashed, it holds a stem — "Team Nigeria" must get a voice)
-  const t = text.toLowerCase().replace(/\bnigeria\b/g, ' ').replace(/[013457@$!|]/g, (c) => LEET[c])
+  const t = foldLetters(text).replace(/\bnigeria\b/g, ' ').replace(/[013457@$!|]/g, (c) => LEET[c])
   const squash = t.replace(/[^a-z]/g, '').replace(/(.)\1+/g, '$1')
   if (SLUR_SUB.some((w) => squash.includes(w.replace(/(.)\1+/g, '$1')))) return true
   return t.split(/[^a-z]+/).filter(Boolean).some((w) => SLUR_WORD.includes(w) || SLUR_WORD.includes(w.replace(/(.)\1+/g, '$1')))

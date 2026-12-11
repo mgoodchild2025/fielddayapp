@@ -10,6 +10,12 @@ export const isRoomCode = (v: unknown): v is string => typeof v === 'string' && 
 /** A sender id: what the game makes with Math.random().toString(36) (letters and digits). */
 export const isClientId = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9]{4,12}$/.test(v)
 
+/** A relay player's private key (made in the page, never sent to the room): proves a post comes from the stream's owner. */
+export const isClientKey = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(v)
+
+/** How much one server will hold: rooms, people in a room, open streams from one address. */
+export const RELAY_LIMITS = { rooms: 400, perRoom: 6, perIp: 6 } as const
+
 const MSG_MAX = 12_000 // a match snapshot is a few kilobytes
 const BATCH_MAX = 24
 

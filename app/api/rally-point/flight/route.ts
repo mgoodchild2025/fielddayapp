@@ -6,6 +6,7 @@
  * Players who took themselves off the leaderboard (rally_point_players.hide_from_leaderboard) aren't listed or raced.
  */
 import { NextRequest, NextResponse } from 'next/server'
+import { readJson } from '@/lib/rally-request'
 import { createServerClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { createRateLimiter } from '@/lib/rate-limit'
@@ -16,8 +17,10 @@ const TOP = 20
 const limiter = createRateLimiter({ windowMs: 60 * 60_000, max: 120 })
 const NO_STORE = { 'Cache-Control': 'private, no-store' }
 
-async function hiddenSet(db: ReturnType<typeof createServiceRoleClient>) {
-  const { data } = await db.from('rally_point_players').select('user_id').eq('hide_from_leaderboard', true).limit(1000)
+/** Which of these players took themselves off the leaderboard (asked for exactly the rows about to be shown). */
+async function hiddenAmong(db: ReturnType<typeof createServiceRoleClient>, ids: string[]) {
+  if (!ids.length) return new Set<string>()
+  const { data } = await db.from('rally_point_players').select('user_id').eq('hide_from_leaderboard', true).in('user_id', ids)
   return new Set((data ?? []).map((r) => r.user_id))
 }
 async function namesOf(db: ReturnType<typeof createServiceRoleClient>, ids: string[]) {
@@ -32,10 +35,10 @@ export async function GET(req: NextRequest) {
   const supabase = await createServerClient()
   const { data: { user } } = await supabase.auth.getUser()
   const db = createServiceRoleClient()
-  const hidden = await hiddenSet(db)
   if (req.nextUrl.searchParams.get('ghost')) {
     const { data: rows, error } = await db.from('rally_point_flight_times').select('user_id, ms, ghost').eq('venue', venue).order('ms').limit(25)
     if (error) return NextResponse.json({ error: 'Couldn’t load the ghost' }, { status: 500 })
+    const hidden = await hiddenAmong(db, (rows ?? []).map((r) => r.user_id))
     const best = (rows ?? []).find((r) => !hidden.has(r.user_id))
     if (!best) return NextResponse.json(null, { headers: { 'Cache-Control': 'public, max-age=60' } })
     const name = (await namesOf(db, [best.user_id])).get(best.user_id) ?? 'Player'
@@ -43,6 +46,7 @@ export async function GET(req: NextRequest) {
   }
   const { data: rows, error } = await db.from('rally_point_flight_times').select('user_id, ms').eq('venue', venue).order('ms').limit(TOP + 60)
   if (error) return NextResponse.json({ error: 'Couldn’t load the leaderboard' }, { status: 500 })
+  const hidden = await hiddenAmong(db, [...(rows ?? []).map((r) => r.user_id), ...(user ? [user.id] : [])])
   const list = (rows ?? []).filter((r) => !hidden.has(r.user_id)).slice(0, TOP)
   const names = await namesOf(db, list.map((r) => r.user_id))
   let prev = -1, rank = 0
@@ -63,12 +67,13 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!req.headers.get('content-type')?.includes('application/json')) return NextResponse.json({ error: 'Bad request' }, { status: 415 })
+  const parsed = await readJson(req, 300_000)
+  if (!parsed.ok) return NextResponse.json({ error: 'Bad request' }, { status: parsed.status })
   const supabase = await createServerClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Sign in first' }, { status: 401 })
   if (limiter.check(user.id).limited) return NextResponse.json({ error: 'Too many runs' }, { status: 429 })
-  const b = (await req.json().catch(() => null)) as Record<string, unknown> | null
+  const b = parsed.body as Record<string, unknown> | null
   const ms = flightMs(b?.ms)
   if (!b || !isFlightVenue(b.venue) || ms == null) return NextResponse.json({ error: 'Bad request' }, { status: 400 })
   const ghost = cleanGhost(b.ghost, ms)
@@ -76,7 +81,18 @@ export async function POST(req: NextRequest) {
   const db = createServiceRoleClient()
   const { data: mine } = await db.from('rally_point_flight_times').select('ms').eq('user_id', user.id).eq('venue', b.venue).maybeSingle()
   if (mine && mine.ms <= ms) return NextResponse.json({ best: false, ms: mine.ms }, { headers: NO_STORE })
-  const { error } = await db.from('rally_point_flight_times').upsert({ user_id: user.id, venue: b.venue, ms, ghost, updated_at: new Date().toISOString() })
-  if (error) return NextResponse.json({ error: 'Couldn’t save the run' }, { status: 500 })
+  // only ever replaced by a faster run, in the database itself (two runs posted together can't leave the slower one)
+  const row = { ms, ghost, updated_at: new Date().toISOString() }
+  let saved = false
+  if (!mine) {
+    const { error } = await db.from('rally_point_flight_times').insert({ user_id: user.id, venue: b.venue, ...row })
+    if (!error) saved = true
+    else if (error.code !== '23505') return NextResponse.json({ error: 'Couldn’t save the run' }, { status: 500 })
+  }
+  if (!saved) {
+    const { data: upd, error } = await db.from('rally_point_flight_times').update(row).eq('user_id', user.id).eq('venue', b.venue).gt('ms', ms).select('ms')
+    if (error) return NextResponse.json({ error: 'Couldn’t save the run' }, { status: 500 })
+    if (!upd?.length) return NextResponse.json({ best: false, ms: mine?.ms ?? ms }, { headers: NO_STORE })
+  }
   return NextResponse.json({ best: true, ms }, { headers: NO_STORE })
 }

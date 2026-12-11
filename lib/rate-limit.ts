@@ -69,9 +69,16 @@ export function createRateLimiter({ windowMs, max }: RateLimiterOptions): RateLi
  * that strip headers (prevents silent bypass).
  */
 export function getClientIp(request: Request): string {
-  const forwarded = (request as { headers: Headers }).headers.get('x-forwarded-for')
+  const h = (request as { headers: Headers }).headers
+  // The site sits behind Cloudflare, which sets CF-Connecting-IP to the address it saw. X-Forwarded-For's FIRST entry
+  // is whatever the browser sent (Cloudflare appends to it), so a client could rotate it to dodge every per-IP limit.
+  const cf = h.get('cf-connecting-ip')?.trim()
+  if (cf) return cf
+  const real = h.get('x-real-ip')?.trim()
+  if (real) return real
+  const forwarded = h.get('x-forwarded-for')
   if (forwarded) return forwarded.split(',')[0].trim()
-  return (request as { headers: Headers }).headers.get('x-real-ip') ?? 'unknown'
+  return 'unknown'
 }
 
 /**

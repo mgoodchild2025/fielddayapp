@@ -6,6 +6,7 @@
  * The match still counts the usual way when both players finish it (/api/rally-point/report with ranked: true).
  */
 import { NextRequest, NextResponse } from 'next/server'
+import { readJson } from '@/lib/rally-request'
 import { createServerClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { createRateLimiter } from '@/lib/rate-limit'
@@ -17,12 +18,13 @@ const limiter = createRateLimiter({ windowMs: 60 * 60_000, max: 60 })
 const NO_STORE = { 'Cache-Control': 'private, no-store' }
 
 export async function POST(req: NextRequest) {
-  if (!req.headers.get('content-type')?.includes('application/json')) return NextResponse.json({ error: 'Bad request' }, { status: 415 })
+  const parsed = await readJson(req, 4_000)
+  if (!parsed.ok) return NextResponse.json({ error: 'Bad request' }, { status: parsed.status })
   const supabase = await createServerClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Sign in first' }, { status: 401 })
   if (limiter.check(user.id).limited) return NextResponse.json({ error: 'Too many matches' }, { status: 429 })
-  const b = (await req.json().catch(() => null)) as Record<string, unknown> | null
+  const b = parsed.body as Record<string, unknown> | null
   if (!b || !isUuid(b.matchId)) return NextResponse.json({ error: 'Bad request' }, { status: 400 })
   const db = createServiceRoleClient()
   if (b.action === 'start') {

@@ -5,6 +5,7 @@
  * In-memory throttle: one app instance, like the relay.
  */
 import { NextRequest, NextResponse } from 'next/server'
+import { readJson } from '@/lib/rally-request'
 import { createServerClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { createRateLimiter, getClientIp } from '@/lib/rate-limit'
@@ -17,7 +18,7 @@ let lastAlertAt: number | null = null
 
 export async function POST(req: NextRequest) {
   const done = new NextResponse(null, { status: 204, headers: { 'Cache-Control': 'no-store' } })
-  if (!req.headers.get('content-type')?.includes('application/json')) return done
+  if (!(await readJson(req, 1_000)).ok) return done
   const site = req.headers.get('sec-fetch-site')
   if (site && site !== 'same-origin') return done
   if (perIp.check(getClientIp(req)).limited || !lookAlertDue(lastAlertAt)) return done

@@ -41,6 +41,14 @@ describe('isSlur', () => {
     expect(isSlur('raccoon')).toBe(false)
     expect(isSlur('r3tard')).toBe(true)
   })
+  it('catches accented and lookalike letters', () => {
+    expect(isSlur('Nïgger')).toBe(true)
+    expect(isSlur('nіgger')).toBe(true) // Cyrillic і
+    expect(isSlur('Fàggot')).toBe(true)
+    expect(isSlur('Zoë')).toBe(false)
+    expect(isSlur('Équipe Nigeria')).toBe(false)
+    expect(voiceRequest('pa', 'n', 'Nïgger')).toBeNull()
+  })
 })
 
 describe('finishClip / toWav', () => {
