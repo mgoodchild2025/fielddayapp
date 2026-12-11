@@ -6,7 +6,7 @@
 # Requests on node:22-alpine), failing deploys before the build started.
 # Debian (bookworm-slim), not Alpine: Rally Point's announcer voices (kokoro-js →
 # onnxruntime-node, lib/rally-voice-render.ts) ship glibc binaries only.
-FROM public.ecr.aws/docker/library/node:22-bookworm-slim AS deps
+FROM public.ecr.aws/docker/library/node:24-bookworm-slim AS deps
 WORKDIR /app
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 RUN corepack enable
@@ -14,7 +14,7 @@ COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 
 # ── Stage 2: Build ────────────────────────────────────────────────────────────
-FROM public.ecr.aws/docker/library/node:22-bookworm-slim AS builder
+FROM public.ecr.aws/docker/library/node:24-bookworm-slim AS builder
 WORKDIR /app
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 RUN corepack enable
@@ -40,7 +40,7 @@ COPY . .
 RUN pnpm build && cp -r .next/static .next/standalone/.next/static
 
 # ── Stage 3: Production runtime ───────────────────────────────────────────────
-FROM public.ecr.aws/docker/library/node:22-bookworm-slim AS runner
+FROM public.ecr.aws/docker/library/node:24-bookworm-slim AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production \
