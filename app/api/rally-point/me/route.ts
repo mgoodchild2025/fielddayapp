@@ -10,11 +10,12 @@
  * The user comes from the session (two-factor gated, lib/supabase/server.ts); the tables are service-role only.
  */
 import { NextRequest, NextResponse } from 'next/server'
+import { readJson } from '@/lib/rally-request'
 import { cookies, headers } from 'next/headers'
 import { createServerClient, getUserBeforeMfa } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { createRateLimiter } from '@/lib/rate-limit'
-import { loadClubStats } from '@/lib/rally-club'
+import { loadClubStats, orgIdForHost } from '@/lib/rally-club'
 import { loadRating } from '@/lib/rally-ranked-load'
 import { cleanCups, cleanLook, cleanPractice, cleanTeamSet, cleanTour } from '@/lib/rally-point'
 
@@ -41,7 +42,7 @@ export async function GET() {
     return NextResponse.json({ signedIn: false, why: hadCookie ? 'ended' : 'none' }, { headers: NO_STORE })
   }
   const db = createServiceRoleClient()
-  const hostOrg = (await headers()).get('x-org-id') // (the proxy's own: set on org sites, stripped from what browsers send)
+  const hostOrg = await orgIdForHost(db, (await headers()).get('host')) // (not x-org-id: the proxy doesn't run here, so a browser could send it)
   const [player, record, pending, profile, bio, medals, club, ranked] = await Promise.all([
     db.from('rally_point_players').select('look, team, hide_from_leaderboard, tutorial_done_at, practice, tour, cups').eq('user_id', user.id).maybeSingle(),
     db.from('rally_point_records').select('matches, wins, losses, aces, kills, blocks, perfects').eq('user_id', user.id).maybeSingle(),
@@ -104,12 +105,13 @@ async function loadRealMedals(db: ReturnType<typeof createServiceRoleClient>, us
 }
 
 export async function PUT(req: NextRequest) {
-  if (!req.headers.get('content-type')?.includes('application/json')) return NextResponse.json({ error: 'Bad request' }, { status: 415 })
+  const parsed = await readJson(req, 200_000)
+  if (!parsed.ok) return NextResponse.json({ error: 'Bad request' }, { status: parsed.status })
   const supabase = await createServerClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Sign in first' }, { status: 401 })
   if (saveLimiter.check(user.id).limited) return NextResponse.json({ error: 'Too many saves' }, { status: 429 })
-  const body: unknown = await req.json().catch(() => null)
+  const body = parsed.body
   if (!body || typeof body !== 'object') return NextResponse.json({ error: 'Bad request' }, { status: 400 })
   const b = body as Record<string, unknown>
   const row: { user_id: string; updated_at: string; look?: Json; team?: Json; hide_from_leaderboard?: boolean; tutorial_done_at?: string; practice?: Json; tour?: Json; cups?: Json } = { user_id: user.id, updated_at: new Date().toISOString() }

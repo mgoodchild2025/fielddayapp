@@ -5,6 +5,7 @@
  * out), so it's kept dull: validated, rate-limited, counters capped per device per day in SQL. Never a person.
  */
 import { NextRequest, NextResponse } from 'next/server'
+import { readJson } from '@/lib/rally-request'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { createRateLimiter, getClientIp } from '@/lib/rate-limit'
 import { readStatEvent, statsDay } from '@/lib/rally-stats'
@@ -15,8 +16,9 @@ const perIp = createRateLimiter({ windowMs: 60_000, max: 30 })
 export async function POST(req: NextRequest) {
   const done = new NextResponse(null, { status: 204, headers: { 'Cache-Control': 'no-store' } })
   if (perIp.check(getClientIp(req)).limited) return done
-  let body: unknown
-  try { body = await req.json() } catch { return done }
+  const parsed = await readJson(req, 2_000)
+  if (!parsed.ok) return done
+  const body = parsed.body
   const ev = readStatEvent(body)
   if (!ev) return done
   try {

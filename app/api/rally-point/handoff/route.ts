@@ -5,6 +5,7 @@
  * JSON + same-site only, so another site can't mint one with your cookies.
  */
 import { NextRequest, NextResponse } from 'next/server'
+import { readJson } from '@/lib/rally-request'
 import { createServerClient } from '@/lib/supabase/server'
 import { createRateLimiter } from '@/lib/rate-limit'
 import { handoffSecret, makeHandoff } from '@/lib/rally-handoff'
@@ -14,7 +15,8 @@ const NO_STORE = { 'Cache-Control': 'private, no-store' }
 const perUser = createRateLimiter({ windowMs: 60_000, max: 12 })
 
 export async function POST(req: NextRequest) {
-  if (!req.headers.get('content-type')?.includes('application/json')) return NextResponse.json({ error: 'Bad request' }, { status: 415, headers: NO_STORE })
+  const parsed = await readJson(req, 1_000)
+  if (!parsed.ok) return NextResponse.json({ error: 'Bad request' }, { status: parsed.status, headers: NO_STORE })
   const site = req.headers.get('sec-fetch-site')
   if (site && site !== 'same-origin') return NextResponse.json({ error: 'Not allowed' }, { status: 403, headers: NO_STORE })
   const secret = handoffSecret()

@@ -5,30 +5,46 @@
  * the Supabase room over our own connection, and everything said in the Supabase room comes back to the relay players.
  * So a relay player and a direct player can play each other. One relay per server instance (the site runs one).
  */
-import { cleanBatch } from './rally-relay-core'
+import { cleanBatch, RELAY_LIMITS } from './rally-relay-core'
 
-type Client = { id: string; send: (data: string) => void }
+type Client = { id: string; key: string; ip: string; send: (data: string) => void }
 type Room = { clients: Map<string, Client>; ws: WebSocket | null; joined: boolean; ref: number; beat?: ReturnType<typeof setInterval>; closeTimer?: ReturnType<typeof setTimeout>; pending: string[] }
 
-const G = globalThis as unknown as { __rallyRooms?: Map<string, Room> }
+const G = globalThis as unknown as { __rallyRooms?: Map<string, Room>; __rallyIps?: Map<string, number> }
 const rooms: Map<string, Room> = (G.__rallyRooms ??= new Map())
+const perIp: Map<string, number> = (G.__rallyIps ??= new Map()) // open streams per address
 
-function roomOf(code: string): Room {
+/**
+ * A relay player opens their stream. Refused ('full') when the server holds too many rooms, the room has too many
+ * people, or this address has too many streams open; ('taken') when someone else already streams under this id
+ * (the same player reconnecting brings the same key and takes their place back).
+ */
+export function joinRoom(code: string, client: Client): 'ok' | 'full' | 'taken' {
   let r = rooms.get(code)
+  const old = r?.clients.get(client.id)
+  if (old && old.key !== client.key) return 'taken'
+  if (!r && rooms.size >= RELAY_LIMITS.rooms) return 'full'
+  if (r && !old && r.clients.size >= RELAY_LIMITS.perRoom) return 'full'
+  if ((perIp.get(client.ip) ?? 0) >= RELAY_LIMITS.perIp) return 'full'
   if (!r) { r = { clients: new Map(), ws: null, joined: false, ref: 0, pending: [] }; rooms.set(code, r) }
   if (r.closeTimer) { clearTimeout(r.closeTimer); r.closeTimer = undefined }
-  return r
+  if (old) dropClient(r, old)
+  r.clients.set(client.id, client)
+  perIp.set(client.ip, (perIp.get(client.ip) ?? 0) + 1)
+  bridge(code, r)
+  return 'ok'
 }
 
-export function joinRoom(code: string, client: Client) {
-  const r = roomOf(code)
-  r.clients.set(client.id, client)
-  bridge(code, r)
+function dropClient(r: Room, c: Client) {
+  if (r.clients.get(c.id) !== c) return
+  r.clients.delete(c.id)
+  const n = (perIp.get(c.ip) ?? 1) - 1
+  if (n > 0) perIp.set(c.ip, n); else perIp.delete(c.ip)
 }
 
 export function leaveRoom(code: string, client: Client) {
   const r = rooms.get(code); if (!r) return
-  if (r.clients.get(client.id) === client) r.clients.delete(client.id)
+  dropClient(r, client)
   if (!r.clients.size && !r.closeTimer) r.closeTimer = setTimeout(() => { // nobody left on the relay: let the room go
     if (r.clients.size) return
     if (r.beat) clearInterval(r.beat)
@@ -39,11 +55,11 @@ export function leaveRoom(code: string, client: Client) {
 }
 
 /** A relay player's batch: to the others here, and into the Supabase room. Returns how many were accepted. */
-export function postToRoom(code: string, sender: string, body: unknown) {
+export function postToRoom(code: string, sender: string, key: string, body: unknown): number | null {
+  const r = rooms.get(code), me = r?.clients.get(sender)
+  if (!r || !me || me.key !== key) return null // only the player whose stream this is may post as them (and no rooms made by posts)
   const msgs = cleanBatch(body, sender)
   if (!msgs.length) return 0
-  const r = roomOf(code)
-  bridge(code, r)
   for (const m of msgs) {
     const data = JSON.stringify(m)
     for (const c of r.clients.values()) if (c.id !== sender) c.send(data)

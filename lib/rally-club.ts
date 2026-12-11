@@ -61,6 +61,28 @@ export function pickHomeOrg(regOrgsNewestFirst: string[], hostOrgId: string | nu
   return regOrgsNewestFirst[0] ?? null
 }
 
+/**
+ * The org whose site the game was opened on, from the Host header. The proxy doesn't run for /api/rally-point (see
+ * proxy.ts's matcher), so an x-org-id header here would be whatever the browser sent: never read it.
+ */
+export async function orgIdForHost(db: Db, host: string | null): Promise<string | null> {
+  const h = (host ?? '').toLowerCase().split(':')[0]
+  const platform = (process.env.NEXT_PUBLIC_PLATFORM_DOMAIN ?? 'fielddayapp.ca').toLowerCase()
+  if (!h || h === platform || h === 'www.' + platform || h === 'localhost') return null
+  try {
+    if (h.endsWith('.' + platform)) {
+      const slug = h.slice(0, -platform.length - 1)
+      if (!/^[a-z0-9-]{1,63}$/.test(slug)) return null
+      const { data } = await db.from('organizations').select('id').eq('slug', slug).neq('status', 'suspended').limit(1).maybeSingle()
+      return data?.id ?? null
+    }
+    if (!/^[a-z0-9.-]{3,253}$/.test(h)) return null
+    const alt = h.startsWith('www.') ? h.slice(4) : 'www.' + h
+    const { data } = await db.from('org_branding').select('organization_id').in('custom_domain', [h, alt]).limit(1).maybeSingle()
+    return data?.organization_id ?? null
+  } catch { return null }
+}
+
 export async function loadClubStats(db: Db, userId: string, hostOrgId: string | null): Promise<ClubStats> {
   try {
     const kudosOf = (kind: string) => db.from('kudos').select('id', { count: 'exact', head: true }).eq('to_user_id', userId).eq('kind', kind)

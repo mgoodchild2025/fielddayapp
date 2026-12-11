@@ -7,6 +7,7 @@
  * agree, rally_point_rate moves both ratings (rating = yours now, change = how far it moved, null until then).
  */
 import { NextRequest, NextResponse } from 'next/server'
+import { readJson } from '@/lib/rally-request'
 import { createServerClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { createRateLimiter } from '@/lib/rate-limit'
@@ -18,12 +19,13 @@ export const dynamic = 'force-dynamic'
 const reportLimiter = createRateLimiter({ windowMs: 60 * 60_000, max: 30 })
 
 export async function POST(req: NextRequest) {
-  if (!req.headers.get('content-type')?.includes('application/json')) return NextResponse.json({ error: 'Bad request' }, { status: 415 })
+  const parsed = await readJson(req, 16_000)
+  if (!parsed.ok) return NextResponse.json({ error: 'Bad request' }, { status: parsed.status })
   const supabase = await createServerClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Sign in first' }, { status: 401 })
   if (reportLimiter.check(user.id).limited) return NextResponse.json({ error: 'Too many matches' }, { status: 429 })
-  const b = (await req.json().catch(() => null)) as Record<string, unknown> | null
+  const b = parsed.body as Record<string, unknown> | null
   const final = cleanFinal(b?.final)
   if (!b || !isUuid(b.matchId) || (b.mode !== '1v1' && b.mode !== '2v2') || (b.team !== 0 && b.team !== 1) || !final) {
     return NextResponse.json({ error: 'Bad report' }, { status: 400 })

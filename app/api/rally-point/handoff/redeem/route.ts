@@ -7,6 +7,7 @@
  * A bad, used or expired code → 410. JSON only.
  */
 import { NextRequest, NextResponse } from 'next/server'
+import { readJson } from '@/lib/rally-request'
 import { createServerClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { createRateLimiter, getClientIp } from '@/lib/rate-limit'
@@ -20,11 +21,12 @@ const ledger = createNonceLedger()
 const gone = () => NextResponse.json({ error: 'That sign-in link has expired. Sign in here instead.' }, { status: 410, headers: NO_STORE })
 
 export async function POST(req: NextRequest) {
-  if (!req.headers.get('content-type')?.includes('application/json')) return NextResponse.json({ error: 'Bad request' }, { status: 415, headers: NO_STORE })
+  const parsed = await readJson(req, 2_000)
+  if (!parsed.ok) return NextResponse.json({ error: 'Bad request' }, { status: parsed.status, headers: NO_STORE })
   if (perIp.check(getClientIp(req)).limited) return NextResponse.json({ error: 'Too many tries' }, { status: 429, headers: NO_STORE })
   const secret = handoffSecret()
   if (!secret) return NextResponse.json({ error: 'Unavailable' }, { status: 503, headers: NO_STORE })
-  const body = await req.json().catch(() => null) as { code?: unknown; preview?: unknown } | null
+  const body = parsed.body as { code?: unknown; preview?: unknown } | null
   const h = readHandoff(body?.code, req.headers.get('host') ?? '', secret)
   if (!h) return gone()
 
