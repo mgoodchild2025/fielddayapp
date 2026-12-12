@@ -12855,6 +12855,7 @@ function startTutorial() {
   Object.assign(TUT, { on: true, mode: 'learn', i: 0, ok: 0, miss: 0, help: 0, advance: false, fresh: true });
   settings.serveType = 'standing'; syncServeUi();
   if (settings.court !== 'indoor') { settings.court = 'indoor'; applyCourt(); } // the lessons are indoors, six a side
+  applyVenue(); applyLight(); // (the school gym)
   $('#hud').classList.add('tut'); $('#tutCard').hidden = false;
   newMatch(); // (hands over to tutDrill)
   callout('Learn to play', 'c-gold', `Lesson 1 of ${LESSONS.length} · ${LESSONS[0].title}`);
@@ -12888,6 +12889,7 @@ function startPractice(skill) {
   if (SKILLS[skill].serve) settings.serveType = SKILLS[skill].serve;
   syncServeUi();
   if (settings.court !== 'indoor') { settings.court = 'indoor'; applyCourt(); }
+  applyVenue(); applyLight(); // (the school gym)
   $('#hud').classList.add('tut'); $('#tutCard').hidden = false;
   newMatch();
   callout(SKILLS[skill].title, 'c-gold', `Practice · ${TUT.level}`);
@@ -12903,6 +12905,7 @@ function tutExit() {
     if (settings.court !== p.court) { settings.court = p.court; applyCourt(); }
     store.set('rallypoint-settings', settings); syncControls(); // (anything saved during the lessons saved their court and serve)
   }
+  applyVenue(); applyLight(); // (back out of the school gym)
 }
 function tutCard(why, good) {
   const w = $('#tutWhy'), st = $('#tutStats');
@@ -16767,6 +16770,7 @@ function practiceGym() {
   for (const v of VEND.list) v.mesh.g.visible = v.tray.visible = crowd;
   if (TEE.man) TEE.man.mesh.g.visible = TEE.tube.visible = crowd && TEE.on;
   for (const b of PYRO.boxes) b.visible = crowd;
+  schoolTick();
 }
 let stamShown = -1;
 function stamHud() { // your player's energy (the one you're steering; online, your seat)
@@ -21894,14 +21898,356 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     },
   };
 }
-const venueOf = () => (BEACH || settings.court === 'beach' ? 'arena' : settings.venue === 'sar' || settings.venue === 'orb' ? settings.venue : 'arena');
+// ================================================================== the school gym: where Learn & practise happens
+// A high-school gym after photos the user sent of their club's home gym (every name, banner and quote here is made up):
+// a honey maple floor crowded with lines (black basketball, our court in yellow, a red cross-court, green badminton),
+// cream block walls with a blue tile band and a salmon one, purple wall pads, folded purple bleachers, rows of
+// championship pennants, a jungle mural with a panther, the school's name painted on the wall, an old caged scoreboard,
+// a white divider curtain bunched in a corner, orange roof trusses with long light strips, swing-up baskets at the ends
+// and the club's own kit on the floor: the KABOOM pop-up banner, a party speaker, a flip scorecard, a folding chair.
+// Built the first time Learn & practise starts (venueOf → 'school' while TUT.on), shown in place of the arena's
+// building, stands, boards and court (applyVenue hides INDOOR_ONLY and puts it back after). The roof (everything from
+// SCHOOL.ROOF_Y up) hides itself while the camera is above it, so the portrait and bird's-eye cameras look in from
+// above like a dollhouse. The room is x ±SCHOOL.W, z ±SCHOOL.L: every game camera stays inside it.
+let SCHOOL = null;
+function buildSchool() {
+  const W = 13.5, L = 18, H = 9.7, ROOF_Y = 8.05, G = new THREE.Group(), roof = new THREE.Group(); G.add(roof);
+  G.visible = false; scene.add(G);
+  const PX = 128; // wall texture pixels per metre
+  const mat = (o) => new THREE.MeshStandardMaterial({ roughness: 0.85, ...o });
+  const add = (m, parent = G, shadow = false) => { m.receiveShadow = true; m.castShadow = shadow; parent.add(m); return m; };
+  const boxAt = (w, h, d, m, x, y, z, parent) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); return add(b, parent); };
+  const geoAt = (geo, x, y, z, ry = 0, rx = 0, rz = 0) => { const o = new THREE.Object3D(); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.updateMatrix(); return geo.applyMatrix4(o.matrix); };
+  const boxGeo = (w, h, d, x, y, z, ry = 0, rx = 0, rz = 0) => geoAt(new THREE.BoxGeometry(w, h, d), x, y, z, ry, rx, rz);
+  const merged = (geos, m, parent = G, shadow = false) => add(new THREE.Mesh(mergeGeos(geos), m), parent, shadow);
+  const font = (px, w = 800, it = false) => `${it ? 'italic ' : ''}${w} ${px}px "Barlow Condensed", "Arial Narrow", sans-serif`;
+  // a plane on a wall: `side` is which wall ('far' z = -L, 'near' z = +L, 'left' x = -W, 'right' x = +W), u along the wall
+  // from the viewer's left as you face it, y up; it faces into the room
+  const onWall = (side, u, y, w, h, m, off = 0.01, parent = G) => {
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
+    if (side === 'far') { p.position.set(u, y, -L + off); }
+    else if (side === 'near') { p.position.set(-u, y, L - off); p.rotation.y = Math.PI; }
+    else if (side === 'left') { p.position.set(-W + off, y, u); p.rotation.y = Math.PI / 2; }
+    else { p.position.set(W - off, y, -u); p.rotation.y = -Math.PI / 2; }
+    return add(p, parent);
+  };
+
+  // ---- the floor: honey maple strips (4 m a tile) under a clear coat, a little see-through over the floor mirror like the arena's
+  const maple = canvasTex(1024, 1024, (g, w, h) => {
+    const pm = w / 4, strip = pm * 0.057, rnd = (a, b) => a + Math.random() * (b - a);
+    for (let x = 0; x < w; x += strip) {
+      let y = -rnd(0, pm * 2);
+      while (y < h) {
+        const len = rnd(pm * 0.6, pm * 2.2), t = rnd(0, 1);
+        g.fillStyle = `hsl(${rnd(30, 38)}, ${rnd(58, 72)}%, ${46 + t * 14}%)`; g.fillRect(x, y, strip, len);
+        g.globalAlpha = 0.18; g.fillStyle = '#6b3d10';
+        for (let k = 0; k < 4; k++) g.fillRect(x + rnd(1, strip - 2), y, 0.8, len); // the grain
+        g.globalAlpha = 0.55; g.fillRect(x, y, strip, 1); g.globalAlpha = 1; // the end joint
+        y += len;
+      }
+      g.globalAlpha = 0.35; g.fillStyle = '#5a3410'; g.fillRect(x, 0, 1, h); g.globalAlpha = 1;
+    }
+  }, [W * 2 / 4, L * 2 / 4]);
+  const floorM = new THREE.MeshPhysicalMaterial({ map: maple, color: 0xffffff, roughness: 0.34, clearcoat: 0.7, clearcoatRoughness: 0.2, envMapIntensity: 0.9, transparent: HIGH, opacity: HIGH ? 0.9 : 1 });
+  const floor = add(new THREE.Mesh(new THREE.PlaneGeometry(W * 2, L * 2), floorM)); floor.rotation.x = -Math.PI / 2; floor.position.y = 0.001;
+
+  // ---- floor lines, merged per colour: black basketball, our court in yellow, a red cross-court, green badminton, grey keys
+  const lineM = (c, o = 0.96) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.4, transparent: HIGH, opacity: HIGH ? o : 1, polygonOffset: true, polygonOffsetFactor: -1 });
+  const strips = { black: [], yellow: [], red: [], green: [], key: [] };
+  const seg = (list, x0, z0, x1, z1, wd = 0.05, y = 0.004) => { const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz);
+    const g = new THREE.PlaneGeometry(wd, len + wd); g.rotateX(-Math.PI / 2); g.rotateY(-Math.atan2(dx, dz)); g.translate((x0 + x1) / 2, y, (z0 + z1) / 2); list.push(g); };
+  const rect = (list, x0, z0, x1, z1, wd) => { seg(list, x0, z0, x1, z0, wd); seg(list, x0, z1, x1, z1, wd); seg(list, x0, z0, x0, z1, wd); seg(list, x1, z0, x1, z1, wd); };
+  const arc = (list, cx, cz, r, a0, a1, wd = 0.05, y = 0.004) => { const g = new THREE.RingGeometry(r - wd / 2, r + wd / 2, 64, 1, a0, a1 - a0); g.rotateX(-Math.PI / 2); g.translate(cx, y, cz); list.push(g); };
+  // basketball along the room: 28 × 15
+  const BX = 7.5, BZ = 14, KZ = BZ - 5.8, KX = 2.45, HZ = BZ - 1.575;
+  rect(strips.black, -BX, -BZ, BX, BZ, 0.08); seg(strips.black, -BX, 0, BX, 0, 0.05);
+  arc(strips.black, 0, 0, 1.8, 0, Math.PI * 2);
+  for (const s of [-1, 1]) {
+    rect(strips.black, -KX, s * BZ, KX, s * KZ, 0.05);
+    arc(strips.black, 0, s * KZ, 1.8, 0, Math.PI * 2);
+    const kg = new THREE.PlaneGeometry(KX * 2, BZ - KZ); kg.rotateX(-Math.PI / 2); kg.translate(0, 0.003, s * (BZ + KZ) / 2); strips.key.push(kg);
+    const a = Math.acos(6.6 / 6.75), from = s < 0 ? Math.PI / 2 - (Math.PI / 2 - a) : -Math.PI / 2 - (Math.PI / 2 - a), to = from + (Math.PI - 2 * a);
+    arc(strips.black, 0, s * HZ, 6.75, s < 0 ? -Math.PI + a : a, s < 0 ? -a : Math.PI - a, 0.05);
+    const zj = s * (HZ - Math.sqrt(6.75 * 6.75 - 6.6 * 6.6));
+    for (const sx of [-1, 1]) seg(strips.black, sx * 6.6, s * BZ, sx * 6.6, zj, 0.05);
+    void from; void to;
+  }
+  // the volleyball court we play on (9 × 18, the arena's lines) in yellow, with the attack lines and their dashes
+  rect(strips.yellow, -HALF_W, -HALF_L, HALF_W, HALF_L, 0.05); seg(strips.yellow, -HALF_W, 0, HALF_W, 0); seg(strips.yellow, -HALF_W, -3, HALF_W, -3); seg(strips.yellow, -HALF_W, 3, HALF_W, 3);
+  // a red volleyball court across the far end and green badminton courts down the sides
+  rect(strips.red, -9, -15.2, 9, -6.2, 0.05); seg(strips.red, 0, -15.2, 0, -6.2); seg(strips.red, -3, -15.2, -3, -6.2); seg(strips.red, 3, -15.2, 3, -6.2);
+  for (const s of [-1, 1]) { rect(strips.green, s * 8.0, -6.7, s * 13.1, 6.7, 0.04); seg(strips.green, s * 8.0, 0, s * 13.1, 0, 0.04); seg(strips.green, s * 8.0, -1.98, s * 13.1, -1.98, 0.04); seg(strips.green, s * 8.0, 1.98, s * 13.1, 1.98, 0.04); seg(strips.green, s * 10.55, -6.7, s * 10.55, -1.98, 0.04); seg(strips.green, s * 10.55, 1.98, s * 10.55, 6.7, 0.04); }
+  merged(strips.key, lineM(0x56524e, 0.88));
+  merged(strips.green, lineM(0x3e8f3a)); merged(strips.red, lineM(0xc23a2e)); merged(strips.black, lineM(0x141414)); merged(strips.yellow, lineM(0xf2c21a));
+
+  // ---- the walls: cream painted block, a blue tile band, a salmon tile band (one 4 m texture, repeated along each wall)
+  const wallTex = canvasTex(4 * PX, Math.round(H * PX), (g, w, h) => {
+    const Y = (m) => h - m * PX; // metres up → canvas y
+    g.fillStyle = '#ece4d6'; g.fillRect(0, 0, w, h);
+    const band = (y0, y1, c, cell) => { g.fillStyle = c; g.fillRect(0, Y(y1), w, (y1 - y0) * PX);
+      g.strokeStyle = 'rgba(0,0,0,0.28)'; g.lineWidth = 2; for (let y = y0; y <= y1 + 1e-6; y += cell) { g.beginPath(); g.moveTo(0, Y(y)); g.lineTo(w, Y(y)); g.stroke(); }
+      for (let x = 0; x <= w; x += cell * PX) { g.beginPath(); g.moveTo(x, Y(y0)); g.lineTo(x, Y(y1)); g.stroke(); } };
+    g.strokeStyle = 'rgba(120,100,80,0.28)'; g.lineWidth = 2; // block joints: 0.4 × 0.2 m, running bond
+    for (let r = 0; r * 0.2 < H; r++) { const y = Y(r * 0.2); g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke();
+      for (let x = (r % 2) * 0.2 * PX; x <= w; x += 0.4 * PX) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - 0.2 * PX); g.stroke(); } }
+    band(2.3, 2.9, '#3c4aa8', 0.2); band(4.6, 5.2, '#e98c72', 0.2);
+    g.fillStyle = '#2b2f7a'; g.fillRect(0, Y(0.12), w, 0.12 * PX); // the cove base
+  }, null);
+  wallTex.wrapS = THREE.RepeatWrapping;
+  const wallFor = (len) => { const t = wallTex.clone(); t.needsUpdate = true; t.repeat.set(len / 4, 1); return mat({ map: t, roughness: 0.92 }); };
+  onWall('far', 0, H / 2, W * 2, H, wallFor(W * 2), 0); onWall('near', 0, H / 2, W * 2, H, wallFor(W * 2), 0);
+  onWall('left', 0, H / 2, L * 2, H, wallFor(L * 2), 0); onWall('right', 0, H / 2, L * 2, H, wallFor(L * 2), 0);
+
+  // ---- purple wall pads (panels with seams), on the end walls and the right wall
+  const padM = mat({ color: 0x4a2f7a, roughness: 0.75 }), pads = [];
+  const padRow = (side, u0, u1) => { for (let u = u0; u < u1 - 0.3; u += 1.22) {
+    const w = Math.min(1.2, u1 - u), p = new THREE.BoxGeometry(w, 2.1, 0.08);
+    const o = new THREE.Object3D(); const c = u + w / 2;
+    if (side === 'far') o.position.set(c, 1.12, -L + 0.06); else if (side === 'near') { o.position.set(-c, 1.12, L - 0.06); o.rotation.y = Math.PI; }
+    else if (side === 'left') { o.position.set(-W + 0.06, 1.12, c); o.rotation.y = Math.PI / 2; } else { o.position.set(W - 0.06, 1.12, -c); o.rotation.y = -Math.PI / 2; }
+    o.updateMatrix(); pads.push(p.applyMatrix4(o.matrix)); } };
+  padRow('far', -W + 0.1, -4.4); padRow('far', 4.4, W - 0.1); padRow('near', -W + 0.1, W - 0.1); padRow('right', -12, -2.5); padRow('right', 4.5, 12);
+  merged(pads, padM);
+
+  // ---- doors: blue double doors (push bars), a wood door, a dark double door on the right wall
+  const doorTex = (kind) => canvasTex(256, 320, (g, w, h) => {
+    if (kind === 'wood') { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, '#d4a96a'); gr.addColorStop(1, '#c29455'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      g.globalAlpha = 0.15; g.fillStyle = '#7a5226'; for (let i = 0; i < 40; i++) g.fillRect(0, Math.random() * h, w, 1); g.globalAlpha = 1;
+      g.fillStyle = '#9aa0a8'; g.fillRect(w * 0.78, h * 0.42, 14, 60); g.strokeStyle = '#5a4020'; g.lineWidth = 4; g.strokeRect(2, 2, w - 4, h - 2); return; }
+    g.fillStyle = kind === 'dark' ? '#2a2f55' : '#3a42a0'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 6; g.strokeRect(3, 3, w - 6, h - 3); g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, h); g.stroke();
+    g.fillStyle = '#c8ccd4'; g.fillRect(w * 0.36, h * 0.46, 10, 54); g.fillRect(w * 0.6, h * 0.46, 10, 54); // the pulls
+    g.fillStyle = '#111'; g.fillRect(w * 0.62, h * 0.38, 46, 12); g.fillStyle = '#fff'; g.font = '9px sans-serif'; g.fillText('122E', w * 0.64, h * 0.38 + 9);
+    g.globalAlpha = 0.25; g.fillStyle = '#000'; g.fillRect(0, h - 26, w, 26); g.globalAlpha = 1; // scuffs
+  });
+  onWall('far', -3.2, 1.15, 1.9, 2.3, mat({ map: doorTex('blue'), roughness: 0.6 }), 0.03);
+  onWall('far', 2.9, 1.15, 1.6, 2.3, mat({ map: doorTex('wood'), roughness: 0.6 }), 0.03);
+  onWall('right', 1.0, 1.15, 1.9, 2.3, mat({ map: doorTex('dark'), roughness: 0.6 }), 0.03);
+  onWall('left', 14.5, 1.15, 1.6, 2.3, mat({ map: doorTex('wood'), roughness: 0.6 }), 0.03);
+
+  // ---- the painted quote between the far doors (our own words)
+  const quote = canvasTex(400, 460, (g, w, h) => {
+    g.fillStyle = '#efe8dc'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(120,100,80,0.3)'; g.lineWidth = 2; for (let y = 0; y < h; y += 38) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); for (let x = (y / 38) % 2 ? 0 : 100; x < w; x += 200) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 38); g.stroke(); } }
+    g.textAlign = 'center'; g.font = font(56, 900); g.lineJoin = 'round';
+    ['PLAY EVERY', 'BALL LIKE', 'IT’S MATCH', 'POINT.'].forEach((t, i) => { const y = 92 + i * 90; g.lineWidth = 7; g.strokeStyle = '#2c3a78'; g.strokeText(t, w / 2, y); g.fillStyle = '#5a1628'; g.fillText(t, w / 2, y); });
+  });
+  onWall('far', -0.35, 1.2, 1.6, 1.85, mat({ map: quote, roughness: 0.9 }), 0.02);
+
+  // ---- the mural: a jungle in greens with a panther looking out, its edge stepped along the blocks
+  const mural = canvasTex(1024, 640, (g, w, h) => {
+    const rnd = (a, b) => a + Math.random() * (b - a);
+    g.fillStyle = '#1f5a24'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 260; i++) { // leaves
+      g.save(); g.translate(rnd(0, w), rnd(0, h)); g.rotate(rnd(-2.4, 0.6)); g.fillStyle = `hsl(${rnd(88, 135)}, ${rnd(45, 75)}%, ${rnd(18, 48)}%)`;
+      const L2 = rnd(40, 140), Wd = L2 * rnd(0.18, 0.34); g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(Wd, -L2 / 2, 0, -L2); g.quadraticCurveTo(-Wd, -L2 / 2, 0, 0); g.fill();
+      g.strokeStyle = 'rgba(200,255,160,0.25)'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -L2); g.stroke(); g.restore();
+    }
+    // the panther: a dark head and shoulders coming out of the leaves on the right
+    const cx = w * 0.64, cy = h * 0.5;
+    g.fillStyle = '#16171c'; g.beginPath(); g.ellipse(cx + 40, cy + 170, 200, 140, -0.2, 0, Math.PI * 2); g.fill(); // shoulders
+    g.beginPath(); g.ellipse(cx, cy, 120, 105, 0, 0, Math.PI * 2); g.fill(); // head
+    for (const s of [-1, 1]) { g.beginPath(); g.moveTo(cx + s * 60, cy - 70); g.lineTo(cx + s * 100, cy - 135); g.lineTo(cx + s * 118, cy - 52); g.fill(); } // ears
+    g.fillStyle = '#2a2c36'; g.beginPath(); g.ellipse(cx, cy + 45, 58, 44, 0, 0, Math.PI * 2); g.fill(); // muzzle
+    g.fillStyle = '#5a6078'; for (let i = 0; i < 40; i++) { g.globalAlpha = 0.25; g.fillRect(cx - 110 + Math.random() * 220, cy - 90 + Math.random() * 180, 2, rnd(10, 30)); } g.globalAlpha = 1; // the sheen
+    for (const s of [-1, 1]) { g.fillStyle = '#c9e04a'; g.beginPath(); g.ellipse(cx + s * 44, cy - 14, 22, 13, s * 0.25, 0, Math.PI * 2); g.fill(); g.fillStyle = '#0a0a0a'; g.beginPath(); g.ellipse(cx + s * 44, cy - 14, 5, 12, 0, 0, Math.PI * 2); g.fill(); }
+    g.fillStyle = '#0a0a0c'; g.beginPath(); g.moveTo(cx - 14, cy + 30); g.lineTo(cx + 14, cy + 30); g.lineTo(cx, cy + 44); g.fill(); // nose
+    // the stepped edge: blocks along the bottom and left left unpainted (alpha)
+    g.globalCompositeOperation = 'destination-out'; const bw = w / 26, bh = h / 22;
+    for (let c = 0; c < 26; c++) { const n = c < 10 ? Math.floor(rnd(0, 4)) * (c % 2 ? 1 : 0.5) | 0 : 0; for (let r = 0; r < n; r++) g.fillRect(c * bw, h - (r + 1) * bh, bw, bh); }
+    for (let r = 0; r < 22; r++) { const n = r > 12 ? 1 + (r % 3 === 0 ? 1 : 0) : 0; for (let c = 0; c < n; c++) g.fillRect(c * bw, r * bh, bw, bh); }
+    g.globalCompositeOperation = 'source-over';
+  });
+  onWall('far', 0, 6.2, 9.0, 5.6, mat({ map: mural, transparent: true, alphaTest: 0.5, roughness: 0.9 }), 0.02);
+
+  // ---- the school's name painted on the far wall's right: a made-up school (NORTHRIDGE) with the panther's team name
+  const word = canvasTex(1024, 512, (g, w, h) => {
+    g.textAlign = 'center';
+    const top = 'NORTHRIDGE', r = 900, cx = w / 2, cy = r + 150; g.font = font(110, 700, true); g.fillStyle = '#4a55b8';
+    const span = 0.62; [...top].forEach((ch, i) => { const a = -span / 2 + span * (i + 0.5) / top.length; g.save(); g.translate(cx + Math.sin(a) * r, cy - Math.cos(a) * r); g.rotate(a); g.fillText(ch, 0, 0); g.restore(); });
+    g.font = font(250, 900); const t = 'PANTHERS', y = 440;
+    g.fillStyle = '#ffffff'; g.fillText(t, cx + 10, y + 8); // the white drop
+    const gr = g.createLinearGradient(0, y - 190, 0, y); gr.addColorStop(0, '#4a55b8'); gr.addColorStop(0.55, '#4a55b8'); gr.addColorStop(1, '#7a6a2a'); g.fillStyle = gr; g.fillText(t, cx, y);
+    g.lineWidth = 4; g.strokeStyle = '#1a1d3a'; g.strokeText(t, cx, y);
+  });
+  onWall('far', W - 4.4, 5.3, 8.0, 4.0, mat({ map: word, transparent: true, alphaTest: 0.3, roughness: 0.9 }), 0.02);
+
+  // ---- championship pennants (made-up league, sports and years; no people's names), one atlas, rows on the walls
+  const SPORTS = [['SR. GIRLS', 'VOLLEYBALL'], ['JR. BOYS', 'VOLLEYBALL'], ['SR. BOYS', 'BASKETBALL'], ['SR. GIRLS', 'SOCCER'], ['CO-ED', 'SLO-PITCH'], ['SR.', 'BADMINTON'],
+    ['MIDGET', 'TRACK & FIELD'], ['JR. GIRLS', 'CROSS COUNTRY'], ['SR.', 'WRESTLING'], ['MIXED', 'DOUBLES TENNIS'], ['SR. BOYS', 'VOLLEYBALL'], ['JR. GIRLS', 'BASKETBALL'],
+    ['SR. GIRLS', 'RUGBY'], ['JR. BOYS', 'SOCCER'], ['SR.', 'CURLING'], ['JR. GIRLS', 'VOLLEYBALL']];
+  const CW = 160, CH = 400, NC = 8, NR = 4;
+  const atlas = canvasTex(CW * NC, CH * NR, (g) => {
+    for (let i = 0; i < NC * NR; i++) {
+      const x = (i % NC) * CW, y = Math.floor(i / NC) * CH, red = i % 5 === 2, sp = SPORTS[(i * 7) % SPORTS.length], yr = 2008 + ((i * 11) % 18);
+      g.save(); g.translate(x, y);
+      g.beginPath(); g.moveTo(6, 6); g.lineTo(CW - 6, 6); g.lineTo(CW - 6, CH - 70); g.lineTo(CW / 2, CH - 8); g.lineTo(6, CH - 70); g.closePath();
+      g.fillStyle = '#c9ccd6'; g.fill(); g.save(); g.clip();
+      g.beginPath(); g.moveTo(13, 13); g.lineTo(CW - 13, 13); g.lineTo(CW - 13, CH - 74); g.lineTo(CW / 2, CH - 20); g.lineTo(13, CH - 74); g.closePath();
+      g.fillStyle = red ? '#c0213e' : '#4b44a8'; g.fill(); g.restore();
+      g.fillStyle = '#e8eaf2'; g.textAlign = 'center';
+      g.font = font(38, 800); g.fillText('NCSAA', CW / 2, 56);
+      g.font = font(21, 700); g.fillText(sp[0], CW / 2, 92);
+      const big = sp[1]; g.font = font(big.length > 11 ? 19 : 24, 800); g.fillText(big, CW / 2, 122);
+      g.font = font(23, 800); g.fillText(i % 6 === 4 ? 'SILVER' : 'CHAMPIONS', CW / 2, CH - 140); if (i % 6 === 4) g.fillText('MEDALISTS', CW / 2, CH - 116);
+      g.font = font(34, 800); g.fillText(String(yr), CW / 2, CH - 92);
+      g.restore();
+    }
+  });
+  const banM = mat({ map: atlas, transparent: true, alphaTest: 0.5, roughness: 0.8, side: THREE.DoubleSide }), bans = [];
+  let bi = 0;
+  const pennants = (side, u0, n, y, gap = 0.86, w = 0.75) => { for (let k = 0; k < n; k++, bi++) {
+    const g = new THREE.PlaneGeometry(w, w * CH / CW), uv = g.attributes.uv, c = bi % (NC * NR), cu = (c % NC) / NC, cv = 1 - (Math.floor(c / NC) + 1) / NR;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, cu + uv.getX(i) / NC, cv + uv.getY(i) / NR);
+    const o = new THREE.Object3D(), u = u0 + k * gap;
+    if (side === 'far') o.position.set(u, y, -L + 0.04); else if (side === 'near') { o.position.set(-u, y, L - 0.04); o.rotation.y = Math.PI; }
+    else if (side === 'left') { o.position.set(-W + 0.04, y, u); o.rotation.y = Math.PI / 2; } else { o.position.set(W - 0.04, y, -u); o.rotation.y = -Math.PI / 2; }
+    o.updateMatrix(); bans.push(g.applyMatrix4(o.matrix)); } };
+  pennants('far', -W + 0.6, 10, 7.75); pennants('far', -W + 0.6, 10, 5.85);
+  pennants('left', -16.8, 19, 7.75); pennants('right', -16.8, 19, 7.75); pennants('near', -W + 0.6, 31, 7.75);
+  merged(bans, banM);
+
+  // ---- the old caged scoreboard (Home / Guests, period, fouls), high on the left wall near the far corner
+  const sb = canvasTex(512, 384, (g, w, h) => {
+    g.fillStyle = '#6f7366'; g.fillRect(0, 0, w, h); g.fillStyle = '#5c6056'; g.fillRect(10, 10, w - 20, h - 20);
+    const lab = (t, x, y, bw = 96) => { g.fillStyle = '#2d2f2a'; g.fillRect(x, y, bw, 34); g.fillStyle = '#c9c0a2'; g.font = font(28, 600); g.textAlign = 'center'; g.fillText(t, x + bw / 2, y + 26); };
+    const led = (t, x, y, s = 1) => { g.fillStyle = '#1b1c1a'; g.fillRect(x, y, 112 * s, 86 * s); g.font = font(84 * s, 800); g.textAlign = 'center';
+      g.fillStyle = '#3a1612'; g.fillText('88', x + 56 * s, y + 76 * s); g.fillStyle = '#ff4a2c'; g.shadowColor = '#ff4a2c'; g.shadowBlur = 10; g.fillText(t, x + 56 * s, y + 76 * s); g.shadowBlur = 0; };
+    lab('Home', 26, 26); lab('Guests', w - 122, 26); led('00', 26, 70); led('00', w - 138, 70);
+    g.fillStyle = '#1b1c1a'; g.fillRect(166, 26, 180, 86); g.fillStyle = '#3a1612'; g.font = font(70, 800); g.textAlign = 'center'; g.fillText('88:88', 256, 92);
+    lab('period', 196, 150, 120); led('1', 226, 196, 0.55);
+    lab('fouls', 26, 210); lab('fouls', w - 122, 210); led('0', 40, 256, 0.6); led('0', w - 108, 256, 0.6);
+    lab('won', 26, 330); lab('won', w - 122, 330); lab('game', 196, 330, 120);
+  });
+  const sbG = new THREE.Group(); G.add(sbG); sbG.position.set(-W + 0.45, 5.5, -14.6); sbG.rotation.y = Math.PI / 2;
+  add(new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.8, 0.25), mat({ color: 0x55584f })), sbG).position.z = -0.1;
+  add(new THREE.Mesh(new THREE.PlaneGeometry(2.3, 1.7), mat({ map: sb, roughness: 0.8, emissive: 0xffffff, emissiveMap: sb, emissiveIntensity: 0.12 })), sbG).position.z = 0.031;
+  const cage = canvasTex(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = '#2a2a2a'; g.lineWidth = 3; g.strokeRect(0, 0, w, h); }, [18, 14]);
+  add(new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.0), mat({ map: cage, transparent: true, alphaTest: 0.4, side: THREE.DoubleSide, metalness: 0.5 })), sbG).position.z = 0.2;
+
+  // ---- folded bleachers on the left wall (purple rows, a metal aisle up the middle) and a wooden bench
+  const bleachM = mat({ color: 0x5a4f8e, roughness: 0.7 }), stepM = mat({ color: 0xb8bcc4, roughness: 0.4, metalness: 0.5 }), bl = [], st = [];
+  for (let r = 0; r < 7; r++) { const y = 0.2 + r * 0.29, x = -W + 1.05 - r * 0.06;
+    for (const [z0, z1] of [[-9, -0.9], [0.9, 9]]) bl.push(boxGeo(0.16, 0.26, z1 - z0, x, y, (z0 + z1) / 2));
+    st.push(boxGeo(0.9, 0.03, 1.7, x - 0.35, y + 0.13, 0)); }
+  bl.push(boxGeo(1.1, 0.2, 18, -W + 0.55, 0.1, 0)); // the base
+  merged(bl, bleachM); merged(st, stepM);
+  const benchM = mat({ color: 0xa07040, roughness: 0.6 }), bench = [boxGeo(0.35, 0.05, 3.2, W - 0.4, 0.42, -6.5)];
+  for (const z of [-7.8, -5.2]) bench.push(boxGeo(0.3, 0.4, 0.06, W - 0.4, 0.2, z));
+  merged(bench, benchM);
+
+  // ---- baskets: white fan boards on the side walls; glass boards swung up at the ends, hanging from the roof
+  const rimM = mat({ color: 0xff6a1a, roughness: 0.4, metalness: 0.4 }), frameM = mat({ color: 0x1b1d22, roughness: 0.5, metalness: 0.6 });
+  const netTex2 = canvasTex(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = '#f4f4f4'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, 0); g.lineTo(w, h); g.moveTo(w, 0); g.lineTo(0, h); g.stroke(); }, [6, 2]);
+  const hoopNetM = mat({ map: netTex2, transparent: true, alphaTest: 0.4, side: THREE.DoubleSide });
+  const fan = new THREE.Shape(); fan.moveTo(-0.9, 0); fan.lineTo(0.9, 0); fan.lineTo(0.9, 0.5); fan.absarc(0, 0.5, 0.9, 0, Math.PI, false); fan.lineTo(-0.9, 0);
+  const sideHoop = (x, z, face) => { const gq = new THREE.Group(); gq.position.set(x, 2.95, z); gq.rotation.y = face; G.add(gq);
+    add(new THREE.Mesh(new THREE.ShapeGeometry(fan, 24), mat({ color: 0xf2f2f0, roughness: 0.5, side: THREE.DoubleSide })), gq).position.z = 0;
+    const rim = add(new THREE.Mesh(new THREE.TorusGeometry(0.23, 0.012, 8, 32), rimM), gq); rim.rotation.x = Math.PI / 2; rim.position.set(0, 0.1, 0.3);
+    const nt = add(new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.15, 0.4, 16, 1, true), hoopNetM), gq); nt.position.set(0, -0.1, 0.3);
+    for (const s of [-1, 1]) { const a = add(new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.6, 8), frameM), gq); a.position.set(s * 0.6, 0.6, -0.7); a.rotation.x = 0.9; } };
+  sideHoop(-W + 1.35, 11.5, Math.PI / 2); sideHoop(-W + 1.35, -11.5, Math.PI / 2); sideHoop(W - 1.35, 14, -Math.PI / 2); sideHoop(W - 1.35, -14, -Math.PI / 2);
+  const glassM = new THREE.MeshPhysicalMaterial({ color: 0xdfe8ee, roughness: 0.08, transmission: 0, transparent: true, opacity: 0.25, side: THREE.DoubleSide });
+  for (const s of [-1, 1]) { const gq = new THREE.Group(); gq.position.set(0, 7.3, s * (L - 1.7)); gq.rotation.x = s * 1.15; roof.add(gq);
+    add(new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.05), glassM), gq);
+    const fr = []; fr.push(boxGeo(1.84, 0.05, 0.05, 0, 0.53, 0), boxGeo(1.84, 0.05, 0.05, 0, -0.53, 0), boxGeo(0.05, 1.1, 0.05, -0.92, 0, 0), boxGeo(0.05, 1.1, 0.05, 0.92, 0, 0), boxGeo(0.6, 0.45, 0.04, 0, -0.1, 0));
+    merged(fr, frameM, gq); const rim = add(new THREE.Mesh(new THREE.TorusGeometry(0.23, 0.012, 8, 32), rimM), gq); rim.position.set(0, -0.45, 0.25); rim.rotation.x = Math.PI / 2;
+    for (const k of [-1, 1]) { const a = add(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.6, 8), frameM), roof); a.position.set(k * 0.8, 8.4, s * (L - 2.2)); a.rotation.x = s * 0.5; } }
+
+  // ---- the roof: an orange-red deck, orange trusses across the room, black ducts, long light strips
+  const deckTex = canvasTex(64, 256, (g, w, h) => { for (let x = 0; x < w; x += 8) { g.fillStyle = x % 16 ? '#a8492a' : '#b85634'; g.fillRect(x, 0, 8, h); } }, [W * 2 / 0.5, 1]);
+  const deck = add(new THREE.Mesh(new THREE.PlaneGeometry(W * 2, L * 2), mat({ map: deckTex, roughness: 0.8, side: THREE.DoubleSide, emissive: 0xffffff, emissiveMap: deckTex, emissiveIntensity: 0.32 })), roof); /* (lit from below by the strips: emissive, or it read near black) */ deck.rotation.x = Math.PI / 2; deck.position.y = H;
+  const trussM = mat({ color: 0xd8643a, roughness: 0.65, metalness: 0.2, emissive: 0x5a200c }), tr = [];
+  for (let z = -L + 2.5; z <= L - 2.4; z += 5) {
+    tr.push(boxGeo(W * 2, 0.12, 0.12, 0, H - 0.25, z), boxGeo(W * 2, 0.12, 0.12, 0, ROOF_Y + 0.35, z));
+    for (let x = -W; x < W - 0.1; x += 1.6) { const hh = H - 0.25 - ROOF_Y - 0.35; tr.push(boxGeo(0.06, Math.hypot(hh, 1.6), 0.06, x + 0.8, ROOF_Y + 0.35 + hh / 2, z, 0, 0, (x / 1.6) % 2 ? Math.atan2(1.6, hh) : -Math.atan2(1.6, hh))); }
+  }
+  for (let x = -W + 1; x < W; x += 2.2) tr.push(boxGeo(0.08, 0.16, L * 2, x, H - 0.12, 0)); // the joists along the room
+  merged(tr, trussM, roof);
+  const ductM = mat({ color: 0x24262c, roughness: 0.5, metalness: 0.5 }), du = [];
+  for (const x of [-9.5, 9.5]) { const c = new THREE.CylinderGeometry(0.3, 0.3, L * 2, 16); c.rotateX(Math.PI / 2); c.translate(x, H - 0.9, 0); du.push(c);
+    for (let z = -16; z <= 16; z += 8) { const d = new THREE.CylinderGeometry(0.22, 0.28, 0.25, 16); d.translate(x, H - 1.3, z); du.push(d); } }
+  merged(du, ductM, roof);
+  const stripM = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 2.2, toneMapped: false }), sl = [], hous = [];
+  for (const x of [-10, -5, 0, 5, 10]) for (let z = -L + 2; z < L - 2; z += 8.2) { sl.push(boxGeo(0.22, 0.04, 7.6, x, ROOF_Y + 0.08, z + 3.8)); hous.push(boxGeo(0.34, 0.1, 7.8, x, ROOF_Y + 0.15, z + 3.8)); }
+  merged(sl, stripM, roof); merged(hous, mat({ color: 0xd8dade, roughness: 0.5, metalness: 0.4 }), roof);
+  // speakers high on the walls
+  const spk = [];
+  for (const [x, z, ry] of [[-W + 0.3, -6, Math.PI / 2], [-W + 0.3, 6, Math.PI / 2], [W - 0.3, -6, -Math.PI / 2], [W - 0.3, 6, -Math.PI / 2], [-6, -L + 0.3, 0], [6, -L + 0.3, 0]]) spk.push(boxGeo(0.5, 0.75, 0.4, x, 6.4, z, ry));
+  merged(spk, mat({ color: 0x15161a, roughness: 0.6 }));
+
+  // ---- the divider curtain: heavy white fabric bunched against the right wall at the near end, on a track across the room
+  const cg = new THREE.PlaneGeometry(5.0, 8.0, 70, 4), cp = cg.attributes.position;
+  for (let i = 0; i < cp.count; i++) { const x = cp.getX(i), y = cp.getY(i); cp.setZ(i, Math.sin(x * 7) * 0.18 + Math.sin(x * 2.1 + 1) * 0.12 + (y < -3.6 ? 0.1 * (-3.6 - y) : 0)); }
+  cg.computeVertexNormals();
+  const curtain = add(new THREE.Mesh(cg, mat({ color: 0xeeebe2, roughness: 0.95, side: THREE.DoubleSide })), G, true); curtain.position.set(W - 2.5, 4.0, L - 2.6);
+  boxAt(W * 2, 0.1, 0.1, frameM, 0, ROOF_Y + 0.05, L - 2.6, roof);
+  for (const x of [W - 5.0, W - 2.6]) boxAt(0.08, ROOF_Y, 0.08, mat({ color: 0xf0f0f0 }), x, ROOF_Y / 2, L - 2.55);
+
+  // ---- the club's kit by the left sideline: the KABOOM pop-up banner, a party speaker, a flip scorecard, a chair, balls
+  const kab = SPONSORS.find((b) => b.kind === 'kaboom');
+  const popTex = canvasTex(1024, 512, (g, w, h) => {
+    g.fillStyle = '#0d1018'; g.beginPath(); g.roundRect(4, 4, w - 8, h - 8, h / 2 - 4); g.fill();
+    g.strokeStyle = '#05070c'; g.lineWidth = 8; g.stroke();
+    const lw = drawLockup(g, kab, 0, 0, 120, { tag: false, draw: false }); drawLockup(g, kab, (w - lw) / 2, h * 0.42, 120, { tag: false });
+    g.fillStyle = '#ffa800'; g.font = font(44, 700); g.textAlign = 'center'; g.fillText('@KABOOM_VOLLEYBALL', w / 2, h * 0.75);
+  });
+  const pop = add(new THREE.Mesh(new THREE.PlaneGeometry(2.0, 1.0), mat({ map: popTex, transparent: true, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.6 })), G, true);
+  pop.position.set(-7.2, 0.47, -4.2); pop.rotation.set(-0.12, 0.5, 0, 'YXZ');
+  const spkG = new THREE.Group(); spkG.position.set(-8.7, 0, -4.6); G.add(spkG);
+  add(new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.72, 24), mat({ color: 0x15161a, roughness: 0.4 })), spkG, true).position.y = 0.4;
+  const glow = add(new THREE.Mesh(new THREE.TorusGeometry(0.245, 0.012, 8, 32), new THREE.MeshBasicMaterial({ color: 0x3a6cff, toneMapped: false })), spkG); glow.position.y = 0.08; glow.rotation.x = Math.PI / 2;
+  const glow2 = glow.clone(); glow2.position.y = 0.74; spkG.add(glow2);
+  add(new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.5, 0.04), frameM), spkG).position.set(0, 1.0, -0.2);
+  const card = canvasTex(256, 128, (g, w, h) => { g.fillStyle = '#f4f4f2'; g.fillRect(0, 0, w, h); g.fillStyle = '#d02828'; g.font = font(96, 900); g.textAlign = 'center'; g.fillText('00', w * 0.27, 100); g.fillText('00', w * 0.73, 100); g.fillStyle = '#222'; g.fillRect(w / 2 - 2, 8, 4, h - 16); });
+  const sc = new THREE.Group(); sc.position.set(-6.0, 0, 1.2); sc.rotation.y = 0.7; G.add(sc);
+  for (const s of [-1, 1]) { const p = add(new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.32), mat({ map: card, side: THREE.DoubleSide, roughness: 0.6 })), sc, true); p.position.set(0, 0.16, s * 0.07); p.rotation.x = s * 0.22; }
+  const chair = new THREE.Group(); chair.position.set(-7.4, 0, 2.6); chair.rotation.y = 1.4; G.add(chair);
+  const cm = [boxGeo(0.42, 0.03, 0.4, 0, 0.46, 0), boxGeo(0.42, 0.34, 0.03, 0, 0.75, -0.2, 0, -0.12)];
+  for (const sx of [-0.19, 0.19]) { cm.push(boxGeo(0.025, 0.95, 0.025, sx, 0.47, -0.05, 0, 0.32)); cm.push(boxGeo(0.025, 0.55, 0.025, sx, 0.27, 0.1, 0, -0.42)); }
+  merged(cm, frameM, chair, true);
+  const ballM = ballMesh.material.clone(), bg = new THREE.SphereGeometry(BALL_R, 24, 16);
+  for (const [x, z] of [[8.6, -9.5], [-9.4, 7.2], [10.8, 4.1], [-12.6, -12.2], [6.9, 13.5]]) { const b = add(new THREE.Mesh(bg, ballM), G, true); b.position.set(x, BALL_R, z); b.rotation.set(Math.random() * 3, Math.random() * 3, 0); }
+  // a ball cart in the near-right corner
+  const cart = new THREE.Group(); cart.position.set(10.5, 0, -12.5); G.add(cart);
+  const cw = [];
+  for (const [x, z] of [[-0.4, -0.3], [0.4, -0.3], [-0.4, 0.3], [0.4, 0.3]]) cw.push(boxGeo(0.025, 0.9, 0.025, x, 0.5, z));
+  for (const y of [0.15, 0.95]) { cw.push(boxGeo(0.82, 0.025, 0.025, 0, y, -0.3), boxGeo(0.82, 0.025, 0.025, 0, y, 0.3), boxGeo(0.025, 0.025, 0.62, -0.4, y, 0), boxGeo(0.025, 0.025, 0.62, 0.4, y, 0)); }
+  merged(cw, frameM, cart);
+  for (let i = 0; i < 10; i++) { const b = add(new THREE.Mesh(bg, ballM), cart); b.position.set(-0.27 + (i % 3) * 0.27, 0.32 + Math.floor(i / 6) * 0.2 + (i % 2) * 0.02, -0.17 + (Math.floor(i / 3) % 2) * 0.27); b.rotation.set(i, i * 2, 0); }
+
+  // ---- reflections: the gym's own light (cream walls, the orange roof and its strips) for the floor, skin and ball
+  const envS = new THREE.Scene();
+  envS.add(new THREE.Mesh(new THREE.BoxGeometry(W * 2, H, L * 2), new THREE.MeshBasicMaterial({ color: 0x8c8274, side: THREE.BackSide }))).position.y = H / 2;
+  const ceilE = new THREE.Mesh(new THREE.PlaneGeometry(W * 2, L * 2), new THREE.MeshBasicMaterial({ color: 0x6a2c18 })); ceilE.rotation.x = Math.PI / 2; ceilE.position.y = H - 0.05; envS.add(ceilE);
+  const pan = new THREE.MeshBasicMaterial({ color: 0xffffff }); pan.color.setScalar(10);
+  for (const x of [-10, -5, 0, 5, 10]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(0.4, L * 1.8), pan); p.rotation.x = Math.PI / 2; p.position.set(x, ROOF_Y, 0); envS.add(p); }
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(W * 2, L * 2), new THREE.MeshBasicMaterial({ color: 0x8a5a24 })); fl.rotation.x = -Math.PI / 2; fl.position.y = 0.02; envS.add(fl);
+  const pm = new THREE.PMREMGenerator(renderer); const env = pm.fromScene(envS, 0.03).texture; pm.dispose();
+
+  G.traverse((o) => { if (o.isMesh) o.frustumCulled = true; });
+  SCHOOL = { G, roof, env, W, L, H, ROOF_Y, hid: null, padWas: padMat.color.getHex() };
+}
+// the roof hides itself while the camera is above it (portrait/bird's-eye views look in from above)
+function schoolTick() {
+  if (!SCHOOL || !SCHOOL.G.visible) return;
+  SCHOOL.roof.visible = camera.position.y < SCHOOL.ROOF_Y - 0.1;
+}
+const venueOf = () => (BEACH || settings.court === 'beach' ? 'arena' : TUT.on ? 'school' : settings.venue === 'sar' || settings.venue === 'orb' ? settings.venue : 'arena'); // (Learn & practise: the school gym)
 // what's showing indoors: the arena's building, the Sar Centre or The Orb (settings.venue), and the Sar Centre's roof
 function applyVenue() {
   VENUE = BEACH ? 'arena' : venueOf();
   if (VENUE === 'sar' && !SAR) buildSar();
   if (VENUE === 'orb' && !ORB) buildOrb();
+  if (VENUE === 'school' && !SCHOOL) buildSchool();
   if (ORB) ORB.G.visible = !BEACH && VENUE === 'orb';
   for (const o of ARENA_BLDG) o.visible = !BEACH && VENUE === 'arena';
+  { // the school gym stands in for everything indoors (stands, boards, court, benches); what it hid comes back after
+    const sch = !BEACH && VENUE === 'school';
+    if (SCHOOL) SCHOOL.G.visible = sch;
+    if (sch) { SCHOOL.hid ??= new Set(); for (const o of INDOOR_ONLY) if (o.visible && o !== floorMirror && !o.userData.bldg) { SCHOOL.hid.add(o); o.visible = false; } padMat.color.setHex(0x4a2f7a); }
+    else if (SCHOOL?.hid) { for (const o of SCHOOL.hid) o.visible = true; SCHOOL.hid = null; padMat.color.setHex(SCHOOL.padWas); }
+  }
   if (SAR) { SAR.G.visible = !BEACH && VENUE === 'sar'; SAR.roofOpen(settings.roof === 'open'); }
   { const m = courtLedMat(); for (let i = COURT_LED.length - 1; i >= 0; i--) { const b = COURT_LED[i]; if (!b.parent) COURT_LED.splice(i, 1); else b.material = m; } } // (no LED boards at The Orb)
   if (VOX_ECHO_G) VOX_ECHO_G.gain.value = VENUE === 'sar' ? 0.36 : 0; // (the stadium's late echo on the PA)
@@ -23654,6 +24000,14 @@ function applyLight() {
       renderer.toneMappingExposure = expoBase = sky ? 0.95 : 0.92;
     }
   }
+  if (!BEACH && VENUE === 'school') { // the school gym: bright strip lights, cream walls, a warm maple floor
+    scene.background.setHex(0x2a221c); scene.fog.color.setHex(0x2a221c); scene.fog.near = 80; scene.fog.far = 240;
+    scene.environment = SCHOOL?.env || indoorEnv;
+    if (hemi) { hemi.color.setHex(0xfff6ea); hemi.groundColor.setHex(0x8a5a2a); hemi.intensity = 0.9; }
+    sun.color.setHex(0xfff8ee); sun.intensity = 2.2; sun.position.set(3, 26, 6);
+    faceLight.intensity = 0.7; faceLight.color.setHex(0xfff6ee);
+    renderer.toneMappingExposure = expoBase = 1.0;
+  }
   SKY_BASE.bg.copy(scene.background); SKY_BASE.fog.copy(scene.fog.color); SKY_BASE.near = scene.fog.near; SKY_BASE.far = scene.fog.far; SKY_BASE.sun = sun.intensity; SKY_BASE.hemi = hemi ? hemi.intensity : 1; // what a shower and cloud shadows (beachLife) start from
 }
 function applyCourt() {
@@ -23785,6 +24139,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // WHATS_NEW lists only what players would care about: new venues, modes and leagues, new things to unlock or earn,
 // achievements, and real changes to how the game plays. NOT design polish, scenery detail, sound tweaks or small fixes.
 const WHATS_NEW = [
+  [106, '2026-12-12', 'Learn & practise has its own gym now: a high-school gym with maple floors, championship banners and the Panthers on the wall.'],
   [105, '2026-12-10', 'Free flight has a leaderboard: signed in, your best time at each venue goes up (Leaderboard → Free flight), and 👻 lets you race the record holder\'s ghost. Controllers now vibrate on touches, spikes, blocks and rings (Settings → Controller vibration).'],
   [104, '2026-12-10', 'Free flight has a ghost drone: your best run at each venue races beside you, and every ring shows how far ahead or behind it you are (👻 Ghost turns it off).'],
   [103, '2026-12-10', 'Controllers now work the menus: the d-pad or left stick moves, ✕ / A selects, ○ / B goes back and L1 R1 switch tabs, with the buttons shown at the bottom of the screen.'],
