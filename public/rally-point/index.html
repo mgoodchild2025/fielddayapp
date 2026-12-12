@@ -22008,7 +22008,7 @@ function buildSchool() {
     if (side === 'far') o.position.set(c, 1.12, -L + 0.06); else if (side === 'near') { o.position.set(-c, 1.12, L - 0.06); o.rotation.y = Math.PI; }
     else if (side === 'left') { o.position.set(XL + 0.06, 1.12, c); o.rotation.y = Math.PI / 2; } else { o.position.set(XR - 0.06, 1.12, -c); o.rotation.y = -Math.PI / 2; }
     o.updateMatrix(); pads.push(p.applyMatrix4(o.matrix)); } };
-  padRow('far', XL + 0.1, -4.4); padRow('far', 4.4, XR - 0.1); padRow('near', -XR + 0.1, -0.8); padRow('right', -12, -2.5); padRow('right', 4.5, 12); /* (the near wall's left end has the window, the doors and the panther pads) */
+  padRow('far', XL + 0.1, -4.4); padRow('far', 4.4, XR - 0.1); padRow('near', -XR + 0.1, -3.0); padRow('left', -12.6, 2.5); padRow('right', -12, -2.5); padRow('right', 4.5, 12); /* (the near wall's left end has the bleachers; the left wall's near end the window, the doors and the panther pads) */
   merged(pads, padM);
 
   // ---- doors: blue double doors (push bars), a wood door, a dark double door on the right wall
@@ -22025,7 +22025,7 @@ function buildSchool() {
   onWall('far', -3.2, 1.15, 1.9, 2.3, mat({ map: doorTex('blue'), roughness: 0.6 }), 0.03);
   onWall('far', 2.9, 1.15, 1.6, 2.3, mat({ map: doorTex('wood'), roughness: 0.6 }), 0.03);
   onWall('right', 1.0, 1.15, 1.9, 2.3, mat({ map: doorTex('dark'), roughness: 0.6 }), 0.03);
-  onWall('left', 14.5, 1.15, 1.6, 2.3, mat({ map: doorTex('wood'), roughness: 0.6 }), 0.03);
+  onWall('near', 12.3, 1.15, 1.0, 2.25, mat({ map: doorTex('wood'), roughness: 0.6 }), 0.03); /* the wood door in the near corner (photo) */
 
   // ---- the painted quote between the far doors (our own words)
   const quote = canvasTex(400, 460, (g, w, h) => {
@@ -22107,8 +22107,8 @@ function buildSchool() {
     o.updateMatrix(); bans.push(g.applyMatrix4(o.matrix)); } };
   pennants('far', XL + 0.6, 5, 7.75); pennants('far', XL + 0.6, 5, 5.85); pennants('far', 8.8, 16, 7.75); pennants('far', 8.8, 16, 5.85);
   pennants('right', -16.8, 19, 7.75);
-  // the near wall: two packed rows from the left corner, over the window and the doors (photo)
-  pennants('near', -(XL + 0.55 + 27 * 0.8), 28, 7.75, 0.8, 0.72); pennants('near', -(XL + 0.55 + 27 * 0.8), 28, 6.0, 0.8, 0.72);
+  // the left wall: two packed rows from the near corner, over the window and the doors (photo)
+  pennants('left', L - 0.55 - 27 * 0.8, 28, 7.75, 0.8, 0.72); pennants('left', L - 0.55 - 27 * 0.8, 28, 6.0, 0.8, 0.72);
   merged(bans, banM);
 
   // ---- the old caged scoreboard (Home / Guests, period, fouls), high on the left wall near the far corner
@@ -22129,16 +22129,29 @@ function buildSchool() {
   const cage = canvasTex(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = '#2a2a2a'; g.lineWidth = 3; g.strokeRect(0, 0, w, h); }, [18, 14]);
   add(new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.0), mat({ map: cage, transparent: true, alphaTest: 0.4, side: THREE.DoubleSide, metalness: 0.5 })), sbG).position.z = 0.2;
 
-  // ---- folded bleachers on the left wall (purple rows, a metal aisle up the middle) and a wooden bench
+  // ---- folded bleachers on the near wall, behind the server (photo): purple rows, a metal step aisle, a black handrail at the end
   const bleachM = mat({ color: 0x5a4f8e, roughness: 0.7 }), stepM = mat({ color: 0xb8bcc4, roughness: 0.4, metalness: 0.5 }), bl = [], st = [];
-  for (let r = 0; r < 7; r++) { const y = 0.2 + r * 0.29, x = -W + 1.05 - r * 0.06;
-    for (const [z0, z1] of [[-12.5, -0.9], [0.9, 12.5]]) bl.push(boxGeo(0.16, 0.26, z1 - z0, x, y, (z0 + z1) / 2));
-    st.push(boxGeo(0.9, 0.03, 1.7, x - 0.35, y + 0.13, 0)); }
-  bl.push(boxGeo(1.1, 0.2, 25, -W + 0.55, 0.1, 0)); // the base
+  const BL0 = -10.0, BLA = -4.2, BLB = -3.2, BL1 = 0.4; // from the -x end: a long section, the aisle, a short section
+  for (let r = 0; r < 8; r++) { const y = 0.17 + r * 0.245, z = L - 1.1 + r * 0.07;
+    for (const [x0, x1] of [[BL0, BLA], [BLB, BL1]]) bl.push(boxGeo(x1 - x0, 0.22, 0.16, (x0 + x1) / 2, y, z));
+    st.push(boxGeo(BLB - BLA - 0.04, 0.03, 0.9, (BLA + BLB) / 2, y + 0.11, z + 0.35)); }
+  bl.push(boxGeo(BL1 - BL0, 0.08, 1.2, (BL0 + BL1) / 2, 0.04, L - 0.6)); // the base
   merged(bl, bleachM); merged(st, stepM);
-  const benchM = mat({ color: 0xa07040, roughness: 0.6 }), bench = [boxGeo(0.35, 0.05, 3.2, XR - 0.4, 0.42, -6.5), boxGeo(3.2, 0.05, 0.35, -9.4, 0.42, L - 0.4)];
+  const rail = []; for (const z of [L - 1.2, L - 0.5]) rail.push(boxGeo(0.04, 1.0, 0.04, BL1 + 0.15, 2.4, z));
+  rail.push(boxGeo(0.04, 0.04, 0.8, BL1 + 0.15, 2.9, L - 0.85), boxGeo(0.04, 0.04, 0.8, BL1 + 0.15, 2.5, L - 0.85)); merged(rail, mat({ color: 0x121316, roughness: 0.5, metalness: 0.5 }));
+  onWall('near', 2.6, 4.1, 0.42, 1.15, mat({ color: 0x15161a, roughness: 0.6 }), 0.08); /* a tall black speaker */
+  const nwin = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#2f3b94'; g.fillRect(0, 0, w, h); g.fillStyle = '#c9d2da'; g.fillRect(10, 10, w - 20, h - 20); g.fillStyle = '#fff'; g.fillRect(40, 60, 48, 36); g.fillStyle = '#c0213e'; g.font = font(22, 800); g.textAlign = 'center'; g.fillText('NO', 64, 86); });
+  onWall('near', -1.6, 0.95, 0.95, 0.95, mat({ map: nwin, roughness: 0.4 }), 0.03);
+  // the curtain bunched on its hook in the corner beside the door, and a grey bin
+  const bunch = new THREE.CylinderGeometry(0.16, 0.32, 3.6, 18, 6, true), bp = bunch.attributes.position;
+  for (let k = 0; k < bp.count; k++) { const a = Math.atan2(bp.getZ(k), bp.getX(k)), f = 1 + 0.18 * Math.sin(a * 9) + 0.1 * Math.sin(bp.getY(k) * 3 + a); bp.setX(k, bp.getX(k) * f); bp.setZ(k, bp.getZ(k) * f); }
+  bunch.computeVertexNormals();
+  add(new THREE.Mesh(bunch, mat({ color: 0xe8e4d8, roughness: 0.9, side: THREE.DoubleSide })), G, true).position.set(XL + 0.55, 2.55, L - 0.55);
+  boxAt(0.6, 0.04, 0.04, mat({ color: 0x1b1d22, metalness: 0.6 }), XL + 0.3, 4.4, L - 0.55);
+  boxAt(0.55, 0.9, 0.55, mat({ color: 0x8f969c, roughness: 0.6 }), XL + 0.55, 0.45, L - 1.4);
+  const benchM = mat({ color: 0xa07040, roughness: 0.6 }), bench = [boxGeo(0.35, 0.05, 3.2, XR - 0.4, 0.42, -6.5), boxGeo(0.35, 0.05, 3.2, XL + 0.4, 0.42, 12.6)];
   for (const z of [-7.8, -5.2]) bench.push(boxGeo(0.3, 0.4, 0.06, XR - 0.4, 0.2, z));
-  for (const x of [-10.7, -8.1]) bench.push(boxGeo(0.06, 0.4, 0.3, x, 0.2, L - 0.4));
+  for (const z of [11.3, 13.9]) bench.push(boxGeo(0.3, 0.4, 0.06, XL + 0.4, 0.2, z));
   merged(bench, benchM);
 
   // ---- baskets: white fan boards on the side walls; glass boards swung up at the ends, hanging from the roof
@@ -22159,7 +22172,7 @@ function buildSchool() {
     for (const sx of [-0.55, 0.55]) hf.push(boxGeo(0.07, top, 0.07, sx, 1.4 + (top - 1.4) / 2, -0.12));
     hf.push(boxGeo(1.2, 0.07, 0.07, 0, 1.45, -0.12), boxGeo(1.2, 0.07, 0.07, 0, top - 0.2, -0.12), boxGeo(0.07, Math.hypot(top - 1.4, 1.6), 0.07, 0, 1.4 + (top - 1.4) / 2, -0.9, 0, Math.atan2(1.6, top - 1.4)));
     merged(hf, frameM, gq); return gq; };
-  hangHoop(XL + 1.6, Math.PI / 2, 2.95); /* down, by the bleachers */
+  { const h = hangHoop(5.2, Math.PI, 2.95); h.position.z = L - 1.5; } /* down, in front of the near wall's bleachers (photo) */
   hangHoop(CURT - 12.8 + 1.2, Math.PI / 2, 6.9); hangHoop(CURT + 12.8 - 1.2, -Math.PI / 2, 6.9); /* the main court's, cranked up for volleyball */
 
   // ---- the roof: an orange-red deck, orange trusses across the room, black ducts, long light strips
@@ -22205,14 +22218,14 @@ function buildSchool() {
   merged([boxGeo(9.6, 0.07, 0.015, 0, 2.4, 0), boxGeo(9.6, 0.05, 0.015, 0, 1.48, 0)], mat({ color: 0xf4f4f2, roughness: 0.6 }), n2);
   for (const s of [-1, 1]) add(new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 1.8, 6), mat({ color: 0xd8333a })), n2).position.set(s * 4.5, 2.3, 0);
 
-  // ---- the near wall (from the photo): a window and a bench at the left corner, double doors with an EXIT sign, and purple pads
+  // ---- the left wall (from the photo): a window and a bench at the near corner, double doors with an EXIT sign, and purple pads
   // with a panther's head painted across them (our own drawing)
   const winTex = canvasTex(256, 112, (g, w, h) => { g.fillStyle = '#d8dde2'; g.fillRect(0, 0, w, h); const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#f4f7fa'); gr.addColorStop(1, '#b9c4cc'); g.fillStyle = gr; g.fillRect(8, 8, w - 16, h - 16);
     g.strokeStyle = '#9aa2aa'; g.lineWidth = 3; for (let x = 8; x < w; x += 40) { g.beginPath(); g.moveTo(x, 8); g.lineTo(x, h - 8); g.stroke(); } });
-  onWall('near', 11.3, 1.75, 2.6, 1.15, mat({ map: winTex, roughness: 0.3, emissive: 0xffffff, emissiveMap: winTex, emissiveIntensity: 0.35 }), 0.03);
-  onWall('near', 6.3, 1.15, 1.9, 2.3, mat({ map: doorTex('blue'), roughness: 0.6 }), 0.03);
+  onWall('left', 15.9, 1.75, 2.6, 1.15, mat({ map: winTex, roughness: 0.3, emissive: 0xffffff, emissiveMap: winTex, emissiveIntensity: 0.35 }), 0.03);
+  onWall('left', 9.6, 1.15, 1.9, 2.3, mat({ map: doorTex('blue'), roughness: 0.6 }), 0.03);
   const exitTex = canvasTex(128, 48, (g, w, h) => { g.fillStyle = '#f2f2ee'; g.fillRect(0, 0, w, h); g.fillStyle = '#d0202a'; g.font = font(40, 800); g.textAlign = 'center'; g.fillText('EXIT', w / 2, 40); });
-  onWall('near', 6.3, 2.6, 0.46, 0.18, mat({ map: exitTex, emissive: 0xffffff, emissiveMap: exitTex, emissiveIntensity: 0.6 }), 0.06);
+  onWall('left', 9.6, 2.6, 0.46, 0.18, mat({ map: exitTex, emissive: 0xffffff, emissiveMap: exitTex, emissiveIntensity: 0.6 }), 0.06);
   const pantherPads = canvasTex(1024, 512, (g, w, h) => {
     g.fillStyle = '#4a2f7a'; g.fillRect(0, 0, w, h);
     g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 4; for (let x = w / 4.3; x < w; x += w / 4.3) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
@@ -22229,7 +22242,7 @@ function buildSchool() {
       g.beginPath(); g.moveTo(cx + s * 40 * k, cy + 160 * k); g.lineTo(cx + s * 32 * k, cy + 118 * k); g.lineTo(cx + s * 20 * k, cy + 158 * k); g.fill(); }
     g.fillStyle = '#0a0a0c'; g.beginPath(); g.moveTo(cx - 26, cy + 40 * k); g.lineTo(cx + 26, cy + 40 * k); g.lineTo(cx, cy + 66 * k); g.fill();
   });
-  onWall('near', 2.6, 1.32, 4.6, 2.5, mat({ map: pantherPads, roughness: 0.75 }), 0.07);
+  onWall('left', 5.6, 1.32, 4.6, 2.5, mat({ map: pantherPads, roughness: 0.75 }), 0.07);
 
   // ---- the club's kit by the left sideline: the KABOOM pop-up banner, a party speaker, a flip scorecard, a chair, balls
   const kab = SPONSORS.find((b) => b.kind === 'kaboom');
