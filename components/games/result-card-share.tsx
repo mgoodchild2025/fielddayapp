@@ -3,7 +3,7 @@
 import { useState, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { Share2, Download } from 'lucide-react'
-import { announce } from '@/lib/announce'
+import { shareImage } from '@/lib/share-image'
 
 /**
  * The player's result card on the game page: a preview and one button that
@@ -29,26 +29,7 @@ export function ResultCardShare({ src, fileName, title, heading = 'Your result c
   async function share() {
     setBusy(true)
     try {
-      const res = await fetch(src, { cache: 'no-store' })
-      if (!res.ok) throw new Error(String(res.status))
-      const blob = await res.blob()
-      const file = new File([blob], fileName, { type: 'image/png' })
-      if (navigator.canShare?.({ files: [file] })) {
-        try {
-          await navigator.share({ files: [file], title })
-        } catch (e) {
-          // Closing the share sheet isn't a failure.
-          if ((e as DOMException)?.name !== 'AbortError') throw e
-        }
-      } else {
-        const url = URL.createObjectURL(blob)
-        const a = document.createElement('a')
-        a.href = url
-        a.download = fileName
-        a.click()
-        setTimeout(() => URL.revokeObjectURL(url), 5000)
-        announce('Result card downloaded')
-      }
+      await shareImage(src, fileName, title, 'Result card downloaded')
     } catch {
       toast.error("Couldn't make your result card. Try again in a moment.")
     } finally {

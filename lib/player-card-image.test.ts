@@ -1,0 +1,79 @@
+import { describe, it, expect } from 'vitest'
+import { cardImageModel, plainText } from './player-card-image'
+import type { PlayerCardData } from './player-card'
+
+const NO_MEDALS = { gold: 0, silver: 0, bronze: 0, tier_champion: 0 }
+
+function card(over: Partial<PlayerCardData> = {}): PlayerCardData {
+  return {
+    bio: { name: 'Sam Lee', photoUrl: null, teamName: 'Net Results', position: 'Setter', jerseyNumber: '7', hometown: 'Guelph', yearsPlaying: 3 },
+    career: {
+      seasons: [],
+      seasonCount: 3,
+      tables: [{
+        sport: 'volleyball', recordColumns: true,
+        columns: [{ key: '__w', label: 'W' }, { key: '__l', label: 'L' }, { key: '__t', label: 'T' }],
+        rows: [], totals: { __w: 21, __l: 9, __t: 0 },
+      }],
+    },
+    medals: NO_MEDALS,
+    ...over,
+  }
+}
+
+describe('plainText', () => {
+  it('drops emoji and trims', () => {
+    expect(plainText('  Spike 🏐 queen 👑🏽 ', 40)).toBe('Spike queen')
+    expect(plainText('🔥🔥', 40)).toBeNull()
+    expect(plainText(null, 40)).toBeNull()
+  })
+  it('cuts long text with an ellipsis', () => {
+    expect(plainText('abcdefghij', 5)).toBe('abcd…')
+  })
+})
+
+describe('cardImageModel', () => {
+  it('words a team-record player', () => {
+    const m = cardImageModel(card())
+    expect(m.name).toBe('Sam Lee')
+    expect(m.initial).toBe('S')
+    expect(m.numberLine).toBe('#7 · Setter')
+    expect(m.meta).toBe('3rd season · Guelph')
+    // Ties at zero are left out.
+    expect(m.stats).toEqual([
+      { label: 'Seasons', value: '3' },
+      { label: 'Wins', value: '21' },
+      { label: 'Losses', value: '9' },
+    ])
+    expect(m.rookie).toBe(false)
+  })
+
+  it('uses real stat columns and adds medals, four numbers at most', () => {
+    const m = cardImageModel(card({
+      career: {
+        seasons: [], seasonCount: 2, reigningChampion: true,
+        tables: [{
+          sport: 'volleyball', recordColumns: false,
+          columns: [{ key: 'kills', label: 'Kills' }, { key: 'aces', label: 'Aces' }, { key: 'blocks', label: 'Blocks' }],
+          rows: [], totals: { kills: 140, aces: 22, blocks: 9 },
+        }],
+      },
+      medals: { gold: 1, silver: 1, bronze: 0, tier_champion: 0 },
+    }))
+    expect(m.stats.map((s) => s.label)).toEqual(['Seasons', 'Kills', 'Aces', 'Medals'])
+    expect(m.champion).toBe(true)
+    expect(m.medals).toEqual({ gold: 1, silver: 1, bronze: 0, titles: 0 })
+  })
+
+  it('handles a rookie with no card details', () => {
+    const m = cardImageModel(card({
+      bio: { name: '', photoUrl: null },
+      career: { seasons: [], tables: [], seasonCount: 1 },
+    }))
+    expect(m.name).toBe('Player')
+    expect(m.numberLine).toBeNull()
+    expect(m.meta).toBeNull()
+    expect(m.stats).toEqual([{ label: 'Season', value: '1' }])
+    expect(m.rookie).toBe(true)
+  })
+})
