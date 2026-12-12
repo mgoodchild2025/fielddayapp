@@ -4881,9 +4881,10 @@ const HAND = {
   relaxed: [[0.15, 0.5, 0.05, 0.35], [0.15, 0.5, 0.05, 0.35]],
   ready: [[-0.05, 0.35, 0.12, 0.25], [-0.05, 0.35, 0.12, 0.25]],
   platform: [[-0.55, 0.55, 0, 0.0], [-0.55, 0.75, 0, 0.0]],          // hands angled down, one wrapped over the other, thumbs flat
+  setOpen: [[-0.8, 0.32, 0.62, 0.0], [-0.8, 0.32, 0.62, 0.0]],         // waiting for it (fitted to footage): hands wide, fingers spread wide and only lightly curved
   setHands: [[-1.05, 0.65, 0.42, 0.0], [-1.05, 0.65, 0.42, 0.0]],       // the window: wrists back, fingers spread and curved round the ball, thumbs long
   setAbsorb: [[-1.32, 0.72, 0.42, 0.12], [-1.32, 0.72, 0.42, 0.12]],    // the ball arrives: wrists give, fingers flex
-  setRelease: [[0.2, 0.12, 0.32, 0.12], [0.2, 0.12, 0.32, 0.12]],       // push out: wrists flick through, fingers extend
+  setRelease: [[0.25, 0.08, 0.58, 0.1], [0.25, 0.08, 0.58, 0.1]],       // push out: wrists flick through, fingers straighten and spread, pointing at the target
   spikeCock: [[-0.55, 0.3, 0.15, 0.3], [-0.1, 0.25, 0.1, 0.3]],         // open hand, fingers softly curved
   spikeHit: [[0.35, 0.5, 0.1, 0.45], [0.2, 0.6, 0.05, 0.4]],            // cupped over the top of the ball
   spikeSnap: [[1.05, 0.62, 0.05, 0.45], [0.2, 0.6, 0.05, 0.4]],         // the wrist snaps down through it
@@ -4900,7 +4901,7 @@ const HAND = {
   peace: [[-0.15, 0.05, 0.55, 1.0], [0.15, 0.5, 0.05, 0.35]], // with pkL: index and middle up in a V, the others folded
 };
 // forearm turn for each hand shape: + turns the palm up/forward (supination), - turns it down (pronation)
-const SUP = { relaxed: [0.1, 0.1], ready: [0.25, 0.25], platform: [1.25, 1.25], setHands: [0.55, 0.55], setAbsorb: [0.6, 0.6], setRelease: [0.15, 0.15], spikeCock: [0.15, 0.4], spikeSnap: [-0.6, 0.1],
+const SUP = { relaxed: [0.1, 0.1], ready: [0.25, 0.25], platform: [1.25, 1.25], setOpen: [0.5, 0.5], setHands: [0.55, 0.55], setAbsorb: [0.6, 0.6], setRelease: [0.15, 0.15], spikeCock: [0.15, 0.4], spikeSnap: [-0.6, 0.1],
   spikeHit: [-0.35, 0.1], follow: [-1.0, -0.2], block: [-0.35, -0.35], blockReady: [-0.2, -0.2], holdBall: [0.3, 1.0], serveToss: [0.1, 1.1],
   floatHit: [0.0, 0.1], fist: [-0.4, 0.1], flat: [0, 0], palmsDown: [-0.9, -0.9], whistle: [0.1, 0.4], peace: [0.8, 0.1] };
 // a platform is set against the floor, not the chest: shoulder flexion = the arm angle wanted in the world + however far the torso leans
@@ -5070,13 +5071,24 @@ function reachBall(pl, m, r, c, full, P, w, air = true, iters = 2, ch = 'L') {
 const _sAx = new V3(), _sM = new V3(), _sD = new V3(), _sQ = new THREE.Quaternion(), _sQ2 = new THREE.Quaternion(), _sMa = new THREE.Matrix4(), _sMb = new THREE.Matrix4();
 function setReach(pl, m, r, c, full) {
   const act = pl.team.active, air = pl.jumpY > 0.02;
-  let C = null, w = 0, bw = 0;
+  let C = null, w = 0, bw = 0, splay = SET_SPLAY, pd = SET_PALM_D, rel = 0;
   if (act && act.player === pl && !act.done && act.P && (act.type === 'set' || (act.type === 'free' && act.h > 2))) {
-    const tl = act.tc - now;
-    if (tl > 0.45 || tl < -0.05) return false;
-    // the window: hands shaped round where the ball will be, a little high, then down with it in the last 0.15 s (the give)
-    C = _sM.copy(act.P); C.y += SET_WINDOW_UP * smooth01(clamp(tl / 0.15, 0, 1));
-    w = smooth01(clamp((0.45 - tl) / 0.15, 0, 1)); bw = smooth01(clamp((0.45 - tl) / 0.3, 0, 1));
+    const tl = act.tc - now, lead = prepLead(pl, act);
+    if (tl > lead || tl < -0.05) return false;
+    // the window (fitted to footage): hands up early, wide apart and open, a little above where the ball will be; in the
+    // last SET_CATCH they close onto it and come down with it (the give)
+    const cl = smooth01(clamp((SET_CATCH - tl) / SET_CATCH, 0, 1));
+    C = posAt(act.tc, _sM); if (C.distanceTo(act.P) > 0.6) C.copy(act.P); /* where the ball really is at contact (the plan can be 10–15 cm off) */
+    C.y += SET_WINDOW_UP * smooth01(clamp(tl / 0.15, 0, 1)) + SET_OPEN[2] * (1 - cl);
+    splay = lerp(SET_OPEN[0], SET_SPLAY, cl); pd = lerp(SET_OPEN[1], SET_PALM_D, cl);
+    // never above what the arms reach from here: on a jump set the contact point is ~0.85 m over a standing setter's
+    // reach until the jump gets there (reaching for it made the arm solver flip between two poses every frame)
+    { m.g.updateMatrixWorld(true); const sy = (r.bones['upperarm_' + r.tpl.L].getWorldPosition(_wA).y + r.bones['upperarm_' + r.tpl.R].getWorldPosition(_wB).y) / 2;
+      if (C.y > sy + SET_REACH_UP) C.y = sy + SET_REACH_UP;
+      // and only once the setter is nearly there: running in, the hands reached for a ball 2–3 m away and flailed
+      const S = _wA.add(_wB).multiplyScalar(0.5), hd = Math.hypot(C.x - S.x, C.z - S.z), nw = 1 - smooth01((hd - 0.45) / 0.5);
+      var near = pl.setNear == null || now - pl.setNearT > 0.1 ? nw : pl.setNear + (nw - pl.setNear) * Math.min(1, (now - pl.setNearT) * 9); pl.setNear = near; pl.setNearT = now; } /* eased: running in at 5 m/s crossed it in a few frames */
+    w = smooth01(clamp((lead - tl) / 0.15, 0, 1)) * near; bw = smooth01(clamp((lead - tl) / 0.3, 0, 1)) * near;
     // the set goes up and toward the hitter: the hands are behind the ball from there
     const hit = act.suggested?.pl, fx = hit ? hit.pos.x - pl.pos.x : Math.sin(pl.yaw), fz = hit ? hit.pos.z - pl.pos.z : Math.cos(pl.yaw), fl = Math.hypot(fx, fz) || 1;
     _sD.set(fx / fl * 0.35, 1, fz / fl * 0.35).normalize();
@@ -5088,6 +5100,8 @@ function setReach(pl, m, r, c, full) {
     // the push: out along the ball's path, as far as the arms go
     C = _sM.copy(pl.setC).addScaledVector(pl.setDirV, SET_PUSH * smooth01(k / 0.14));
     _sD.copy(pl.setDirV);
+    // and the hands come apart (fitted to footage): out to about shoulder width, palms turning to face the target
+    rel = smooth01(clamp((k - 0.03) / 0.17, 0, 1)); splay = lerp(SET_SPLAY, SET_REL[0], rel); pd = lerp(SET_PALM_D, SET_REL[1], rel);
     w = 1 - smooth01(clamp((k - 0.2) / 0.2, 0, 1)); bw = 1 - smooth01(clamp((k - 0.2) / 0.25, 0, 1)); setPlace(pl, m, r, bw, true); // (dumps too)
     if (pl.dumpT != null && Math.abs(pl.dumpT - pl.anim.t0) < 0.02) { // a dump: set shape until contact (the disguise), then
       m.g.updateMatrixWorld(true);                                    // the hand nearer the net pushes it over, palm behind it
@@ -5107,14 +5121,16 @@ function setReach(pl, m, r, c, full) {
   // each hand sits on the ball behind and below it (away from where it's going), SET_SPLAY either side of that point,
   // palm facing the ball's centre, fingers reaching round toward the target, thumbs underneath pointing at each other
   const u = _sD.clone().negate(), side = _sAx.clone().sub(u.clone().multiplyScalar(_sAx.dot(u))).normalize();
-  const nL = u.clone().multiplyScalar(Math.cos(SET_SPLAY)).addScaledVector(side, -Math.sin(SET_SPLAY)).normalize();
-  const nR = u.clone().multiplyScalar(Math.cos(SET_SPLAY)).addScaledVector(side, Math.sin(SET_SPLAY)).normalize();
-  const PL = C.clone().addScaledVector(nL, SET_PALM_D), PR = C.clone().addScaledVector(nR, SET_PALM_D);
+  const nL = u.clone().multiplyScalar(Math.cos(splay)).addScaledVector(side, -Math.sin(splay)).normalize();
+  const nR = u.clone().multiplyScalar(Math.cos(splay)).addScaledVector(side, Math.sin(splay)).normalize();
+  const PL = C.clone().addScaledVector(nL, pd), PR = C.clone().addScaledVector(nR, pd);
+  // after the release the palms face the target (toward -u) rather than each other, fingers up rather than fanned
+  const oL = rel ? nL.clone().lerp(u, 0.7 * rel).normalize() : nL, oR = rel ? nR.clone().lerp(u, 0.7 * rel).normalize() : nR, roll = SET_ROLL * (1 - 0.8 * rel);
   for (let it = 0; it < 3; it++) {
-    orientSetHand(r, 'L', nL, w, side, -1); orientSetHand(r, 'R', nR, w, side, 1);
+    orientSetHand(r, 'L', oL, w * (1 - 0.7 * rel), side, -1, roll); orientSetHand(r, 'R', oR, w * (1 - 0.7 * rel), side, 1, roll);
     reachBall(pl, m, r, c, full, PL, w, air, 1, 'L'); reachBall(pl, m, r, c, full, PR, w, air, 1, 'R');
   }
-  orientSetHand(r, 'L', nL, w, side, -1); orientSetHand(r, 'R', nR, w, side, 1);
+  orientSetHand(r, 'L', oL, w * (1 - 0.7 * rel), side, -1, roll); orientSetHand(r, 'R', oR, w * (1 - 0.7 * rel), side, 1, roll); /* after the release the wrists flick through (setRelease) */
   return true;
 }
 // A pass or bump set is played off the forearms: in the last 0.3 s the platform is brought to the ball so that, at
@@ -5149,7 +5165,7 @@ function platformReach(pl, m, r, c, full) {
   }
 }
 // turn a hand so its palm faces the ball's centre (along -n) with the fingers pointing round the ball toward the set's direction
-function orientSetHand(r, ch, n, w, side, sgn) {
+function orientSetHand(r, ch, n, w, side, sgn, roll = SET_ROLL) {
   const s = r.tpl[ch], H = r.tpl.hands && r.tpl.hands[s], hb = r.bones['hand_' + s];
   if (!H || !H.hand.fLoc) return;
   hb.parent.updateWorldMatrix(true, false);
@@ -5159,14 +5175,20 @@ function orientSetHand(r, ch, n, w, side, sgn) {
   // fingers fanned out to the side (away from the other hand), which turns the thumbs in under the ball toward each other
   // (a turn of the hand about the palm's own axis: the knuckles' line goes from flat toward pointing down at the thumbs)
   const tw = new V3().crossVectors(nw, fw).multiplyScalar(sgn * SET_ROLL_SIGN);
-  fw.multiplyScalar(Math.cos(SET_ROLL)).addScaledVector(tw, Math.sin(SET_ROLL)).normalize();
+  fw.multiplyScalar(Math.cos(roll)).addScaledVector(tw, Math.sin(roll)).normalize();
   _sMa.makeBasis(fw, nw, new V3().crossVectors(fw, nw));
   _sMb.makeBasis(H.hand.fLoc, H.hand.nLoc, new V3().crossVectors(H.hand.fLoc, H.hand.nLoc)).transpose();
   _sQ.setFromRotationMatrix(_sMa.multiply(_sMb));                                 // the hand's wanted world turn
   _sQ2.copy(hb.parent.getWorldQuaternion(new THREE.Quaternion())).invert().multiply(_sQ); // in its parent's frame
-  hb.quaternion.slerp(_sQ2, w);
-  hb.updateMatrixWorld(true);
+  // never past what a wrist can do (SET_WRIST_MAX bent back from the forearm): the palm then faces the ball a little less
+  // squarely and the arm (reachBall) makes up the rest. The angle is the forearm against the back of the hand.
+  const q0 = hb.quaternion.clone(), mid = r.bones['middle_01_' + s], fa = r.bones['lowerarm_' + s];
+  const bend = (t) => { hb.quaternion.copy(q0).slerp(_sQ2, t); hb.updateMatrixWorld(true);
+    if (!mid || !fa) return 0; const h = hb.getWorldPosition(_wA), e = fa.getWorldPosition(_wB), f = mid.getWorldPosition(_wC);
+    return Math.acos(clamp(h.clone().sub(e).normalize().dot(f.sub(h).normalize()), -1, 1)); };
+  if (bend(w) > SET_WRIST_MAX) { let lo = 0, hi = w; for (let i = 0; i < 6; i++) { const t = (lo + hi) / 2; if (bend(t) > SET_WRIST_MAX) hi = t; else lo = t; } bend(lo); }
 }
+const _wA = new V3(), _wB = new V3(), _wC = new V3();
 // fitted by measuring every fingertip against the ball: within ~1.5 cm of its surface, palms ~4 cm off it, thumbs ~5 cm apart
 // the setter meets the ball centred over the face, a little in front of the forehead (fitted to match footage): the body
 // slides (≤ 22 cm, across the floor only — a lift would float the feet, which groundFeet has already put down) so the
@@ -5184,7 +5206,11 @@ function setPlace(pl, m, r, bw, held) {
   if (pl.setOff && now - pl.setOffT < 0.1) pl.setOff.lerp(off, 1 - Math.exp(-25 * (now - pl.setOffT))); else pl.setOff = off;
   pl.setOffT = now; m.g.position.addScaledVector(pl.setOff, bw);
 }
-const SET_WINDOW_UP = 0.05, SET_PUSH = 0.45, SET_SPLAY = 0.5, SET_PALM_D = 0.17, SET_ROLL = 0.9, SET_ROLL_SIGN = 1;
+const SET_WINDOW_UP = 0.05, SET_PUSH = 0.45, SET_SPLAY = 0.72, SET_PALM_D = 0.17, SET_ROLL = 0.9, SET_ROLL_SIGN = 1;
+// fitted to footage (a college setter in slow motion, filmed from behind): waiting, the hands are up wide and open —
+// SET_OPEN [splay, palm distance from the contact point, height above it] — and close onto the ball only in the last
+// SET_CATCH s; after the push they come apart to SET_REL [splay, palm distance] (about shoulder width), palms to the target
+const SET_CATCH = 0.16, SET_OPEN = [0.95, 0.26, 0.06], SET_REL = [1.3, 0.25], SET_WRIST_MAX = 1.4, SET_REACH_UP = 0.62;
 // Clips and technique both bend the knees with their own idea of leg length, so measure where the soles really are
 // and stand the body on the floor whenever the player isn't jumping or diving.
 const _gp = new V3();
@@ -5357,7 +5383,7 @@ function animateActor(pl, dt) {
   }
   if (HEAD_ON_BALL.has(pl.anim.type) && r.bones.Head && !(pl.fakeUntil && now < pl.fakeUntil) && state !== 'break') lookAtBall(pl, m, r, c, full); // (not a decoy's fake, not a dead ball)
   if (pl.anim.type === 'dive' && r.shoes) groundDive(pl, m, r, c, full);
-  if ((pl.handPose === 'platform' && pl.platformOn) || pl.handPose === 'setHands' || pl.handPose === 'setAbsorb') {
+  if ((pl.handPose === 'platform' && pl.platformOn) || ((pl.handPose === 'setHands' || pl.handPose === 'setAbsorb') && !pl.setC)) { // (a set with a planned contact: setReach places each palm itself)
     // close the gap: a platform has the hands together; a setter's hands sit either side of the ball
     // Measured ACROSS the body (along the line between the shoulders), not as a plain distance: a distance can't tell
     // hands together from hands that have crossed past each other, so it kept squeezing crossed arms tighter.
@@ -11544,14 +11570,14 @@ function pose(pl, dt, team) {
   }
   // ---- hands for the skill being performed
   const prep = act && act.player === pl && !act.done && act.tc - now < prepLead(pl, act) && act.type !== 'spike' && !pl.dive
-    ? (act.type === 'set' || (act.type === 'free' && act.h > 2) ? 'setHands' : 'platform') : null;
+    ? (act.type === 'set' || (act.type === 'free' && act.h > 2) ? (act.tc - now > SET_CATCH ? 'setOpen' : act.tc - now < 0.05 ? 'setAbsorb' : 'setHands') : 'platform') : null;
   const flagFist = !!(pl.spec && pl.spec.flag);
   let hand = state === 'rally' && act && !act.done ? 'ready' : 'relaxed';
   if (blockMine && pl.jumpT0 < 0) hand = 'blockReady';
   if (prep) hand = prep;
   const live = ACT[an.type] && k < ACT[an.type][0];
   if (live) {
-    hand = { pass: 'platform', set: k < 0.05 ? 'setAbsorb' : k < 0.16 ? 'setRelease' : 'relaxed', approachRun: 'relaxed', spikeAir: k < 0.1 && spikeIn(pl) > 0.22 ? 'relaxed' : spikeIn(pl) < 0.1 ? 'spikeHit' : 'spikeCock',
+    hand = { pass: 'platform', set: k < 0.04 ? 'setAbsorb' : k < 0.24 ? 'setRelease' : 'relaxed', approachRun: 'relaxed', spikeAir: k < 0.1 && spikeIn(pl) > 0.22 ? 'relaxed' : spikeIn(pl) < 0.1 ? 'spikeHit' : 'spikeCock',
       swing: k < 0.035 ? 'spikeHit' : k < 0.12 ? 'spikeSnap' : 'follow', tip: 'setRelease', roll: k < 0.05 ? 'spikeHit' : 'setRelease', block: 'block', serveReady: 'holdBall', serveToss: 'serveToss', jumpToss: 'serveToss',
       serve: k < 0.06 ? 'spikeHit' : 'follow', floatHit: 'floatHit', dive: (k > 0.78 && k < 1.4) || (pl.dive?.pancake && k > 0.1) ? 'palmsDown' : !pl.dive?.pancake && k < 0.78 ? 'platform' : 'flat', celebrate: pl.cel === 'clap' ? 'flat' : 'fist', huddle: 'flat', dejected: 'relaxed', whistle: 'whistle',
       sigInL: 'flat', sigInR: 'flat', sigOut: 'flat', sigTouch: 'flat', sigNet: 'flat', sigSub: 'fist', flagTouch: 'flat', flagAnt: 'flat', signalL: 'flat', signalR: 'flat', beckonL: 'flat', beckonR: 'flat', flagUp: 'flat', flagDown: 'flat' }[an.type] || hand;
