@@ -5017,7 +5017,10 @@ function lookAtBall(pl, m, r, c, full) {
   for (let it = 0; it < 2; it++) {
     m.g.updateMatrixWorld(true);
     const hb = r.bones.Head, f = new V3(0, 0, 1).applyQuaternion(hb.getWorldQuaternion(_hq).multiply(tpl.headBindInv)), d = ball.pos.clone().sub(hb.getWorldPosition(new V3()));
-    const err = angleDiff(Math.atan2(d.x, d.z), Math.atan2(f.x, f.z));
+    // with the ball nearly straight overhead (a spike, a set) its direction round the head is undefined and flips from
+    // frame to frame — the head snapped by up to 1.7 rad a frame mid-spike. Turn toward it less the closer it is overhead
+    const hd = Math.hypot(d.x, d.z), k = smooth01((hd - Math.abs(d.y) * 0.25 - 0.15) / 0.7);
+    const err = angleDiff(Math.atan2(d.x, d.z), Math.atan2(f.x, f.z)) * k;
     if (Math.abs(err) < 0.05) break;
     c.headY = clamp(c.headY + err * 0.9, -1.8, 1.8);
     applyRig(m, c, pl.jumpY > 0.02, full);
@@ -5319,6 +5322,7 @@ function groundDive(pl, m, r, c, full) {
   pl.diveFix = pl.diveFix == null ? fix : pl.diveFix + clamp((fix - pl.diveFix) * 0.6, -0.05, 0.025); // rising off the chest takes a moment
   m.g.position.y = base + clamp(pl.diveFix, -0.6, 0.6);
 }
+const HEAD_MAX = 12, _hw1 = new THREE.Quaternion(), _hw2 = new THREE.Quaternion(), _hw3 = new THREE.Quaternion(); // how fast the head can turn in the world (rad/s): animateActor's last step
 function animateActor(pl, dt) {
   const m = pl.mesh, r = m.rig;
   if (!r || !pl.cur) return;
@@ -5444,6 +5448,17 @@ function animateActor(pl, dt) {
   if (r.tail) swingTail(m, dt);
   if (r.bottle && r.bottle.visible) aimBottle(pl, m, r);
   if (r.towel && r.towel.visible) { if (pl.anim?.type === 'tout' || pl.benchWipe?.mode === 'wipe') hangTowel(pl, r); else if (r.towel.userData.rest) { r.towel.position.copy(r.towel.userData.rest.p); r.towel.quaternion.copy(r.towel.userData.rest.q); r.towel.userData.rest = null; } }
+  // the head stays steady: a look target that jumps (the ball leaving the hand, a pose handing over at a landing) or the
+  // torso's whip at contact turned the head 0.6 rad in a frame, which showed as a head shake in slow-motion replays. Its
+  // turn in the world is capped at HEAD_MAX rad/s (as a hitter's eyes stay on the ball while the body whips), never
+  // more than 1.6 rad behind the pose; not across a gap (a reset, a teleport, a replay)
+  { const hb = r.bones.Head; if (hb && dt > 0 && hb.parent) {
+      hb.updateWorldMatrix(true, false); const wq = hb.getWorldQuaternion(_hw1), q0 = pl._hq;
+      if (q0 && now - pl._hqT < 0.12) { const ang = q0.angleTo(wq), mx = HEAD_MAX * dt;
+        if (ang > mx) { _hw2.copy(q0).slerp(wq, mx / ang); const pw = hb.parent.getWorldQuaternion(_hw3).invert(), loc = pw.multiply(_hw2);
+          const dev = loc.angleTo(hb.quaternion); if (dev > 1.6) loc.slerp(hb.quaternion, 1 - 1.6 / dev); // (never more than 1.6 rad behind the pose: it catches up at HEAD_MAX)
+          hb.quaternion.copy(loc); hb.updateMatrixWorld(true); hb.getWorldQuaternion(wq); } }
+      (pl._hq || (pl._hq = new THREE.Quaternion())).copy(wq); pl._hqT = now; } }
 }
 // a sip: the bottle's cap goes to the lips and the bottle runs from there out through the hand (the arm alone missed the mouth)
 const _bq = new THREE.Quaternion(), _bq2 = new THREE.Quaternion(), _bm = new THREE.Matrix4(), _bUp = new V3(0, 1, 0);
@@ -23437,6 +23452,7 @@ const ISL_FIRES = [[-18.5, -16.5], [18.5, 14.5], [-1.2, -23]]; // the bonfires, 
 // [t, x, y, z] for heli A (B flies 22 m to its right, a little higher and ISL_LAG s behind): in over the lagoon in front of the
 // volcano, over the court, slowing over the pad, a hover while it turns to face the court, then down
 const ISL_KEYS = [[0, 40, 80, -430], [4.5, 10, 62, -260], [8, -14, 40, -110], [10.8, -18, 22, -20], [12.8, -11, 10, 22], [14.2, -11, 6.5, 27], [15.6, -11, 0, 27]];
+const ISL_KEYS_B = ISL_KEYS.map(([a, x, y, z]) => [a, x + 22, y, z]);
 const ISL_LAG = 0.5, ISL_TURN = [12.9, 15.0], ISL_DOOR = 16.0; // heli B's lag; the pedal turn (start, end); the doors open (A; B + lag)
 let ISLAND = false, ISL = null; const _islPink = new THREE.Color(0xf2a07e), _islDark = new THREE.Color(0x1a1820);
 const islShore = (x) => x < -150 ? -70 - (-x - 150) * 1.6 : x > 320 ? -70 + (x - 320) * (x - 320) / 200 : -70; // the shoreline's z at x
@@ -23885,11 +23901,13 @@ function islKeyAt(keys, t) {
 // where heli k is at intro second t: its own keys (B mirrored, higher, later), heading along its track, then the pedal
 // turn to face the court (A one way, B the other), nose down when speeding up, up in the flare; doors and rotor
 function islHeliAt(k, t) {
-  const tt = t - (k ? ISL_LAG : 0), keys = ISL_KEYS.map(([a, x, y, z], j) => [a, x + (k ? 22 : 0), y + (k && j < 5 ? 6 : 0), z]); // (B in formation 22 m to A's right, a little higher)
-  const { pos, vel } = islKeyAt(keys, tt), { vel: v2 } = islKeyAt(keys, tt + 0.1);
-  const sp = Math.hypot(vel.x, vel.z), fly = sp > 2 ? Math.atan2(vel.x, vel.z) : 0, e = smooth01((tt - ISL_TURN[0]) / (ISL_TURN[1] - ISL_TURN[0]));
-  const yaw = fly * (1 - e) + (k ? -Math.PI : Math.PI) * e;
-  const acc = (Math.hypot(v2.x, v2.z) - sp) / 0.1;
+  const tt = t - (k ? ISL_LAG : 0), keys = k ? ISL_KEYS_B : ISL_KEYS; // (B in formation 22 m to A's right)
+  const { pos, vel } = islKeyAt(keys, tt); if (k) pos.y += 6 * (1 - smooth01((tt - 10.4) / 3.6)); // (…a little higher, easing down to the pad)
+  // heading from where it's been to where it's going (never a snap as it slows), the turn to face the court on top;
+  // nose down as it speeds up and up as it slows, from the speed's change over ±0.4 s (smooth through the keys)
+  const ahead = islKeyAt(keys, tt + 0.6).pos.sub(islKeyAt(keys, tt - 0.6).pos), sp = Math.hypot(vel.x, vel.z), e = smooth01((tt - ISL_TURN[0]) / (ISL_TURN[1] - ISL_TURN[0]));
+  const fly = Math.hypot(ahead.x, ahead.z) > 0.05 ? Math.atan2(ahead.x, ahead.z) : 0, yaw = fly * (1 - e) + (k ? -Math.PI : Math.PI) * e;
+  const spAt = (q) => { const v = islKeyAt(keys, q).vel; return Math.hypot(v.x, v.z); }, acc = (spAt(tt + 0.4) - spAt(tt - 0.4)) / 0.8;
   return { pos, vel, yaw, pitch: clamp(sp * 0.0045 + acc * 0.03, -0.32, 0.3) * (1 - e * 0.6), roll: clamp(Math.sin(tt * 0.9 + k) * 0.03 + (k ? 1 : -1) * 0.18 * Math.sin(Math.PI * e), -0.2, 0.2),
     door: smooth01((tt - ISL_DOOR) / 0.6), landed: tt >= ISL_KEYS[ISL_KEYS.length - 1][0] };
 }
