@@ -22401,6 +22401,8 @@ const coachDrill = () => practising() && lesson() === 'dig' && !BEACH && VENUE =
 function coachSpot() { const dz = home.side; return { base: new V3(COACH_BOX.x, COACH_BOX.h, -dz * COACH_BOX.z), fwd: new V3(0, 0, dz), right: new V3(-dz, 0, 0) }; }
 function coachHold(t) { // where the ball is in the coach's hands: held, then tossed up to the contact point over the hitting shoulder
   const { base, fwd, right } = coachSpot(), held = base.clone().addScaledVector(fwd, 0.32).add(new V3(0, 1.18, 0));
+  const B = SCHOOL?.coach?.mesh.g.visible && SCHOOL.coach.mesh.rig.bones; // (held between his hands, wherever the pose puts them)
+  if (B) { const hl = B.hand_l.getWorldPosition(new V3()), hr = B.hand_r.getWorldPosition(new V3()); if (Number.isFinite(hl.x + hr.x)) held.copy(hl).add(hr).multiplyScalar(0.5).addScaledVector(fwd, 0.1); }
   const pc = base.clone().addScaledVector(fwd, 0.3).addScaledVector(right, 0.24).add(new V3(0, 2.5, 0));
   const t0 = TUT.coachAt - COACH_BOX.toss, s = clamp((t - t0) / COACH_BOX.toss, 0, 1);
   if (s <= 0) return held;
@@ -22434,7 +22436,7 @@ function coachTick() {
   const on = coachDrill() && TUT.on, box = SCHOOL.box;
   for (const p of away.players) if (p.mesh?.g) p.mesh.g.visible = !on; // the other side steps away
   if (!on) { if (SCHOOL.coachOn) { box.position.copy(box.userData.home); box.rotation.y = box.userData.homeRy; if (SCHOOL.coach) SCHOOL.coach.mesh.g.visible = false; SCHOOL.coachOn = false; } return; }
-  if (!SCHOOL.coach) { SCHOOL.coach = makeOfficial({ role: 'coach', sex: 'M', top: 0x4a2f7a, bottom: 0x16181f, hair: ['hair_simpleparted'], x: 0, z: 0 }, 33); SCHOOL.coach.c = { ...STAND }; }
+  if (!SCHOOL.coach) { if (!modelsReady) return; SCHOOL.coach = makeOfficial({ role: 'coach', sex: 'M', top: 0x4a2f7a, bottom: 0x16181f, hair: ['hair_simpleparted'], x: 0, z: 0 }, 33); SCHOOL.coach.c = { ...STAND }; setHand(SCHOOL.coach.c, 'relaxed'); } /* (no hand shape left the fingers' angles undefined: NaN hands, and the arms vanished with them) */
   SCHOOL.coachOn = true;
   const { base, fwd } = coachSpot(), g = SCHOOL.coach.mesh.g, c = SCHOOL.coach.c;
   box.position.set(base.x, 0, base.z); box.rotation.y = 0;
@@ -22448,7 +22450,7 @@ function coachTick() {
   else if (u < 0.12) T = { shL: SPIKE_WHIP.shL * 0.5, shLz: 0.3, elL: -0.4, shR: SPIKE_WHIP.shR, shRz: SPIKE_WHIP.shRz, elR: SPIKE_WHIP.elR, lean: 0.15, twist: 0.5, headX: -0.2 };
   else if (u < 0.7) T = { shL: -0.3, shLz: 0.5, elL: -0.3, shR: SPIKE_FOLLOW.shR, shRz: SPIKE_FOLLOW.shRz, elR: SPIKE_FOLLOW.elR, lean: 0.3, twist: 0.6, headX: 0.25 };
   else T = { ...HOLD, shL: -0.2, elL: -0.2, shR: -0.2, elR: -0.2, shLz: 0.1, shRz: -0.1, headX: 0.15 }; // arms down, watching the dig
-  const k = u >= -0.3 && u < 0.2 ? 0.55 : 0.22, want = { ...STAND, ...T };
+  const k = u >= -0.3 && u < 0.2 ? 0.55 : 0.22, want = { ...STAND, ...T }; setHand(want, u < -COACH_BOX.toss ? 'holdBall' : u < 0 ? 'spikeCock' : u < 0.12 ? 'spikeHit' : u < 0.7 ? 'follow' : 'relaxed');
   for (const key in want) c[key] = c[key] == null ? want[key] : c[key] + (want[key] - c[key]) * k;
   c.py = L_THIGH + L_SHIN + HIP_DROP + FOOT; applyRig(SCHOOL.coach.mesh, c, false, true); applyHands(SCHOOL.coach.mesh, c, 1);
 }
