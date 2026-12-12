@@ -473,6 +473,14 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
 .vtile .vart { width: 100%; height: 72px; }
 .vtile b { font-size: 15px; padding-inline: 4px; } .vtile small { font-size: 12px; color: var(--muted); padding-inline: 4px; line-height: 1.3; }
 .vtile.busy b::after { content: ' · Loading…'; font-weight: 500; font-size: 12px; color: var(--muted); }
+/* Done waits while a venue is being built: a spinner, greyed, and taps ignored (venueBusy) */
+#venueDone { display: inline-flex; align-items: center; justify-content: center; gap: 10px; transition: opacity .15s, filter .15s; }
+#venueDone .spin { display: none; width: 20px; height: 20px; border-radius: 50%; border: 3px solid currentColor; border-right-color: transparent; animation: vspin .7s linear infinite; }
+#venueDone.loading { opacity: .65; filter: saturate(.5); cursor: progress; }
+#venueDone.loading:active { transform: none; box-shadow: 0 6px 0 #b36f00; }
+#venueDone.loading .spin { display: inline-block; }
+@keyframes vspin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #venueDone .spin { animation-duration: 2s; } }
 .vtile[aria-pressed="true"] { border-color: var(--home); box-shadow: 0 0 0 2px var(--home) inset; background: rgba(255,255,255,.1); }
 .vnone { margin: 0; color: var(--muted); font-size: 14px; }
 .menu-sec { display: flex; flex-direction: column; gap: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
@@ -972,7 +980,7 @@ body.pad-nav :focus { outline: 3px solid #ffb02e !important; outline-offset: 3px
       </div>
       <p class="vnone" id="venueNone" hidden>Same lights, same floor, every night.</p>
     </section>
-    <div class="actions"><button class="play" id="venueDone" type="button">Done</button></div>
+    <div class="actions"><button class="play" id="venueDone" type="button"><i class="spin" aria-hidden="true"></i><span>Done</span></button></div>
   </div>
 </div>
 <div id="lbMenu" class="overlay" hidden>
@@ -12186,6 +12194,8 @@ function renderVenueCard() {
 // (`compileAsync`). The work reads the settings, not the tap, so quick taps in a row end on the last one;
 // `venueFlush` runs it at once if a match starts first.
 let venuePending = null, venueGen = 0;
+// while a venue is built and its shaders compile, Done shows a spinner and ignores taps (and Escape)
+function venueBusy(on) { const b = $('#venueDone'); if (!b) return; b.classList.toggle('loading', on); b.setAttribute('aria-disabled', on ? 'true' : 'false'); b.querySelector('span').textContent = on ? 'Loading' : 'Done'; b.setAttribute('aria-label', on ? 'Loading the venue' : 'Done'); }
 function venueWork() {
   if (BEACH !== (settings.court === 'beach') || RIVER !== (settings.court === 'beach' && settings.bvenue === 'river') || ISLAND !== (settings.court === 'beach' && settings.bvenue === 'island')) { applyCourt(); if (demo && state !== 'replay') { placeTeams(true); startServe(); } }
   const want = venueOf();
@@ -12198,7 +12208,9 @@ function pickVenue(v) {
   const gen = ++venueGen, tile = document.querySelector(`.vtile[data-venue="${v.id}"]`);
   const heavy = (v.venue === 'sar' && !SAR) || (v.venue === 'orb' && !ORB) || BEACH !== (settings.court === 'beach') || (v.bvenue === 'river' && (!RV || !RIVER)) || (v.bvenue === 'island' && (!ISL || !ISLAND));
   if (heavy && tile) { tile.classList.add('busy'); tile.setAttribute('aria-busy', 'true'); }
-  const done = () => { if (gen !== venueGen) return; document.querySelectorAll('.vtile.busy').forEach((t) => { t.classList.remove('busy'); t.removeAttribute('aria-busy'); }); };
+  if (heavy) venueBusy(true);
+  const done = () => { if (gen !== venueGen) return; venueBusy(false); document.querySelectorAll('.vtile.busy').forEach((t) => { t.classList.remove('busy'); t.removeAttribute('aria-busy'); }); };
+  if (heavy) setTimeout(done, 12000); // (never leave Done stuck if the shader compile doesn't settle)
   venuePending = () => {
     venueWork();
     if (renderer.compileAsync) renderer.compileAsync(scene, camera).catch(() => {}).finally(done); else done();
@@ -12213,7 +12225,7 @@ function pickVenue(v) {
       const art = document.createElement('i'); art.className = 'vart ' + v.id; art.setAttribute('aria-hidden', 'true'); const n = document.createElement('b'); n.textContent = v.name; const sm = document.createElement('small'); sm.textContent = v.sub;
       b.append(art, n, sm); b.addEventListener('click', () => { const id = VENUE_LOCK[v.id]; if (id && !owned(id)) { venueLockSay(id); return; } $('#venueLock').hidden = true; pickVenue(v); }); grid.append(b); }
     sec.append(grid); box.append(sec); } }
-const closeVenues = () => { $('#venueMenu').hidden = true; $('#menu').hidden = false; $('#venueCard').focus({ preventScroll: true }); };
+const closeVenues = () => { if ($('#venueDone').classList.contains('loading')) return; $('#venueMenu').hidden = true; $('#menu').hidden = false; $('#venueCard').focus({ preventScroll: true }); };
 $('#venueCard').addEventListener('click', () => { $('#menu').hidden = true; $('#venueMenu').hidden = false; $('#venueLock').hidden = true; renderVenueCard(); $(`.vtile[data-venue="${venueNow().id}"]`)?.focus(); });
 $('#venueDone').addEventListener('click', closeVenues);
 $('#venueMenu').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeVenues(); } });
