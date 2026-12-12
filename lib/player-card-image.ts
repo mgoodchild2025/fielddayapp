@@ -86,3 +86,20 @@ export function cardImageModel(card: PlayerCardData): CardImageModel {
     champion: career.reigningChampion === true,
   }
 }
+
+/**
+ * Where to cut a photo to fill the card's photo box. Side to side it's
+ * centred; top to bottom it keeps near the TOP (an eighth of the spare height
+ * above, the rest below), because a player photo is nearly always a person
+ * with their face in the upper part. Cropping by "most interesting area" kept
+ * a chin and mouth and cut off the eyes.
+ */
+export function photoCrop(srcW: number, srcH: number, outW: number, outH: number): { left: number; top: number; width: number; height: number } {
+  const want = outW / outH
+  if (srcW / srcH > want) {
+    const width = Math.max(1, Math.min(srcW, Math.round(srcH * want)))
+    return { left: Math.floor((srcW - width) / 2), top: 0, width, height: srcH }
+  }
+  const height = Math.max(1, Math.min(srcH, Math.round(srcW / want)))
+  return { left: 0, top: Math.floor((srcH - height) / 8), width: srcW, height }
+}

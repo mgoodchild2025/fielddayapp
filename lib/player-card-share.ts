@@ -1,6 +1,7 @@
 import sharp from 'sharp'
 import type { createServiceRoleClient } from '@/lib/supabase/service'
 import { isOurStorageUrl } from '@/lib/rally-point'
+import { photoCrop } from '@/lib/player-card-image'
 
 type Db = ReturnType<typeof createServiceRoleClient>
 
@@ -29,14 +30,18 @@ export async function cardPhotoDataUrl(url: string | null, width: number, height
   if (!url || !isOurStorageUrl(url, process.env.NEXT_PUBLIC_SUPABASE_URL)) return null
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(5000), cache: 'no-store' })
-      if (!res.ok) throw new Error(`photo ${res.status}`)
-      const len = Number(res.headers.get('content-length') ?? 0)
-      if (len > 15_000_000) throw new Error('photo too large')
-      const jpg = await sharp(Buffer.from(await res.arrayBuffer()), { limitInputPixels: 60_000_000 })
-        .rotate()
-        .resize(width, height, { fit: 'cover', position: 'attention' })
-        .jpeg({ quality: 82 })
-        .toBuffer()
+    if (!res.ok) throw new Error(`photo ${res.status}`)
+    const len = Number(res.headers.get('content-length') ?? 0)
+    if (len > 15_000_000) throw new Error('photo too large')
+    // Turn it the right way up first, so the crop is measured on what people see.
+    const { data, info } = await sharp(Buffer.from(await res.arrayBuffer()), { limitInputPixels: 60_000_000 })
+      .rotate()
+      .toBuffer({ resolveWithObject: true })
+    const jpg = await sharp(data)
+      .extract(photoCrop(info.width, info.height, width, height))
+      .resize(width, height)
+      .jpeg({ quality: 82 })
+      .toBuffer()
     return `data:image/jpeg;base64,${jpg.toString('base64')}`
   } catch {
     return null
