@@ -16926,7 +16926,7 @@ function practiceGym() {
   for (const p of PHOTOGS) p.visible = crowd;
   for (const bp of benchPeople) if (bp.mesh?.g) bp.mesh.g.visible = crowd;
   for (const o of officials) if (o.mesh?.g) o.mesh.g.visible = o.role === 'dj' ? BEACH : !gym && !(RIVER && (o.role === 'lj' || o.role === 'r2')); // (the River Court: nobody stands in the deep water)
-  if (venue.droneG) venue.droneG.visible = !gym;
+  if (venue.droneG) venue.droneG.visible = !gym && !ISLAND; // (no camera drone on the deserted island)
   for (const v of VEND.list) v.mesh.g.visible = v.tray.visible = crowd;
   if (TEE.man) TEE.man.mesh.g.visible = TEE.tube.visible = crowd && TEE.on;
   for (const b of PYRO.boxes) b.visible = crowd;
@@ -24024,6 +24024,8 @@ function islandCam(k) {
   const shots = [ // [start, shot, how long the change into it takes]
     [0, () => { const u = smooth01(k / 5.6); return { tp: new V3(lerp(40, 10, u), lerp(10, 24, u), lerp(-105, -190, u)), tl: new V3(ISL_V.x, ISL_VH * 0.55, ISL_V.z).lerp(mid, smooth01((k - 0.8) / 3.4)), fov: lerp(56, 46, u) }; }, 0],
     [5.4, () => ({ tp: mid.clone().add(new V3(-44, -5, 30)), tl: mid.clone().add(new V3(0, 0, 6)), fov: 44 }), 1.8],
+    ...(NIGHT ? [[7.6, () => { const [fx, fz] = ISL_FIRES[0], u = smooth01((k - 7.6) / 4.2); // (at night: down low by a bonfire, the dancers round it, as the helicopters thunder over)
+      return { tp: new V3(fx + lerp(7.5, 5.2, u), lerp(1.2, 0.9, u), fz + lerp(-5.5, -2.8, u)), tl: new V3(fx, lerp(1.3, 3.2, smooth01((k - 9.4) / 1.8)), fz), fov: lerp(58, 72, u) }; }, 0.25]] : []),
     [11.8, () => ({ tp: new V3(lerp(-1.5, 1.5, smooth01((k - 11.8) / 4.5)), 3.4, -10.2), tl: mid.clone().lerp(new V3(0, 2.6, 27), smooth01((k - 13.6) / 2)), fov: 52 }), 0.3],
     [16.0, () => { let n = 0; const p = new V3(); for (const t of teams) for (const pl of t.players) if (!pl.islHide) { p.add(pl.pos); n++; }
       const look = n ? p.multiplyScalar(1 / n).setY(1.1).lerp(new V3(0, 1.4, 24), 0.2) : new V3(0, 1.5, 26), u = smooth01((k - 16) / 7);
