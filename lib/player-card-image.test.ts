@@ -79,9 +79,9 @@ describe('cardImageModel', () => {
 })
 
 describe('photoCrop', () => {
-  it('keeps the top of a tall photo', () => {
-    // 1000×2000 into a 1:1 box: 1000 tall, an eighth of the spare 1000 above.
-    expect(photoCrop(1000, 2000, 500, 500)).toEqual({ left: 0, top: 125, width: 1000, height: 1000 })
+  it('cuts a tall photo a little above centre', () => {
+    // 1000×2000 into a 1:1 box: 1000 tall, 40% of the spare 1000 above.
+    expect(photoCrop(1000, 2000, 500, 500)).toEqual({ left: 0, top: 400, width: 1000, height: 1000 })
   })
   it('centres a wide photo', () => {
     expect(photoCrop(3000, 1000, 1000, 1000)).toEqual({ left: 1000, top: 0, width: 1000, height: 1000 })

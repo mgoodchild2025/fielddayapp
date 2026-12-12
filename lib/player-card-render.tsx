@@ -3,7 +3,7 @@ import type { createServiceRoleClient } from '@/lib/supabase/service'
 import { getPlayerCardData } from '@/lib/player-card'
 import { cardImageModel } from '@/lib/player-card-image'
 import { cardPhotoDataUrl } from '@/lib/player-card-share'
-import { PlayerCardImage } from '@/components/bios/player-card-image'
+import { PlayerCardImage, POST_PHOTO } from '@/components/bios/player-card-image'
 import { readableTextOn } from '@/lib/contrast'
 import { ogFonts } from '@/lib/og-fonts'
 
@@ -27,7 +27,7 @@ export async function renderPlayerCard(db: Db, org: { id: string; name: string }
   ])
   if (!card) return null
   const size = CARD_SIZES[variant]
-  const photo = await cardPhotoDataUrl(card.bio.photoUrl, variant === 'post' ? 980 : 450, variant === 'post' ? 800 : 630)
+  const photo = await cardPhotoDataUrl(card.bio.photoUrl, variant === 'post' ? POST_PHOTO.width : 450, variant === 'post' ? POST_PHOTO.height : 630)
   const accent = branding?.primary_color && HEX.test(branding.primary_color) ? branding.primary_color : '#2563eb'
   return new ImageResponse(
     <PlayerCardImage m={cardImageModel(card)} photo={photo} orgName={org.name} accent={accent} onAccent={readableTextOn(accent)} variant={variant} />,
