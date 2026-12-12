@@ -22549,7 +22549,7 @@ const RIVER_WATER = {
       vec3 refl = texture2DProj(tDiffuse, uv).rgb;
       vec3 v = normalize(cameraPosition - vWp);
       float fres = 0.3 + 0.7 * pow(1.0 - clamp(v.y, 0.0, 1.0), 3.0), lum = dot(refl, vec3(0.3, 0.55, 0.15));
-      vec3 col = color + refl * (0.1 + 0.22 * fres + 0.75 * smoothstep(0.25, 1.1, lum)); // (lights reflect strongly, dim walls hardly at all)
+      vec3 col = color + refl * (0.1 + 0.22 * fres + 0.55 * smoothstep(0.25, 1.1, lum)); // (lights reflect strongly, dim walls hardly at all)
       col += vec3(0.012, 0.018, 0.03) * smoothstep(0.7, 1.0, a * b) * (1.0 - smoothstep(12.0, 40.0, length(vWp - cameraPosition))); // (faint glints near by; far off they'd alias into dots)
       col = mix(col, uFog, smoothstep(70.0, 230.0, length(vWp - cameraPosition)));
       gl_FragColor = vec4(col, 1.0);
@@ -22590,10 +22590,10 @@ function buildRiver() {
     add(new THREE.Mesh(mergeGeos(parts), LIT(...rgb)));
     add(new THREE.Mesh(mergeGeos(hal), new THREE.MeshBasicMaterial({ map: haloTex, color: new THREE.Color(rgb[0] * halo, rgb[1] * halo, rgb[2] * halo), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })));
   };
-  tubes([[-4, -8], [4, -8], [4, 8], [-4, 8]], [2.1, 1.45, 2.3], 0.22);
-  tubes([[-5.6, -9.6], [5.6, -9.6], [5.6, 9.6], [-5.6, 9.6]], [0.35, 2.4, 0.55], 0.2);
+  tubes([[-4, -8], [4, -8], [4, 8], [-4, 8]], [1.45, 1.0, 1.6], 0.13);
+  tubes([[-5.6, -9.6], [5.6, -9.6], [5.6, 9.6], [-5.6, 9.6]], [0.25, 1.6, 0.38], 0.12);
   // the posts: tall light tubes round the pads
-  for (const sx of [-1, 1]) { const p = add(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 2.42, 24), LIT(1.0, 1.7, 2.8))); p.position.set(sx * 5.5, 1.21 + RV_Y, 0); glow(0x7ab8ff, 2.2, sx * 5.5, 2.5, 0, 0.55); }
+  for (const sx of [-1, 1]) { const p = add(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 2.42, 24), LIT(0.42, 0.78, 1.35))); p.position.set(sx * 5.5, 1.21 + RV_Y, 0); glow(0x7ab8ff, 1.5, sx * 5.5, 2.5, 0, 0.3); }
 
   // ---- the embankments: stone walls, a coping, a railing, the quays
   const stoneTex = canvasTex(256, 256, (g, w, h) => {
@@ -23019,7 +23019,7 @@ function riverShow(on) {
   if (!RV) return;
   RV.G.visible = on;
   const tm = tape.material;
-  if (on && !RV.taped) { RV_TAPE.col = tm.color.getHex(); RV_TAPE.em = tm.emissive.getHex(); RV_TAPE.ei = tm.emissiveIntensity; tm.color.setHex(0xe4ff4a); tm.emissive.setHex(0xa8e01a); tm.emissiveIntensity = 0.85; RV.taped = true; }
+  if (on && !RV.taped) { RV_TAPE.col = tm.color.getHex(); RV_TAPE.em = tm.emissive.getHex(); RV_TAPE.ei = tm.emissiveIntensity; tm.color.setHex(0xe4ff4a); tm.emissive.setHex(0xa8e01a); tm.emissiveIntensity = 0.5; RV.taped = true; }
   else if (!on && RV.taped) { tm.color.setHex(RV_TAPE.col); tm.emissive.setHex(RV_TAPE.em); tm.emissiveIntensity = RV_TAPE.ei; RV.taped = false; }
   const dj = officials.find((o) => o.role === 'dj');
   if (dj) { if (on) { dj.pos.set(RV_DJ.x, 0, RV_DJ.z); dj.baseY = RV_DJ.y; } else { dj.pos.set(DJ_SPOT.x, 0, DJ_SPOT.z); dj.baseY = 0; } }
@@ -24768,7 +24768,7 @@ function applyLight() {
     if (hemi) { hemi.color.setHex(0x6a58a8); hemi.groundColor.setHex(0x1a1222); hemi.intensity = 0.55; }
     sun.color.setHex(0xf0ecff); sun.intensity = 2.7; sun.position.set(2, 26, 10);
     faceLight.intensity = 0.75; faceLight.color.setHex(0xeae2ff); renderer.toneMappingExposure = expoBase = 1.0;
-    bloom.strength = BLOOM0[0] * 1.5; bloom.threshold = Math.min(BLOOM0[1], 0.8);
+    bloom.strength = BLOOM0[0] * 1.15; bloom.threshold = Math.max(BLOOM0[1], 0.9); /* (softer: the tubes' glow was too strong) */
   }
   if (!BEACH && VENUE === 'orb') { // The Orb: a dark room under the screen; the dome's own light comes from ORB.light (outside in the intro, SAR_OUT: the night city)
     const ot = settings.orbTod === 'day' ? 0 : settings.orbTod === 'sunset' ? 1 : 2, o = SAR_OUT ? ot : 2; if (ORB) ORB.time(settings.orbTod || 'night'); // (settings.orbTod: the city outside)
