@@ -955,6 +955,11 @@ body.pad-nav :focus { outline: 3px solid #ffb02e !important; outline-offset: 3px
           <button id="orbTod-day" data-val="day">Day<small>Desert sun on the Strip</small></button><button id="orbTod-sunset" data-val="sunset">Sunset<small>The sun going down behind the mountains</small></button><button id="orbTod-night" data-val="night">Night<small>The Strip lit up</small></button>
         </div>
       </div>
+      <div class="opt" id="islTodOpt"><span class="lbl" id="islTodLbl">Time</span>
+        <div class="seg" role="group" aria-labelledby="islTodLbl" data-key="islTod">
+          <button id="islTod-day" data-val="day">Day<small>A tropical afternoon</small></button><button id="islTod-sunset" data-val="sunset">Sunset<small>The sun going down over the lagoon</small></button>
+        </div>
+      </div>
       <div class="opt" id="todOpt"><span class="lbl" id="todLbl">Time</span>
         <div class="seg" role="group" aria-labelledby="todLbl" data-key="tod">
           <button id="tod-day" data-val="day">Day<small>Afternoon into evening</small></button><button id="tod-sunset" data-val="sunset">Sunset<small>Lights on the pier</small></button><button id="tod-night" data-val="night">Night<small>Under the lights</small></button>
@@ -1301,7 +1306,7 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
 const TOUR = { live: null, t: store.get('rallypoint-tour', null), endAt: store.get('rallypoint-tour-end', 0) || 0, confirmNew: 0 }; // the tournament (see TOUR_NATIONS)
-const settings = Object.assign({ commentary: true, court: 'indoor', venue: 'arena', roof: 'closed', sarTod: 'day', orbTod: 'night', tod: 'day', weather: 'clear', gfx: 'auto', diff: 'normal', match: 'quick', squad: 'mixed', assist: true, sound: true, zoom: true, replays: true, serveType: 'float', hints: true, pracLevel: 'easy', pracHelp: true, view: 'tv', rumble: true }, store.get('rallypoint-settings', {}));
+const settings = Object.assign({ commentary: true, court: 'indoor', venue: 'arena', roof: 'closed', sarTod: 'day', orbTod: 'night', islTod: 'day', tod: 'day', weather: 'clear', gfx: 'auto', diff: 'normal', match: 'quick', squad: 'mixed', assist: true, sound: true, zoom: true, replays: true, serveType: 'float', hints: true, pracLevel: 'easy', pracHelp: true, view: 'tv', rumble: true }, store.get('rallypoint-settings', {}));
 // volume of each kind of sound, 0..1 (the Sound screen); merged so older saved settings pick up new channels
 settings.vol = Object.assign({ master: 1, fx: 1, crowd: 1, whistle: 1, music: 1, voice: 1, ocean: 1 }, settings.vol || {});
 const hot = window.claude?.hot;
@@ -2969,13 +2974,14 @@ const UNLOCKS = {
   'cond-orb-sunset': { name: 'The Orb at sunset', any: [{ k: 'vwin', v: 'orb', n: 1 }] },
   'cond-orb-day': { name: 'The Orb by day', any: [{ k: 'vwin', v: 'orb', n: 3 }, { k: 'medal', t: 1 }] },
   'cond-beach-sunset': { name: 'Beach at sunset', any: [{ k: 'vwin', v: 'beach', n: 1 }] },
+  'cond-isl-sunset': { name: 'Ember Isle at sunset', any: [{ k: 'vwin', v: 'beach', n: 1 }] }, // (wins on the sand, Ember Isle's included)
   'cond-beach-showers': { name: 'Beach showers', any: [{ k: 'vwin', v: 'beach', n: 2 }] },
   'cond-beach-night': { name: 'Beach at night', any: [{ k: 'vwin', v: 'beach', n: 3 }, { k: 'medal', t: 1 }] },
 };
 const VENUE_LOCK = { sar: 'venue-sar', orb: 'venue-orb', river: 'venue-river', island: 'venue-island' };
-const COND_LOCK = { 'roof:open': 'cond-sar-roof', 'sarTod:sunset': 'cond-sar-sunset', 'sarTod:night': 'cond-sar-night', 'orbTod:sunset': 'cond-orb-sunset', 'orbTod:day': 'cond-orb-day',
+const COND_LOCK = { 'roof:open': 'cond-sar-roof', 'sarTod:sunset': 'cond-sar-sunset', 'sarTod:night': 'cond-sar-night', 'orbTod:sunset': 'cond-orb-sunset', 'orbTod:day': 'cond-orb-day', 'islTod:sunset': 'cond-isl-sunset',
   'tod:sunset': 'cond-beach-sunset', 'weather:showers': 'cond-beach-showers', 'tod:night': 'cond-beach-night' };
-const COND_DEFAULT = { roof: 'closed', sarTod: 'day', orbTod: 'night', tod: 'day', weather: 'clear' };
+const COND_DEFAULT = { roof: 'closed', sarTod: 'day', orbTod: 'night', islTod: 'day', tod: 'day', weather: 'clear' };
 const VWIN_NAME = { sar: 'the Sar Centre', orb: 'The Orb', beach: 'KABOOM Beach', arena: 'the KABOOM Arena' };
 const UNLOCKED = new Set(store.get('rallypoint-unlocks', []));
 // this device's own record: wins against the computer (cpu, hard, beach), your side's most aces in one match (aceMatch), digs,
@@ -12094,7 +12100,7 @@ function syncControls() {
   $('#beachNote').hidden = settings.court !== 'beach' || !!store.get('rallypoint-beach-seen', false); // until your first match on the sand
   renderVenueCard();
   const sum = $('#playSum'); // what Play match will start: court · opponent · length
-  if (sum) sum.textContent = [settings.court === 'beach' && settings.bvenue === 'river' ? 'River Court 2 v 2, at night' : settings.court === 'beach' && settings.bvenue === 'island' ? 'Ember Isle 2 v 2' + (settings.weather === 'showers' ? ', showers' : '') : settings.court === 'beach' ? (({ sunset: 'Beach 2 v 2 at sunset', night: 'Beach 2 v 2 at night' }[settings.tod] || 'Beach 2 v 2') + (settings.weather === 'showers' ? ', showers' : '')) : settings.venue === 'sar' ? `Sar Centre 6 v 6, roof ${settings.roof === 'open' ? 'open' : 'closed'}${settings.sarTod === 'night' ? ', at night' : settings.sarTod === 'sunset' ? ', at sunset' : ''}` : settings.venue === 'orb' ? `The Orb 6 v 6, Las Vegas${settings.orbTod === 'day' ? ', by day' : settings.orbTod === 'sunset' ? ', at sunset' : ', at night'}` : 'Indoor 6 v 6', { easy: 'Easy', normal: 'Normal', hard: 'Hard' }[settings.diff] || '', { quick: 'Quick', standard: 'Standard', full: 'Full' }[settings.match] || ''].filter(Boolean).join(' · ');
+  if (sum) sum.textContent = [settings.court === 'beach' && settings.bvenue === 'river' ? 'River Court 2 v 2, at night' : settings.court === 'beach' && settings.bvenue === 'island' ? 'Ember Isle 2 v 2' + (settings.islTod === 'sunset' ? ' at sunset' : '') + (settings.weather === 'showers' ? ', showers' : '') : settings.court === 'beach' ? (({ sunset: 'Beach 2 v 2 at sunset', night: 'Beach 2 v 2 at night' }[settings.tod] || 'Beach 2 v 2') + (settings.weather === 'showers' ? ', showers' : '')) : settings.venue === 'sar' ? `Sar Centre 6 v 6, roof ${settings.roof === 'open' ? 'open' : 'closed'}${settings.sarTod === 'night' ? ', at night' : settings.sarTod === 'sunset' ? ', at sunset' : ''}` : settings.venue === 'orb' ? `The Orb 6 v 6, Las Vegas${settings.orbTod === 'day' ? ', by day' : settings.orbTod === 'sunset' ? ', at sunset' : ', at night'}` : 'Indoor 6 v 6', { easy: 'Easy', normal: 'Normal', hard: 'Hard' }[settings.diff] || '', { quick: 'Quick', standard: 'Standard', full: 'Full' }[settings.match] || ''].filter(Boolean).join(' · ');
 }
 // ---- venues (VENUES): ONE list drives the Match menu's Venue card and the Venue screen (#venueMenu). A venue sets the
 // court (indoor 6 v 6 / beach 2 v 2) and, indoors, `settings.venue`; its own conditions (`conds`: the ids of the
@@ -12105,14 +12111,14 @@ var VENUES = [
   { id: 'orb', court: 'indoor', venue: 'orb', group: 'Indoor · 6 v 6', name: 'The Orb', sub: 'Las Vegas, under an LED dome', conds: ['orbTodOpt'] },
   { id: 'beach', court: 'beach', group: 'Outdoors · 2 v 2', name: 'KABOOM Beach', sub: 'Sand, sea and the pier', conds: ['todOpt', 'weatherOpt'] },
   { id: 'river', court: 'beach', bvenue: 'river', group: 'Outdoors · 2 v 2', name: 'River Court', sub: 'Ankle-deep in an old town, at night', conds: [] },
-  { id: 'island', court: 'beach', bvenue: 'island', group: 'Outdoors · 2 v 2', name: 'Ember Isle', sub: 'A volcano island · fly in by helicopter', conds: ['weatherOpt'] },
+  { id: 'island', court: 'beach', bvenue: 'island', group: 'Outdoors · 2 v 2', name: 'Ember Isle', sub: 'A volcano island · fly in by helicopter', conds: ['islTodOpt', 'weatherOpt'] },
 ];
 function venueNow() { return VENUES.find((v) => (settings.court === 'beach' ? v.court === 'beach' && (v.bvenue || 'beach') === (settings.bvenue === 'river' || settings.bvenue === 'island' ? settings.bvenue : 'beach') : v.court === 'indoor' && v.venue === settings.venue)) || VENUES[0]; }
 function venueLine(v) { // the card's second line: this venue's conditions as picked
   if (v.id === 'sar') return [`Roof ${settings.roof === 'open' ? 'open' : 'closed'}`, { day: 'Day', sunset: 'Sunset', night: 'Night' }[settings.sarTod] || 'Day'].join(' · ');
   if (v.id === 'orb') return ({ day: 'Day', sunset: 'Sunset', night: 'Night' }[settings.orbTod] || 'Night') + ' in Las Vegas';
   if (v.id === 'river') return 'Night · the lights on the water';
-  if (v.id === 'island') return ['Tropical afternoon', settings.weather === 'showers' ? 'Showers' : 'Clear'].join(' · ');
+  if (v.id === 'island') return [settings.islTod === 'sunset' ? 'Sunset' : 'Tropical afternoon', settings.weather === 'showers' ? 'Showers' : 'Clear'].join(' · ');
   if (v.court === 'beach') return [{ day: 'Afternoon', sunset: 'Sunset', night: 'Night' }[settings.tod] || 'Afternoon', settings.weather === 'showers' ? 'Showers' : 'Clear'].join(' · ');
   return v.group;
 };
@@ -12177,7 +12183,7 @@ document.querySelectorAll('.seg[data-key] button').forEach((b) => b.addEventList
   if (key === 'squad' && changed) rebuildPlayers();
   if (key === 'court' && changed) { applyCourt(); if (demo && state !== 'replay') { placeTeams(true); startServe(); } }
   if (key === 'gfx' && changed) applyGfx(...gfxStart());
-  if ((key === 'tod' || key === 'sarTod' || key === 'orbTod') && changed) applyLight();
+  if ((key === 'tod' || key === 'sarTod' || key === 'orbTod' || key === 'islTod') && changed) applyLight();
   if ((key === 'venue' || key === 'roof') && changed) { applyVenue(); applyLight(); }
   if (key === 'pracLevel') renderLearn();
 }));
@@ -23418,12 +23424,13 @@ function riverShow(on) {
 // slides toward sunset as the match goes on, DAY_PASS); showers as on the beach. Cosmetic and per device.
 const ISL_V = new V3(-170, 0, -660), ISL_VH = 300, ISL_VR = 330, ISL_RC = 34; // the volcano: where, how high, base radius, crater radius
 const ISL_PADS = [new V3(-11, 0, 27), new V3(11, 0, 27)]; // the helipads behind the near end (A: home, B: away)
+const ISL_SUN = new V3(0.36, 0.075, -0.93).normalize(); // where the sun sets at sunset: low over the open sea, right of the volcano as seen from the court
 const ISL_FLY = 23; // the helicopters' arrival before the player shots (intro seconds)
 // [t, x, y, z] for heli A (B flies 22 m to its right, a little higher and ISL_LAG s behind): in over the lagoon in front of the
 // volcano, over the court, slowing over the pad, a hover while it turns to face the court, then down
 const ISL_KEYS = [[0, 40, 80, -430], [4.5, 10, 62, -260], [8, -14, 40, -110], [10.8, -18, 22, -20], [12.8, -11, 10, 22], [14.2, -11, 6.5, 27], [15.6, -11, 0, 27]];
 const ISL_LAG = 0.5, ISL_TURN = [12.9, 15.0], ISL_DOOR = 16.0; // heli B's lag; the pedal turn (start, end); the doors open (A; B + lag)
-let ISLAND = false, ISL = null;
+let ISLAND = false, ISL = null; const _islPink = new THREE.Color(0xf2a07e);
 const islShore = (x) => x < -150 ? -70 - (-x - 150) * 1.6 : x > 320 ? -70 + (x - 320) * (x - 320) / 200 : -70; // the shoreline's z at x
 function islH(x, z) { // the island's ground (not the volcano): sea floor, the beach belt, jungle hills inland
   const d = z - islShore(x);
@@ -23444,13 +23451,13 @@ function islVolH(r, a) { // the volcano's height r metres from its centre, a = t
 }
 const islVolAt = (x, z) => { const dx = x - ISL_V.x, dz = z - ISL_V.z; return islVolH(Math.hypot(dx, dz), Math.atan2(dx, dz)); };
 const ISL_WATER = { // the lagoon: shallows over sand near the shore, turquoise inside the reef, a line of surf, deep blue past it
-  uniforms: { uT: { value: 0 }, uSky: { value: new THREE.Color(0xcfe6f5) }, uV: { value: new THREE.Vector2(ISL_V.x, ISL_V.z) }, uVR: { value: 268 } },
+  uniforms: { uT: { value: 0 }, uSky: { value: new THREE.Color(0xcfe6f5) }, uSun: { value: ISL_SUN.clone() }, uDusk: { value: 0 }, uV: { value: new THREE.Vector2(ISL_V.x, ISL_V.z) }, uVR: { value: 268 } },
   vertexShader: `varying vec3 vW;
 #include <fog_pars_vertex>
 void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;
 #include <fog_vertex>
 }`,
-  fragmentShader: `uniform float uT; uniform vec3 uSky; uniform vec2 uV; uniform float uVR; varying vec3 vW;
+  fragmentShader: `uniform float uT; uniform vec3 uSky; uniform vec2 uV; uniform float uVR; uniform vec3 uSun; uniform float uDusk; varying vec3 vW;
 #include <common>
 #include <fog_pars_fragment>
 float shoreZ(float x){ return x < -150. ? -70. - (-x - 150.) * 1.6 : x > 320. ? -70. + (x - 320.) * (x - 320.) / 200. : -70.; }
@@ -23469,8 +23476,11 @@ void main(){
   c += ca * 0.16 * (1. - deep) * (1. - 0.5 * s);
   float reef = smoothstep(12., 0., abs(d - 205. - n * 30.)) * smoothstep(0.35, 0.6, vn(vW.xz * 0.035 + vec2(uT * 0.25, 0.)));
   float surf = smoothstep(2.6, 0., d + 1.0 * sin(uT * 1.1 + vW.x * 0.045)) * (0.65 + 0.35 * vn(vW.xz * 0.4 + uT));
+  c *= mix(1.0, 0.55, uDusk); c = mix(c, c * vec3(1.25, 0.82, 0.78), uDusk * 0.6); // (sunset: darker, warmer water)
   vec3 V = normalize(cameraPosition - vW); float fr = pow(1. - max(V.y, 0.), 5.);
-  c = mix(c, pow(uSky, vec3(2.2)), fr * 0.75);
+  c = mix(c, pow(uSky, vec3(2.2)), fr * mix(0.75, 0.9, uDusk));
+  vec3 R = reflect(-V, vec3(0., 1., 0.)); float rip = vn(vW.xz * vec2(0.9, 0.25) + vec2(0., uT * 0.8));
+  c += vec3(1.0, 0.62, 0.3) * uDusk * (pow(max(dot(R, uSun), 0.), 110.) * 2.0 + pow(max(dot(R, uSun), 0.), 18.) * 0.08) * smoothstep(0.45, 0.85, rip); // the glitter path toward the low sun
   float sp = step(0.986, vn(vW.xz * 1.6 + vec2(uT * 1.7, -uT))) * (0.25 + 0.75 * s);
   c += vec3(sp * 0.8 + reef * 0.75 + surf * 0.8);
   gl_FragColor = vec4(c, 1.0);
@@ -23630,6 +23640,12 @@ function buildIsland() {
   // ---- the helicopters (one per team, its stripe in the team's colour) and the sand their rotors blow up
   for (let k = 0; k < 2; k++) { const h = makeHeli(); G.add(h.g); I.helis.push(h); }
   I.dust = partSystem(1600, false); I.dust.pts.material.uniforms.square.value = 0; I.dust.pts.visible = false;
+  { // the setting sun (sunset): a white-gold disc in an orange glow and a wide warm haze, far out (the volcano and hills hide it as they would)
+    const disc = canvasTex(128, 128, (g, w, h) => { const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,250,230,1)'); gr.addColorStop(0.28, 'rgba(255,236,190,1)'); gr.addColorStop(0.36, 'rgba(255,170,90,0.7)'); gr.addColorStop(1, 'rgba(255,120,60,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+    I.sun = new THREE.Sprite(new THREE.SpriteMaterial({ map: disc, transparent: true, depthWrite: false, fog: false, toneMapped: false })); I.sun.scale.set(230, 230, 1);
+    I.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: 0xff9a5a, transparent: true, opacity: 0.38, depthWrite: false, fog: false, blending: THREE.AdditiveBlending })); I.halo.scale.set(1100, 700, 1);
+    for (const o of [I.halo, I.sun]) { o.visible = false; G.add(o); }
+  }
   islHeliParked();
   islHeliColours();
 }
@@ -23798,9 +23814,11 @@ function islSound(level, pos) {
 function islandTick(dt) {
   const I = ISL; if (!I || !ISLAND) return;
   I.t += dt; I.waterU.uT.value = I.t;
+  const dk = DUSK ? 1 : 0; I.dusk = (I.dusk ?? dk) + (dk - (I.dusk ?? dk)) * Math.min(1, dt * 2); I.waterU.uDusk.value = I.dusk; I.waterU.uSky.value.copy(scene.fog.color);
+  for (const [o, d] of [[I.sun, 1500], [I.halo, 1450]]) { o.visible = DUSK; if (DUSK) o.position.copy(camera.position).addScaledVector(ISL_SUN, d); }
   const sky = beachVenue.userData.sky; if (sky) sky.position.copy(camera.position); // (the drone goes far out over the lagoon)
   I.lavaTex.offset.y -= dt * 0.03;
-  I.glow.material.opacity = 0.42 + 0.12 * Math.sin(I.t * 1.7) + 0.05 * Math.sin(I.t * 5.3);
+  I.glow.material.opacity = (0.42 + 0.12 * Math.sin(I.t * 1.7) + 0.05 * Math.sin(I.t * 5.3)) * (1 + 0.7 * I.dusk); // (the crater shows more as the light goes)
   for (const f of I.torches) { f.scale.set(0.26 + Math.random() * 0.05, 0.4 + Math.random() * 0.08, 1); f.material.opacity = 0.75 + Math.random() * 0.2; }
   // the plume
   const drift = new V3(3.2 + wind.x * 1.4, 0, 1.0 + wind.z * 1.4), top = new V3(ISL_V.x, ISL_VH - 30, ISL_V.z);
@@ -23809,7 +23827,7 @@ function islandTick(dt) {
     const a = q.age, u = a / q.life, sp = q.sp;
     sp.position.set(top.x + q.dx + drift.x * a * (1 + a * 0.06), top.y + a * 8.5 - a * a * 0.06, top.z + q.dz + drift.z * a * (1 + a * 0.06));
     const s = 26 + a * 5.5; sp.scale.set(s, s, 1); sp.material.rotation += q.spin * dt;
-    sp.material.opacity = smooth01(a / 2.5) * (1 - smooth01((u - 0.5) / 0.5)) * 0.75;
+    sp.material.opacity = smooth01(a / 2.5) * (1 - smooth01((u - 0.5) / 0.5)) * 0.75; sp.material.color.setHex(0xe2ddd8).lerp(_islPink, I.dusk * (0.5 + 0.4 * u)); // (lit pink-orange by the low sun)
   }
   // the helicopters
   const intro = I.intro && state === 'intro', k = intro ? now - introT0 : 0; // (introT0 is pinned while the intro waits for the voices)
@@ -25557,7 +25575,7 @@ setMatchBall(ME?.ball | 0); // your ball in play from the start // only where on
 // sea behind the far end, a dusk sky), or the beach at night (the stadium light towers, stars and a moon); at sunset and
 // night the pier, the Ferris wheel and the boardwalk are lit up — DUSK_SET in the venue
 function applyLight() {
-  const tod = BEACH ? (RIVER ? 'night' : ISLAND ? 'day' : settings.tod) : 'day', S = tod === 'sunset', N = tod === 'night'; // (Ember Isle: always an afternoon, sliding toward sunset)
+  const tod = BEACH ? (RIVER ? 'night' : ISLAND ? (settings.islTod === 'sunset' ? 'sunset' : 'day') : settings.tod) : 'day', S = tod === 'sunset', N = tod === 'night'; // (Ember Isle: an afternoon sliding toward sunset, or the sunset itself)
   bloom.strength = BLOOM0[0]; bloom.threshold = BLOOM0[1]; bloom.radius = BLOOM0[2]; // (a venue may change them below)
   DUSK = S || N; NIGHT = N;
   const G = BEACH && tod === 'day' ? DAY_G : 0; // a beach day sliding toward sunset (DAY_PASS)
@@ -25581,7 +25599,7 @@ function applyLight() {
     faceLight.intensity = 0.75; faceLight.color.setHex(0xeae2ff); renderer.toneMappingExposure = expoBase = 1.0;
     bloom.strength = BLOOM0[0] * 1.15; bloom.threshold = Math.max(BLOOM0[1], 0.9); /* (softer: the tubes' glow was too strong) */
   }
-  if (ISLAND) { scene.fog.near = 260; scene.fog.far = 1900; } // Ember Isle: the volcano across the lagoon, 400–1000 m off, in the haze
+  if (ISLAND) { scene.fog.near = 260; scene.fog.far = 1900; if (S) sun.position.copy(ISL_SUN).multiplyScalar(28); } // Ember Isle: the volcano across the lagoon, 400–1000 m off, in the haze; at sunset the sun sets over the open sea right of it (ISL_SUN)
   if (!BEACH && VENUE === 'orb') { // The Orb: a dark room under the screen; the dome's own light comes from ORB.light (outside in the intro, SAR_OUT: the night city)
     const ot = settings.orbTod === 'day' ? 0 : settings.orbTod === 'sunset' ? 1 : 2, o = SAR_OUT ? ot : 2; if (ORB) ORB.time(settings.orbTod || 'night'); // (settings.orbTod: the city outside)
     scene.background.setHex(SAR_OUT ? [0x9ab8dc, 0x6a4a6a, 0x0a0c1c][ot] : 0x05040a); scene.fog.color.setHex(SAR_OUT ? [0xd6cfc2, 0x9a6e78, 0x2a1d3a][ot] : 0x07050d); scene.fog.near = SAR_OUT ? [650, 600, 420][ot] : 90; scene.fog.far = SAR_OUT ? [3400, 3000, 2600][ot] : 420; /* (outside: desert haze by day, a warm dusty glow at sunset, the city's light hanging in the air at night) */
@@ -25752,6 +25770,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // WHATS_NEW lists only what players would care about: new venues, modes and leagues, new things to unlock or earn,
 // achievements, and real changes to how the game plays. NOT design polish, scenery detail, sound tweaks or small fixes.
 const WHATS_NEW = [
+  [115, '2026-12-12', 'Ember Isle at sunset: watch the sun go down over the lagoon beside the volcano. Pick Sunset under Match → Venue → Ember Isle (it opens with a win on the sand).'],
   [114, '2026-12-12', 'New venue: Ember Isle, a beach court on a volcano island. Both pairs fly in by helicopter and run onto the court. Pick it under Match → Venue (it opens after Learn to play or your first win).'],
   [113, '2026-12-12', 'On the River Court there is no jump serve now (the platform has no room for the run-up), and at the technical timeout the lifeguard boat brings everyone a towel and water.'],
   [112, '2026-12-12', 'On the River Court a lifeguard boat now fetches balls out of the river and throws them back to the server, and the DJ plays from a raft in front of the KABOOM sign.'],
