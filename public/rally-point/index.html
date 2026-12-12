@@ -3698,8 +3698,8 @@ const OFFICIAL_GLSL = `
   // sun yellow for the line judges, who wear dark shirts indoors)
   bool bch = uBeach > 0.5;
   float shortsY = mix(uLm1.y, uLm1.z, 0.45);
-  vec3 polo = !bch ? uJersey : dot(uJersey, vec3(1.0)) > 1.5 ? vec3(0.004, 0.26, 0.31) : vec3(0.88, 0.52, 0.03);
-  if (uMode > 1.5) { // the DJ's Hawaiian shirt: big pale flowers on the colour
+  vec3 polo = !bch || uMode > 2.5 ? uJersey : dot(uJersey, vec3(1.0)) > 1.5 ? vec3(0.004, 0.26, 0.31) : vec3(0.88, 0.52, 0.03); // (mode 3, the River Court's lifeguard: her own colours)
+  if (uMode > 1.5 && uMode < 2.5) { // the DJ's Hawaiian shirt: big pale flowers on the colour
     vec2 q = vBind.xy * 24.0; float f = sin(q.x + 1.6 * sin(q.y * 1.3)) * sin(q.y * 0.9 + 1.4 * sin(q.x * 1.1));
     polo = mix(uJersey, vec3(0.95, 0.72, 0.15), smoothstep(0.55, 0.72, f)); polo = mix(polo, vec3(0.92, 0.9, 0.85), smoothstep(0.6, 0.78, -f));
   }
@@ -6787,7 +6787,7 @@ function makeOfficial(spec, k) {
   const g = new THREE.Group(); g.add(inner);
   const bones = {};
   inner.traverse((o) => { if (o.isBone) bones[o.name] = o; });
-  const kit = { color: spec.top, dark: spec.bottom, mode: spec.role === 'dj' ? 2 : 1 }; // mode 2: the DJ's Hawaiian shirt
+  const kit = { color: spec.top, dark: spec.bottom, mode: spec.role === 'dj' ? 2 : spec.role === 'lifeguard' ? 3 : 1 }; // mode 2: the DJ's Hawaiian shirt
   let bodyMesh = null;
   inner.traverse((o) => {
     if (!o.isSkinnedMesh) return;
@@ -16833,7 +16833,7 @@ function practiceGym() {
   for (const m of CROWD_PROPS) if (!m.isSprite) m.visible = crowd; if (!crowd) for (const f of FLASH.pool) f.sp.visible = false;
   for (const p of PHOTOGS) p.visible = crowd;
   for (const bp of benchPeople) if (bp.mesh?.g) bp.mesh.g.visible = crowd;
-  for (const o of officials) if (o.mesh?.g) o.mesh.g.visible = o.role === 'dj' ? BEACH && !RIVER : !gym && !(RIVER && (o.role === 'lj' || o.role === 'r2')); // (the River Court: nobody stands in the deep water)
+  for (const o of officials) if (o.mesh?.g) o.mesh.g.visible = o.role === 'dj' ? BEACH : !gym && !(RIVER && (o.role === 'lj' || o.role === 'r2')); // (the River Court: nobody stands in the deep water)
   if (venue.droneG) venue.droneG.visible = !gym;
   for (const v of VEND.list) v.mesh.g.visible = v.tray.visible = crowd;
   if (TEE.man) TEE.man.mesh.g.visible = TEE.tube.visible = crowd && TEE.on;
@@ -16879,7 +16879,7 @@ function updateVisuals(dt) {
   }
   ballMesh.position.copy(ball.pos).add(liveBallOffset());
   if (NET.on) ballMesh.position.add(netEase());
-  try { crewBallOverride(); scoopBall(); coachBallOverride(); } catch (e) { /* cosmetic */ }
+  try { crewBallOverride(); scoopBall(); coachBallOverride(); lifeguardBall(); } catch (e) { /* cosmetic */ }
   { // up in the rafters the ball is a dark dot against the roof: it lifts itself (its own colours, glowing) from 5 m up,
     // fully by 9 m — indoors and under the beach lights, not against a bright sky (`BALL_GLOW`)
     const g = !BEACH || NIGHT ? BALL_GLOW * smooth01((ballMesh.position.y - 5) / 4) : 0;
@@ -22507,6 +22507,7 @@ function schoolTick() {
 // net's tapes neon. On the quays: a railing, willows, lamps, a crowd (instanced, cheering with `cheer`) and old
 // pastel houses washed magenta (one facade atlas per style, a night emissive map). Bridges up and down the river,
 // kayaks and paddleboards round the court, a moored boat. Every step, landing, dive and ball throws water (riverTick).
+const RV_DJ = { x: -5.2, z: -13.05, y: 0.12 }; // the River Court's DJ, on the raft in front of the KABOOM sign
 const RV_W = 17, RV_Y = 0.06, RV_DX = 5.6, RV_DZ = 9.6, RV_LUNGE = 1.5; // RV_DX/RV_DZ: the deck's edge (the green tubes); past it the water is deep
 const RIVER_WATER = {
   name: 'RiverWater',
@@ -22619,6 +22620,19 @@ function buildRiver() {
   pontoon(REF_STAND.x - 0.1, 0, 1.7, 1.7); // the first referee's stand stands on a raft
   for (let x = -9.1; x <= -1.3; x += 0.65) solid.push(box(0.04, 0.95, 0.04, x, 0.6, -13.85, 0x1b1e22));
   for (const z of [-13.85]) solid.push(box(7.9, 0.05, 0.05, -5.2, 1.07, z, 0x1b1e22));
+  // the DJ's booth on the raft in front of the KABOOM sign (the DJ, an official, stands behind it at RV_DJ, facing the court)
+  { const [x, z] = [RV_DJ.x, RV_DJ.z + 0.5], y = 0.12;
+    solid.push(box(2.0, 0.92, 0.6, x, y + 0.46, z, 0x15171c));
+    for (const sx of [-0.55, 0.55]) { solid.push(cg(new THREE.CylinderGeometry(0.17, 0.17, 0.04, 20).translate(x + sx, y + 0.94, z - 0.02), 0x2a2d33)); solid.push(cg(new THREE.CylinderGeometry(0.06, 0.06, 0.012, 14).translate(x + sx, y + 0.965, z - 0.02), 0xffa800)); }
+    solid.push(box(0.34, 0.05, 0.3, x, y + 0.945, z - 0.02, 0x3a3e46)); solid.push(box(0.34, 0.015, 0.24, x + 0.78, y + 0.93, z - 0.12, 0x8e959e));
+    for (const sx of [-1.45, 1.45]) { solid.push(box(0.62, 0.7, 0.55, x + sx, y + 0.35, z, 0x111317)); solid.push(box(0.48, 0.5, 0.45, x + sx, y + 0.95, z, 0x15171c)); // speaker stacks
+      for (const [cy, r] of [[0.3, 0.2], [0.98, 0.15]]) solid.push(cg(new THREE.CylinderGeometry(r, r, 0.02, 18).rotateX(Math.PI / 2).translate(x + sx, y + cy, z + 0.28), 0x2a2d33)); }
+    const led = add(new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.18), LIT(1.6, 0.3, 1.0))); led.position.set(x, y + 0.7, z + 0.305); // a glowing strip across the front
+    const led2 = add(new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.05), LIT(0.4, 1.4, 1.6))); led2.position.set(x, y + 0.35, z + 0.305);
+    for (const sx of [-1.25, 1.25]) solid.push(box(0.08, 2.4, 0.08, x + sx, y + 1.2, z - 0.85, 0x3a3e46)); // a truss over the decks with two lights
+    solid.push(box(2.6, 0.12, 0.12, x, y + 2.4, z - 0.85, 0x3a3e46));
+    for (const [sx, hex] of [[-0.8, 0xff5ab4], [0.8, 0x4ee0ff]]) { solid.push(box(0.18, 0.2, 0.2, x + sx, y + 2.25, z - 0.85, 0x1b1e22)); glow(hex, 1.1, x + sx, y + 2.18, z - 0.7, 0.85); }
+    R.djLed = led; }
 
   // ---- the old town: rows of pastel houses on both quays, washed magenta and violet after dark
   const STYLES = [['#e8c4be', '#7a3a30'], ['#efe0b2', '#6a4a2a'], ['#cfe0e6', '#3a5060'], ['#e6cfa2', '#5a3a2a'], ['#dcc2dc', '#503050'], ['#f1ece2', '#4a4a4a']];
@@ -22743,13 +22757,12 @@ function buildRiver() {
     for (let k = 0; k < 12; k++) glow(k % 2 ? 0xffd27a : 0xff8ad0, 0.7, x - 5.5 + k, 2.3, z + (k % 2 ? 1.5 : -1.5), 0.8); };
   riverBoat(-38, RV_W - 2.2); riverBoat(42, -(RV_W - 2.2));
 
-  // ---- the crowd: along the far and near railings, on the bridges and on the fans' pontoon (instanced; cheer from `cheer`)
+  // ---- the crowd: along the far and near railings and on the bridges (instanced; cheer from `cheer`)
   {
     const spots = [];
     for (let x = -42; x <= 44; x += 0.62) { if (Math.random() < 0.85) spots.push([x + rand(-0.15, 0.15), 3.4, -(RV_W + 0.85 + rand(0, 0.25))]); if (Math.random() < 0.5) spots.push([x + rand(-0.2, 0.2), 3.4, -(RV_W + 1.7 + rand(0, 0.3))]); }
     for (let x = -32; x <= 32; x += 0.7) if (Math.random() < 0.75) spots.push([x + rand(-0.15, 0.15), 3.4, RV_W + 0.85 + rand(0, 0.25)]);
     for (const bx of [-62, 62]) for (const ex of [-1, 1]) for (let z = -14; z <= 14; z += 0.75) if (Math.random() < 0.6) spots.push([bx + ex * 4.55 * -Math.sign(bx), 3.95, z + rand(-0.15, 0.15)]);
-    for (let x = -8.8; x <= -1.6; x += 0.55) for (const z of [-13.3, -12.55]) if (Math.random() < 0.85) spots.push([x + rand(-0.1, 0.1), 0.12, z]);
     const N = spots.length, mk = (geo, extra = 1) => { const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.85 }), N * extra); m.frustumCulled = false; G.add(m); return m; };
     const torso = mk(new THREE.BoxGeometry(0.42, 0.6, 0.24)), head = mk(new THREE.SphereGeometry(0.12, 10, 8)), legs = mk(new THREE.BoxGeometry(0.34, 0.85, 0.2)), arms = mk(new THREE.BoxGeometry(0.1, 0.6, 0.1).translate(0, -0.27, 0), 2);
     const SK = [0xf0cfb4, 0xdcb08c, 0xb07a56, 0x7a4e32, 0x4a3020], SH = [0xffffff, 0x1d1f24, 0xe8402a, 0x2f6fe0, 0xffcf3a, 0xff5ab4, 0x2fb85a, 0x7a3fd0, 0x8a8f98, 0xff8a1a];
@@ -22786,6 +22799,99 @@ function rvSpray(from, s, odds) {
   const to = side ? new V3((Math.sign(from.x) || (Math.random() < 0.5 ? -1 : 1)) * (RV_DX + past), BALL_R, s * rand(1.5, RV_DZ - 1))
     : new V3(rand(-RV_DX + 1, RV_DX - 1), BALL_R, s * (RV_DZ + past));
   return (rvSpray.last = to);
+}
+// LIFEGUARD (the River Court): a red rescue boat waits off the right side of the court. A dead ball floating in the water
+// is fetched: the boat motors round the deck and the rafts (lgWay), pulls up beside the ball, the lifeguard leans over
+// the bow and scoops it up, then throws it two-handed to the next server once the serve is on; the serve waits for it.
+const LG = { home: new V3(9.4, 0, -3.2), homeYaw: Math.PI, speed: 8, reach: 1.15, pick: 0.85, toss: [0.9, 1.5], after: 0.45 };
+const lgRects = () => [[-RV_DX, -RV_DZ, RV_DX, RV_DZ], [-9.2, -13.9, -1.2, -11.5], [REF_STAND.x - 0.95, -0.95, REF_STAND.x + 0.75, 0.95]];
+const lgIn = (p, m) => lgRects().some(([x0, z0, x1, z1]) => p.x > x0 - m && p.x < x1 + m && p.z > z0 - m && p.z < z1 + m) || Math.abs(p.z) > RV_W - 1.0;
+const lgClear = (a, b) => { for (let i = 1; i <= 24; i++) if (lgIn(a.clone().lerp(b, i / 24), 0.85)) return false; return true; };
+function lgWay(pos, to) { // the next point to steer for: the shortest way round the deck and the rafts (Dijkstra over their corners)
+  if (lgClear(pos, to)) return to;
+  const N = [pos, to]; for (const [x0, z0, x1, z1] of lgRects()) for (const c of [[x0 - 1.4, z0 - 1.4], [x1 + 1.4, z0 - 1.4], [x0 - 1.4, z1 + 1.4], [x1 + 1.4, z1 + 1.4]]) { const q = new V3(c[0], 0, c[1]); if (!lgIn(q, 0.85) && hdist(q, pos) > 0.3) N.push(q); } // (not the corner it's on)
+  const dist = N.map(() => Infinity), prev = N.map(() => -1), done = N.map(() => false); dist[0] = 0;
+  for (;;) { let u = -1; for (let k = 0; k < N.length; k++) if (!done[k] && (u < 0 || dist[k] < dist[u])) u = k;
+    if (u < 0 || dist[u] === Infinity || u === 1) break; done[u] = true;
+    for (let k = 0; k < N.length; k++) if (!done[k] && k !== u) { const d = dist[u] + hdist(N[u], N[k]); if (d < dist[k] && lgClear(N[u], N[k])) { dist[k] = d; prev[k] = u; } } }
+  if (prev[1] < 0) return to;
+  let k = 1; while (prev[k] !== 0) k = prev[k];
+  return N[k];
+}
+function lgBuild() {
+  const L = RV.lg = { mode: 'home', pos: LG.home.clone(), yaw: LG.homeYaw, dead: null, spot: null, t0: 0, sp: 0 };
+  const B = L.boat = new THREE.Group(); RV.G.add(B);
+  const red = new THREE.MeshStandardMaterial({ color: 0xd8262b, roughness: 0.45 }), white = new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.5 }), dark = new THREE.MeshStandardMaterial({ color: 0x1b1e22, roughness: 0.6 });
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.62, 2.9), red); hull.position.set(0, 0.06, -0.25); B.add(hull);
+  const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.725, 0.725, 0.62, 20, 1, false, -Math.PI / 2, Math.PI), red); bow.scale.set(1, 1, 1.6); bow.position.set(0, 0.06, 1.2); B.add(bow);
+  for (const sx of [-1, 1]) { const st = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.09, 2.9), white); st.position.set(sx * 0.73, 0.24, -0.25); B.add(st);
+    const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.26, 0.08), white), crossH = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.08, 0.26), white);
+    crossV.position.set(sx * 0.735, 0.1, 0.35); crossH.position.copy(crossV.position); B.add(crossV, crossH); }
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.04, 2.7), new THREE.MeshStandardMaterial({ color: 0x9aa0a8, roughness: 0.8 })); deck.position.set(0, 0.33, -0.2); B.add(deck);
+  const con = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.62, 0.48), white); con.position.set(0, 0.66, -0.75); B.add(con); // the console and its windscreen
+  const ws = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.34, 0.02), new THREE.MeshStandardMaterial({ color: 0x9fc6e0, roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.55 })); ws.position.set(0, 1.1, -0.55); ws.rotation.x = -0.35; B.add(ws);
+  for (const sx of [-1, 1]) { const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 2.2, 6), new THREE.MeshStandardMaterial({ color: 0xc8ccd2, metalness: 0.7, roughness: 0.3 })); rail.rotation.x = Math.PI / 2; rail.position.set(sx * 0.66, 0.62, 0.1); B.add(rail); }
+  const motor = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.55, 0.38), dark); motor.position.set(0, 0.5, -1.82); B.add(motor);
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.5, 0.1), dark); shaft.position.set(0, 0.05, -1.86); B.add(shaft);
+  const buoy = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.07, 8, 18), new THREE.MeshStandardMaterial({ color: 0xff7a1a, roughness: 0.5 })); buoy.rotation.y = Math.PI / 2; buoy.position.set(0.76, 0.32, -0.9); B.add(buoy);
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.3, 6), dark); mast.position.set(0, 1.0, -1.3); B.add(mast);
+  L.beacon = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: 0x3a7bff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); L.beacon.scale.set(0.7, 0.7, 1); L.beacon.position.set(0, 1.7, -1.3); B.add(L.beacon);
+  const o = L.guard = makeOfficial({ role: 'lifeguard', sex: 'F', top: 0xe8262b, bottom: 0xffcf3a, hair: ['hair_long'], x: 0, z: 0 }, 61);
+  scene.remove(o.mesh.g); B.add(o.mesh.g); o.mesh.g.position.set(0, 0.35, 0.25);
+  L.c = { ...STAND }; setHand(L.c, 'holdBall');
+}
+function lgHands() { const b = RV.lg.guard.mesh.rig.bones, a = b.hand_l.getWorldPosition(new V3()), c = b.hand_r.getWorldPosition(new V3()); return Number.isFinite(a.x + c.x) ? a.add(c).multiplyScalar(0.5) : RV.lg.boat.position.clone().add(new V3(0, 1.6, 0)); }
+function lifeguardTick(dt) {
+  if (!RV.lg) { if (!modelsReady) return; lgBuild(); }
+  const L = RV.lg, B = L.boat, replaying = state === 'replay';
+  // a job: a ball at rest in the water during the dead ball (offline, not in lessons, not under a video review)
+  if (L.mode === 'home' && state === 'dead' && L.dead !== deadT0 && !NET.on && !TUT.on && !CHAL.run && now - deadT0 > LG.after
+    && ball.pos.y < 0.4 && Math.hypot(ball.dv.x, ball.dv.z) < 1.2 && rvOut(ball.pos) > 0.2 && Math.abs(ball.pos.z) < RV_W - 0.5) {
+    const spot = ball.pos.clone().setY(0);
+    let app = null, ad = Infinity; // where the boat stops: beside the ball, in clear water, nearest the boat
+    for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2, q = spot.clone().add(new V3(Math.sin(a), 0, Math.cos(a)).multiplyScalar(LG.reach + 0.3)); if (!lgIn(q, 0.85) && hdist(q, L.pos) < ad) { ad = hdist(q, L.pos); app = q; } }
+    L.dead = deadT0; if (app) { L.mode = 'go'; L.spot = spot; L.app = app; }
+  }
+  if (!replaying) {
+    if ((L.mode === 'go' || L.mode === 'pick' || L.mode === 'hold') && state === 'rally') L.mode = 'back'; // play went on without it
+    let want = null;
+    if (L.mode === 'go') { want = lgWay(L.pos, L.app); if (hdist(L.pos, L.app) < 0.12) { L.mode = 'pick'; L.t0 = now; } }
+    else if (L.mode === 'back') { want = lgWay(L.pos, LG.home); if (hdist(L.pos, LG.home) < 0.12) L.mode = 'home'; }
+    else if (L.mode === 'pick' && now - L.t0 > LG.pick) { L.mode = 'hold'; L.t0 = now; sfxSplash(L.spot, 0.25); }
+    else if (L.mode === 'hold' && state === 'serve' && server && now - L.t0 > 0.35 && !serveSeq) { L.mode = 'toss'; L.t0 = now; L.from = lgHands(); L.T = clamp(hdist(L.from, server.pos) / 9, LG.toss[0], LG.toss[1]); }
+    else if (L.mode === 'toss' && (now - L.t0 >= L.T || serveSeq)) L.mode = 'back';
+    if (want) {
+      const d = want.clone().sub(L.pos).setY(0), len = d.length(), target = want === L.app ? L.app : null;
+      const v = Math.min(LG.speed, (target ? Math.sqrt(2 * 3.2 * len) : LG.speed));
+      L.sp += (v - L.sp) * (1 - Math.exp(-2.5 * dt));
+      if (len > 1e-3) { L.pos.addScaledVector(d.normalize(), Math.min(len, L.sp * dt)); L.yaw += angleDiff(Math.atan2(d.x, d.z), L.yaw) * (1 - Math.exp(-3 * dt)); }
+      if (L.sp > 1.5 && (L.wake = (L.wake || 0) + dt) > 0.12) { L.wake = 0; const f = new V3(Math.sin(L.yaw), 0, Math.cos(L.yaw)); rvRing(L.pos.x - f.x * 1.9, L.pos.z - f.z * 1.9, 0.4, 2.6, 1.4, 0.35); if (Math.random() < 0.5) rvSplash(L.pos.x + f.x * 1.5, L.pos.z + f.z * 1.5, 4, 0.8, 0.4, 0.05); }
+    } else { L.sp = 0;
+      if (L.mode === 'pick' || L.mode === 'hold') L.yaw += angleDiff(Math.atan2(L.spot.x - L.pos.x, L.spot.z - L.pos.z), L.yaw) * (1 - Math.exp(-4 * dt)); // bow to the ball
+      if (L.mode === 'home') L.yaw += angleDiff(LG.homeYaw, L.yaw) * (1 - Math.exp(-1.5 * dt)); }
+  }
+  B.position.set(L.pos.x, RV_Y + 0.02 * Math.sin(RV.t * 1.6) - 0.06, L.pos.z); B.rotation.set(-0.04 * Math.min(1, L.sp / 4) + 0.02 * Math.sin(RV.t * 1.3), L.yaw, 0.025 * Math.sin(RV.t * 1.1));
+  L.beacon.material.opacity = L.mode === 'home' ? 0.25 : 0.35 + 0.65 * (Math.sin(RV.t * 9) > 0 ? 1 : 0);
+  // the lifeguard: standing at the bow; leans over it to scoop the ball; turns to the server, both hands overhead, and throws
+  const g = L.guard.mesh.g, tgt = L.mode === 'toss' || (L.mode === 'hold' && state === 'serve') ? server : null;
+  const ly = tgt ? angleDiff(Math.atan2(tgt.pos.x - L.pos.x, tgt.pos.z - L.pos.z), L.yaw) : 0; g.rotation.y += angleDiff(ly, g.rotation.y) * (1 - Math.exp(-6 * dt));
+  const k = now - L.t0, lean = L.mode === 'pick' ? Math.sin(Math.PI * clamp(k / LG.pick, 0, 1)) : 0;
+  const up = L.mode === 'hold' ? smooth01(k / 0.3) : L.mode === 'toss' ? 1 - smooth01((k - 0.12) / 0.25) : 0, fw = L.mode === 'toss' ? smooth01((k - 0.05) / 0.2) : 0;
+  const T = { ...STAND, lean: 1.15 * lean + 0.12 * fw, kneeL: 0.5 * lean + 0.1, kneeR: 0.5 * lean + 0.1, hipL: -0.35 * lean, hipR: -0.35 * lean,
+    shL: lerp(lerp(-0.15, -1.25, lean), -2.75, Math.max(up, 0)) + 1.2 * fw, shR: lerp(lerp(-0.15, -1.25, lean), -2.75, Math.max(up, 0)) + 1.2 * fw,
+    shLz: 0.18, shRz: -0.18, elL: lerp(-0.3, -1.1, up) * (1 - fw), elR: lerp(-0.3, -1.1, up) * (1 - fw), headX: 0.3 * lean - 0.2 * up };
+  const c = L.c; for (const n in T) c[n] = c[n] == null ? T[n] : c[n] + (T[n] - c[n]) * (1 - Math.exp(-14 * dt));
+  c.py = L_THIGH + L_SHIN + HIP_DROP + FOOT; applyRig(L.guard.mesh, c, false, true); applyHands(L.guard.mesh, c, 1);
+  if (state === 'serve' && Number.isFinite(aiServeAt) && (L.mode === 'go' || L.mode === 'pick' || L.mode === 'hold' || L.mode === 'toss')) aiServeAt = Math.max(aiServeAt, now + 0.5); // (the serve waits for the ball)
+}
+// the ball while the lifeguard has it (after ballMesh is placed in updateVisuals)
+function lifeguardBall() {
+  const L = RIVER && RV?.lg; if (!L || state === 'replay' || L.dead == null) return;
+  if (L.mode === 'go' && state === 'serve') ballMesh.position.set(L.spot.x, RV_Y + 0.12 + 0.02 * Math.sin(RV.t * 2), L.spot.z); // still floating out there
+  else if (L.mode === 'pick') { const u = smooth01((now - L.t0 - 0.3) / (LG.pick - 0.3)); ballMesh.position.set(L.spot.x, RV_Y + 0.12, L.spot.z).lerp(lgHands(), u); }
+  else if (L.mode === 'hold') ballMesh.position.copy(lgHands());
+  else if (L.mode === 'toss' && server) { const u = clamp((now - L.t0) / L.T, 0, 1), to = server.pos.clone().add(new V3(0, 1.15, 0)), h = 1.0 + hdist(L.from, to) * 0.13;
+    ballMesh.position.copy(L.from).lerp(to, u).add(new V3(0, 4 * h * u * (1 - u), 0)); }
 }
 // how far past the deck's edge a spot is (≤ 0: on the deck), how deep a player is standing, where they wait between sets
 const rvOut = (p) => Math.max(Math.abs(p.x) - RV_DX, Math.abs(p.z) - RV_DZ);
@@ -22852,6 +22958,9 @@ function riverTick(dt) {
     if (live && deep && (pr.swimR = (pr.swimR || 0) + dt) > 0.55) { pr.swimR = 0; rvRing(g.position.x, g.position.z, 0.5, 1.6, 1, 0.3); if (sp > 0.5) rvSplash(g.position.x, g.position.z, 5, 0.9, 0.4, 0.045); }
     pr.deep = deep; pr.dive = dv; pr.x = g.position.x; pr.z = g.position.z; pr.air = air; R.prev.set(pl, pr);
   }
+  { const dj = officials.find((o) => o.role === 'dj'); if (dj && (dj.pos.x !== RV_DJ.x || dj.pos.z !== RV_DJ.z)) { dj.pos.set(RV_DJ.x, 0, RV_DJ.z); dj.baseY = RV_DJ.y; } } // (officials can be rebuilt)
+  if (R.djLed) R.djLed.material.color.setRGB(1.2 + 0.5 * Math.sin(R.t * 4.2), 0.25, 0.8 + 0.4 * Math.sin(R.t * 3.1 + 1));
+  try { lifeguardTick(dt); } catch (e) { if (!lifeguardTick.warned) { lifeguardTick.warned = true; console.warn(e); } }
   if (state === 'serve' && Number.isFinite(aiServeAt) && teams.some((t) => t.players.some((p) => p.swim))) aiServeAt = Math.max(aiServeAt, now + 0.6); // (the serve waits for anyone still climbing out)
   // the ball meeting the water
   { const b = ballMesh.position, vy = (b.y - R.ballY) / dt;
@@ -22893,6 +23002,9 @@ function riverShow(on) {
   const tm = tape.material;
   if (on && !RV.taped) { RV_TAPE.col = tm.color.getHex(); RV_TAPE.em = tm.emissive.getHex(); RV_TAPE.ei = tm.emissiveIntensity; tm.color.setHex(0xe4ff4a); tm.emissive.setHex(0xa8e01a); tm.emissiveIntensity = 0.85; RV.taped = true; }
   else if (!on && RV.taped) { tm.color.setHex(RV_TAPE.col); tm.emissive.setHex(RV_TAPE.em); tm.emissiveIntensity = RV_TAPE.ei; RV.taped = false; }
+  const dj = officials.find((o) => o.role === 'dj');
+  if (dj) { if (on) { dj.pos.set(RV_DJ.x, 0, RV_DJ.z); dj.baseY = RV_DJ.y; } else { dj.pos.set(DJ_SPOT.x, 0, DJ_SPOT.z); dj.baseY = 0; } }
+  if (!on && RV.lg) { RV.lg.mode = 'home'; RV.lg.dead = null; }
   if (!on) { RV.sp.p.length = 0; partFlush(RV.sp); for (const r of RV.rings) r.m.visible = false; for (const t of teams) for (const p of t.roster) p.swim = null; }
 }
 const venueOf = () => (BEACH || settings.court === 'beach' ? 'arena' : TUT.on ? 'school' : settings.venue === 'sar' || settings.venue === 'orb' ? settings.venue : 'arena'); // (Learn & practise: the school gym)
@@ -24809,6 +24921,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // WHATS_NEW lists only what players would care about: new venues, modes and leagues, new things to unlock or earn,
 // achievements, and real changes to how the game plays. NOT design polish, scenery detail, sound tweaks or small fixes.
 const WHATS_NEW = [
+  [112, '2026-12-12', 'On the River Court a lifeguard boat now fetches balls out of the river and throws them back to the server, and the DJ plays from a raft in front of the KABOOM sign.'],
   [111, '2026-12-12', 'On the River Court the water past the platform is deep: dive after a ball going off the court and you land in the river, then swim back and climb out.'],
   [110, '2026-12-12', 'New venue: the River Court. Play 2 v 2 ankle-deep in a river through an old town at night, with glowing lines, splashes and a crowd on the quays (Match → Venue).'],
   [109, '2026-12-12', 'The serve-target drills mark their zone on the floor with a mat and cones, and it flashes when your serve lands in it.'],
