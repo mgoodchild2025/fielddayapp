@@ -7,6 +7,7 @@ import { BioFlipCard } from '@/components/bios/bio-flip-card'
 import { CardNudge } from '@/components/bios/card-nudge'
 import { useRouter } from 'next/navigation'
 import { ShowCardPrompt } from '@/components/bios/show-card-prompt'
+import { ShareCardButton } from '@/components/bios/share-card-button'
 import { MilestoneStrip } from '@/components/milestones/milestone-strip'
 import { describeGaps, type CardGap } from '@/lib/player-card-gaps'
 import { AlertsNudge } from '@/components/pwa/alerts-nudge'
@@ -560,8 +561,8 @@ function SessionHero({ item, timezone }: { item: NextSessionItem; timezone: stri
 
 // ── Main component ────────────────────────────────────────────────────────────
 
-/** The dashboard's "My card" strip: the flip card with Edit / View & share
- *  links, or — when the player has no bio yet — a setup prompt naming what
+/** The dashboard's "My card" strip: the flip card with Edit / View links
+ *  and a Share card button (the card as a picture, straight to the share sheet), or — when the player has no bio yet — a setup prompt naming what
  *  to add. An incomplete card gets one line saying what's missing. Both can
  *  be waved off ("Not now", 60 days on this device). */
 function MyCardSection({ myCardBio, myCareer, myCardHref, hasCardBio, myCardGaps, askToShowCard }: {
@@ -596,7 +597,7 @@ function MyCardSection({ myCardBio, myCareer, myCardHref, hasCardBio, myCardGaps
           </Link>
           {myCardHref && (
             <Link href={myCardHref} className="inline-flex items-center min-h-10 -my-3 text-xs font-medium text-gray-600 hover:text-gray-800">
-              View &amp; share →
+              View →
             </Link>
           )}
         </span>
@@ -613,6 +614,8 @@ function MyCardSection({ myCardBio, myCareer, myCardHref, hasCardBio, myCardGaps
         <ShowCardPrompt className="mb-2" onShown={() => router.refresh()} />
       )}
       <BioFlipCard bio={myCardBio} career={myCareer ?? null} />
+      {/* Straight to the share sheet — no trip to the card page first. */}
+      {myCardHref && <ShareCardButton cardHref={myCardHref} name={myCardBio.name} className="mt-3" />}
     </div>
   )
 }
