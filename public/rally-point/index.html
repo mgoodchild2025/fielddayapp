@@ -12940,6 +12940,10 @@ function tutDrill() {
   Object.assign(TUT, { judged: false, spikeSeen: false, cutAt: 0, blockPress: null, blockIdeal: null });
   lastMiss = null;
   for (const t of teams) { t.score = 0; t.huddle = null; }
+  if (coachDrill()) { // the dig drills in the school gym: the coach on the box hits it at you (coachHit, from tutTick)
+    servingTeam = 1; startServe(); aiServeAt = Infinity; TUT.coachAt = now + (TUT.fresh ? COACH_BOX.first : COACH_BOX.wait); TUT.fresh = false; updateScorebug(); return;
+  }
+  TUT.coachAt = 0;
   servingTeam = k === 'serve' || k === 'block' || k === 'dig' ? 0 : 1; // they serve to you, except when you're learning to serve (or they need to attack)
   startServe();
   aiServeAt = now + (TUT.fresh ? 2.6 : 1.2); TUT.fresh = false;
@@ -13120,6 +13124,7 @@ function tutEnd(winner, reason) {
 function tutTick() {
   if (TUT.cutAt && now >= TUT.cutAt) { TUT.cutAt = 0; if (state === 'rally') tutCut(); }
   if (TUT.tgt && SCHOOL?.tgtAt && ball.inPlay) setTargetTick();
+  if (TUT.coachAt && state === 'serve' && now >= TUT.coachAt) coachHit();
   const k = lesson();
   let pop = null;
   if (k && k !== 'point' && state !== 'dead' && !TUT.judged && !(practising() && settings.pracHelp === false)) {
@@ -16841,7 +16846,7 @@ function updateVisuals(dt) {
   }
   ballMesh.position.copy(ball.pos).add(liveBallOffset());
   if (NET.on) ballMesh.position.add(netEase());
-  try { crewBallOverride(); scoopBall(); } catch (e) { /* cosmetic */ }
+  try { crewBallOverride(); scoopBall(); coachBallOverride(); } catch (e) { /* cosmetic */ }
   { // up in the rafters the ball is a dark dot against the roof: it lifts itself (its own colours, glowing) from 5 m up,
     // fully by 9 m — indoors and under the beach lights, not against a bright sky (`BALL_GLOW`)
     const g = !BEACH || NIGHT ? BALL_GLOW * smooth01((ballMesh.position.y - 5) / 4) : 0;
@@ -22319,6 +22324,13 @@ function buildSchool() {
   for (let k = 0; k < 16; k++) { const a = k * 2.4, r = k < 6 ? 0.12 : 0.3, m = k % 3 === 0 ? ballM : mat({ color: ballCols[k % ballCols.length], roughness: 0.55 });
     const b = add(new THREE.Mesh(bgs, m), hc, true); b.position.set(Math.cos(a) * r * 1.25, k < 6 ? 0.78 : 0.95 + (k % 2) * 0.06, Math.sin(a) * r * 0.85); b.rotation.set(k, k * 1.7, 0); }
 
+  // ---- the coach's box: a wooden platform with a step, parked by the left wall until a dig drill brings it to the net
+  const box = new THREE.Group(); G.add(box); box.position.set(-11.6, 0, -9.4); box.rotation.y = 1.2; box.userData.home = box.position.clone(); box.userData.homeRy = 1.2;
+  const plyM = mat({ color: 0xc8a06a, roughness: 0.7 }), bxG = [boxGeo(1.1, 0.7, 1.1, 0, 0.35, 0), boxGeo(0.9, 0.34, 0.4, 0, 0.17, -0.75)];
+  merged(bxG, plyM, box, true);
+  merged([boxGeo(1.12, 0.05, 1.12, 0, 0.725, 0), boxGeo(0.92, 0.04, 0.42, 0, 0.36, -0.75)], mat({ color: 0x2a2c30, roughness: 0.95 }), box);
+  const bxS = canvasTex(256, 128, (g, w, h) => { g.fillStyle = '#c8a06a'; g.fillRect(0, 0, w, h); g.fillStyle = '#4a2f7a'; g.font = font(54, 900); g.textAlign = 'center'; g.fillText('COACH', w / 2, 80); g.fillStyle = 'rgba(90,60,20,0.25)'; for (let i = 0; i < 20; i++) g.fillRect(0, Math.random() * h, w, 1); });
+  for (const sx of [1, -1]) { const pl = add(new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.45), mat({ map: bxS, roughness: 0.7 })), box); pl.position.set(0, 0.42, sx * 0.556); if (sx < 0) pl.rotation.y = Math.PI; }
   // ---- a setting target (photo): a base cage holding balls, a pole up to a lime-green hoop at 3 m, and a funnel net down into the cage
   const stg = new THREE.Group(); stg.position.set(-6.5, 0, 5.4); stg.rotation.y = 0.5; G.add(stg); stg.userData.home = stg.position.clone(); stg.userData.homeRy = 0.5;
   const stT = [], q = 0.38;
@@ -22355,11 +22367,71 @@ function buildSchool() {
   const pm = new THREE.PMREMGenerator(renderer); const env = pm.fromScene(envS, 0.03).texture; pm.dispose();
 
   G.traverse((o) => { if (o.isMesh) o.frustumCulled = true; });
-  SCHOOL = { G, roof, curt, CURT, stg, tgtAt: null, env, W, L, H, ROOF_Y, hid: null, padWas: padMat.color.getHex() };
+  SCHOOL = { G, roof, curt, CURT, stg, box, coach: null, coachOn: false, tgtAt: null, env, W, L, H, ROOF_Y, hid: null, padWas: padMat.color.getHex() };
+}
+// ---- the coach's box (the dig drills in the school gym): the other side steps away, and a coach on a wooden box at the
+// net tosses and hits each ball at you — a hit, a tip, a roll or a cut by the drill (foeShot), as coaches run dig lines
+const COACH_BOX = { h: 0.75, x: 1.2, z: 2.2, wait: 1.5, first: 2.6, toss: 0.62 };
+const coachDrill = () => practising() && lesson() === 'dig' && !BEACH && VENUE === 'school' && !!SCHOOL;
+function coachSpot() { const dz = home.side; return { base: new V3(COACH_BOX.x, COACH_BOX.h, -dz * COACH_BOX.z), fwd: new V3(0, 0, dz), right: new V3(-dz, 0, 0) }; }
+function coachHold(t) { // where the ball is in the coach's hands: held, then tossed up to the contact point over the hitting shoulder
+  const { base, fwd, right } = coachSpot(), held = base.clone().addScaledVector(fwd, 0.32).add(new V3(0, 1.18, 0));
+  const pc = base.clone().addScaledVector(fwd, 0.3).addScaledVector(right, 0.24).add(new V3(0, 2.5, 0));
+  const t0 = TUT.coachAt - COACH_BOX.toss, s = clamp((t - t0) / COACH_BOX.toss, 0, 1);
+  if (s <= 0) return held;
+  return held.clone().lerp(pc, s).add(new V3(0, 1.6 * s * (1 - s), 0));
+}
+function coachBallOverride() { if (coachDrill() && state === 'serve' && TUT.coachAt) ballMesh.position.copy(coachHold(now)); }
+function coachHit() {
+  TUT.coachAt = 0;
+  const dr = drill(), shot = dr?.foeShot || 'hit', { base, fwd, right } = coachSpot(), hs = home.side;
+  const from = base.clone().addScaledVector(fwd, 0.3).addScaledVector(right, 0.24).add(new V3(0, 2.5, 0));
+  const lv = { easy: 0.75, normal: 1, hard: 1.2 }[TUT.level] || 1;
+  let to, v;
+  if (shot === 'tip') { to = new V3(rand(-3.2, 3.2), BALL_R, hs * rand(1.2, 2.8)); v = launchApex(from, to, from.y + 0.35); }
+  else if (shot === 'roll') { to = new V3(rand(-3.5, 3.5), BALL_R, hs * rand(6.4, 8.3)); v = launchApex(from, to, from.y + 1.3); }
+  else if (shot === 'cut') { to = new V3((Math.random() < 0.5 ? -1 : 1) * rand(2.8, 4.1), BALL_R, hs * rand(1.6, 3.6)); let T = 0.55 / lv; v = launchTime(from, to, T); for (let i = 0; i < 16 && !clearsNet(from, v); i++) { T += 0.04; v = launchTime(from, to, T); } }
+  else { to = spikeTarget(away, away.players[0], false); let T = hdist(from, to) / (13 * lv); v = launchTime(from, to, T); for (let i = 0; i < 16 && !clearsNet(from, v); i++) { T += 0.04; v = launchTime(from, to, T); } }
+  setBall(from, v);
+  if (shot === 'roll') ball.spin = 17;
+  ball.shot = shot; ball.inPlay = true; state = 'rally'; serveInFlight = false;
+  if (shot === 'tip') for (const p of home.players) p.tipFrom = p.pos.clone(); // quality: TIP_DIG
+  lastTeam = away.idx; touches = 0; lastPlayer = lastActor = away.players[0];
+  lastAction = { team: away.idx, type: shot === 'tip' ? 'tip' : 'spike', shot };
+  TUT.spikeSeen = true; SCHOOL.coachHitT = now;
+  highlight.reset();
+  sfxContact(shot === 'tip' || shot === 'roll' ? 'tip' : 'spike', shot === 'hit' ? 0.9 : 0.5, from);
+  for (const p of home.players) if (p.jumpT0 < 0 && !p.dive) p.split = { t0: now + rand(-0.02, SPLIT.lag) };
+  plan(); /* (whoever's nearest goes for it) */
+}
+// the coach and the box, every frame (from schoolTick): on the box at the net while a dig drill runs, else the box waits by the wall
+function coachTick() {
+  const on = coachDrill() && TUT.on, box = SCHOOL.box;
+  for (const p of away.players) if (p.mesh?.g) p.mesh.g.visible = !on; // the other side steps away
+  if (!on) { if (SCHOOL.coachOn) { box.position.copy(box.userData.home); box.rotation.y = box.userData.homeRy; if (SCHOOL.coach) SCHOOL.coach.mesh.g.visible = false; SCHOOL.coachOn = false; } return; }
+  if (!SCHOOL.coach) { SCHOOL.coach = makeOfficial({ role: 'coach', sex: 'M', top: 0x4a2f7a, bottom: 0x16181f, hair: ['hair_simpleparted'], x: 0, z: 0 }, 33); SCHOOL.coach.c = { ...STAND }; }
+  SCHOOL.coachOn = true;
+  const { base, fwd } = coachSpot(), g = SCHOOL.coach.mesh.g, c = SCHOOL.coach.c;
+  box.position.set(base.x, 0, base.z); box.rotation.y = 0;
+  g.visible = true; g.position.copy(base); g.rotation.set(0, Math.atan2(fwd.x, fwd.z), 0);
+  const th = TUT.coachAt && state === 'serve' ? TUT.coachAt : SCHOOL.coachHitT ?? -9, u = now - th;
+  const HOLD = { shL: -0.95, shLz: 0.18, elL: -1.25, shR: -0.95, shRz: -0.18, elR: -1.25, lean: 0.05, twist: 0, headX: 0.1 };
+  let T;
+  if (u < -COACH_BOX.toss) T = HOLD;
+  else if (u < -0.28) T = { shL: -2.7, shLz: -0.1, elL: -0.05, shR: SPIKE_BOW.shR, shRz: SPIKE_BOW.shRz, elR: SPIKE_BOW.elR, lean: -0.05, twist: -0.55, headX: -0.5 };
+  else if (u < 0) T = { shL: -2.4, shLz: -0.4, elL: -0.6, shR: SPIKE_BOW.shR, shRz: SPIKE_BOW.shRz, elR: SPIKE_BOW.elR, lean: -0.08, twist: -0.75, headX: -0.45 };
+  else if (u < 0.12) T = { shL: SPIKE_WHIP.shL * 0.5, shLz: 0.3, elL: -0.4, shR: SPIKE_WHIP.shR, shRz: SPIKE_WHIP.shRz, elR: SPIKE_WHIP.elR, lean: 0.15, twist: 0.5, headX: -0.2 };
+  else if (u < 0.7) T = { shL: -0.3, shLz: 0.5, elL: -0.3, shR: SPIKE_FOLLOW.shR, shRz: SPIKE_FOLLOW.shRz, elR: SPIKE_FOLLOW.elR, lean: 0.3, twist: 0.6, headX: 0.25 };
+  else T = { ...HOLD, shL: -0.2, elL: -0.2, shR: -0.2, elR: -0.2, shLz: 0.1, shRz: -0.1, headX: 0.15 }; // arms down, watching the dig
+  const k = u >= -0.3 && u < 0.2 ? 0.55 : 0.22, want = { ...STAND, ...T };
+  for (const key in want) c[key] = c[key] == null ? want[key] : c[key] + (want[key] - c[key]) * k;
+  c.py = L_THIGH + L_SHIN + HIP_DROP + FOOT; applyRig(SCHOOL.coach.mesh, c, false, true); applyHands(SCHOOL.coach.mesh, c, 1);
 }
 // the roof hides itself while the camera is above it (portrait/bird's-eye views look in from above)
 function schoolTick() {
-  if (!SCHOOL || !SCHOOL.G.visible) return;
+  if (!SCHOOL) return;
+  if (!SCHOOL.G.visible) { if (SCHOOL.coachOn) coachTick(); return; } // (leaving practice: the other side comes back)
+  coachTick();
   SCHOOL.roof.visible = camera.position.y < SCHOOL.ROOF_Y - 0.1;
   SCHOOL.curt.visible = camera.position.x < SCHOOL.CURT - 0.3; // (the side camera past it looks back through)
   const st = SCHOOL.stg, on = TUT.on && drill()?.target && home;
@@ -24272,6 +24344,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // WHATS_NEW lists only what players would care about: new venues, modes and leagues, new things to unlock or earn,
 // achievements, and real changes to how the game plays. NOT design polish, scenery detail, sound tweaks or small fixes.
 const WHATS_NEW = [
+  [108, '2026-12-12', 'The dig drills now have a coach on a box at the net who hits, tips, rolls or cuts every ball at you (Learn & practise → Dig and Defence).'],
   [107, '2026-12-12', 'New practice drill: Setting target (Learn & practise → Sets). Set the ball through the hoop at your outside hitter\'s spot.'],
   [106, '2026-12-12', 'Learn & practise has its own gym now: a high-school gym with maple floors, championship banners and the Panthers on the wall.'],
   [105, '2026-12-10', 'Free flight has a leaderboard: signed in, your best time at each venue goes up (Leaderboard → Free flight), and 👻 lets you race the record holder\'s ghost. Controllers now vibrate on touches, spikes, blocks and rings (Settings → Controller vibration).'],
