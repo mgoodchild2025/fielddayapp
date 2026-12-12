@@ -463,6 +463,7 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
 .vart.arena { background: radial-gradient(ellipse 60% 30% at 50% 78%, #e8742c 0 60%, transparent 62%), linear-gradient(#0d1430 0 40%, #1a2550 40% 62%, #0b1024 62%); }
 .vart.sar { background: radial-gradient(ellipse 46% 40% at 42% 92%, #f4f2ec 0 70%, #c9c4b8 71% 99%, transparent 100%), linear-gradient(90deg, transparent 0 76%, #e7dfc8 76% 80%, transparent 80%), linear-gradient(#7fb2e5, #cfe3f2 70%, #8f969c 70%); }
 .vart.orb { background: radial-gradient(circle at 50% 108%, #ffd27a 0 6%, #ff5ab4 22%, #7a2bd8 44%, #1c0f3a 62%, transparent 63%), linear-gradient(#07050f 0 70%, #1a1226 70%); }
+.vart.river { background: linear-gradient(#ffa6ee, #ffa6ee) 50% 72% / 60% 4% no-repeat, linear-gradient(#5dff72, #5dff72) 50% 90% / 88% 4% no-repeat, repeating-linear-gradient(90deg, #ffd889 0 7%, transparent 7% 16%) 4% 24% / 100% 9% no-repeat, linear-gradient(#0a0618 0 12%, #b54fdb 12% 44%, #3a2450 44% 52%, #07101e 52%); }
 .vart.beach { background: radial-gradient(circle at 78% 24%, #ffe48a 0 9%, transparent 10%), linear-gradient(#8fd0f2 0 44%, #2f8fb8 44% 58%, #e9d29a 58%); }
 .vgroup { display: flex; flex-direction: column; gap: 8px; }
 .vgroup > .lbl { font-family: var(--display); font-weight: 700; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
@@ -1235,6 +1236,7 @@ const $ = (s) => document.querySelector(s);
 let HALF_W = 4.5, HALF_L = 9; // indoor 9 x 18; beach 8 x 16 (applyCourt)
 const NET_H = 2.43, BALL_R = 0.13, G = 9.0;
 let BEACH = false; // settings.court === 'beach', applied between rallies by applyCourt()
+let RIVER = false, RV = null; // the River Court: the beach court (2 v 2) on the water in an old town at night (settings.bvenue 'river', buildRiver)
 // VENUES (indoors): the same court, benches, crew and temporary stands, in a different building. 'arena' = the KABOOM
 // Arena (the bowl, video cube, rafters, tunnel: tagged userData.bldg as they're built, ARENA_BLDG); 'sar' = the Sar Centre,
 // a domed baseball stadium with a roof that opens (SAR, built the first time it's picked). settings.venue / settings.roof,
@@ -2957,6 +2959,7 @@ const UNLOCKS = {
   // the Sar Centre by day with the roof closed, The Orb at night) are never locked.
   'venue-sar': { name: 'The Sar Centre', any: [{ k: 'learn' }, { k: 'won', n: 1 }] },
   'venue-orb': { name: 'The Orb', any: [{ k: 'learn' }, { k: 'won', n: 1 }] },
+  'venue-river': { name: 'The River Court', any: [{ k: 'learn' }, { k: 'won', n: 1 }] },
   'cond-sar-roof': { name: 'Sar Centre: roof open', any: [{ k: 'vwin', v: 'sar', n: 1 }] },
   'cond-sar-sunset': { name: 'Sar Centre at sunset', any: [{ k: 'vwin', v: 'sar', n: 2 }] },
   'cond-sar-night': { name: 'Sar Centre at night', any: [{ k: 'vwin', v: 'sar', n: 4 }, { k: 'medal', t: 1 }] },
@@ -2966,7 +2969,7 @@ const UNLOCKS = {
   'cond-beach-showers': { name: 'Beach showers', any: [{ k: 'vwin', v: 'beach', n: 2 }] },
   'cond-beach-night': { name: 'Beach at night', any: [{ k: 'vwin', v: 'beach', n: 3 }, { k: 'medal', t: 1 }] },
 };
-const VENUE_LOCK = { sar: 'venue-sar', orb: 'venue-orb' };
+const VENUE_LOCK = { sar: 'venue-sar', orb: 'venue-orb', river: 'venue-river' };
 const COND_LOCK = { 'roof:open': 'cond-sar-roof', 'sarTod:sunset': 'cond-sar-sunset', 'sarTod:night': 'cond-sar-night', 'orbTod:sunset': 'cond-orb-sunset', 'orbTod:day': 'cond-orb-day',
   'tod:sunset': 'cond-beach-sunset', 'weather:showers': 'cond-beach-showers', 'tod:night': 'cond-beach-night' };
 const COND_DEFAULT = { roof: 'closed', sarTod: 'day', orbTod: 'night', tod: 'day', weather: 'clear' };
@@ -3089,6 +3092,7 @@ const unlockFrac = (id) => Math.max(0, ...UNLOCKS[id].any.filter((a) => !isClubW
   let fixed = false;
   for (const [kv, id] of Object.entries(COND_LOCK)) { const [k, v] = kv.split(':'); if (settings[k] === v && !owned(id)) { settings[k] = COND_DEFAULT[k]; fixed = true; } }
   if (VENUE_LOCK[settings.venue] && !owned(VENUE_LOCK[settings.venue])) { settings.venue = 'arena'; fixed = true; }
+  if (settings.bvenue === 'river' && !owned('venue-river')) { settings.bvenue = 'beach'; fixed = true; }
   if (fixed) store.set('rallypoint-settings', settings); }
 function checkUnlocks() {
   const fresh = Object.keys(UNLOCKS).filter((id) => !UNLOCKED.has(id) && unlockMet(UNLOCKS[id]));
@@ -7559,7 +7563,7 @@ let momo = 0;
 const BREEZE = { max: 5.5, calm: 0.25, k: 0.11, float: 2.4, sky: 0.4, ai: 0.6, shift: 0.35 };
 const wind = new V3();
 function rollWind(fresh) {
-  if (!BEACH || NET.on || TUT.on) { wind.set(0, 0, 0); return; }
+  if (!BEACH || RIVER || NET.on || TUT.on) { wind.set(0, 0, 0); return; } // (no breeze down between the houses)
   if (fresh) { if (Math.random() < BREEZE.calm) { wind.set(0, 0, 0); return; } const a = rand(0, Math.PI * 2), sp = rand(1.5, BREEZE.max); wind.set(Math.cos(a) * sp, 0, Math.sin(a) * sp); return; }
   if (wind.lengthSq() < 0.01) return;
   const sp = clamp(wind.length() + gauss() * 0.6, 1, BREEZE.max), a = Math.atan2(wind.z, wind.x) + gauss() * BREEZE.shift;
@@ -8777,7 +8781,7 @@ function maybeDive(pl, a) {
   if (a.pancake ? d > 0.25 && d <= DIVE_REACH + 0.9 : d - sp * left * 0.6 > REACH + 0.1 && d <= DIVE_REACH + 0.6) startDive(pl, a);
 }
 function startDive(pl, a) {
-  a.dive = true; stamUse(pl, STAM.dive); if (BEACH) pl.sandy = Math.min(1, (pl.sandy || 0) + 0.8); // SAND: down the front (beachLife)
+  a.dive = true; stamUse(pl, STAM.dive); if (BEACH && !RIVER) pl.sandy = Math.min(1, (pl.sandy || 0) + 0.8); // SAND: down the front (beachLife)
   const dir = new V3(a.P.x - pl.pos.x, 0, a.P.z - pl.pos.z); const d = dir.length(); dir.normalize();
   const left = Math.max(0.12, a.tc - now);
   let speed = clamp(Math.max(0, d - 1.35) / left, 2.5, 7.5);
@@ -9701,7 +9705,7 @@ const BPASS = { on: false, empty: false, x: 0, t0: 0, glide: 7.2, down: 2.4, ble
 const RAISE = { blend: 1.6, rise: 7.0, hold: 2.2, y0: 10.2, top: 18.0, beach: 7.6, hoist: 5.2, flag0: 1.7 };
 let bannerTease = 0;
 function bannerPlan() {
-  const n = BANNERS.list.length, ok = !TUT.on && !NET.on && !demo, j = ok ? raisePending() : -1;
+  const n = BANNERS.list.length, ok = !TUT.on && !NET.on && !demo && !RIVER, j = ok ? raisePending() : -1;
   BPASS.raise = j >= 0; BPASS.j = Math.max(0, j); BPASS.rose = false;
   BPASS.on = ok && (BPASS.raise || n > 0 || (BANNERS.free >= 0 && bannerTease++ % 3 === 0));
   BPASS.empty = n === 0; BPASS.x = CHAMP_FAR[n ? BPASS.j : Math.max(0, BANNERS.free)];
@@ -9797,6 +9801,8 @@ function flyLines() { // [intro second, () => clip parts, () => words, cheer]
   const welcome = [0.4, () => [key], () => 'Aloha, beach people! ' + FLY_EVENT[key], 1.1], meet = [() => ['meet'], () => "Now, let's meet the players!", 0];
   // with the banner pass, the flags get their line after the flyover and the players wait for it
   const ban = BPASS.on ? [[INTRO_FLY + 0.3, () => banLine('dj')[1], () => banLine('dj')[0], BPASS.empty ? 0 : BPASS.raise ? 1.4 : 1.2, BPASS.empty ? 'booth' : '']] : [], mt = BPASS.on ? introFly() - 1.2 : 0;
+  if (RIVER) return [[0.6, () => ['today', voxTeam('dj', home), 'against', voxTeam('dj', away)], () => `Today, it's ${spokenName(teamName(home))} against ${spokenName(teamName(away))}!`, 1.2],
+    [3.9, () => ['fly.2'], () => 'Make some noise!', 1.3], [6.6, ...meet]];
   if (!L) return [welcome, // a friendly: who's playing, by name (recorded, or recorded once by the server — see voxDyn)
     [3.3, () => ['today', voxTeam('dj', home), 'against', voxTeam('dj', away)], () => `Today, it's ${spokenName(teamName(home))} against ${spokenName(teamName(away))}!`, 1.2],
     [6.2, () => [fin ? 'fly.1f' : 'fly.1'], () => crowd, 1.15], ...ban, [mt || 8.9, ...meet]];
@@ -12001,7 +12007,7 @@ function syncControls() {
   $('#beachNote').hidden = settings.court !== 'beach' || !!store.get('rallypoint-beach-seen', false); // until your first match on the sand
   renderVenueCard();
   const sum = $('#playSum'); // what Play match will start: court · opponent · length
-  if (sum) sum.textContent = [settings.court === 'beach' ? (({ sunset: 'Beach 2 v 2 at sunset', night: 'Beach 2 v 2 at night' }[settings.tod] || 'Beach 2 v 2') + (settings.weather === 'showers' ? ', showers' : '')) : settings.venue === 'sar' ? `Sar Centre 6 v 6, roof ${settings.roof === 'open' ? 'open' : 'closed'}${settings.sarTod === 'night' ? ', at night' : settings.sarTod === 'sunset' ? ', at sunset' : ''}` : settings.venue === 'orb' ? `The Orb 6 v 6, Las Vegas${settings.orbTod === 'day' ? ', by day' : settings.orbTod === 'sunset' ? ', at sunset' : ', at night'}` : 'Indoor 6 v 6', { easy: 'Easy', normal: 'Normal', hard: 'Hard' }[settings.diff] || '', { quick: 'Quick', standard: 'Standard', full: 'Full' }[settings.match] || ''].filter(Boolean).join(' · ');
+  if (sum) sum.textContent = [settings.court === 'beach' && settings.bvenue === 'river' ? 'River Court 2 v 2, at night' : settings.court === 'beach' ? (({ sunset: 'Beach 2 v 2 at sunset', night: 'Beach 2 v 2 at night' }[settings.tod] || 'Beach 2 v 2') + (settings.weather === 'showers' ? ', showers' : '')) : settings.venue === 'sar' ? `Sar Centre 6 v 6, roof ${settings.roof === 'open' ? 'open' : 'closed'}${settings.sarTod === 'night' ? ', at night' : settings.sarTod === 'sunset' ? ', at sunset' : ''}` : settings.venue === 'orb' ? `The Orb 6 v 6, Las Vegas${settings.orbTod === 'day' ? ', by day' : settings.orbTod === 'sunset' ? ', at sunset' : ', at night'}` : 'Indoor 6 v 6', { easy: 'Easy', normal: 'Normal', hard: 'Hard' }[settings.diff] || '', { quick: 'Quick', standard: 'Standard', full: 'Full' }[settings.match] || ''].filter(Boolean).join(' · ');
 }
 // ---- venues (VENUES): ONE list drives the Match menu's Venue card and the Venue screen (#venueMenu). A venue sets the
 // court (indoor 6 v 6 / beach 2 v 2) and, indoors, `settings.venue`; its own conditions (`conds`: the ids of the
@@ -12010,12 +12016,14 @@ var VENUES = [
   { id: 'arena', court: 'indoor', venue: 'arena', group: 'Indoor · 6 v 6', name: 'KABOOM Arena', sub: 'The home of volleyball', conds: [] },
   { id: 'sar', court: 'indoor', venue: 'sar', group: 'Indoor · 6 v 6', name: 'Sar Centre', sub: "Toronto's domed stadium", conds: ['roofOpt', 'sarTodOpt'] },
   { id: 'orb', court: 'indoor', venue: 'orb', group: 'Indoor · 6 v 6', name: 'The Orb', sub: 'Las Vegas, under an LED dome', conds: ['orbTodOpt'] },
-  { id: 'beach', court: 'beach', group: 'Beach · 2 v 2 on sand', name: 'KABOOM Beach', sub: 'Sand, sea and the pier', conds: ['todOpt', 'weatherOpt'] },
+  { id: 'beach', court: 'beach', group: 'Outdoors · 2 v 2', name: 'KABOOM Beach', sub: 'Sand, sea and the pier', conds: ['todOpt', 'weatherOpt'] },
+  { id: 'river', court: 'beach', bvenue: 'river', group: 'Outdoors · 2 v 2', name: 'River Court', sub: 'Ankle-deep in an old town, at night', conds: [] },
 ];
-function venueNow() { return VENUES.find((v) => (settings.court === 'beach' ? v.court === 'beach' : v.court === 'indoor' && v.venue === settings.venue)) || VENUES[0]; }
+function venueNow() { return VENUES.find((v) => (settings.court === 'beach' ? v.court === 'beach' && (v.bvenue || 'beach') === (settings.bvenue === 'river' ? 'river' : 'beach') : v.court === 'indoor' && v.venue === settings.venue)) || VENUES[0]; }
 function venueLine(v) { // the card's second line: this venue's conditions as picked
   if (v.id === 'sar') return [`Roof ${settings.roof === 'open' ? 'open' : 'closed'}`, { day: 'Day', sunset: 'Sunset', night: 'Night' }[settings.sarTod] || 'Day'].join(' · ');
   if (v.id === 'orb') return ({ day: 'Day', sunset: 'Sunset', night: 'Night' }[settings.orbTod] || 'Night') + ' in Las Vegas';
+  if (v.id === 'river') return 'Night · the lights on the water';
   if (v.court === 'beach') return [{ day: 'Afternoon', sunset: 'Sunset', night: 'Night' }[settings.tod] || 'Afternoon', settings.weather === 'showers' ? 'Showers' : 'Clear'].join(' · ');
   return v.group;
 };
@@ -12043,16 +12051,16 @@ function renderVenueCard() {
 // `venueFlush` runs it at once if a match starts first.
 let venuePending = null, venueGen = 0;
 function venueWork() {
-  if (BEACH !== (settings.court === 'beach')) { applyCourt(); if (demo && state !== 'replay') { placeTeams(true); startServe(); } }
+  if (BEACH !== (settings.court === 'beach') || RIVER !== (settings.court === 'beach' && settings.bvenue === 'river')) { applyCourt(); if (demo && state !== 'replay') { placeTeams(true); startServe(); } }
   const want = venueOf();
   if (VENUE !== want || (want === 'sar' && !SAR) || (want === 'orb' && !ORB)) { applyVenue(); applyLight(); }
 }
 function venueFlush() { if (venuePending) { const f = venuePending; venuePending = null; f(); } }
 function pickVenue(v) {
-  settings.court = v.court; if (v.venue) settings.venue = v.venue;
+  settings.court = v.court; if (v.venue) settings.venue = v.venue; if (v.court === 'beach') settings.bvenue = v.bvenue || 'beach';
   store.set('rallypoint-settings', settings); syncControls();
   const gen = ++venueGen, tile = document.querySelector(`.vtile[data-venue="${v.id}"]`);
-  const heavy = (v.venue === 'sar' && !SAR) || (v.venue === 'orb' && !ORB) || BEACH !== (settings.court === 'beach');
+  const heavy = (v.venue === 'sar' && !SAR) || (v.venue === 'orb' && !ORB) || BEACH !== (settings.court === 'beach') || (v.bvenue === 'river' && (!RV || !RIVER));
   if (heavy && tile) { tile.classList.add('busy'); tile.setAttribute('aria-busy', 'true'); }
   const done = () => { if (gen !== venueGen) return; document.querySelectorAll('.vtile.busy').forEach((t) => { t.classList.remove('busy'); t.removeAttribute('aria-busy'); }); };
   venuePending = () => {
@@ -14470,6 +14478,7 @@ function sfxContact(kind, strength = 0.6, pos = null) {
 function sfxHit(strength = 0.6, pos = null) { sfxContact(strength >= 0.9 ? 'spike' : 'bump', strength, pos); }
 function sfxBounce(v = 1, pos = null) { // ball on the hardwood (a soft thud into sand on the beach)
   if (!audible()) return;
+  if (RIVER) { sfxSplash(pos || ball.pos, 0.55 * v); return; }
   const t = actx.currentTime, o = outAt(pos || ball.pos, 0.45);
   if (playSnd(BEACH ? 'sand' : pickTake('floor1', 'floor2', 'floor3'), o, t, { rate: rand(0.94, 1.06), gain: (BEACH ? 0.25 : 0.4) * v })) return;
   if (BEACH) { tone(o, t, { f0: 90, f1: 45, glide: 0.06, peak: 0.3 * v, d: 0.08 }); burst(o, t, { type: 'lowpass', f: 900, q: 0.5, peak: 0.16 * v, d: 0.12 }); return; }
@@ -14478,6 +14487,7 @@ function sfxBounce(v = 1, pos = null) { // ball on the hardwood (a soft thud int
 }
 function sfxLand(pos, v = 1) { // two feet back on the floor after a jump
   if (!audible()) return;
+  if (RIVER) { sfxSplash(pos, 0.45 * v); return; }
   const t = actx.currentTime, o = outAt(pos, 0.3);
   if (BEACH) { // into sand: a soft, deep whump and a little scuff of grains
     tone(o, t, { f0: 70, f1: 38, glide: 0.07, peak: 0.16 * v, d: 0.07 }); burst(o, t, { type: 'lowpass', f: 480, q: 0.5, peak: 0.12 * v, d: 0.1 });
@@ -15281,7 +15291,7 @@ function audioTick(dt) {
     const s = actx.createBufferSource(); s.buffer = SND.waves; s.loop = true; s.loopStart = 0.06; s.loopEnd = SND.waves.duration - 0.06;
     const g = actx.createGain(); g.gain.value = 0.0001; s.connect(g).connect(BUS.ocean); s.start(); surfRec = g;
   }
-  if (surfRec) surfRec.gain.setTargetAtTime(on && BEACH ? 0.18 : 0.0001, t, 0.4);
+  if (surfRec) surfRec.gain.setTargetAtTime(on && BEACH ? (RIVER ? 0.035 : 0.18) : 0.0001, t, 0.4); // (on the river: a faint lapping)
   if (surfBed) { // a wave every 8 or 9 seconds: it builds, breaks, and the wash hisses out (only until the recording is in)
     const w = performance.now() / 1000, ph = (w % 8.6) / 8.6, wave = Math.pow(Math.sin(Math.PI * Math.min(1, ph * 1.4)), 2), sea = on && BEACH && !surfRec;
     surfBed.low.gain.setTargetAtTime(sea ? 0.012 + 0.026 * wave : 0.0001, t, 0.25); // subtle: under everything, never over it
@@ -15405,6 +15415,10 @@ function updateCamera(dt) {
     }
     else if (introPhase < 0 && BPASS.on && now - introT0 >= INTRO_FLY) { // the banner pass: along the flags behind the far stand (or the new one going up)
       const c = BPASS.raise ? raisePose(now - introT0, true) : bannerPose((now - introT0 - INTRO_FLY) / BPASS.beach, true); tp = c.tp; tl = c.tl; fov = c.fov;
+    }
+    else if (introPhase < 0 && RIVER) { // the River Court: the drone comes down the river between the houses, over a bridge, onto the court
+      const u = clamp((now - introT0) / INTRO_FLY, 0, 1), e = smooth01(u), x = lerp(150, 9.3, e);
+      tp = new V3(x, lerp(24, 3.4, Math.pow(e, 0.8)), lerp(3, 2.1, e) + Math.sin(e * Math.PI) * 4); tl = new V3(0, lerp(0.5, 1.0, e), 0); fov = lerp(62, 48, e);
     }
     else if (introPhase < 0) { // a drone: high over the whole venue (sea, boardwalk, houses), spiralling down round the court
       const u = clamp((now - introT0) / INTRO_FLY, 0, 1), e = smooth01(u), a = lerp(1.35 - Math.PI * 2 * 1.15, 1.35, e) - 0.05 * holdDrift()[0]; // (holding: circling slowly; the offset stays — the player shots cut in anyway)
@@ -15672,7 +15686,7 @@ function hlPick(list, n) { return list.filter(hlReady).sort((a, b) => b.score - 
 function hlClipSeg(r, n, N) { r.frames = r.frames.filter((f) => f.b); const D = r.frames.at(-1).t, rate = Math.max(1, D / HL.clipMax); return { kind: 'clip', r, n, N, rate, len: D / rate + 0.2 }; }
 const hlSum = (segs) => segs.reduce((a, g) => a + g.len, 0);
 function hlFinalPlan() {
-  if (NET.on || demo || TUT.on || REELS.mv || !(BEACH ? BIG_SCREEN : VENUE === 'arena' ? venue.cube : VENUE === 'sar' && SAR || VENUE === 'orb' && ORB)) return null; // the Sar Centre's board shares the cube's screen material
+  if (NET.on || demo || TUT.on || REELS.mv || !(BEACH ? !RIVER && BIG_SCREEN : VENUE === 'arena' ? venue.cube : VENUE === 'sar' && SAR || VENUE === 'orb' && ORB)) return null; // the Sar Centre's board shares the cube's screen material
   const list = hlPick(HL.clips, HL.max); if (!list.length) return null;
   const segs = [{ kind: 'intro', len: 2.0 }];
   list.forEach((r, n) => segs.push({ kind: 'card', r, n, N: list.length, len: 1.0 }, hlClipSeg(r, n, list.length)));
@@ -15680,7 +15694,7 @@ function hlFinalPlan() {
   return { kind: 'final', segs, len: hlSum(segs) };
 }
 function hlBreak(set) { // a beach set break: that set's best play, while the players walk to their chairs
-  if (!BEACH || !BIG_SCREEN || NET.on || demo || TUT.on || HL.show) return;
+  if (!BEACH || RIVER || !BIG_SCREEN || NET.on || demo || TUT.on || HL.show) return;
   const list = hlPick(HL.clips.filter((r) => r.set === set), 1); if (!list.length) return;
   const segs = [{ kind: 'card', r: list[0], n: 0, N: 1, len: 1.1, label: `Best of set ${set}` }, hlClipSeg(list[0], 0, 1)];
   HL.next = { kind: 'break', segs, len: hlSum(segs), at: now + 2.6 };
@@ -16726,7 +16740,7 @@ function crewTick(dt) {
     crewPose(k.o, k.c, T, yaw, pos, drop);
   }
   // the moppers (indoors); on the sand, the rakers
-  if (BEACH) { rakerTick(dt, replaying); return; }
+  if (BEACH) { if (!RIVER) rakerTick(dt, replaying); return; }
   if ((state === 'rally' && CREW.prev === 'serve') || state === 'intro') CREW.spots.length = 0; // a new rally: the floor's been done (or never will be)
   CREW.prev = state;
   for (const m of CREW.mops) {
@@ -16890,7 +16904,7 @@ function updateVisuals(dt) {
   shake = Math.max(0, shake - dt * 1.8);
   cheer = Math.max(0.12, cheer - dt * 0.45);
   if (state === 'rally' && highlight.crossings >= 4) cheer = Math.max(cheer, Math.min(0.95, 0.3 + 0.08 * (highlight.crossings - 4))); // the stands rise through a long rally
-  if (BEACH && BC.on) { bcBallStep(performance.now() / 1000, dt); if ((crowdTick++ % gfx.crowdEvery) === 0) bcTick(performance.now() / 1000, cheer); }
+  if (BEACH && !RIVER && BC.on) { bcBallStep(performance.now() / 1000, dt); if ((crowdTick++ % gfx.crowdEvery) === 0) bcTick(performance.now() / 1000, cheer); }
   if (!BEACH && !TUT.on && (crowdTick++ % gfx.crowdEvery) === 0) updateCrowd(performance.now() / 1000, cheer); // 30 times a second is plenty for a crowd (15 on low)
 }
 
@@ -16998,16 +17012,17 @@ function frame(t) {
     now += rdt;
   }
   audioTick(rdt);
-  if (state !== 'replay') updateVisuals(rdt); else { if (BEACH && BC.on && (crowdTick++ % gfx.crowdEvery) === 0) bcTick(performance.now() / 1000, cheer); if (!BEACH && (crowdTick++ % gfx.crowdEvery) === 0) updateCrowd(performance.now() / 1000, cheer); updateNet(); updateBench(); if (CREW.built) { try { crewTick(rdt); } catch (e) { if (!crewTick.warned) { crewTick.warned = true; console.warn(e); } } } /* the court crew at their spots, not where the dead ball left them */ marker.visible = timingRing.visible = selRing.visible = chevron.visible = false; aimDot.material.opacity = 0; tags.forEach((t) => { t.visible = false; }); }
+  if (state !== 'replay') updateVisuals(rdt); else { if (BEACH && !RIVER && BC.on && (crowdTick++ % gfx.crowdEvery) === 0) bcTick(performance.now() / 1000, cheer); if (!BEACH && (crowdTick++ % gfx.crowdEvery) === 0) updateCrowd(performance.now() / 1000, cheer); updateNet(); updateBench(); if (CREW.built) { try { crewTick(rdt); } catch (e) { if (!crewTick.warned) { crewTick.warned = true; console.warn(e); } } } /* the court crew at their spots, not where the dead ball left them */ marker.visible = timingRing.visible = selRing.visible = chevron.visible = false; aimDot.material.opacity = 0; tags.forEach((t) => { t.visible = false; }); }
   updateBallMark();
   if (state === 'replay' && replay) replayCamera(); else updateCamera(rdt);
   gradePass.uniforms.uTime.value = (t % 1000) / 1000;
   WIND.value = (t / 1000) % 3600;
   ledTex.offset.x = (t / 60000) % 1;
-  if (BEACH && WHEEL) WHEEL(rdt); // the pier's Ferris wheel turns
-  if (BEACH && SKY_LIFE) SKY_LIFE(rdt); // boats, the banner plane, gulls
-  if (BEACH) windFx(rdt); // what shows the wind
-  { const w = BEACH ? RAIN.wet : 0; WET_U.value = w; wetBall(rdt, w); } // RAIN: soaked kit and a wet ball (WET)
+  if (BEACH && !RIVER && WHEEL) WHEEL(rdt); // the pier's Ferris wheel turns
+  if (BEACH && !RIVER && SKY_LIFE) SKY_LIFE(rdt); // boats, the banner plane, gulls
+  if (BEACH && !RIVER) windFx(rdt); // what shows the wind
+  { const w = BEACH ? (RIVER ? 0.4 : RAIN.wet) : 0; WET_U.value = w; wetBall(rdt, w); } // RAIN: soaked kit and a wet ball (WET); on the river everyone's wet
+  if (RIVER) riverTick(rdt); // splashes, the boats, the crowd on the quays
   try { beachLife(rdt); } catch (e) { if (!beachLife.warned) { beachLife.warned = true; console.warn(e); } } // cloud shadows, showers, the sea, the dog, fans, sandy players
   if (FIREWORKS) FIREWORKS(rdt); // over the pier at night (clears itself otherwise)
   fireTrail(rdt);
@@ -17967,7 +17982,7 @@ freezeStatics();
           boom(p, kind, big);
         };
         FIREWORKS = (dt) => {
-          const on = BEACH && NIGHT && !TUT.on;
+          const on = BEACH && NIGHT && !TUT.on && !RIVER;
           pts.visible = on;
           fwLight.intensity = on && flashT < 1.5 ? 0.9 * Math.exp(-(flashT += dt) * 4.5) : 0;
           if (!on) { n = 0; shells.length = 0; queue = 0; geo.setDrawRange(0, 0); for (const f of flashes) f.visible = false; return; }
@@ -18609,7 +18624,7 @@ function blPlayers(dt) {
   if (serveRoutine?.kind === 'brush' && routineOn(serveRoutine.pl) && Math.random() < dt * 6) sandPuff(ballMesh.position, 4, 0.35);
 }
 function beachLife(dt) {
-  if (!BEACH) { if (BL.hiss) BL.hiss.gain.value = 0; if (BL.puffs?.p.length) { BL.puffs.p.length = 0; BL.water.p.length = 0; partFlush(BL.puffs); partFlush(BL.water); } return; }
+  if (!BEACH || RIVER) { if (BL.hiss) BL.hiss.gain.value = 0; if (BL.puffs?.p.length) { BL.puffs.p.length = 0; BL.water.p.length = 0; partFlush(BL.puffs); partFlush(BL.water); } return; }
   if (!BL.built) { if (!modelsReady) return; blBuild(); }
   BL.t += dt;
   if (BL.match !== matchNo) { BL.match = matchNo; BL.heatT = 0; }
@@ -22461,6 +22476,364 @@ function schoolTick() {
   if (on) { const h = SET_TYPES.FL[0].hit, sd = home.side; st.position.set(h[0] * sd, 0, h[1] * sd - 0.05 * sd); st.rotation.y = sd > 0 ? 0 : Math.PI; SCHOOL.tgtAt = new V3(h[0] * sd, 3.0, h[1] * sd); }
   else if (SCHOOL.tgtAt) { st.position.copy(st.userData.home); st.rotation.y = st.userData.homeRy; SCHOOL.tgtAt = null; }
 }
+// ================================================================== the River Court (settings.bvenue 'river')
+// 2 v 2 on a deck ankle-deep in a river through an old town, at night (after a reel of volleyball on the water in
+// Ljubljana; everything here is made up). The court is the beach court (BEACH stays true: 2 v 2, beach rules, the
+// chairs, the DJ), but the sand venue (beachVenue) is hidden and RV.G shows instead; the chairs, umbrellas, coolers,
+// name boards and the DJ booth are moved across (RV.keep) and stand on floating pontoons. The river runs along x
+// between stone embankments at z = ±RV_W; the water (a Reflector with ripples, RIVER_WATER) is RV_Y deep over the
+// deck. Glowing LED tubes mark the court (white-pink) and the deck's edge (green), the posts are light tubes and the
+// net's tapes neon. On the quays: a railing, willows, lamps, a crowd (instanced, cheering with `cheer`) and old
+// pastel houses washed magenta (one facade atlas per style, a night emissive map). Bridges up and down the river,
+// kayaks and paddleboards round the court, a moored boat. Every step, landing, dive and ball throws water (riverTick).
+const RV_W = 17, RV_Y = 0.06;
+const RIVER_WATER = {
+  name: 'RiverWater',
+  uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, uT: { value: 0 }, uFog: { value: new THREE.Color(0x0b0916) } },
+  vertexShader: `uniform mat4 textureMatrix; varying vec4 vUv; varying vec3 vWp;
+    #include <common>
+    #include <logdepthbuf_pars_vertex>
+    void main() { vUv = textureMatrix * vec4(position, 1.0); vWp = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    #include <logdepthbuf_vertex>
+    }`,
+  fragmentShader: `uniform vec3 color; uniform sampler2D tDiffuse; uniform float uT; uniform vec3 uFog; varying vec4 vUv; varying vec3 vWp;
+    #include <logdepthbuf_pars_fragment>
+    void main() {
+      #include <logdepthbuf_fragment>
+      vec2 p = vWp.xz;
+      float a = sin(p.x * 1.9 + uT * 1.5 + sin(p.y * 1.3 + uT * 0.6) * 1.6), b = sin(p.y * 2.3 - uT * 1.1 + sin(p.x * 0.8 - uT * 0.45) * 1.8);
+      float c = sin((p.x * 0.7 + p.y) * 4.3 + uT * 2.3), e = sin((p.x - p.y * 0.6) * 6.1 - uT * 2.9);
+      vec2 d = vec2((a + 0.4 * c) * 0.0022, (b - 0.4 * c + 0.3 * e) * 0.0075); // (reflections smear up and down, as on real water)
+      vec4 uv = vUv; uv.xy += d * uv.w;
+      vec3 refl = texture2DProj(tDiffuse, uv).rgb;
+      vec3 v = normalize(cameraPosition - vWp);
+      float fres = 0.3 + 0.7 * pow(1.0 - clamp(v.y, 0.0, 1.0), 3.0), lum = dot(refl, vec3(0.3, 0.55, 0.15));
+      vec3 col = color + refl * (0.1 + 0.22 * fres + 0.75 * smoothstep(0.25, 1.1, lum)); // (lights reflect strongly, dim walls hardly at all)
+      col += vec3(0.012, 0.018, 0.03) * smoothstep(0.7, 1.0, a * b) * (1.0 - smoothstep(12.0, 40.0, length(vWp - cameraPosition))); // (faint glints near by; far off they'd alias into dots)
+      col = mix(col, uFog, smoothstep(70.0, 230.0, length(vWp - cameraPosition)));
+      gl_FragColor = vec4(col, 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+};
+function buildRiver() {
+  const G = new THREE.Group(); G.visible = false; scene.add(G);
+  const R = RV = { G, keep: [], t: 0, rings: [], ringI: 0, prev: new Map(), ballY: 9, sndAt: 0, ppl: null, boats: [], tick: 0 };
+  const cg = (geo, hex) => { const n = geo.attributes.position.count, a = new Float32Array(n * 3), cc = new THREE.Color(hex); for (let i = 0; i < n; i++) { a[i * 3] = cc.r; a[i * 3 + 1] = cc.g; a[i * 3 + 2] = cc.b; } geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2)); return geo; };
+  const box = (w, h, d, x, y, z, hex, ry = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (ry) g.rotateY(ry); g.translate(x, y, z); return cg(g, hex); };
+  const vcol = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.05 });
+  const solid = [], add = (m) => { G.add(m); return m; };
+  const glow = (hex, s, x, y, z, op = 0.9) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: hex, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); sp.scale.set(s, s, 1); sp.position.set(x, y, z); G.add(sp); return sp; };
+  const LIT = (r, g, b) => new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b), toneMapped: false });
+
+  // ---- the water: a mirror with ripples where the GPU can afford it, else dark glossy water
+  const rw = Math.min(innerWidth, 1600) * 0.5, rh = Math.min(innerHeight, 1000) * 0.5;
+  R.mirror = add(new Reflector(new THREE.PlaneGeometry(360, RV_W * 2 + 0.4), { shader: RIVER_WATER, clipBias: 0.003, textureWidth: rw, textureHeight: rh, color: 0x03070d }));
+  R.mirror.rotation.x = -Math.PI / 2; R.mirror.position.y = RV_Y;
+  const rip = (() => { const N = 128, cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d'), im = g.createImageData(N, N), H = (x, y) => Math.sin(x * 6.283 * 2 / N + Math.sin(y * 6.283 / N) * 2) + Math.sin(y * 6.283 * 3 / N + Math.sin(x * 6.283 * 2 / N)) * 0.7 + Math.sin((x + y) * 6.283 * 5 / N) * 0.35;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const dx = H(x + 1, y) - H(x - 1, y), dy = H(x, y + 1) - H(x, y - 1), i = (y * N + x) * 4; im.data[i] = 128 + dx * 70; im.data[i + 1] = 128 + dy * 70; im.data[i + 2] = 255; im.data[i + 3] = 255; }
+    g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(90, 9); return t; })();
+  R.rip = rip;
+  R.flat = add(new THREE.Mesh(new THREE.PlaneGeometry(360, RV_W * 2 + 0.4), new THREE.MeshStandardMaterial({ color: 0x07101b, roughness: 0.22, metalness: 0.55, normalMap: rip, normalScale: new THREE.Vector2(0.6, 0.6) })));
+  R.flat.rotation.x = -Math.PI / 2; R.flat.position.y = RV_Y;
+
+  // ---- LED tubes: the court's lines (white-pink) and the deck's edge (green), each with a soft halo on the water
+  const haloTex = canvasTex(8, 64, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+  const tubes = (pts, rgb, halo) => {
+    const parts = [], hal = [];
+    for (let i = 0; i < pts.length; i++) {
+      const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % pts.length], len = Math.hypot(x1 - x0, z1 - z0), ang = Math.atan2(z1 - z0, x1 - x0);
+      const g = new THREE.CylinderGeometry(0.028, 0.028, len + 0.05, 8); g.rotateZ(Math.PI / 2); g.rotateY(-ang); g.translate((x0 + x1) / 2, RV_Y + 0.018, (z0 + z1) / 2); parts.push(g);
+      const hg = new THREE.PlaneGeometry(len + 0.5, 0.85); hg.rotateX(-Math.PI / 2); hg.rotateY(-ang); hg.translate((x0 + x1) / 2, RV_Y + 0.004, (z0 + z1) / 2); hal.push(hg);
+    }
+    add(new THREE.Mesh(mergeGeos(parts), LIT(...rgb)));
+    add(new THREE.Mesh(mergeGeos(hal), new THREE.MeshBasicMaterial({ map: haloTex, color: new THREE.Color(rgb[0] * halo, rgb[1] * halo, rgb[2] * halo), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })));
+  };
+  tubes([[-4, -8], [4, -8], [4, 8], [-4, 8]], [2.1, 1.45, 2.3], 0.22);
+  tubes([[-5.6, -9.6], [5.6, -9.6], [5.6, 9.6], [-5.6, 9.6]], [0.35, 2.4, 0.55], 0.2);
+  // the posts: tall light tubes round the pads
+  for (const sx of [-1, 1]) { const p = add(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 2.42, 24), LIT(1.0, 1.7, 2.8))); p.position.set(sx * 5.5, 1.21 + RV_Y, 0); glow(0x7ab8ff, 2.2, sx * 5.5, 2.5, 0, 0.55); }
+
+  // ---- the embankments: stone walls, a coping, a railing, the quays
+  const stoneTex = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#4b4741'; g.fillRect(0, 0, w, h);
+    for (let r = 0; r < 4; r++) for (let c = -1; c < 4; c++) { const x = c * 64 + (r % 2) * 32, y = r * 64, v = 60 + ((r * 7 + c * 13) % 5) * 7;
+      g.fillStyle = `rgb(${v + 8},${v + 4},${v})`; g.fillRect(x + 2, y + 2, 60, 60); g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(x + 2, y + 54, 60, 8); }
+    for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '255,255,255'},${Math.random() * 0.06})`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+  }, [90, 1.3]);
+  const stone = new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.95, emissive: 0x2a1440, emissiveIntensity: 0.35 }); // (a little of the purple wash)
+  const slime = canvasTex(4, 64, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(8,14,10,0)'); gr.addColorStop(0.55, 'rgba(8,16,10,0.55)'); gr.addColorStop(1, 'rgba(4,8,6,0.9)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+  for (const s of [-1, 1]) {
+    const wall = add(new THREE.Mesh(new THREE.BoxGeometry(360, 4.9, 2), stone)); wall.position.set(0, 0.95, s * (RV_W + 1));
+    const st = add(new THREE.Mesh(new THREE.PlaneGeometry(360, 1.4), new THREE.MeshBasicMaterial({ map: slime, transparent: true, depthWrite: false }))); st.position.set(0, 0.5, s * (RV_W - 0.01)); st.rotation.y = s > 0 ? Math.PI : 0;
+    solid.push(box(360, 0.28, 2.4, 0, 3.49, s * (RV_W + 1.05), 0x8f8a80));          // coping
+    solid.push(box(360, 0.3, 4.2, 0, 3.25, s * (RV_W + 4.1), 0x3e3a37));            // the quay's paving
+    for (let x = -178; x <= 178; x += 1.6) solid.push(box(0.05, 1.05, 0.05, x, 4.15, s * (RV_W + 0.3), 0x1b1e22));
+    for (const y of [4.62, 4.05]) solid.push(box(360, y > 4.3 ? 0.06 : 0.03, 0.06, 0, y, s * (RV_W + 0.3), 0x1b1e22));
+    // steps down to the water (one flight each side)
+    const sx0 = s > 0 ? -26 : 21;
+    for (let k = 0; k < 11; k++) solid.push(box(0.45, 0.32 * (k + 1), 1.6, sx0 + k * 0.42 * (s > 0 ? 1 : -1), 0.16 * (k + 1) - 0.1, s * (RV_W - 0.8), 0x6c675f));
+  }
+  // a mural on the far wall behind the court (our own graffiti)
+  {
+    const tex = canvasTex(1024, 224, (g, w, h) => {
+      g.fillStyle = '#16244a'; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 26; i++) { g.fillStyle = ['#2f6fe0', '#1fc8d8', '#ff3d7f', '#8a4dff', '#ffcf3a'][i % 5] + '55'; g.beginPath(); g.arc(Math.random() * w, Math.random() * h, 20 + Math.random() * 70, 0, 7); g.fill(); }
+      g.font = '900 150px "Barlow Condensed", Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+      g.lineWidth = 22; g.strokeStyle = '#0b1026'; g.strokeText('KABOOM', w / 2, h / 2 + 8);
+      const gr = g.createLinearGradient(0, 30, 0, h - 30); gr.addColorStop(0, '#7ff3ff'); gr.addColorStop(1, '#ff5ab4'); g.fillStyle = gr; g.fillText('KABOOM', w / 2, h / 2 + 8);
+      g.lineWidth = 5; g.strokeStyle = '#ffffff'; g.strokeText('KABOOM', w / 2, h / 2 + 8);
+      for (let i = 0; i < 18; i++) { const x = 150 + Math.random() * 720; g.fillStyle = '#ff5ab4aa'; g.fillRect(x, h / 2 + 70, 4, 20 + Math.random() * 40); }
+      g.font = '700 30px "Barlow Condensed", sans-serif'; g.fillStyle = '#ffcf3a'; g.fillText('RIVER COURT', 860, 40);
+    });
+    const m = add(new THREE.Mesh(new THREE.PlaneGeometry(13, 2.85), new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.45, roughness: 0.9 })));
+    m.position.set(-5.5, 1.75, -RV_W + 0.02);
+  }
+
+  // ---- a floating pontoon for fans behind the far end (the chairs and the DJ stand in the shallows, like the court)
+  const plank = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#5a3f2a'; g.fillRect(0, 0, w, h); for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#664831' : '#523825'; g.fillRect(0, i * 16, w, 15); g.fillStyle = '#2a1c12'; g.fillRect(0, i * 16 + 15, w, 1); } }, [3, 6]);
+  const deckM = new THREE.MeshStandardMaterial({ map: plank, roughness: 0.85 });
+  const pontoon = (x, z, w, d) => { const p = add(new THREE.Mesh(new THREE.BoxGeometry(w, 0.3, d), deckM)); p.position.set(x, -0.03, z); solid.push(box(w + 0.08, 0.08, d + 0.08, x, 0.075, z, 0x2a2622)); return p; };
+  pontoon(-5.2, -12.7, 8, 2.4);
+  for (let x = -9.1; x <= -1.3; x += 0.65) solid.push(box(0.04, 0.95, 0.04, x, 0.6, -13.85, 0x1b1e22));
+  for (const z of [-13.85]) solid.push(box(7.9, 0.05, 0.05, -5.2, 1.07, z, 0x1b1e22));
+
+  // ---- the old town: rows of pastel houses on both quays, washed magenta and violet after dark
+  const STYLES = [['#e8c4be', '#7a3a30'], ['#efe0b2', '#6a4a2a'], ['#cfe0e6', '#3a5060'], ['#e6cfa2', '#5a3a2a'], ['#dcc2dc', '#503050'], ['#f1ece2', '#4a4a4a']];
+  const PPM = 1024 / 24; // the atlas: 4 bays (12 m) × 24 m, ground floor 0–4 m, then floors of 3.1 m
+  const facade = (si, night, seed) => canvasTex(512, 1024, (g, w, h) => {
+    let s = seed; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    const [wall, shut] = STYLES[si], Y = (m) => h - m * PPM;
+    if (!night) { g.fillStyle = wall; g.fillRect(0, 0, w, h); for (let i = 0; i < 1400; i++) { g.fillStyle = `rgba(0,0,0,${rnd() * 0.05})`; g.fillRect(rnd() * w, rnd() * h, 3, 3); } }
+    else { const gr = g.createLinearGradient(0, h, 0, 0); gr.addColorStop(0, 'rgba(190,60,220,0.62)'); gr.addColorStop(0.35, 'rgba(150,50,200,0.32)'); gr.addColorStop(1, 'rgba(90,40,160,0.1)'); g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.fillStyle = gr; g.fillRect(0, 0, w, h); }
+    // the ground floor: rusticated stone and arched openings (shops and cafés, lit at night)
+    if (!night) { g.fillStyle = 'rgba(0,0,0,0.12)'; g.fillRect(0, Y(4), w, 4 * PPM); for (let y = 0.5; y < 4; y += 0.5) { g.fillStyle = 'rgba(0,0,0,0.16)'; g.fillRect(0, Y(y), w, 2); } }
+    for (let b = 0; b < 2; b++) { const cx = (b + 0.5) * w / 2, ow = 2.4 * PPM, top = Y(3.4);
+      g.beginPath(); g.moveTo(cx - ow / 2, Y(0)); g.lineTo(cx - ow / 2, top + ow / 2); g.arc(cx, top + ow / 2, ow / 2, Math.PI, 0); g.lineTo(cx + ow / 2, Y(0)); g.closePath();
+      if (night) { const lg = g.createLinearGradient(0, top, 0, Y(0)); lg.addColorStop(0, '#ffcf8a'); lg.addColorStop(1, '#c86a28'); g.fillStyle = rnd() < 0.8 ? lg : '#140c08'; } else g.fillStyle = '#20232a';
+      g.fill(); if (!night) { g.lineWidth = 6; g.strokeStyle = 'rgba(255,255,255,0.55)'; g.stroke(); } }
+    if (!night) { g.fillStyle = 'rgba(255,255,255,0.6)'; g.fillRect(0, Y(4.05), w, 6); }
+    // upper floors: a window per bay with a white surround, shutters on some styles, a sill, a pediment on the first floor
+    for (let f = 0; f < 6; f++) { const y0 = 4 + f * 3.1;
+      if (!night) { g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(0, Y(y0 + 0.08), w, 3); }
+      for (let b = 0; b < 4; b++) { const cx = (b + 0.5) * 128, ww = 1.15 * PPM, wh = 1.75 * PPM, wy = Y(y0 + 0.75) - wh;
+        if (night) { const lit = rnd(); g.fillStyle = lit < 0.38 ? (rnd() < 0.8 ? '#ffd79a' : '#b8d4ff') : lit < 0.5 ? '#3a2416' : '#000'; g.fillRect(cx - ww / 2, wy, ww, wh); continue; }
+        g.fillStyle = '#f6f2ea'; g.fillRect(cx - ww / 2 - 7, wy - 7, ww + 14, wh + 12);
+        g.fillStyle = '#1b2230'; g.fillRect(cx - ww / 2, wy, ww, wh); g.fillStyle = 'rgba(160,190,220,0.25)'; g.fillRect(cx - ww / 2 + 3, wy + 3, ww / 2 - 5, wh - 6);
+        g.fillStyle = '#f6f2ea'; g.fillRect(cx - 2, wy, 4, wh); g.fillRect(cx - ww / 2, wy + wh * 0.38, ww, 4);
+        g.fillStyle = '#ece6dc'; g.fillRect(cx - ww / 2 - 11, wy + wh + 2, ww + 22, 8);
+        if (si % 2 === 0 && f < 5) { g.fillStyle = shut; g.fillRect(cx - ww / 2 - 26, wy, 18, wh); g.fillRect(cx + ww / 2 + 8, wy, 18, wh); }
+        if (f === 0) { g.fillStyle = '#ece6dc'; g.beginPath(); g.moveTo(cx - ww / 2 - 14, wy - 10); g.lineTo(cx, wy - 34); g.lineTo(cx + ww / 2 + 14, wy - 10); g.fill(); }
+      } }
+  });
+  const facMats = [[], []];
+  for (let si = 0; si < STYLES.length; si++) for (const side of [0, 1]) {
+    const day = facade(si, false, 7 + si * 31), nt = facade(si, true, 101 + si * 17 + side * 5);
+    for (const t of [day, nt]) { t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8; }
+    facMats[side].push(new THREE.MeshStandardMaterial({ map: day, emissiveMap: nt, emissive: 0xffffff, emissiveIntensity: side ? 0.62 : 0.95, roughness: 0.9 }));
+  }
+  const facGeo = [[], []].map(() => STYLES.map(() => [])), roofs = [];
+  const prism = (w, d, rh, x, y, z) => { const hw = w / 2, hd = d / 2, P = [[-hw, 0, -hd], [hw, 0, -hd], [hw, rh, 0], [-hw, rh, 0], [-hw, 0, hd], [hw, 0, hd]];
+    const tri = [[0, 1, 2], [0, 2, 3], [5, 4, 3], [5, 3, 2], [0, 3, 4], [1, 5, 2]], pos = [];
+    for (const t of tri) for (const i of t) pos.push(P[i][0] + x, P[i][1] + y, P[i][2] + z);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g; };
+  const house = (x, w, h, side, si) => {
+    const s = side ? 1 : -1, d = 10, z = s * (RV_W + 6 + d / 2), g = new THREE.BoxGeometry(w, h, d), p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv, off = Math.random();
+    for (let i = 0; i < p.count; i++) { const nx = n.getX(i), ny = n.getY(i);
+      if (Math.abs(ny) > 0.5) { uv.setXY(i, 0, 0); continue; }
+      const a = Math.abs(nx) > 0.5 ? p.getZ(i) + d / 2 : p.getX(i) + w / 2; uv.setXY(i, a / 12 + off, (p.getY(i) + h / 2) / 24); }
+    g.translate(x, 3.4 + h / 2, z); facGeo[side][si].push(g);
+    solid.push(box(w + 0.35, 0.42, d + 0.35, x, 3.4 + h + 0.21, z, 0xe6dfd2));
+    roofs.push(cg(prism(w + 0.3, d + 0.6, 3.2 + Math.random() * 1.2, x, 3.4 + h + 0.42, z), [0x8a3a24, 0x7a3322, 0x6a2e22, 0x934a2c][Math.floor(Math.random() * 4)]));
+    if (Math.random() < 0.7) solid.push(box(0.6, 1.6, 0.6, x + rand(-w / 3, w / 3), 3.4 + h + 1.6, z + rand(-2, 2), 0x6a5a50));
+  };
+  for (const side of [0, 1]) { let x = -182; while (x < 182) { const w = rand(8.5, 15); if (Math.abs(Math.abs(x + w / 2) - 62) < 10 || Math.abs(Math.abs(x + w / 2) - 140) < 9) { x += 6; continue; } house(x + w / 2, w - 0.15, rand(12.5, 20.5), side, Math.floor(Math.random() * STYLES.length)); x += w; } }
+  for (const side of [0, 1]) for (let si = 0; si < STYLES.length; si++) if (facGeo[side][si].length) add(new THREE.Mesh(mergeGeos(facGeo[side][si]), facMats[side][si]));
+  add(new THREE.Mesh(mergeGeos(roofs), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 })));
+
+  // ---- bridges: stone, three arches each, white balustrades, lamps (made-up, after the old town's)
+  const bridge = (bx) => {
+    const sh = new THREE.Shape(); sh.moveTo(-RV_W - 4, -1.5); sh.lineTo(RV_W + 4, -1.5); sh.lineTo(RV_W + 4, 3.7); sh.lineTo(-RV_W - 4, 3.7); sh.closePath();
+    for (const zc of [-10.4, 0, 10.4]) { const r = 3.9, hp = new THREE.Path(); hp.moveTo(zc - r, -1.2); hp.lineTo(zc + r, -1.2); hp.lineTo(zc + r, 0.2); hp.absarc(zc, 0.2, r, 0, Math.PI, false); hp.lineTo(zc - r, -1.2); sh.holes.push(hp); }
+    const g = new THREE.ExtrudeGeometry(sh, { depth: 11, bevelEnabled: false }); g.rotateY(-Math.PI / 2); g.translate(bx + 5.5, 0, 0);
+    const t = stoneTex.clone(); t.needsUpdate = true; t.repeat.set(0.25, 0.5);
+    add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: t, roughness: 0.95, emissive: 0x3a2050, emissiveIntensity: 0.35 })));
+    solid.push(box(11.4, 0.25, RV_W * 2 + 8, bx, 3.82, 0, 0x8f8a80));
+    for (const ex of [-5.35, 5.35]) { for (let z = -RV_W - 3.5; z <= RV_W + 3.5; z += 0.42) solid.push(cg(new THREE.CylinderGeometry(0.07, 0.09, 0.78, 8).translate(bx + ex, 4.33, z), 0xece6da));
+      solid.push(box(0.36, 0.14, RV_W * 2 + 7.5, bx + ex, 4.79, 0, 0xece6da));
+      for (const z of [-12, -4, 4, 12]) { solid.push(box(0.12, 3.2, 0.12, bx + ex, 5.5, z, 0x1b1e22)); const l = add(new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), LIT(2.4, 1.7, 0.95))); l.position.set(bx + ex, 7.2, z); glow(0xffbf73, 2.4, bx + ex, 7.2, z, 0.75); } }
+  };
+  for (const bx of [-62, 62, -140, 140]) bridge(bx);
+
+  // ---- willows, lamps and floodlights on the quays
+  const trunks = [], leaves = [];
+  for (const s of [-1, 1]) for (let x = -170; x <= 170; x += 12.5) {
+    if (Math.abs(Math.abs(x) - 62) < 9 || Math.abs(Math.abs(x) - 140) < 8) continue;
+    const tx = x + rand(-2, 2), tz = s * (RV_W + 3.3);
+    trunks.push(cg(new THREE.CylinderGeometry(0.16, 0.26, 4.2, 7).translate(tx, 5.5, tz), 0x2a2118));
+    const c = new THREE.SphereGeometry(1, 12, 9); c.scale(2.6, 2.4, 2.6); c.translate(tx, 8.2, tz); leaves.push(cg(c, [0x234a2a, 0x2a5530, 0x1e4024][Math.floor(Math.random() * 3)]));
+    const k = new THREE.ConeGeometry(2.7, 4.2, 12, 1, true); k.translate(tx, 6.2, tz + s * 0.2); leaves.push(cg(k, 0x2b5a34));
+  }
+  add(new THREE.Mesh(mergeGeos(trunks), vcol));
+  add(new THREE.Mesh(mergeGeos(leaves), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, emissive: 0x0e3a18, emissiveIntensity: 0.55, side: THREE.DoubleSide })));
+  for (const s of [-1, 1]) for (let x = -165; x <= 165; x += 15) {
+    if (Math.abs(Math.abs(x) - 62) < 8 || Math.abs(Math.abs(x) - 140) < 8) continue;
+    const z = s * (RV_W + 0.9);
+    solid.push(cg(new THREE.CylinderGeometry(0.07, 0.11, 4.0, 8).translate(x, 5.4, z), 0x16191d));
+    const l = add(new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), LIT(2.5, 1.75, 1.0))); l.position.set(x, 7.6, z); glow(0xffc27a, 2.6, x, 7.6, z, 0.7);
+  }
+  // magenta and violet floods on the far quay, washing the houses (a lens and a faint beam each)
+  const beamM = new THREE.MeshBasicMaterial({ color: 0x8a3cff, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false });
+  for (let x = -45; x <= 45; x += 9) { const z = -(RV_W + 2.4), col = (x / 9) % 2 ? [2.2, 0.6, 2.4] : [1.2, 0.6, 2.8];
+    solid.push(box(0.4, 0.3, 0.4, x, 3.62, z, 0x111317)); const lens = add(new THREE.Mesh(new THREE.CircleGeometry(0.15, 16), LIT(...col))); lens.position.set(x, 3.8, z - 0.01); lens.rotation.x = -1.2;
+    const cone = new THREE.ConeGeometry(2.4, 12, 20, 1, true); cone.translate(0, -6, 0); const b = add(new THREE.Mesh(cone, beamM)); b.position.set(x, 3.8, z); b.rotation.x = Math.PI - 0.25; }
+
+  // ---- the big screen on the far bank (the arena's live score) and banners on the far railing
+  solid.push(box(8.8, 5.2, 0.3, 6, 11.6, -(RV_W + 5.85), 0x101215));
+  { const sc = add(new THREE.Mesh(new THREE.PlaneGeometry(8.4, 4.8), venue.screenMat)); sc.position.set(6, 11.6, -(RV_W + 5.68)); R.screen = sc; }
+  {
+    const kab = SPONSORS.find((b) => b.kind === 'kaboom');
+    const tex = canvasTex(768, 128, (g, w, h) => { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, '#3a0d5c'); gr.addColorStop(1, '#0d2a5c'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      const lh = 64, lw = drawLockup(g, kab, 0, 0, lh, { tag: false, draw: false }); drawLockup(g, kab, 40, h / 2, lh, { mark: '#ffffff', text: '#ffffff', tag: false });
+      g.font = '800 64px "Barlow Condensed", sans-serif'; g.fillStyle = '#7ff3ff'; g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillText('RIVER COURT', w - 36, h / 2 + 4); });
+    const bm = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.5, roughness: 0.8 });
+    for (const x of [-16, 16]) { const b = add(new THREE.Mesh(new THREE.PlaneGeometry(6, 1), bm)); b.position.set(x, 4.0, -RV_W - 0.2); }
+  }
+
+  // ---- boats: kayaks and paddleboards round the court, a moored river boat each side
+  const person = (shirt, sit) => { const g = new THREE.Group(), sk = new THREE.MeshStandardMaterial({ color: [0xe8c4a8, 0xc89878, 0x8a5a3c, 0x5a3a28][Math.floor(Math.random() * 4)], roughness: 0.8 });
+    const t = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.55, 0.22), new THREE.MeshStandardMaterial({ color: shirt, roughness: 0.85 })); t.position.y = sit ? 0.42 : 1.25; g.add(t);
+    const h = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), sk); h.position.y = sit ? 0.84 : 1.67; g.add(h);
+    if (!sit) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.95, 0.18), new THREE.MeshStandardMaterial({ color: 0x23262d, roughness: 0.9 })); l.position.y = 0.5; g.add(l); }
+    return g; };
+  const kayak = (x, z, ry, hex, sup) => {
+    const g = new THREE.Group(); g.position.set(x, RV_Y, z); g.rotation.y = ry; G.add(g);
+    if (sup) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.1, 3.1), new THREE.MeshStandardMaterial({ color: hex, roughness: 0.4 })); b.position.y = 0.02; g.add(b); const p = person(0x1fc8d8, false); p.position.y = 0.07; g.add(p);
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 2.1, 6), new THREE.MeshStandardMaterial({ color: 0x111111 })); pad.position.set(0.3, 1.2, 0.2); pad.rotation.x = 0.4; g.add(pad); g.userData.pad = pad; }
+    else { const hull = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), new THREE.MeshStandardMaterial({ color: hex, roughness: 0.35 })); hull.scale.set(0.32, 0.16, 1.9); g.add(hull);
+      const p = person([0xffcf3a, 0xff5ab4, 0xffffff, 0x2f6fe0][Math.floor(Math.random() * 4)], true); p.position.y = -0.05; g.add(p);
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 2.2, 6), new THREE.MeshStandardMaterial({ color: 0x111111 })); pad.position.y = 0.62; pad.rotation.z = Math.PI / 2; g.add(pad); g.userData.pad = pad; }
+    R.boats.push({ g, x, z, ph: Math.random() * 6, sup, amp: rand(0.6, 2.2) });
+  };
+  kayak(-12, 12.6, 1.4, 0xe8402a); kayak(-16, -12.2, -1.7, 0xffcf3a); kayak(14, 13, 1.7, 0x2fb85a); kayak(19, -12.6, -1.4, 0xe8402a);
+  kayak(-24, 5, 0.2, 0xff8a1a); kayak(27, -4, -0.3, 0x2f6fe0); kayak(22, 4.5, 0.6, 0xf2f2f2, true); kayak(-21, -4, -0.4, 0x2fb8c8, true);
+  const riverBoat = (x, z) => { solid.push(box(13, 1.0, 3.4, x, -0.1, z, 0x16304a), box(12.6, 0.12, 3.0, x, 0.46, z, 0x6a4a30)); for (const ex of [-5.6, 0, 5.6]) for (const ez of [-1.3, 1.3]) solid.push(box(0.08, 1.9, 0.08, x + ex, 1.45, z + ez, 0xdddddd)); solid.push(box(12, 0.1, 3.2, x, 2.42, z, 0xf2efe8));
+    for (let k = 0; k < 12; k++) glow(k % 2 ? 0xffd27a : 0xff8ad0, 0.7, x - 5.5 + k, 2.3, z + (k % 2 ? 1.5 : -1.5), 0.8); };
+  riverBoat(-38, RV_W - 2.2); riverBoat(42, -(RV_W - 2.2));
+
+  // ---- the crowd: along the far and near railings, on the bridges and on the fans' pontoon (instanced; cheer from `cheer`)
+  {
+    const spots = [];
+    for (let x = -42; x <= 44; x += 0.62) { if (Math.random() < 0.85) spots.push([x + rand(-0.15, 0.15), 3.4, -(RV_W + 0.85 + rand(0, 0.25))]); if (Math.random() < 0.5) spots.push([x + rand(-0.2, 0.2), 3.4, -(RV_W + 1.7 + rand(0, 0.3))]); }
+    for (let x = -32; x <= 32; x += 0.7) if (Math.random() < 0.75) spots.push([x + rand(-0.15, 0.15), 3.4, RV_W + 0.85 + rand(0, 0.25)]);
+    for (const bx of [-62, 62]) for (const ex of [-1, 1]) for (let z = -14; z <= 14; z += 0.75) if (Math.random() < 0.6) spots.push([bx + ex * 4.55 * -Math.sign(bx), 3.95, z + rand(-0.15, 0.15)]);
+    for (let x = -8.8; x <= -1.6; x += 0.55) for (const z of [-13.3, -12.55]) if (Math.random() < 0.85) spots.push([x + rand(-0.1, 0.1), 0.12, z]);
+    const N = spots.length, mk = (geo, extra = 1) => { const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.85 }), N * extra); m.frustumCulled = false; G.add(m); return m; };
+    const torso = mk(new THREE.BoxGeometry(0.42, 0.6, 0.24)), head = mk(new THREE.SphereGeometry(0.12, 10, 8)), legs = mk(new THREE.BoxGeometry(0.34, 0.85, 0.2)), arms = mk(new THREE.BoxGeometry(0.1, 0.6, 0.1).translate(0, -0.27, 0), 2);
+    const SK = [0xf0cfb4, 0xdcb08c, 0xb07a56, 0x7a4e32, 0x4a3020], SH = [0xffffff, 0x1d1f24, 0xe8402a, 0x2f6fe0, 0xffcf3a, 0xff5ab4, 0x2fb85a, 0x7a3fd0, 0x8a8f98, 0xff8a1a];
+    const c = new THREE.Color(), P = R.ppl = { N, spots, torso, head, legs, arms, ph: [], th: [], yaw: [], phone: [] };
+    spots.forEach(([x, y, z], i) => {
+      P.ph.push(Math.random() * 6.28); P.th.push(rand(0.25, 0.85)); P.yaw.push(Math.atan2(-x * 0.35, -z)); P.phone.push(Math.random() < 0.12);
+      const sk = SK[Math.floor(Math.random() * SK.length)]; c.setHex(SH[Math.floor(Math.random() * SH.length)]); torso.setColorAt(i, c);
+      c.setHex(sk); head.setColorAt(i, c); arms.setColorAt(i * 2, c); arms.setColorAt(i * 2 + 1, c); c.setHex([0x23262d, 0x2a3a5a, 0x5a4a3a, 0x1a1a1a][i % 4]); legs.setColorAt(i, c);
+    });
+    R.phones = partSystem(80, true); scene.remove(R.phones.pts); G.add(R.phones.pts);
+  }
+  // ---- splashes: droplets (soft round points) and rings spreading on the water
+  R.sp = partSystem(1400, false); R.sp.pts.material.uniforms.square.value = 0; scene.remove(R.sp.pts); G.add(R.sp.pts);
+  const ringTex = canvasTex(128, 128, (g, w, h) => { const gr = g.createRadialGradient(64, 64, 30, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.72, 'rgba(255,255,255,0.0)'); gr.addColorStop(0.86, 'rgba(255,255,255,0.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+  const rg = new THREE.PlaneGeometry(1, 1); rg.rotateX(-Math.PI / 2);
+  for (let i = 0; i < 28; i++) { const m = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ map: ringTex, color: 0xcfe4ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); m.visible = false; m.position.y = RV_Y + 0.006; m.renderOrder = 2; G.add(m); R.rings.push({ m, t: 9, life: 1, s0: 0.3, s1: 1.5, a: 0.5 }); }
+
+  add(new THREE.Mesh(mergeGeos(solid.filter(Boolean)), vcol));
+  // a dark sky with a city glow low over the roofs (follows the camera)
+  {
+    const sg = new THREE.SphereGeometry(150, 32, 16), col = [], p = sg.attributes.position;
+    for (let i = 0; i < p.count; i++) { const y = p.getY(i) / 150, k = clamp(y, 0, 1); const a = new THREE.Color(0x2a1640).lerp(new THREE.Color(0x05060f), Math.pow(k, 0.45)); col.push(a.r, a.g, a.b); }
+    sg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    const sky = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false })); sky.renderOrder = -10;
+    sky.onBeforeRender = (r, s, cam) => sky.position.copy(cam.position); G.add(sky);
+  }
+  // what's kept from the beach: the players' chairs and umbrellas, coolers, name boards, the DJ booth (on the pontoons)
+  { const bb = new THREE.Box3(), c = new V3(), s = new V3();
+    for (const o of beachVenue.children) { bb.setFromObject(o); if (bb.isEmpty()) continue; bb.getCenter(c); bb.getSize(s);
+      if (c.x >= 3.5 && c.x <= 9.6 && Math.abs(c.z) <= 13 && s.x < 7 && s.z < 17 && s.y >= 0.15 && !(s.x < 0.2 && s.z > 5)) R.keep.push(o); } }
+}
+function sfxSplash(pos, v = 1) {
+  if (!audible()) return;
+  const t = actx.currentTime, o = outAt(pos || ball.pos, 0.4);
+  tone(o, t, { f0: rand(150, 210), f1: 55, glide: 0.05, peak: 0.12 * v, d: 0.05 });
+  burst(o, t + 0.005, { type: 'bandpass', f: rand(1800, 2600), q: 0.8, peak: 0.22 * v, d: 0.18 + 0.15 * v });
+  burst(o, t + 0.03, { type: 'highpass', f: 4200, q: 0.5, peak: 0.06 * v, d: 0.25 + 0.2 * v });
+}
+// water thrown up: n droplets from (x, z), `up` m/s upward, `out` m/s outward (dir: a push along the way they're moving)
+function rvSplash(x, z, n, up, out, size = 0.05, dx = 0, dz = 0) {
+  const S = RV.sp; if (!S) return;
+  for (let k = 0; k < n && S.p.length < S.max; k++) { const a = Math.random() * 6.283, o = out * (0.35 + Math.random() * 0.75);
+    S.p.push({ x: x + Math.cos(a) * 0.08, y: RV_Y + 0.02, z: z + Math.sin(a) * 0.08, vx: Math.cos(a) * o + dx, vy: up * (0.5 + Math.random() * 0.7), vz: Math.sin(a) * o + dz, t: 0, r: 1.15, g: 1.22, b: 1.35, al: 0.9, s: 2 * size * (0.6 + Math.random() * 0.8) }); }
+  for (let k = 0; k < Math.min(6, 1 + n / 8) && S.p.length < S.max; k++) // white water at its foot
+    S.p.push({ x: x + gauss() * 0.15, y: RV_Y + 0.05, z: z + gauss() * 0.15, vx: dx * 0.3 + gauss() * 0.3, vy: up * 0.12, vz: dz * 0.3 + gauss() * 0.3, t: 0, foam: 1, r: 1.0, g: 1.05, b: 1.15, al: 0.55, s: 0.22 + size * 5 });
+}
+function rvRing(x, z, s0, s1, life = 1, a = 0.5) { const r = RV.rings[RV.ringI++ % RV.rings.length]; r.m.position.x = x; r.m.position.z = z; r.t = 0; r.s0 = s0; r.s1 = s1; r.life = life; r.a = a; r.m.visible = true; }
+function riverTick(dt) {
+  const R = RV; if (!R || !RIVER) return;
+  R.t += dt; R.mirror.visible = !!gfx.mirror; R.flat.visible = !gfx.mirror; R.mirror.material.uniforms.uT.value = R.t; R.rip.offset.set(R.t * 0.012, R.t * 0.007);
+  if (dt <= 0) return;
+  const live = state !== 'menu';
+  // players in the water: spray as they run, a burst as they land, a wall of it when they dive
+  for (const t of teams) for (const pl of t.players) {
+    const g = pl.mesh?.g; if (!g || !g.visible) continue;
+    const pr = R.prev.get(pl) || { x: g.position.x, z: g.position.z, air: false, step: 0, dive: false };
+    const vx = (g.position.x - pr.x) / dt, vz = (g.position.z - pr.z) / dt, sp = Math.min(12, Math.hypot(vx, vz)), air = g.position.y > 0.12;
+    if (live && !air && sp > 1.3) { pr.step += dt * sp; if (pr.step > 0.8) { pr.step = 0; rvSplash(g.position.x, g.position.z, 4 + sp * 2.5, 0.9 + sp * 0.22, 0.4 + sp * 0.12, 0.045, vx * 0.35, vz * 0.35); rvRing(g.position.x, g.position.z, 0.3, 1.3, 0.8, 0.35); if (now - R.sndAt > 0.12) { R.sndAt = now; sfxSplash(pl.pos, 0.12 + sp * 0.02); } } }
+    if (live && pr.air && !air) { rvSplash(g.position.x, g.position.z, 26, 2.2, 1.3, 0.055); rvRing(g.position.x, g.position.z, 0.4, 2.2, 1.1, 0.55); }
+    const dv = state !== 'replay' && pl.anim?.type === 'dive';
+    if (dv && sp > 1.0) { rvSplash(g.position.x, g.position.z, 10 + sp * 3, 1.6 + sp * 0.25, 0.8 + sp * 0.15, 0.06, vx * 0.6, vz * 0.6); if (!pr.dive) { rvRing(g.position.x, g.position.z, 0.6, 3.2, 1.3, 0.6); sfxSplash(pl.pos, 0.9); } }
+    pr.dive = dv; pr.x = g.position.x; pr.z = g.position.z; pr.air = air; R.prev.set(pl, pr);
+  }
+  // the ball meeting the water
+  { const b = ballMesh.position, vy = (b.y - R.ballY) / dt;
+    if (live && b.y < RV_Y + 0.14 && R.ballY >= RV_Y + 0.14 && vy < -1.5 && Math.abs(b.z) < RV_W) { const v = Math.min(1, -vy / 14); rvSplash(b.x, b.z, 20 + 60 * v, 1.5 + 4.5 * v, 0.7 + 1.8 * v, 0.06); rvRing(b.x, b.z, 0.3, 2 + 2.5 * v, 1.2, 0.6); }
+    R.ballY = b.y; }
+  // droplets fall back in
+  { const S = R.sp; for (let i = S.p.length - 1; i >= 0; i--) { const q = S.p[i]; q.t += dt;
+      if (q.foam) { q.x += q.vx * dt; q.z += q.vz * dt; q.y += q.vy * dt; q.vy *= 0.9; q.s *= 1 + dt * 0.8; q.al = 0.55 * Math.max(0, 1 - q.t / 0.55); if (q.t > 0.55) { S.p[i] = S.p[S.p.length - 1]; S.p.pop(); } continue; }
+      q.vy -= 9.8 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.al = 0.9 * Math.min(1, 6 * (0.9 - q.t));
+      if (q.y < RV_Y || q.t > 0.9) { S.p[i] = S.p[S.p.length - 1]; S.p.pop(); } } partFlush(S); }
+  for (const r of R.rings) if (r.m.visible) { r.t += dt; const u = r.t / r.life; if (u >= 1) { r.m.visible = false; continue; } const s = lerp(r.s0, r.s1, 1 - Math.pow(1 - u, 2)); r.m.scale.set(s, 1, s); r.m.material.opacity = r.a * (1 - u); }
+  // boats bob and drift, paddles stroke
+  for (const b of R.boats) { const k = R.t * 0.35 + b.ph; b.g.position.x = b.x + Math.sin(k) * b.amp; b.g.position.y = RV_Y + Math.sin(R.t * 1.7 + b.ph) * 0.02; b.g.rotation.z = Math.sin(R.t * 1.3 + b.ph) * 0.04;
+    if (b.g.userData.pad) { if (b.sup) b.g.userData.pad.rotation.x = 0.2 + Math.sin(R.t * 1.6 + b.ph) * 0.5; else b.g.userData.pad.rotation.x = Math.sin(R.t * 2.2 + b.ph) * 0.5; } }
+  // the crowd (every other frame)
+  if ((R.tick++ & 1) === 0) {
+    const P = R.ppl, m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s1 = new V3(1, 1, 1), pos = new V3(), ch = clamp(cheer, 0, 1), ph = R.phones; ph.p.length = 0;
+    for (let i = 0; i < P.N; i++) {
+      const [x, y, z] = P.spots[i], up = smooth01((ch - P.th[i]) / 0.25), bob = up * Math.max(0, Math.sin(R.t * 7 + P.ph[i])) * 0.08 + Math.sin(R.t * 0.8 + P.ph[i]) * 0.01, yaw = P.yaw[i];
+      e.set(0, yaw, 0); q.setFromEuler(e);
+      m.compose(pos.set(x, y + 0.42 + bob, z), q, s1); P.legs.setMatrixAt(i, m);
+      m.compose(pos.set(x, y + 1.15 + bob, z), q, s1); P.torso.setMatrixAt(i, m);
+      m.compose(pos.set(x, y + 1.58 + bob, z), q, s1); P.head.setMatrixAt(i, m);
+      const raise = P.phone[i] ? 2.4 : lerp(0.12, 2.75, up) + up * Math.sin(R.t * 9 + P.ph[i]) * 0.25;
+      for (const sd of [-1, 1]) { const sx = Math.cos(yaw) * 0.25 * sd, sz = -Math.sin(yaw) * 0.25 * sd, a = sd > 0 || !P.phone[i] ? raise : lerp(0.12, 2.75, up);
+        e.set(0, yaw, 0, 'YXZ'); e.z = -sd * a; q.setFromEuler(e); m.compose(pos.set(x + sx, y + 1.4 + bob, z + sz), q, s1); P.arms.setMatrixAt(i * 2 + (sd > 0 ? 1 : 0), m);
+        if (sd > 0 && P.phone[i] && ph.p.length < ph.max) { const hx = x + sx * 2.1, hz = z + sz * 2.1; ph.p.push({ x: hx, y: y + 1.95 + bob, z: hz, r: 1.6, g: 1.6, b: 1.7, al: 0.85, s: 0.09 }); } }
+    }
+    for (const k of ['torso', 'head', 'legs', 'arms']) P[k].instanceMatrix.needsUpdate = true;
+    partFlush(ph);
+  }
+}
+// the River Court on or off: the sand venue hidden, what's kept moved onto the pontoons, the net's tapes neon
+const RV_TAPE = { col: 0xffffff, em: 0x000000, ei: 1 };
+function riverShow(on) {
+  if (on && !RV) buildRiver();
+  if (!RV) return;
+  RV.G.visible = on;
+  for (const o of RV.keep) (on ? RV.G : beachVenue).add(o);
+  const tm = tape.material;
+  if (on && !RV.taped) { RV_TAPE.col = tm.color.getHex(); RV_TAPE.em = tm.emissive.getHex(); RV_TAPE.ei = tm.emissiveIntensity; tm.color.setHex(0xe4ff4a); tm.emissive.setHex(0xa8e01a); tm.emissiveIntensity = 0.85; RV.taped = true; }
+  else if (!on && RV.taped) { tm.color.setHex(RV_TAPE.col); tm.emissive.setHex(RV_TAPE.em); tm.emissiveIntensity = RV_TAPE.ei; RV.taped = false; }
+  if (!on) { RV.sp.p.length = 0; partFlush(RV.sp); for (const r of RV.rings) r.m.visible = false; }
+}
 const venueOf = () => (BEACH || settings.court === 'beach' ? 'arena' : TUT.on ? 'school' : settings.venue === 'sar' || settings.venue === 'orb' ? settings.venue : 'arena'); // (Learn & practise: the school gym)
 // what's showing indoors: the arena's building, the Sar Centre or The Orb (settings.venue), and the Sar Centre's roof
 function applyVenue() {
@@ -22485,7 +22858,8 @@ function courtVisibility() {
   if (!beachVenue) return;
   for (const o of INDOOR_ONLY) o.visible = !BEACH;
   applyVenue();
-  beachVenue.visible = BEACH;
+  beachVenue.visible = BEACH && !RIVER; riverShow(RIVER);
+  if (RIVER) { RAIN.wet = 0; RAIN.k = 0; }
   for (const t of teams) for (const pl of t.roster) {
     if (pl.mesh?.g) pl.mesh.g.visible = !BEACH || t.players.includes(pl);
     const v = pl.mesh?.rig?.vis?.(BEACH); // your player's own choices
@@ -24180,7 +24554,7 @@ setMatchBall(ME?.ball | 0); // your ball in play from the start // only where on
 // sea behind the far end, a dusk sky), or the beach at night (the stadium light towers, stars and a moon); at sunset and
 // night the pier, the Ferris wheel and the boardwalk are lit up — DUSK_SET in the venue
 function applyLight() {
-  const tod = BEACH ? settings.tod : 'day', S = tod === 'sunset', N = tod === 'night';
+  const tod = BEACH ? (RIVER ? 'night' : settings.tod) : 'day', S = tod === 'sunset', N = tod === 'night';
   bloom.strength = BLOOM0[0]; bloom.threshold = BLOOM0[1]; bloom.radius = BLOOM0[2]; // (a venue may change them below)
   DUSK = S || N; NIGHT = N;
   const G = BEACH && tod === 'day' ? DAY_G : 0; // a beach day sliding toward sunset (DAY_PASS)
@@ -24197,6 +24571,13 @@ function applyLight() {
   else sun.position.set(BEACH ? -9 : 4, BEACH ? 28 : 26, BEACH ? 13 : 8).lerp(new V3(-3, 9, -26), G); // the afternoon sun sinking toward the sea
   faceLight.intensity = pick(0.75, 0.95, 0.55, 0.55); faceLight.color.setHex(pick(0xe6eeff, 0xffd6c0, 0xfff1e6, 0xfff1e6)); // into the sun, players' fronts would be in shadow
   renderer.toneMappingExposure = expoBase = pick(1.0, 1.0, 0.95, 0.92);
+  if (RIVER) { // the River Court: a dark sky, the town's glow, a cool white flood over the court; the glow of the tubes blooms
+    scene.background.setHex(0x05060f); scene.fog.color.setHex(0x0b0916); scene.fog.near = 40; scene.fog.far = 240;
+    if (hemi) { hemi.color.setHex(0x6a58a8); hemi.groundColor.setHex(0x1a1222); hemi.intensity = 0.55; }
+    sun.color.setHex(0xf0ecff); sun.intensity = 2.7; sun.position.set(2, 26, 10);
+    faceLight.intensity = 0.75; faceLight.color.setHex(0xeae2ff); renderer.toneMappingExposure = expoBase = 1.0;
+    bloom.strength = BLOOM0[0] * 1.5; bloom.threshold = Math.min(BLOOM0[1], 0.8);
+  }
   if (!BEACH && VENUE === 'orb') { // The Orb: a dark room under the screen; the dome's own light comes from ORB.light (outside in the intro, SAR_OUT: the night city)
     const ot = settings.orbTod === 'day' ? 0 : settings.orbTod === 'sunset' ? 1 : 2, o = SAR_OUT ? ot : 2; if (ORB) ORB.time(settings.orbTod || 'night'); // (settings.orbTod: the city outside)
     scene.background.setHex(SAR_OUT ? [0x9ab8dc, 0x6a4a6a, 0x0a0c1c][ot] : 0x05040a); scene.fog.color.setHex(SAR_OUT ? [0xd6cfc2, 0x9a6e78, 0x2a1d3a][ot] : 0x07050d); scene.fog.near = SAR_OUT ? [650, 600, 420][ot] : 90; scene.fog.far = SAR_OUT ? [3400, 3000, 2600][ot] : 420; /* (outside: desert haze by day, a warm dusty glow at sunset, the city's light hanging in the air at night) */
@@ -24239,7 +24620,7 @@ function applyLight() {
   SKY_BASE.bg.copy(scene.background); SKY_BASE.fog.copy(scene.fog.color); SKY_BASE.near = scene.fog.near; SKY_BASE.far = scene.fog.far; SKY_BASE.sun = sun.intensity; SKY_BASE.hemi = hemi ? hemi.intensity : 1; // what a shower and cloud shadows (beachLife) start from
 }
 function applyCourt() {
-  BEACH = settings.court === 'beach';
+  BEACH = settings.court === 'beach'; RIVER = BEACH && settings.bvenue === 'river';
   VENUE = BEACH ? 'arena' : venueOf(); // (applyVenue builds and shows it, from courtVisibility)
   HALF_W = BEACH ? 4 : 4.5; HALF_L = BEACH ? 8 : 9;
   SET_SPOT = BEACH ? [0.2, 1.7] : [1.3, 0.85];
@@ -24257,7 +24638,7 @@ function applyCourt() {
   humanPlayer = null;
   applyLight();
   courtVisibility();
-  const k = document.querySelector('#menu .kicker'); if (k) k.textContent = BEACH ? 'Beach volleyball · 2 on 2 · on the sand' : 'Arcade volleyball · 6 on 6 · 5-1 system';
+  const k = document.querySelector('#menu .kicker'); if (k) k.textContent = BEACH ? (RIVER ? 'Volleyball on the water · 2 on 2 · at night' : 'Beach volleyball · 2 on 2 · on the sand') : 'Arcade volleyball · 6 on 6 · 5-1 system';
   const mix = $('#squad-mixed small'); if (mix) mix.textContent = BEACH ? '1 woman, 1 man' : '3 women, 3 men';
   renderPlayAs();
   const full = $('#match-full small'); if (full) full.textContent = BEACH ? 'Best of 3, to 21' : 'Best of 3, to 25';
@@ -24367,6 +24748,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // WHATS_NEW lists only what players would care about: new venues, modes and leagues, new things to unlock or earn,
 // achievements, and real changes to how the game plays. NOT design polish, scenery detail, sound tweaks or small fixes.
 const WHATS_NEW = [
+  [110, '2026-12-12', 'New venue: the River Court. Play 2 v 2 ankle-deep in a river through an old town at night, with glowing lines, splashes and a crowd on the quays (Match → Venue).'],
   [109, '2026-12-12', 'The serve-target drills mark their zone on the floor with a mat and cones, and it flashes when your serve lands in it.'],
   [108, '2026-12-12', 'The dig drills now have a coach on a box at the net who hits, tips, rolls or cuts every ball at you (Learn & practise → Dig and Defence).'],
   [107, '2026-12-12', 'New practice drill: Setting target (Learn & practise → Sets). Set the ball through the hoop at your outside hitter\'s spot.'],
