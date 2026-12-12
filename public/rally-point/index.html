@@ -1264,7 +1264,7 @@ const SWAY_GLSL = `
 const CX = () => HALF_W / 4.5, CZ = () => HALF_L / 9; // scale indoor-tuned widths/depths to the court in play
 const REACH = 1.0, DIVE_REACH = 1.55, SPEED = 5.8;
 // how far off the court a player may run after a ball (to just short of the stands)
-const CHASE_X = () => (BEACH ? 10.0 : 10.3), CHASE_Z = () => (BEACH ? 4.4 : 4.9);
+const CHASE_X = () => (RIVER && !NET.on ? RV_DX - 0.25 : BEACH ? 10.0 : 10.3), CHASE_Z = () => (RIVER && !NET.on ? RV_DZ - 0.25 - HALF_L : BEACH ? 4.4 : 4.9); // (the River Court: the deck's edge, deep water past it)
 const H_PASS = 0.85, H_SET = 1.98, H_SPIKE = 3.0, JUMP_SET_H = 0.78, PANCAKE_H = 0.17;
 const BLOCK_PRESS = 0.85, BLOCK_SPREAD = [0.13, 0.22]; // the block's press: arm angle forward of vertical (rad) at full press, the arms' outward swing [rising, + at full press]
 const JUMP_PEAK = 0.92, JUMP_T = 0.38, GJ = 2 * JUMP_PEAK / (JUMP_T * JUMP_T), VJ = GJ * JUMP_T;
@@ -8102,6 +8102,12 @@ function buildPlan(sideIdx, deadline) {
         if (t2 == null || t2 < now + 0.15) continue;
         tc = t2; h = y2; chase = true;
       }
+      // the River Court: a ball going out over the deep water is played at the last moment a dive from the edge can reach it
+      if (!chase && RIVER && rvOut(posAt(tc)) > 0.05) {
+        let t2 = null; for (let t = tc; t >= now + 0.15; t -= 0.02) { const q = posAt(t); if (rvOut(q) <= RV_LUNGE && q.y >= 0.25 && q.y <= 1.8) { t2 = t; h = q.y; break; } }
+        if (t2 == null) continue;
+        tc = t2; chase = true;
+      }
     }
     const P = posAt(tc);
     if (Math.sign(P.z) !== team.side) continue;
@@ -8791,7 +8797,7 @@ function startDive(pl, a) {
     // land just past the last thing it crosses (a dive slides about 0.47 s worth of its speed), not on the next one
     const over = (x, z) => LOW_BOXES.find((b) => x > b[0] - 0.22 && x < b[3] + 0.22 && z > b[2] - 0.22 && z < b[5] + 0.22);
     let last = 0; for (let u = 0.1; u <= 1.8; u += 0.05) { const b = over(pl.pos.x + dir.x * u, pl.pos.z + dir.z * u); if (b) { last = u; a.over = a.over || b.name; } else if (last && u - last >= 0.55) break; } // (room to land between two: stop there)
-    speed = clamp((last + 0.4) / 0.47, 2.2, 4.4);
+    speed = RIVER ? 4.6 : clamp((last + 0.4) / 0.47, 2.2, 4.4); // (off the River Court's deck: a full-length dive into the water)
   }
   pl.dive = { t0: now, dir, speed, pancake: !!a.pancake };
   if (!BEACH && !TUT.on && !NET.on && state === 'rally') { // where they'll slide to a stop: a wet patch for the moppers (CREW)
@@ -9190,7 +9196,8 @@ function buildBallBoxes() {
   const across = (axis, sign, a0, a1, y1, c0, len) => axis === 'x' ? box(sign * a0, 0, c0 - len / 2, sign * a1, y1, c0 + len / 2) : box(c0 - len / 2, 0, sign * a0, c0 + len / 2, y1, sign * a1);
   for (const sx of [-1, 1]) box(sx * 5.33, 0, -0.17, sx * 5.67, 2.7, 0.17);                    // net posts and their pads
   box(REF_STAND.x - 0.4, 0, -0.4, REF_STAND.x + 0.4, 1.5, 0.4);                               // the first referee's stand
-  if (BEACH) {
+  if (BEACH && RIVER) low('raft', -9.2, 0, -13.9, -1.2, 1.1, -11.5); // the River Court: only the fans' raft behind the far end
+  else if (BEACH) {
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) low('fence', sx * 9.15, 0.1, sz * 0.05, sx * 9.25, 1.0, sz * 9);   // sponsor fence down the sides
     low('fence', -9, 0.1, -13.35, 9, 1.0, -13.25);                                                       // and behind the far end
     for (const s of [1, -1]) {
@@ -9628,7 +9635,7 @@ function startBreak(kind = 'set') {
   if (!TUT.on) refWhistle(kind === 'set' ? 0.2 : 0.1, kind === 'set', kind === 'set' ? 'r1' : 'r2'); // a timeout's tweet from the second referee; the set's long blast
   if (!BEACH && !TUT.on) { if (kind === 'set') { if (VENUE === 'arena' || VENUE === 'orb') cubeCamStart(); } else if (kind === 'timeout') teeStart(); }
   if (kind === 'set') hlBreak(setNo - 1); // on the sand: the set's best play on the big screen
-  for (const t of teams) { t.active = null; t.blockPlan = null; t.huddle = null; t.formation = serveFormation(t); const huddle = kind === 'timeout' && !BEACH ? huddleSpots(t) : null; t.players.forEach((pl, j) => { pl.rest = huddle ? huddle[j] : BEACH_SEATS[t.idx][j]; pl.decoy = null; if (pl.jumpT0 < 0 && pl.anim.type !== 'dive') setAnim(pl, 'idle'); }); }
+  for (const t of teams) { t.active = null; t.blockPlan = null; t.huddle = null; t.formation = serveFormation(t); const huddle = kind === 'timeout' && !BEACH ? huddleSpots(t) : null; t.players.forEach((pl, j) => { pl.rest = huddle ? huddle[j] : RIVER ? riverRest(t.idx, j) : BEACH_SEATS[t.idx][j]; pl.decoy = null; if (pl.jumpT0 < 0 && pl.anim.type !== 'dive') setAnim(pl, 'idle'); }); }
   if (kind === 'tto') { callout('Technical timeout', 'c-gold', `${home.score}–${away.score} · tap to skip`); djSay('Technical timeout! Grab some water.', true, ['tto']); }
   else if (kind === 'timeout') { callout(`Timeout · ${teamName(teams[timeoutTeam])}`, timeoutTeam === 0 ? 'c-home' : 'c-away', `${home.score}–${away.score} · tap to skip`); paSay(`Timeout, ${teamCall(teams[timeoutTeam])}.`, true, ['timeout', voxTeam('pa', teams[timeoutTeam])]); booth('timeout', 1.6); }
   else callout('Set break', 'c-gold', `${home.sets}–${away.sets} · then switch ends · tap to skip`);
@@ -10765,13 +10772,16 @@ function updatePlayers(dt) {
     if (tir > 0 && state === 'rally') desired.multiplyScalar(1 - (1 - STAM.speed) * tir);
     else if (tir > 0.4 && state === 'dead') desired.clampLength(0, lerp(SPEED, STAM.walk, tir));
     if (pl.landKind === 'spike' && pl.landT != null && now - pl.landT < LAND_HOLD && state !== 'break') desired.clampLength(0, 0.7); // still absorbing the landing
+    if (pl.swim) { rvSwimStep(pl, dt); pose(pl, dt, team); continue; } // in the river: swim to the deck and climb out
     if (pl.dive) {
       const k = now - pl.dive.t0;
       if (k < 0.3) desired.copy(pl.dive.dir).multiplyScalar(pl.dive.speed);
       else if (k < 1.36) desired.set(0, 0, 0);                                  // slide to a stop, push up, hands and knees: nothing planted slides
       else if (k < DIVE_END - 0.1) desired.copy(pl.dive.dir).multiplyScalar(0.55); // the front foot steps through and the body rises over it
       else pl.dive = null;
-      if (pl.dive) { pl.vel.lerp(desired, k < 0.3 ? 0.5 : 1 - Math.exp(-6 * dt)); pl.pos.addScaledVector(pl.vel, dt); pose(pl, dt, team); continue; }
+      if (pl.dive) { pl.vel.lerp(desired, k < 0.3 ? 0.5 : 1 - Math.exp(-6 * dt)); pl.pos.addScaledVector(pl.vel, dt);
+        if (RIVER && !NET.on && k > 0.2 && rvOut(pl.pos) > 0.12) { pl.dive = null; pl.swim = { t0: now }; setAnim(pl, 'idle'); } // (into the river)
+        pose(pl, dt, team); continue; }
     }
     const ac = team.active, ap = ac && ac.player === pl && !ac.done && ac.appr;
     if (ap && pl.jumpT0 < 0 && now >= ap.t0 && now < ap.t1 + 0.12) { // the run-up is automatic; during it the stick only aims the spike
@@ -11037,6 +11047,12 @@ function pose(pl, dt, team) {
       Object.assign(T, { headX: lerp(g('headX'), WIPE.head, w), shR: lerp(g('shR'), WIPE.sh, w), shRz: lerp(g('shRz'), WIPE.shz + WIPE.sweep * sw, w), elR: lerp(g('elR'), WIPE.el, w), hrR: lerp(g('hrR'), WIPE.hr, w) });
     }
   }
+  // RIVER: off the deck the water is deep: breaststroke arms, then hands on the deck and a lean to climb out
+  if (RIVER && team.idx >= 0) { const S = pl.swim, tc = S?.climb != null ? now - S.climb : -1, w = S ? 1 - smooth01((tc - 1.45) / 0.3) : smooth01(rvOut(pl.pos) / 0.4);
+    if (w > 0.02) { const st = Math.sin(now * 5 + pl.idx * 1.7), g = (n) => T[n] || 0, p = smooth01((tc - 0.3) / 0.65), kn = smooth01((tc - 0.85) / 0.25) * (1 - smooth01((tc - 1.3) / 0.3));
+      const A = tc >= 0 ? { shL: lerp(-1.2, 0.2, p), shR: lerp(-1.2, 0.2, p), shLz: 0.3, shRz: -0.3, elL: lerp(-0.55, 0, p), elR: lerp(-0.55, 0, p), lean: lerp(0.4, 0.85, p) - 0.45 * kn, headX: 0.25, hipL: -1.7 * kn, kneeL: 2.1 * kn } // hands on the deck, push up, a knee onto it
+        : { shL: -1.45 + 0.45 * st, shR: -1.45 + 0.45 * st, shLz: 0.75 - 0.35 * st, shRz: -0.75 + 0.35 * st, elL: -0.8 - 0.4 * st, elR: -0.8 - 0.4 * st, lean: 0.3, headX: -0.3 };
+      for (const k in A) T[k] = lerp(g(k), A[k], w); } }
   // STAMINA: between points a tired player stops, puts their hands on their knees and blows (chest heaving); up
   // again as the server tosses
   const tirP = tired(pl), still = sp < 0.7 && pl.jumpT0 < 0 && !pl.dive && !pl.greet && team.idx >= 0;
@@ -11561,6 +11577,7 @@ function pose(pl, dt, team) {
   if (pl.benchWipe && pl.benchWipe.mode === 'wipe') { la = 1; ls = Math.max(ls, 0.5); }
   if (pl.brushW > 0) { la = Math.max(la, pl.brushW); ls = Math.max(ls, 0.6 * pl.brushW); } // SAND: brushing it off
   if (pl.wipeW > 0) la = Math.max(la, pl.wipeW); // RAIN: wiping the face
+  if (pl.swim) { la = 1; ls = 1; ll = 1; } // RIVER: swimming and climbing out are posed by hand (no clip)
   { const sk = now - (pl.slipT ?? -9); if (sk >= 0 && sk < SLIP.T) { const w = Math.sin(Math.PI * sk / SLIP.T); la = Math.max(la, w); ls = Math.max(ls, 0.7 * w); ll = Math.max(ll, 0.8 * w); } } // SLIP: arms flung out, the knee going: technique, not the run clip
   if (pl.trophy != null && state === 'over' && !pl.runOut) { la = 1; ls = Math.max(ls, 0.6); } // CELEB: the trophy pose needs technique arms (the idle clip would hold them down)
   if (air) ll = 1;
@@ -11612,7 +11629,7 @@ function pose(pl, dt, team) {
     if (!m.rig.anim) applyRig(m, c, air);
     const [dp, dl] = pl.anim.type === 'dive' ? divePitch(now - pl.anim.t0) : [0, 0];
     m.g.rotation.set(dp, pl.yaw + (c.bodyYaw || 0), 0, 'YXZ'); // the whole body, legs too, can turn into a swing
-    m.g.position.set(pl.pos.x, pl.jumpY + (pl.baseY || 0) + dl + (pl.hopY || 0) + vaultY(pl, dt) - (BEACH && pl.team.idx >= 0 ? 0.035 : 0), pl.pos.z); pl.gBaseY = m.g.position.y;
+    m.g.position.set(pl.pos.x, pl.jumpY + (pl.baseY || 0) + dl + (pl.hopY || 0) + vaultY(pl, dt) - (BEACH && pl.team.idx >= 0 ? 0.035 : 0) - rvSink(pl), pl.pos.z); pl.gBaseY = m.g.position.y;
     return;
   }
   m.pelvis.position.y = c.py;
@@ -16691,7 +16708,7 @@ function sweatAfter() {
 }
 function crewTick(dt) {
   if (!CREW.built) { if (!benchPeople.length || !modelsReady) return; crewBuild(); }
-  const show = !TUT.on && !(state === 'intro' && !BEACH);
+  const show = !TUT.on && !(state === 'intro' && !BEACH) && !RIVER; // (no ball kids in the river)
   for (const k of CREW.kids) k.o.mesh.g.visible = show;
   for (const m of CREW.mops) m.o.mesh.g.visible = show && !BEACH;
   for (const r of RAKE.list) r.o.mesh.g.visible = show && BEACH;
@@ -16814,7 +16831,7 @@ function practiceGym() {
   for (const m of CROWD_PROPS) if (!m.isSprite) m.visible = crowd; if (!crowd) for (const f of FLASH.pool) f.sp.visible = false;
   for (const p of PHOTOGS) p.visible = crowd;
   for (const bp of benchPeople) if (bp.mesh?.g) bp.mesh.g.visible = crowd;
-  for (const o of officials) if (o.mesh?.g) o.mesh.g.visible = o.role === 'dj' ? BEACH : !gym;
+  for (const o of officials) if (o.mesh?.g) o.mesh.g.visible = o.role === 'dj' ? BEACH && !RIVER : !gym && !(RIVER && (o.role === 'lj' || o.role === 'r2')); // (the River Court: nobody stands in the deep water)
   if (venue.droneG) venue.droneG.visible = !gym;
   for (const v of VEND.list) v.mesh.g.visible = v.tray.visible = crowd;
   if (TEE.man) TEE.man.mesh.g.visible = TEE.tube.visible = crowd && TEE.on;
@@ -22482,13 +22499,13 @@ function schoolTick() {
 // 2 v 2 on a deck ankle-deep in a river through an old town, at night (after a reel of volleyball on the water in
 // Ljubljana; everything here is made up). The court is the beach court (BEACH stays true: 2 v 2, beach rules, the
 // chairs, the DJ), but the sand venue (beachVenue) is hidden and RV.G shows instead; the chairs, umbrellas, coolers,
-// name boards and the DJ booth are moved across (RV.keep) and stand on floating pontoons. The river runs along x
+// name boards and the DJ booth stay behind: off the deck the water is deep (rvOut, rvSwimStep). The river runs along x
 // between stone embankments at z = ±RV_W; the water (a Reflector with ripples, RIVER_WATER) is RV_Y deep over the
 // deck. Glowing LED tubes mark the court (white-pink) and the deck's edge (green), the posts are light tubes and the
 // net's tapes neon. On the quays: a railing, willows, lamps, a crowd (instanced, cheering with `cheer`) and old
 // pastel houses washed magenta (one facade atlas per style, a night emissive map). Bridges up and down the river,
 // kayaks and paddleboards round the court, a moored boat. Every step, landing, dive and ball throws water (riverTick).
-const RV_W = 17, RV_Y = 0.06;
+const RV_W = 17, RV_Y = 0.06, RV_DX = 5.6, RV_DZ = 9.6, RV_LUNGE = 1.15; // RV_DX/RV_DZ: the deck's edge (the green tubes); past it the water is deep
 const RIVER_WATER = {
   name: 'RiverWater',
   uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, uT: { value: 0 }, uFog: { value: new THREE.Color(0x0b0916) } },
@@ -22520,7 +22537,7 @@ const RIVER_WATER = {
 };
 function buildRiver() {
   const G = new THREE.Group(); G.visible = false; scene.add(G);
-  const R = RV = { G, keep: [], t: 0, rings: [], ringI: 0, prev: new Map(), ballY: 9, sndAt: 0, ppl: null, boats: [], tick: 0 };
+  const R = RV = { G, t: 0, rings: [], ringI: 0, prev: new Map(), ballY: 9, sndAt: 0, ppl: null, boats: [], tick: 0 };
   const cg = (geo, hex) => { const n = geo.attributes.position.count, a = new Float32Array(n * 3), cc = new THREE.Color(hex); for (let i = 0; i < n; i++) { a[i * 3] = cc.r; a[i * 3 + 1] = cc.g; a[i * 3 + 2] = cc.b; } geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2)); return geo; };
   const box = (w, h, d, x, y, z, hex, ry = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (ry) g.rotateY(ry); g.translate(x, y, z); return cg(g, hex); };
   const vcol = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.05 });
@@ -22597,6 +22614,7 @@ function buildRiver() {
   const deckM = new THREE.MeshStandardMaterial({ map: plank, roughness: 0.85 });
   const pontoon = (x, z, w, d) => { const p = add(new THREE.Mesh(new THREE.BoxGeometry(w, 0.3, d), deckM)); p.position.set(x, -0.03, z); solid.push(box(w + 0.08, 0.08, d + 0.08, x, 0.075, z, 0x2a2622)); return p; };
   pontoon(-5.2, -12.7, 8, 2.4);
+  pontoon(REF_STAND.x - 0.1, 0, 1.7, 1.7); // the first referee's stand stands on a raft
   for (let x = -9.1; x <= -1.3; x += 0.65) solid.push(box(0.04, 0.95, 0.04, x, 0.6, -13.85, 0x1b1e22));
   for (const z of [-13.85]) solid.push(box(7.9, 0.05, 0.05, -5.2, 1.07, z, 0x1b1e22));
 
@@ -22756,10 +22774,35 @@ function buildRiver() {
     const sky = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false })); sky.renderOrder = -10;
     sky.onBeforeRender = (r, s, cam) => sky.position.copy(cam.position); G.add(sky);
   }
-  // what's kept from the beach: the players' chairs and umbrellas, coolers, name boards, the DJ booth (on the pontoons)
-  { const bb = new THREE.Box3(), c = new V3(), s = new V3();
-    for (const o of beachVenue.children) { bb.setFromObject(o); if (bb.isEmpty()) continue; bb.getCenter(c); bb.getSize(s);
-      if (c.x >= 3.5 && c.x <= 9.6 && Math.abs(c.z) <= 13 && s.x < 7 && s.z < 17 && s.y >= 0.15 && !(s.x < 0.2 && s.z > 5)) R.keep.push(o); } }
+}
+// how far past the deck's edge a spot is (≤ 0: on the deck), how deep a player is standing, where they wait between sets
+const rvOut = (p) => Math.max(Math.abs(p.x) - RV_DX, Math.abs(p.z) - RV_DZ);
+function rvSink(pl) {
+  if (!RIVER || !pl.team || pl.team.idx < 0) return 0;
+  const S = pl.swim, o = rvOut(pl.pos), bob = 0.035 * Math.sin(now * 2.6 + pl.idx);
+  if (S?.climb != null) { const tc = now - S.climb; return 1.15 * (1 - smooth01((tc - 0.25) / 1.0)) - bob * (1 - smooth01(tc / 0.3)); } // hoisting up onto the deck
+  return o <= 0 ? 0 : 1.15 * smooth01(o / 0.45) - (o > 0.3 ? bob : 0);
+}
+function riverRest(ti, j) { const s = ti ? -1 : 1; return { pos: new V3(RV_DX - 0.65, 0, s * (2.6 + j * 1.2)), yaw: -Math.PI / 2, stand: true }; }
+// in the river after a dive: a moment under, swim to just off the nearest edge, hands on the deck, push up out of the water, step in
+const RV_CLIMB = { under: 0.55, swim: 1.25, off: 0.32, T: 1.8, in: 0.5 }; // (the climb, in seconds: hands on the deck 0–0.3, push up 0.3–1.0, a knee onto it 0.9–1.4, step in 1.0–1.7)
+function rvSwimStep(pl, dt) {
+  const S = pl.swim, k = now - S.t0;
+  if (!S.E) { const sx = Math.abs(pl.pos.x) - RV_DX > Math.abs(pl.pos.z) - RV_DZ; // the nearest edge
+    const x = clamp(pl.pos.x, -RV_DX + 0.6, RV_DX - 0.6), z = clamp(pl.pos.z, -RV_DZ + 0.6, RV_DZ - 0.6);
+    S.E = sx ? new V3(Math.sign(pl.pos.x) * (RV_DX + RV_CLIMB.off), 0, z) : new V3(x, 0, Math.sign(pl.pos.z) * (RV_DZ + RV_CLIMB.off));
+    S.I = sx ? new V3(Math.sign(pl.pos.x) * (RV_DX - RV_CLIMB.in), 0, z) : new V3(x, 0, Math.sign(pl.pos.z) * (RV_DZ - RV_CLIMB.in));
+    S.yaw = Math.atan2(S.I.x - S.E.x, S.I.z - S.E.z); }
+  pl.yaw += angleDiff(k < RV_CLIMB.under ? pl.yaw : S.yaw, pl.yaw) * (1 - Math.exp(-6 * dt));
+  if (S.climb == null) {
+    const d = S.E.clone().sub(pl.pos).setY(0), len = d.length();
+    if (k >= RV_CLIMB.under) { if (len < 0.06 || k > 8) { S.climb = now; S.from = pl.pos.clone(); } else { const v = Math.min(RV_CLIMB.swim, len / Math.max(dt, 1e-3)); pl.vel.copy(d).multiplyScalar(v / len); pl.pos.addScaledVector(pl.vel, dt); } }
+    else pl.vel.multiplyScalar(Math.exp(-5 * dt)), pl.pos.addScaledVector(pl.vel, dt);
+    return;
+  }
+  const tc = now - S.climb; pl.vel.set(0, 0, 0);
+  pl.pos.copy(S.from).lerp(S.I, smooth01(clamp((tc - 0.95) / 0.75, 0, 1)));
+  if (tc >= RV_CLIMB.T) pl.swim = null;
 }
 function sfxSplash(pos, v = 1) {
   if (!audible()) return;
@@ -22791,8 +22834,13 @@ function riverTick(dt) {
     if (live && pr.air && !air) { rvSplash(g.position.x, g.position.z, 26, 2.2, 1.3, 0.055); rvRing(g.position.x, g.position.z, 0.4, 2.2, 1.1, 0.55); }
     const dv = state !== 'replay' && pl.anim?.type === 'dive';
     if (dv && sp > 1.0) { rvSplash(g.position.x, g.position.z, 10 + sp * 3, 1.6 + sp * 0.25, 0.8 + sp * 0.15, 0.06, vx * 0.6, vz * 0.6); if (!pr.dive) { rvRing(g.position.x, g.position.z, 0.6, 3.2, 1.3, 0.6); sfxSplash(pl.pos, 0.9); } }
-    pr.dive = dv; pr.x = g.position.x; pr.z = g.position.z; pr.air = air; R.prev.set(pl, pr);
+    const deep = rvOut(pl.pos) > 0.15;
+    if (live && deep && !pr.deep) { rvSplash(g.position.x, g.position.z, 48, 3.2, 1.7, 0.07, vx * 0.4, vz * 0.4); rvRing(g.position.x, g.position.z, 0.6, 3.8, 1.5, 0.7); sfxSplash(pl.pos, 1.1); } // in!
+    if (live && !deep && pr.deep) { rvSplash(g.position.x, g.position.z, 16, 0.6, 0.5, 0.05); rvRing(g.position.x, g.position.z, 0.4, 1.8, 1, 0.4); sfxSplash(pl.pos, 0.35); } // out, streaming water
+    if (live && deep && (pr.swimR = (pr.swimR || 0) + dt) > 0.55) { pr.swimR = 0; rvRing(g.position.x, g.position.z, 0.5, 1.6, 1, 0.3); if (sp > 0.5) rvSplash(g.position.x, g.position.z, 5, 0.9, 0.4, 0.045); }
+    pr.deep = deep; pr.dive = dv; pr.x = g.position.x; pr.z = g.position.z; pr.air = air; R.prev.set(pl, pr);
   }
+  if (state === 'serve' && Number.isFinite(aiServeAt) && teams.some((t) => t.players.some((p) => p.swim))) aiServeAt = Math.max(aiServeAt, now + 0.6); // (the serve waits for anyone still climbing out)
   // the ball meeting the water
   { const b = ballMesh.position, vy = (b.y - R.ballY) / dt;
     if (live && b.y < RV_Y + 0.14 && R.ballY >= RV_Y + 0.14 && vy < -1.5 && Math.abs(b.z) < RV_W) { const v = Math.min(1, -vy / 14); rvSplash(b.x, b.z, 20 + 60 * v, 1.5 + 4.5 * v, 0.7 + 1.8 * v, 0.06); rvRing(b.x, b.z, 0.3, 2 + 2.5 * v, 1.2, 0.6); }
@@ -22830,11 +22878,10 @@ function riverShow(on) {
   if (on && !RV) buildRiver();
   if (!RV) return;
   RV.G.visible = on;
-  for (const o of RV.keep) (on ? RV.G : beachVenue).add(o);
   const tm = tape.material;
   if (on && !RV.taped) { RV_TAPE.col = tm.color.getHex(); RV_TAPE.em = tm.emissive.getHex(); RV_TAPE.ei = tm.emissiveIntensity; tm.color.setHex(0xe4ff4a); tm.emissive.setHex(0xa8e01a); tm.emissiveIntensity = 0.85; RV.taped = true; }
   else if (!on && RV.taped) { tm.color.setHex(RV_TAPE.col); tm.emissive.setHex(RV_TAPE.em); tm.emissiveIntensity = RV_TAPE.ei; RV.taped = false; }
-  if (!on) { RV.sp.p.length = 0; partFlush(RV.sp); for (const r of RV.rings) r.m.visible = false; }
+  if (!on) { RV.sp.p.length = 0; partFlush(RV.sp); for (const r of RV.rings) r.m.visible = false; for (const t of teams) for (const p of t.roster) p.swim = null; }
 }
 const venueOf = () => (BEACH || settings.court === 'beach' ? 'arena' : TUT.on ? 'school' : settings.venue === 'sar' || settings.venue === 'orb' ? settings.venue : 'arena'); // (Learn & practise: the school gym)
 // what's showing indoors: the arena's building, the Sar Centre or The Orb (settings.venue), and the Sar Centre's roof
@@ -24750,6 +24797,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // WHATS_NEW lists only what players would care about: new venues, modes and leagues, new things to unlock or earn,
 // achievements, and real changes to how the game plays. NOT design polish, scenery detail, sound tweaks or small fixes.
 const WHATS_NEW = [
+  [111, '2026-12-12', 'On the River Court the water past the platform is deep: dive after a ball going off the court and you land in the river, then swim back and climb out.'],
   [110, '2026-12-12', 'New venue: the River Court. Play 2 v 2 ankle-deep in a river through an old town at night, with glowing lines, splashes and a crowd on the quays (Match → Venue).'],
   [109, '2026-12-12', 'The serve-target drills mark their zone on the floor with a mat and cones, and it flashes when your serve lands in it.'],
   [108, '2026-12-12', 'The dig drills now have a coach on a box at the net who hits, tips, rolls or cuts every ball at you (Learn & practise → Dig and Defence).'],
