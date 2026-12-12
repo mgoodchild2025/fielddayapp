@@ -957,7 +957,7 @@ body.pad-nav :focus { outline: 3px solid #ffb02e !important; outline-offset: 3px
       </div>
       <div class="opt" id="islTodOpt"><span class="lbl" id="islTodLbl">Time</span>
         <div class="seg" role="group" aria-labelledby="islTodLbl" data-key="islTod">
-          <button id="islTod-day" data-val="day">Day<small>A tropical afternoon</small></button><button id="islTod-sunset" data-val="sunset">Sunset<small>The sun going down over the lagoon</small></button>
+          <button id="islTod-day" data-val="day">Day<small>A tropical afternoon</small></button><button id="islTod-sunset" data-val="sunset">Sunset<small>The sun going down over the lagoon</small></button><button id="islTod-night" data-val="night">Night<small>Torches, lanterns and bonfires</small></button>
         </div>
       </div>
       <div class="opt" id="todOpt"><span class="lbl" id="todLbl">Time</span>
@@ -2296,7 +2296,7 @@ const netBillow = () => (BEACH && WFX.built ? clamp(wind.z / BREEZE.max, -1, 1) 
 const DAY_PASS = { max: 0.8, lamps: 0.62, quick: 0.5, ease: 0.02, every: 0.6, perPt: 1.7 };
 let DAY_G = 0, dayPassAt = 0;
 function dayPassTarget() {
-  if (!BEACH || RIVER || (settings.tod !== 'day' && !ISLAND) || demo || TUT.on || state === 'menu') return 0;
+  if (!BEACH || RIVER || (ISLAND ? settings.islTod !== 'day' : settings.tod !== 'day') || demo || TUT.on || state === 'menu') return 0;
   const m = MATCH[settings.match]; if (!m) return 0;
   const pts = (home.score || 0) + (away.score || 0), k = (Math.max(0, setNo - 1) + Math.min(1, pts / (DAY_PASS.perPt * curTarget()))) / m.sets;
   return clamp(k, 0, 1) * DAY_PASS.max * (m.sets === 1 ? DAY_PASS.quick : 1);
@@ -2974,12 +2974,13 @@ const UNLOCKS = {
   'cond-orb-sunset': { name: 'The Orb at sunset', any: [{ k: 'vwin', v: 'orb', n: 1 }] },
   'cond-orb-day': { name: 'The Orb by day', any: [{ k: 'vwin', v: 'orb', n: 3 }, { k: 'medal', t: 1 }] },
   'cond-beach-sunset': { name: 'Beach at sunset', any: [{ k: 'vwin', v: 'beach', n: 1 }] },
-  'cond-isl-sunset': { name: 'Ember Isle at sunset', any: [{ k: 'vwin', v: 'beach', n: 1 }] }, // (wins on the sand, Ember Isle's included)
+  'cond-isl-sunset': { name: 'Ember Isle at sunset', any: [{ k: 'vwin', v: 'beach', n: 1 }] },
+  'cond-isl-night': { name: 'Ember Isle at night', any: [{ k: 'vwin', v: 'beach', n: 3 }, { k: 'medal', t: 1 }] }, // (wins on the sand, Ember Isle's included)
   'cond-beach-showers': { name: 'Beach showers', any: [{ k: 'vwin', v: 'beach', n: 2 }] },
   'cond-beach-night': { name: 'Beach at night', any: [{ k: 'vwin', v: 'beach', n: 3 }, { k: 'medal', t: 1 }] },
 };
 const VENUE_LOCK = { sar: 'venue-sar', orb: 'venue-orb', river: 'venue-river', island: 'venue-island' };
-const COND_LOCK = { 'roof:open': 'cond-sar-roof', 'sarTod:sunset': 'cond-sar-sunset', 'sarTod:night': 'cond-sar-night', 'orbTod:sunset': 'cond-orb-sunset', 'orbTod:day': 'cond-orb-day', 'islTod:sunset': 'cond-isl-sunset',
+const COND_LOCK = { 'roof:open': 'cond-sar-roof', 'sarTod:sunset': 'cond-sar-sunset', 'sarTod:night': 'cond-sar-night', 'orbTod:sunset': 'cond-orb-sunset', 'orbTod:day': 'cond-orb-day', 'islTod:sunset': 'cond-isl-sunset', 'islTod:night': 'cond-isl-night',
   'tod:sunset': 'cond-beach-sunset', 'weather:showers': 'cond-beach-showers', 'tod:night': 'cond-beach-night' };
 const COND_DEFAULT = { roof: 'closed', sarTod: 'day', orbTod: 'night', islTod: 'day', tod: 'day', weather: 'clear' };
 const VWIN_NAME = { sar: 'the Sar Centre', orb: 'The Orb', beach: 'KABOOM Beach', arena: 'the KABOOM Arena' };
@@ -12100,7 +12101,7 @@ function syncControls() {
   $('#beachNote').hidden = settings.court !== 'beach' || !!store.get('rallypoint-beach-seen', false); // until your first match on the sand
   renderVenueCard();
   const sum = $('#playSum'); // what Play match will start: court · opponent · length
-  if (sum) sum.textContent = [settings.court === 'beach' && settings.bvenue === 'river' ? 'River Court 2 v 2, at night' : settings.court === 'beach' && settings.bvenue === 'island' ? 'Ember Isle 2 v 2' + (settings.islTod === 'sunset' ? ' at sunset' : '') + (settings.weather === 'showers' ? ', showers' : '') : settings.court === 'beach' ? (({ sunset: 'Beach 2 v 2 at sunset', night: 'Beach 2 v 2 at night' }[settings.tod] || 'Beach 2 v 2') + (settings.weather === 'showers' ? ', showers' : '')) : settings.venue === 'sar' ? `Sar Centre 6 v 6, roof ${settings.roof === 'open' ? 'open' : 'closed'}${settings.sarTod === 'night' ? ', at night' : settings.sarTod === 'sunset' ? ', at sunset' : ''}` : settings.venue === 'orb' ? `The Orb 6 v 6, Las Vegas${settings.orbTod === 'day' ? ', by day' : settings.orbTod === 'sunset' ? ', at sunset' : ', at night'}` : 'Indoor 6 v 6', { easy: 'Easy', normal: 'Normal', hard: 'Hard' }[settings.diff] || '', { quick: 'Quick', standard: 'Standard', full: 'Full' }[settings.match] || ''].filter(Boolean).join(' · ');
+  if (sum) sum.textContent = [settings.court === 'beach' && settings.bvenue === 'river' ? 'River Court 2 v 2, at night' : settings.court === 'beach' && settings.bvenue === 'island' ? 'Ember Isle 2 v 2' + (settings.islTod === 'sunset' ? ' at sunset' : settings.islTod === 'night' ? ' at night' : '') + (settings.weather === 'showers' ? ', showers' : '') : settings.court === 'beach' ? (({ sunset: 'Beach 2 v 2 at sunset', night: 'Beach 2 v 2 at night' }[settings.tod] || 'Beach 2 v 2') + (settings.weather === 'showers' ? ', showers' : '')) : settings.venue === 'sar' ? `Sar Centre 6 v 6, roof ${settings.roof === 'open' ? 'open' : 'closed'}${settings.sarTod === 'night' ? ', at night' : settings.sarTod === 'sunset' ? ', at sunset' : ''}` : settings.venue === 'orb' ? `The Orb 6 v 6, Las Vegas${settings.orbTod === 'day' ? ', by day' : settings.orbTod === 'sunset' ? ', at sunset' : ', at night'}` : 'Indoor 6 v 6', { easy: 'Easy', normal: 'Normal', hard: 'Hard' }[settings.diff] || '', { quick: 'Quick', standard: 'Standard', full: 'Full' }[settings.match] || ''].filter(Boolean).join(' · ');
 }
 // ---- venues (VENUES): ONE list drives the Match menu's Venue card and the Venue screen (#venueMenu). A venue sets the
 // court (indoor 6 v 6 / beach 2 v 2) and, indoors, `settings.venue`; its own conditions (`conds`: the ids of the
@@ -12118,7 +12119,7 @@ function venueLine(v) { // the card's second line: this venue's conditions as pi
   if (v.id === 'sar') return [`Roof ${settings.roof === 'open' ? 'open' : 'closed'}`, { day: 'Day', sunset: 'Sunset', night: 'Night' }[settings.sarTod] || 'Day'].join(' · ');
   if (v.id === 'orb') return ({ day: 'Day', sunset: 'Sunset', night: 'Night' }[settings.orbTod] || 'Night') + ' in Las Vegas';
   if (v.id === 'river') return 'Night · the lights on the water';
-  if (v.id === 'island') return [settings.islTod === 'sunset' ? 'Sunset' : 'Tropical afternoon', settings.weather === 'showers' ? 'Showers' : 'Clear'].join(' · ');
+  if (v.id === 'island') return [settings.islTod === 'sunset' ? 'Sunset' : settings.islTod === 'night' ? 'Night' : 'Tropical afternoon', settings.weather === 'showers' ? 'Showers' : 'Clear'].join(' · ');
   if (v.court === 'beach') return [{ day: 'Afternoon', sunset: 'Sunset', night: 'Night' }[settings.tod] || 'Afternoon', settings.weather === 'showers' ? 'Showers' : 'Clear'].join(' · ');
   return v.group;
 };
@@ -17014,7 +17015,7 @@ function updateVisuals(dt) {
   shake = Math.max(0, shake - dt * 1.8);
   cheer = Math.max(0.12, cheer - dt * 0.45);
   if (state === 'rally' && highlight.crossings >= 4) cheer = Math.max(cheer, Math.min(0.95, 0.3 + 0.08 * (highlight.crossings - 4))); // the stands rise through a long rally
-  if (BEACH && !RIVER && BC.on) { bcBallStep(performance.now() / 1000, dt); if ((crowdTick++ % gfx.crowdEvery) === 0) bcTick(performance.now() / 1000, cheer); }
+  if (BEACH && !RIVER && !ISLAND && BC.on) { bcBallStep(performance.now() / 1000, dt); if ((crowdTick++ % gfx.crowdEvery) === 0) bcTick(performance.now() / 1000, cheer); }
   if (!BEACH && !TUT.on && (crowdTick++ % gfx.crowdEvery) === 0) updateCrowd(performance.now() / 1000, cheer); // 30 times a second is plenty for a crowd (15 on low)
 }
 
@@ -17122,7 +17123,7 @@ function frame(t) {
     now += rdt;
   }
   audioTick(rdt);
-  if (state !== 'replay') updateVisuals(rdt); else { if (BEACH && !RIVER && BC.on && (crowdTick++ % gfx.crowdEvery) === 0) bcTick(performance.now() / 1000, cheer); if (!BEACH && (crowdTick++ % gfx.crowdEvery) === 0) updateCrowd(performance.now() / 1000, cheer); updateNet(); updateBench(); if (CREW.built) { try { crewTick(rdt); } catch (e) { if (!crewTick.warned) { crewTick.warned = true; console.warn(e); } } } /* the court crew at their spots, not where the dead ball left them */ marker.visible = timingRing.visible = selRing.visible = chevron.visible = false; aimDot.material.opacity = 0; tags.forEach((t) => { t.visible = false; }); }
+  if (state !== 'replay') updateVisuals(rdt); else { if (BEACH && !RIVER && !ISLAND && BC.on && (crowdTick++ % gfx.crowdEvery) === 0) bcTick(performance.now() / 1000, cheer); if (!BEACH && (crowdTick++ % gfx.crowdEvery) === 0) updateCrowd(performance.now() / 1000, cheer); updateNet(); updateBench(); if (CREW.built) { try { crewTick(rdt); } catch (e) { if (!crewTick.warned) { crewTick.warned = true; console.warn(e); } } } /* the court crew at their spots, not where the dead ball left them */ marker.visible = timingRing.visible = selRing.visible = chevron.visible = false; aimDot.material.opacity = 0; tags.forEach((t) => { t.visible = false; }); }
   updateBallMark();
   if (state === 'replay' && replay) replayCamera(); else updateCamera(rdt);
   gradePass.uniforms.uTime.value = (t % 1000) / 1000;
@@ -18186,6 +18187,7 @@ freezeStatics();
     }
   }
   // aluminium bleachers down both sides and behind the far end, with a summer crowd
+  const STAND0 = B.children.length; // (from here to STAND1: the bleachers and the beach crowd, which Ember Isle hides: B.userData.stands)
   const alu = new THREE.MeshStandardMaterial({ color: 0xaab3bd, roughness: 0.35, metalness: 0.7 }), frame = new THREE.MeshStandardMaterial({ color: 0x5b636e, roughness: 0.5, metalness: 0.6 });
   const fans = [];
   const bleacher = (axis, sign, start, len, rows) => {
@@ -18228,6 +18230,7 @@ freezeStatics();
     });
     for (const m of [towel, body, head, legs]) { m.castShadow = false; B.add(m); }
   }
+  { const ST = new THREE.Group(); for (const o of B.children.slice(STAND0)) ST.add(o); B.add(ST); B.userData.stands = ST; }
   // sponsor banners on a low fence round the sand, and a shade umbrella with chairs for each team
   const bannerTex = ledTex.clone(); bannerTex.needsUpdate = true; bannerTex.repeat.set(0.5, 1);
   const bannerMat = new THREE.MeshStandardMaterial({ map: bannerTex, roughness: 0.8 });
@@ -23430,7 +23433,7 @@ const ISL_FLY = 23; // the helicopters' arrival before the player shots (intro s
 // volcano, over the court, slowing over the pad, a hover while it turns to face the court, then down
 const ISL_KEYS = [[0, 40, 80, -430], [4.5, 10, 62, -260], [8, -14, 40, -110], [10.8, -18, 22, -20], [12.8, -11, 10, 22], [14.2, -11, 6.5, 27], [15.6, -11, 0, 27]];
 const ISL_LAG = 0.5, ISL_TURN = [12.9, 15.0], ISL_DOOR = 16.0; // heli B's lag; the pedal turn (start, end); the doors open (A; B + lag)
-let ISLAND = false, ISL = null; const _islPink = new THREE.Color(0xf2a07e);
+let ISLAND = false, ISL = null; const _islPink = new THREE.Color(0xf2a07e), _islDark = new THREE.Color(0x1a1820);
 const islShore = (x) => x < -150 ? -70 - (-x - 150) * 1.6 : x > 320 ? -70 + (x - 320) * (x - 320) / 200 : -70; // the shoreline's z at x
 function islH(x, z) { // the island's ground (not the volcano): sea floor, the beach belt, jungle hills inland
   const d = z - islShore(x);
@@ -23451,13 +23454,13 @@ function islVolH(r, a) { // the volcano's height r metres from its centre, a = t
 }
 const islVolAt = (x, z) => { const dx = x - ISL_V.x, dz = z - ISL_V.z; return islVolH(Math.hypot(dx, dz), Math.atan2(dx, dz)); };
 const ISL_WATER = { // the lagoon: shallows over sand near the shore, turquoise inside the reef, a line of surf, deep blue past it
-  uniforms: { uT: { value: 0 }, uSky: { value: new THREE.Color(0xcfe6f5) }, uSun: { value: ISL_SUN.clone() }, uDusk: { value: 0 }, uV: { value: new THREE.Vector2(ISL_V.x, ISL_V.z) }, uVR: { value: 268 } },
+  uniforms: { uT: { value: 0 }, uSky: { value: new THREE.Color(0xcfe6f5) }, uSun: { value: ISL_SUN.clone() }, uDusk: { value: 0 }, uNight: { value: 0 }, uV: { value: new THREE.Vector2(ISL_V.x, ISL_V.z) }, uVR: { value: 268 } },
   vertexShader: `varying vec3 vW;
 #include <fog_pars_vertex>
 void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;
 #include <fog_vertex>
 }`,
-  fragmentShader: `uniform float uT; uniform vec3 uSky; uniform vec2 uV; uniform float uVR; uniform vec3 uSun; uniform float uDusk; varying vec3 vW;
+  fragmentShader: `uniform float uT; uniform vec3 uSky; uniform vec2 uV; uniform float uVR; uniform vec3 uSun; uniform float uDusk; uniform float uNight; varying vec3 vW;
 #include <common>
 #include <fog_pars_fragment>
 float shoreZ(float x){ return x < -150. ? -70. - (-x - 150.) * 1.6 : x > 320. ? -70. + (x - 320.) * (x - 320.) / 200. : -70.; }
@@ -23476,11 +23479,11 @@ void main(){
   c += ca * 0.16 * (1. - deep) * (1. - 0.5 * s);
   float reef = smoothstep(12., 0., abs(d - 205. - n * 30.)) * smoothstep(0.35, 0.6, vn(vW.xz * 0.035 + vec2(uT * 0.25, 0.)));
   float surf = smoothstep(2.6, 0., d + 1.0 * sin(uT * 1.1 + vW.x * 0.045)) * (0.65 + 0.35 * vn(vW.xz * 0.4 + uT));
-  c *= mix(1.0, 0.55, uDusk); c = mix(c, c * vec3(1.25, 0.82, 0.78), uDusk * 0.6); // (sunset: darker, warmer water)
+  c *= mix(1.0, 0.55, uDusk); c = mix(c, c * vec3(1.25, 0.82, 0.78), uDusk * 0.6 * (1. - uNight)); c *= mix(1.0, 0.16, uNight); // (sunset: darker, warmer water; night: dark)
   vec3 V = normalize(cameraPosition - vW); float fr = pow(1. - max(V.y, 0.), 5.);
   c = mix(c, pow(uSky, vec3(2.2)), fr * mix(0.75, 0.9, uDusk));
   vec3 R = reflect(-V, vec3(0., 1., 0.)); float rip = vn(vW.xz * vec2(0.9, 0.25) + vec2(0., uT * 0.8));
-  c += vec3(1.0, 0.62, 0.3) * uDusk * (pow(max(dot(R, uSun), 0.), 110.) * 2.0 + pow(max(dot(R, uSun), 0.), 18.) * 0.08) * smoothstep(0.45, 0.85, rip); // the glitter path toward the low sun
+  c += mix(vec3(1.0, 0.62, 0.3), vec3(0.55, 0.62, 0.75), uNight) * uDusk * (pow(max(dot(R, uSun), 0.), 110.) * 2.0 + pow(max(dot(R, uSun), 0.), 18.) * 0.08) * smoothstep(0.45, 0.85, rip); // the glitter path toward the low sun
   float sp = step(0.986, vn(vW.xz * 1.6 + vec2(uT * 1.7, -uT))) * (0.25 + 0.75 * s);
   c += vec3(sp * 0.8 + reef * 0.75 + surf * 0.8);
   gl_FragColor = vec4(c, 1.0);
@@ -23637,6 +23640,106 @@ function buildIsland() {
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.8), new THREE.MeshStandardMaterial({ map: canvasTex(320, 80, (g, w, h) => { g.fillStyle = '#3a2412'; g.fillRect(0, 0, w, h); g.font = '800 54px "Barlow Condensed", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ffb02e'; g.fillText('LAVA BAR', w / 2, h / 2 + 3); }), roughness: 0.8 }));
     sign.position.set(bx, 2.75, bz - 1.75); sign.rotation.y = Math.PI; G.add(sign);
   }
+  // materials for the islanders' mats and the night lights (lanterns glow and bulbs light up at night: islandTick)
+  I.matM = new THREE.MeshStandardMaterial({ roughness: 1, map: canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#c9a66b'; g.fillRect(0, 0, w, h); for (let k = 0; k < w; k += 8) { g.fillStyle = (k / 8) % 2 ? 'rgba(120,80,40,0.35)' : 'rgba(255,240,200,0.18)'; g.fillRect(k, 0, 4, h); g.fillRect(0, k, w, 3); } g.strokeStyle = '#a0402a'; g.lineWidth = 6; g.strokeRect(8, 8, w - 16, h - 16); }) });
+  I.lanternM = new THREE.MeshStandardMaterial({ color: 0xf2d7a0, roughness: 0.8, emissive: 0xffa040, emissiveIntensity: 0 });
+  I.bulbM = new THREE.MeshBasicMaterial({ color: 0x808080, toneMapped: false });
+  I.torchGlow = [];
+  // ---- the people of the island, watching in groups round the court (there are no stands here): families and friends
+  // standing and sitting on mats on the sand, kids among them, in everyday island clothes; they turn with the ball and
+  // cheer from `cheer` (islLocals). Two instanced sets: standing, and sitting (cross-legged on the sand).
+  {
+    const groups = []; // [x, z, count, sitting share, mat]
+    for (const sx of [-1, 1]) { for (const z of [-9.5, -2.5, 4.5, 10.8]) groups.push([sx * rand(11.6, 13.2), z + rand(-0.8, 0.8), 6 + (Math.random() * 4 | 0), 0.55, true]); groups.push([sx * 15.6, rand(-6, 6), 7, 0.3, false]); groups.push([sx * 12.6, 15.2, 5, 0.2, false]); }
+    for (const x of [-6.2, 0.4, 7.4]) groups.push([x + rand(-0.6, 0.6), -16.4, 7 + (Math.random() * 3 | 0), 0.5, true]);
+    for (const [x, z] of [[-17.5, -15.5], [17.5, 13.5], [-1.2, -21.4]]) groups.push([x, z, 9, 0.85, true]); // round the bonfires
+    const sit = [], stand = [];
+    for (const [gx, gz, n, ss, mat] of groups) {
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * Math.PI * 2 + rand(-0.3, 0.3), r = n > 8 ? rand(1.9, 2.3) : rand(0.4, 1.5), x = gx + Math.cos(a) * r, z = gz + Math.sin(a) * r;
+        if (Math.abs(x) < 10.2 && Math.abs(z) < 13.6) continue; // never on the court or by the line judges
+        const kid = Math.random() < 0.2, p = { x, z, kid, ph: Math.random() * 6.28, th: rand(0.15, 0.8), fl: Math.random() < 0.3 };
+        (Math.random() < ss ? sit : stand).push(p);
+      }
+      if (mat) { const m = new THREE.Mesh(new THREE.CircleGeometry(n > 8 ? 3.1 : 1.9, 8), I.matM); m.rotation.x = -Math.PI / 2; m.rotation.z = Math.random(); m.position.set(gx, 0.015, gz); G.add(m); }
+    }
+    const SK = [0xc8946c, 0xb07a52, 0xa06a46, 0x8a5a3a, 0x7a4e32, 0x5e3a24, 0x4a2e1c];
+    const TOP = [0xf2f2ee, 0xd8343a, 0x1f6fb8, 0xf2b81c, 0x2f8a5a, 0xe86a2a, 0x7a2a6a, 0x1d1f24, 0x3ab8b0, 0xf07aa0, 0xffffff, 0x2a4a8a];
+    const BOT = [0x1f3a6a, 0x2a2a2e, 0xb8322e, 0x2f7a6a, 0xd8a83a, 0x5a3a6a, 0xe8e0d0, 0x3a5a9a, 0x8a3a2a];
+    const HAIR = [0x0e0a08, 0x1a120c, 0x2a1c12, 0x3a2416, 0x14100c];
+    const FLOW = [0xffffff, 0xff5a8a, 0xffd23a, 0xff8a3a];
+    const limb = (r0, r1, a, b) => { const d = new V3().subVectors(b, a), g = new THREE.CylinderGeometry(r1, r0, d.length(), 8); g.translate(0, d.length() / 2, 0); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), d.clone().normalize())); g.translate(a.x, a.y, a.z); return g; };
+    const mkSet = (list, seated) => {
+      const N = list.length; if (!N) return null;
+      const dy = seated ? -0.74 : 0, mk = (geo, extra = 1, opt = {}) => { const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.85, ...opt }), N * extra); m.frustumCulled = false; G.add(m); return m; };
+      const legsG = seated ? mergeGeos([limb(0.085, 0.07, new V3(-0.09, 0.16, 0), new V3(0.16, 0.2, 0.42)), limb(0.07, 0.055, new V3(0.16, 0.2, 0.42), new V3(-0.05, 0.08, 0.5)), limb(0.085, 0.07, new V3(0.09, 0.16, 0), new V3(-0.16, 0.2, 0.42)), limb(0.07, 0.055, new V3(-0.16, 0.2, 0.42), new V3(0.05, 0.08, 0.5)), new THREE.CylinderGeometry(0.17, 0.16, 0.16, 12).scale(1, 1, 0.75).translate(0, 0.17, 0)])
+        : mergeGeos([new THREE.CylinderGeometry(0.085, 0.06, 0.84, 9).translate(-0.09, 0.48, 0), new THREE.CylinderGeometry(0.085, 0.06, 0.84, 9).translate(0.09, 0.48, 0), new THREE.CylinderGeometry(0.17, 0.16, 0.2, 12).scale(1, 1, 0.68).translate(0, 0.92, 0)]);
+      const torsoG = new THREE.CapsuleGeometry(0.16, 0.34, 4, 12).scale(1.18, 1, 0.66).translate(0, 1.22 + dy, 0);
+      const headG = mergeGeos([new THREE.SphereGeometry(0.105, 14, 10).scale(1, 1.16, 1.02).translate(0, 1.64 + dy, 0.005), new THREE.CylinderGeometry(0.05, 0.055, 0.12, 8).translate(0, 1.5 + dy, 0)]);
+      const hairG = new THREE.SphereGeometry(0.117, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.55).scale(1.02, 1.12, 1.06).translate(0, 1.665 + dy, -0.012);
+      const flowerG = new THREE.SphereGeometry(0.045, 8, 6).scale(1, 0.6, 1).translate(0.1, 1.68 + dy, 0.02);
+      const sleeveG = new THREE.CylinderGeometry(0.058, 0.052, 0.28, 8).translate(0, -0.14, 0), foreG = mergeGeos([new THREE.CylinderGeometry(0.044, 0.038, 0.28, 8).translate(0, -0.42, 0), new THREE.SphereGeometry(0.048, 8, 6).scale(0.85, 1.2, 0.6).translate(0, -0.6, 0)]);
+      const S = { N, list, dy, legs: mk(legsG), torso: mk(torsoG), head: mk(headG, 1, { roughness: 0.7 }), hair: mk(hairG, 1, { roughness: 0.75 }), flower: mk(flowerG, 1, { roughness: 0.6 }), sleeves: mk(sleeveG, 2), fore: mk(foreG, 2, { roughness: 0.7 }), seated };
+      const c = new THREE.Color();
+      list.forEach((p, i) => {
+        p.sc = p.kid ? rand(0.58, 0.72) : rand(0.92, 1.08); p.w = p.kid ? p.sc : p.sc * rand(0.95, 1.15);
+        const sk = SK[Math.random() * SK.length | 0], top = TOP[Math.random() * TOP.length | 0], bare = !p.kid && Math.random() < 0.08;
+        S.torso.setColorAt(i, c.setHex(bare ? sk : top)); for (const k of [0, 1]) { S.sleeves.setColorAt(i * 2 + k, c.setHex(bare || Math.random() < 0.6 ? sk : top)); S.fore.setColorAt(i * 2 + k, c.setHex(sk)); }
+        S.head.setColorAt(i, c.setHex(sk)); S.hair.setColorAt(i, c.setHex(HAIR[Math.random() * HAIR.length | 0])); S.flower.setColorAt(i, c.setHex(FLOW[Math.random() * FLOW.length | 0]));
+        S.legs.setColorAt(i, c.setHex(Math.random() < 0.3 ? sk : BOT[Math.random() * BOT.length | 0]));
+      });
+      return S;
+    };
+    I.locals = [mkSet(stand, false), mkSet(sit, true)].filter(Boolean);
+  }
+  // ---- lights for the night (lit at night; the poles, lanterns and bulbs are there by day too): a ring of tiki torches
+  // round the court, a bamboo pole with paper lanterns at each corner, strings of bulbs between them, three bonfires
+  {
+    const parts = [];
+    const torch = (x, z) => { parts.push(islCg(new THREE.CylinderGeometry(0.05, 0.07, 1.9, 6).translate(x, 0.95, z), 0x6b4a2a), islCg(new THREE.CylinderGeometry(0.12, 0.08, 0.3, 8).translate(x, 2.0, z), 0x3a2a1a));
+      const f = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: 0xffa040, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })); f.position.set(x, 2.27, z); f.scale.set(0.28, 0.42, 1); G.add(f); I.torches.push(f); };
+    for (const sx of [-1, 1]) for (let z = -12; z <= 12.1; z += 4) torch(sx * 10.3, z);
+    for (const x of [-8, -4, 0, 7.6]) torch(x, -14.4);
+    const corners = [[-11.2, -15], [11.2, -15], [11.2, 15], [-11.2, 15]], top = 6.6;
+    I.lanterns = [];
+    for (const [x, z] of corners) {
+      parts.push(islCg(new THREE.CylinderGeometry(0.07, 0.1, top + 0.4, 8).translate(x, (top + 0.4) / 2, z), 0xb08a4a));
+      for (let k = 0; k < 4; k++) parts.push(islCg(new THREE.CylinderGeometry(0.075, 0.075, 0.05, 8).translate(x, 0.8 + k * 1.5, z), 0x7a5a2a));
+      for (let k = 0; k < 3; k++) { const a = k * 2.1, lx = x + Math.cos(a) * 0.5, lz = z + Math.sin(a) * 0.5, ly = top - 0.5 - k * 0.35;
+        const L = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 8).scale(1, 1.25, 1), I.lanternM); L.position.set(lx, ly, lz); G.add(L);
+        const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: 0xffb060, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); gl.position.set(lx, ly, lz); gl.scale.set(2.0, 2.0, 1); G.add(gl); I.lanterns.push(gl); }
+    }
+    // the bulbs: catenaries between the corner poles down both sides and across the far end
+    const bulbs = [], wire = [];
+    for (const [a, b] of [[0, 3], [1, 2], [0, 1]]) { const [x0, z0] = corners[a], [x1, z1] = corners[b], len = Math.hypot(x1 - x0, z1 - z0), n = Math.round(len / 0.62);
+      for (let k = 0; k <= n; k++) { const u = k / n, y = top - 0.2 - Math.sin(u * Math.PI) * 1.3; const p = new V3(lerp(x0, x1, u), y, lerp(z0, z1, u)); wire.push(p); if (k && k < n) bulbs.push(p.clone().add(new V3(0, -0.1, 0))); } }
+    const bm = new THREE.InstancedMesh(new THREE.SphereGeometry(0.065, 8, 6), I.bulbM, bulbs.length), o = new THREE.Object3D(), bc = new THREE.Color();
+    bulbs.forEach((p, i) => { o.position.copy(p); o.updateMatrix(); bm.setMatrixAt(i, o.matrix); bm.setColorAt(i, bc.setHex([0xffd27a, 0xff9a5a, 0xfff0c0, 0x8ae0ff, 0xff7ab0][i % 5])); }); bm.frustumCulled = false; G.add(bm);
+    const wl = new THREE.Line(new THREE.BufferGeometry().setFromPoints(wire), new THREE.LineBasicMaterial({ color: 0x222222 })); G.add(wl);
+    // bonfires: a ring of stones and a stack of logs; flames and sparks at night (I.fireP)
+    I.fires = [];
+    for (const [x, z] of [[-17.5, -15.5], [17.5, 13.5], [-1.2, -21.4]]) {
+      for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2; parts.push(islCg(new THREE.SphereGeometry(0.22, 7, 5).scale(1, 0.7, 1).translate(x + Math.cos(a) * 0.85, 0.1, z + Math.sin(a) * 0.85), 0x5a5550)); }
+      for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2; const lg = new THREE.CylinderGeometry(0.08, 0.1, 1.1, 6); lg.rotateZ(0.55); lg.rotateY(a); lg.translate(x + Math.cos(a) * 0.15, 0.4, z + Math.sin(a) * 0.15); parts.push(islCg(lg, 0x4a3020)); }
+      const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: 0xff8a30, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); gl.position.set(x, 1.0, z); gl.scale.set(7, 6, 1); G.add(gl);
+      I.fires.push({ x, z, gl });
+    }
+    G.add(new THREE.Mesh(mergeGeos(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 })));
+    I.fireP = partSystem(700, true); scene.remove(I.fireP.pts); G.add(I.fireP.pts);
+  }
+  // ---- the night sky: stars and a moon (both follow the camera), with the moon's path on the water
+  {
+    const N = 900, pos = new Float32Array(N * 3);
+    for (let i = 0; i < N; i++) { const a = Math.random() * Math.PI * 2, y = Math.pow(Math.random(), 0.7) * 0.96 + 0.03, r = Math.sqrt(1 - y * y); pos.set([Math.cos(a) * r * 1300, y * 1300, Math.sin(a) * r * 1300], i * 3); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    I.stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.9, depthWrite: false })); I.stars.frustumCulled = false; I.stars.visible = false; G.add(I.stars);
+    const mt = canvasTex(128, 128, (cg, w, h) => { const gr = cg.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(250,248,236,1)'); gr.addColorStop(0.42, 'rgba(236,236,226,1)'); gr.addColorStop(0.47, 'rgba(200,215,255,0.35)'); gr.addColorStop(1, 'rgba(160,180,255,0)'); cg.fillStyle = gr; cg.fillRect(0, 0, w, h);
+      cg.fillStyle = 'rgba(150,150,140,0.35)'; for (const [x, y, r] of [[52, 50, 9], [74, 62, 6], [60, 78, 7], [80, 44, 4], [46, 70, 4]]) { cg.beginPath(); cg.arc(x, y, r, 0, 7); cg.fill(); } });
+    I.moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: mt, transparent: true, depthWrite: false, fog: false, toneMapped: false })); I.moon.scale.set(150, 150, 1); I.moon.visible = false; G.add(I.moon);
+  }
+  for (const f of I.torches) { const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: 0xff9a40, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); gl.position.copy(f.position); gl.scale.set(2.6, 2.6, 1); G.add(gl); I.torchGlow.push(gl); }
+  // two warm lights over the court at night (in the scene from the build at 0, so turning them on recompiles nothing)
+  I.warm = [new V3(-11.2, 6, -15), new V3(11.2, 6, 15), new V3(11.2, 6, -15), new V3(-11.2, 6, 15)].map((p) => { const L = new THREE.PointLight(0xffb066, 0, 34, 1.4); L.position.copy(p); G.add(L); return L; });
   // ---- the helicopters (one per team, its stripe in the team's colour) and the sand their rotors blow up
   for (let k = 0; k < 2; k++) { const h = makeHeli(); G.add(h.g); I.helis.push(h); }
   I.dust = partSystem(1600, false); I.dust.pts.material.uniforms.square.value = 0; I.dust.pts.visible = false;
@@ -23710,7 +23813,8 @@ function makeHeli() {
   const name = canvasTex(256, 48, (cg, w, h) => { cg.font = '800 34px "Barlow Condensed", sans-serif'; cg.textAlign = 'center'; cg.textBaseline = 'middle'; cg.fillStyle = '#20252c'; cg.fillText('KABOOM AIR', w / 2, h / 2 + 2); });
   for (const s of [-1, 1]) { const n = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.42), new THREE.MeshBasicMaterial({ map: name, transparent: true, depthWrite: false })); n.position.set(s * 0.37, 1.9, -5.2); n.rotation.y = s * Math.PI / 2; n.rotation.x = 0; if (s < 0) n.scale.x = 1; body.add(n); }
   const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff2020 })); beacon.position.set(0, 3.05, -1.9); body.add(beacon);
-  return { g, body, rotor, fan, disc, doors, beacon, stripeM, spin: 0, rpm: 0, pos: new V3(), vel: new V3(), yaw: Math.PI, pitch: 0, roll: 0, door: 0 };
+  const nav = [[0xff2010, -1.15, 1.25, 0.2], [0x20ff40, 1.15, 1.25, 0.2], [0xffffff, 0, 1.6, -7.2], [0xfff4d8, 0, 0.45, 2.3]].map(([cl, x, y, z]) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: cl, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false })); sp.position.set(x, y, z); sp.scale.setScalar(z > 2 ? 2.2 : 1.2); body.add(sp); return sp; });
+  return { g, body, rotor, fan, disc, doors, beacon, nav, stripeM, spin: 0, rpm: 0, pos: new V3(), vel: new V3(), yaw: Math.PI, pitch: 0, roll: 0, door: 0 };
 }
 function islHeliColours() { // each team's stripe in its own colour
   if (!ISL) return; [home, away].forEach((t, k) => { const h = ISL.helis[k]; if (!h || !t) return; try { h.stripeM.color.copy(showColour(t)); } catch (e) { h.stripeM.color.setHex(k ? 0x1fa3ff : 0xff6a00); } });
@@ -23742,9 +23846,54 @@ function islHeliPose(h, s) { h.pos.copy(s.pos); h.vel.copy(s.vel); h.yaw = s.yaw
 function islHeliParked() { if (!ISL) return; ISL.helis.forEach((h, k) => { const s = islHeliAt(k, 60); islHeliPose(h, s); h.rpm = 0; }); ISL.parkT = -99; }
 // the door each player jumps down from (inner side: toward the middle), in world space
 function islDoorAt(k) { const h = ISL.helis[k], side = k ? 1 : -1; return new V3(side * 1.25, 0, 0.25).applyAxisAngle(new V3(0, 1, 0), h.yaw).add(h.pos).setY(0); }
+// Ember Isle at night: the torches, lanterns, bulbs and bonfires lit, the warm lights on, stars and the moon, the moon's
+// path on the lagoon, the helicopters' navigation lights, the lava brighter
+const ISL_MOON = new V3(-0.5, 0.32, -0.8).normalize();
+function islNight(dt) {
+  const I = ISL, n = NIGHT ? 1 : 0, t = I.t;
+  I.night = (I.night ?? n) + (n - (I.night ?? n)) * Math.min(1, dt * 2); const k = I.night;
+  I.waterU.uNight.value = k; if (NIGHT) I.waterU.uSun.value.copy(ISL_MOON); else I.waterU.uSun.value.copy(ISL_SUN);
+  I.lanternM.emissiveIntensity = 1.6 * k; I.bulbM.color.setScalar(0.5 + 1.9 * k);
+  for (const [j, g] of I.lanterns.entries()) g.material.opacity = k * (0.36 + 0.05 * Math.sin(t * 2.3 + j));
+  for (const g of I.torchGlow) g.material.opacity = k * (0.5 + Math.random() * 0.12);
+  for (const L of I.warm) L.intensity = k * (30 + Math.random() * 1.5);
+  I.stars.visible = I.moon.visible = k > 0.02; I.stars.material.opacity = 0.9 * k; I.moon.material.opacity = k;
+  if (I.stars.visible) { I.stars.position.copy(camera.position); I.moon.position.copy(camera.position).addScaledVector(ISL_MOON, 1100); }
+  I.glow.material.opacity *= 1 + 0.5 * k;
+  for (const h of I.helis) { const b = 0.5 + 0.5 * Math.sin(t * 7); h.nav.forEach((sp, j) => { sp.material.opacity = k * (j === 2 ? (Math.sin(t * 9) > 0.85 ? 1 : 0.15) : j === 3 ? (h.rpm > 0.3 && I.intro ? 0.9 : 0) : 0.9); }); h.beacon.scale.setScalar(1 + 2 * k * b); }
+  // the bonfires: flames and sparks
+  const F = I.fireP;
+  if (k > 0.05) for (const f of I.fires) { f.gl.material.opacity = k * (0.55 + Math.random() * 0.15);
+    for (let j = 0; j < 3; j++) if (F.p.length < F.max) F.p.push({ x: f.x + gauss() * 0.22, y: 0.35, z: f.z + gauss() * 0.22, vx: gauss() * 0.15, vy: 1.4 + Math.random() * 1.0, vz: gauss() * 0.15, t: 0, life: 0.5 + Math.random() * 0.5, sp: 0 });
+    if (Math.random() < 0.25) F.p.push({ x: f.x, y: 0.8, z: f.z, vx: gauss() * 0.5, vy: 2.5 + Math.random() * 2, vz: gauss() * 0.5, t: 0, life: 1.6 + Math.random(), sp: 1 }); }
+  else for (const f of I.fires) f.gl.material.opacity = 0;
+  for (let i = F.p.length - 1; i >= 0; i--) { const q = F.p[i]; q.t += dt; const u = q.t / q.life;
+    if (u >= 1) { F.p[i] = F.p[F.p.length - 1]; F.p.pop(); continue; }
+    q.x += (q.vx + wind.x * 0.15) * dt; q.y += q.vy * dt; q.z += (q.vz + wind.z * 0.15) * dt;
+    if (q.sp) { q.r = 1.8; q.g = 0.9; q.b = 0.3; q.al = (1 - u) * 0.9; q.s = 0.05; } else { q.r = 1.7; q.g = 0.95 * (1 - u) + 0.2; q.b = 0.25 * (1 - u); q.al = (1 - u) * 0.75; q.s = 0.55 * (1 - 0.6 * u); } }
+  partFlush(F);
+}
+// the islanders watching: heads and bodies turned toward the ball, kids bouncing, everyone up and cheering with `cheer`
+function islLocals(dt) {
+  const I = ISL; if (!I.locals) return;
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), pos = new V3(), sc = new V3(), zero = new V3(0, 0, 0), ch = clamp(cheer, 0, 1), bx = ballMesh.position.x, bz = ballMesh.position.z, t = I.t;
+  for (const S of I.locals) {
+    S.list.forEach((p, i) => {
+      const want = Math.atan2(bx - p.x, bz - p.z); p.yaw = p.yaw == null ? want : p.yaw + Math.atan2(Math.sin(want - p.yaw), Math.cos(want - p.yaw)) * Math.min(1, dt * (2 + p.ph % 1.5));
+      const up = smooth01((ch - p.th) / 0.25), bob = S.seated ? 0 : up * Math.max(0, Math.sin(t * (p.kid ? 11 : 7) + p.ph)) * (p.kid ? 0.16 : 0.08) + Math.sin(t * 0.8 + p.ph) * 0.008;
+      e.set(0, p.yaw, 0); q.setFromEuler(e); pos.set(p.x, bob, p.z); sc.set(p.w, p.sc, p.w);
+      m.compose(pos, q, sc); for (const k of ['legs', 'torso', 'head', 'hair']) S[k].setMatrixAt(i, m); m.compose(pos, q, p.fl ? sc : zero); S.flower.setMatrixAt(i, m);
+      const raise = lerp(S.seated ? 0.35 : 0.12, 2.7, up) + up * Math.sin(t * 9 + p.ph) * 0.3, clap = !up && p.fl && Math.sin(t * 0.4 + p.ph) > 0.6;
+      for (const sd of [-1, 1]) { const sw = 0.215 * p.w, sx = Math.cos(p.yaw) * sw * sd, sz = -Math.sin(p.yaw) * sw * sd;
+        e.set(clap ? -0.9 : 0, p.yaw, 0, 'YXZ'); e.z = -sd * (clap ? 0.35 : raise); q.setFromEuler(e); m.compose(pos.set(p.x + sx, (1.42 + S.dy) * p.sc + bob, p.z + sz), q, sc); S.sleeves.setMatrixAt(i * 2 + (sd > 0 ? 1 : 0), m); S.fore.setMatrixAt(i * 2 + (sd > 0 ? 1 : 0), m); }
+    });
+    for (const k of ['legs', 'torso', 'head', 'hair', 'flower', 'sleeves', 'fore']) S[k].instanceMatrix.needsUpdate = true;
+  }
+}
 function islandShow(on) {
   if (on && !ISL) buildIsland();
   const ML = beachVenue?.userData.mainland; if (ML) ML.visible = !on;
+  const ST = beachVenue?.userData.stands; if (ST) ST.visible = !on; // (no bleachers or beach crowd on the island: the islanders watch instead)
   const sky = beachVenue?.userData.sky; if (sky && !on) sky.position.set(0, 0, 0);
   if (!ISL) return;
   ISL.G.visible = on;
@@ -23815,11 +23964,12 @@ function islandTick(dt) {
   const I = ISL; if (!I || !ISLAND) return;
   I.t += dt; I.waterU.uT.value = I.t;
   const dk = DUSK ? 1 : 0; I.dusk = (I.dusk ?? dk) + (dk - (I.dusk ?? dk)) * Math.min(1, dt * 2); I.waterU.uDusk.value = I.dusk; I.waterU.uSky.value.copy(scene.fog.color);
-  for (const [o, d] of [[I.sun, 1500], [I.halo, 1450]]) { o.visible = DUSK; if (DUSK) o.position.copy(camera.position).addScaledVector(ISL_SUN, d); }
+  for (const [o, d] of [[I.sun, 1500], [I.halo, 1450]]) { o.visible = DUSK && !NIGHT; if (o.visible) o.position.copy(camera.position).addScaledVector(ISL_SUN, d); }
   const sky = beachVenue.userData.sky; if (sky) sky.position.copy(camera.position); // (the drone goes far out over the lagoon)
   I.lavaTex.offset.y -= dt * 0.03;
   I.glow.material.opacity = (0.42 + 0.12 * Math.sin(I.t * 1.7) + 0.05 * Math.sin(I.t * 5.3)) * (1 + 0.7 * I.dusk); // (the crater shows more as the light goes)
   for (const f of I.torches) { f.scale.set(0.26 + Math.random() * 0.05, 0.4 + Math.random() * 0.08, 1); f.material.opacity = 0.75 + Math.random() * 0.2; }
+  islNight(dt); islLocals(dt);
   // the plume
   const drift = new V3(3.2 + wind.x * 1.4, 0, 1.0 + wind.z * 1.4), top = new V3(ISL_V.x, ISL_VH - 30, ISL_V.z);
   for (const q of I.puffs) {
@@ -23827,7 +23977,7 @@ function islandTick(dt) {
     const a = q.age, u = a / q.life, sp = q.sp;
     sp.position.set(top.x + q.dx + drift.x * a * (1 + a * 0.06), top.y + a * 8.5 - a * a * 0.06, top.z + q.dz + drift.z * a * (1 + a * 0.06));
     const s = 26 + a * 5.5; sp.scale.set(s, s, 1); sp.material.rotation += q.spin * dt;
-    sp.material.opacity = smooth01(a / 2.5) * (1 - smooth01((u - 0.5) / 0.5)) * 0.75; sp.material.color.setHex(0xe2ddd8).lerp(_islPink, I.dusk * (0.5 + 0.4 * u)); // (lit pink-orange by the low sun)
+    sp.material.opacity = smooth01(a / 2.5) * (1 - smooth01((u - 0.5) / 0.5)) * 0.75; sp.material.color.setHex(0xe2ddd8).lerp(_islPink, I.dusk * (0.5 + 0.4 * u)); if (NIGHT) sp.material.color.setHex(0x5a3a32).lerp(_islDark, u); // (lit pink-orange by the low sun; at night lit from below by the crater, fading into the dark)
   }
   // the helicopters
   const intro = I.intro && state === 'intro', k = intro ? now - introT0 : 0; // (introT0 is pinned while the intro waits for the voices)
@@ -25575,7 +25725,7 @@ setMatchBall(ME?.ball | 0); // your ball in play from the start // only where on
 // sea behind the far end, a dusk sky), or the beach at night (the stadium light towers, stars and a moon); at sunset and
 // night the pier, the Ferris wheel and the boardwalk are lit up — DUSK_SET in the venue
 function applyLight() {
-  const tod = BEACH ? (RIVER ? 'night' : ISLAND ? (settings.islTod === 'sunset' ? 'sunset' : 'day') : settings.tod) : 'day', S = tod === 'sunset', N = tod === 'night'; // (Ember Isle: an afternoon sliding toward sunset, or the sunset itself)
+  const tod = BEACH ? (RIVER ? 'night' : ISLAND ? (settings.islTod === 'sunset' || settings.islTod === 'night' ? settings.islTod : 'day') : settings.tod) : 'day', S = tod === 'sunset', N = tod === 'night'; // (Ember Isle: an afternoon sliding toward sunset, or the sunset itself)
   bloom.strength = BLOOM0[0]; bloom.threshold = BLOOM0[1]; bloom.radius = BLOOM0[2]; // (a venue may change them below)
   DUSK = S || N; NIGHT = N;
   const G = BEACH && tod === 'day' ? DAY_G : 0; // a beach day sliding toward sunset (DAY_PASS)
@@ -25599,7 +25749,7 @@ function applyLight() {
     faceLight.intensity = 0.75; faceLight.color.setHex(0xeae2ff); renderer.toneMappingExposure = expoBase = 1.0;
     bloom.strength = BLOOM0[0] * 1.15; bloom.threshold = Math.max(BLOOM0[1], 0.9); /* (softer: the tubes' glow was too strong) */
   }
-  if (ISLAND) { scene.fog.near = 260; scene.fog.far = 1900; if (S) sun.position.copy(ISL_SUN).multiplyScalar(28); } // Ember Isle: the volcano across the lagoon, 400–1000 m off, in the haze; at sunset the sun sets over the open sea right of it (ISL_SUN)
+  if (ISLAND) { scene.fog.near = N ? 160 : 260; scene.fog.far = N ? 1500 : 1900; if (S) sun.position.copy(ISL_SUN).multiplyScalar(28); if (N) { sun.position.set(-14, 26, -22); sun.color.setHex(0x9fb4e8); sun.intensity = 0.42; hemi.intensity = 0.16; faceLight.intensity = 0.2; faceLight.color.setHex(0xffc890); scene.environment = null; } } // (night on the island: moonlight, the court lit warm by the torches and lanterns, I.warm) // Ember Isle: the volcano across the lagoon, 400–1000 m off, in the haze; at sunset the sun sets over the open sea right of it (ISL_SUN)
   if (!BEACH && VENUE === 'orb') { // The Orb: a dark room under the screen; the dome's own light comes from ORB.light (outside in the intro, SAR_OUT: the night city)
     const ot = settings.orbTod === 'day' ? 0 : settings.orbTod === 'sunset' ? 1 : 2, o = SAR_OUT ? ot : 2; if (ORB) ORB.time(settings.orbTod || 'night'); // (settings.orbTod: the city outside)
     scene.background.setHex(SAR_OUT ? [0x9ab8dc, 0x6a4a6a, 0x0a0c1c][ot] : 0x05040a); scene.fog.color.setHex(SAR_OUT ? [0xd6cfc2, 0x9a6e78, 0x2a1d3a][ot] : 0x07050d); scene.fog.near = SAR_OUT ? [650, 600, 420][ot] : 90; scene.fog.far = SAR_OUT ? [3400, 3000, 2600][ot] : 420; /* (outside: desert haze by day, a warm dusty glow at sunset, the city's light hanging in the air at night) */
@@ -25770,6 +25920,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // WHATS_NEW lists only what players would care about: new venues, modes and leagues, new things to unlock or earn,
 // achievements, and real changes to how the game plays. NOT design polish, scenery detail, sound tweaks or small fixes.
 const WHATS_NEW = [
+  [116, '2026-12-12', 'Ember Isle at night: tiki torches, lanterns and bonfires, with the islanders watching from the sand. Pick Night under Match → Venue → Ember Isle (it opens with 3 wins on the sand or a club medal).'],
   [115, '2026-12-12', 'Ember Isle at sunset: watch the sun go down over the lagoon beside the volcano. Pick Sunset under Match → Venue → Ember Isle (it opens with a win on the sand).'],
   [114, '2026-12-12', 'New venue: Ember Isle, a beach court on a volcano island. Both pairs fly in by helicopter and run onto the court. Pick it under Match → Venue (it opens after Learn to play or your first win).'],
   [113, '2026-12-12', 'On the River Court there is no jump serve now (the platform has no room for the run-up), and at the technical timeout the lifeguard boat brings everyone a towel and water.'],
