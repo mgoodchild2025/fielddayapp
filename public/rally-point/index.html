@@ -21908,10 +21908,12 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
 // Built the first time Learn & practise starts (venueOf → 'school' while TUT.on), shown in place of the arena's
 // building, stands, boards and court (applyVenue hides INDOOR_ONLY and puts it back after). The roof (everything from
 // SCHOOL.ROOF_Y up) hides itself while the camera is above it, so the portrait and bird's-eye cameras look in from
-// above like a dollhouse. The room is x ±SCHOOL.W, z ±SCHOOL.L: every game camera stays inside it.
+// above like a dollhouse. The room is x −13.5…23 (a second court past the divider curtain at x 8), z ±18: every game camera stays inside it.
 let SCHOOL = null;
 function buildSchool() {
   const W = 13.5, L = 18, H = 9.7, ROOF_Y = 8.05, G = new THREE.Group(), roof = new THREE.Group(); G.add(roof);
+  // a double gym: our court (x ±4.5) and a second one (x 11..20) either side of the divider curtain at x 8
+  const XL = -W, XR = 23, CX = (XL + XR) / 2, RW = XR - XL, CURT = 8, C2 = 15.5;
   G.visible = false; scene.add(G);
   const PX = 128; // wall texture pixels per metre
   const mat = (o) => new THREE.MeshStandardMaterial({ roughness: 0.85, ...o });
@@ -21921,14 +21923,14 @@ function buildSchool() {
   const boxGeo = (w, h, d, x, y, z, ry = 0, rx = 0, rz = 0) => geoAt(new THREE.BoxGeometry(w, h, d), x, y, z, ry, rx, rz);
   const merged = (geos, m, parent = G, shadow = false) => add(new THREE.Mesh(mergeGeos(geos), m), parent, shadow);
   const font = (px, w = 800, it = false) => `${it ? 'italic ' : ''}${w} ${px}px "Barlow Condensed", "Arial Narrow", sans-serif`;
-  // a plane on a wall: `side` is which wall ('far' z = -L, 'near' z = +L, 'left' x = -W, 'right' x = +W), u along the wall
+  // a plane on a wall: `side` is which wall ('far' z = -L, 'near' z = +L, 'left' x = XL, 'right' x = XR), u along the wall
   // from the viewer's left as you face it, y up; it faces into the room
   const onWall = (side, u, y, w, h, m, off = 0.01, parent = G) => {
     const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
     if (side === 'far') { p.position.set(u, y, -L + off); }
     else if (side === 'near') { p.position.set(-u, y, L - off); p.rotation.y = Math.PI; }
-    else if (side === 'left') { p.position.set(-W + off, y, u); p.rotation.y = Math.PI / 2; }
-    else { p.position.set(W - off, y, -u); p.rotation.y = -Math.PI / 2; }
+    else if (side === 'left') { p.position.set(XL + off, y, u); p.rotation.y = Math.PI / 2; }
+    else { p.position.set(XR - off, y, -u); p.rotation.y = -Math.PI / 2; }
     return add(p, parent);
   };
 
@@ -21947,9 +21949,9 @@ function buildSchool() {
       }
       g.globalAlpha = 0.35; g.fillStyle = '#5a3410'; g.fillRect(x, 0, 1, h); g.globalAlpha = 1;
     }
-  }, [W * 2 / 4, L * 2 / 4]);
+  }, [RW / 4, L * 2 / 4]);
   const floorM = new THREE.MeshPhysicalMaterial({ map: maple, color: 0xffffff, roughness: 0.34, clearcoat: 0.7, clearcoatRoughness: 0.2, envMapIntensity: 0.9, transparent: HIGH, opacity: HIGH ? 0.9 : 1 });
-  const floor = add(new THREE.Mesh(new THREE.PlaneGeometry(W * 2, L * 2), floorM)); floor.rotation.x = -Math.PI / 2; floor.position.y = 0.001;
+  const floor = add(new THREE.Mesh(new THREE.PlaneGeometry(RW, L * 2), floorM)); floor.rotation.x = -Math.PI / 2; floor.position.set(CX, 0.001, 0);
 
   // ---- floor lines, merged per colour: black basketball, our court in yellow, a red cross-court, green badminton, grey keys
   const lineM = (c, o = 0.96) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.4, transparent: HIGH, opacity: HIGH ? o : 1, polygonOffset: true, polygonOffsetFactor: -1 });
@@ -21958,25 +21960,25 @@ function buildSchool() {
     const g = new THREE.PlaneGeometry(wd, len + wd); g.rotateX(-Math.PI / 2); g.rotateY(-Math.atan2(dx, dz)); g.translate((x0 + x1) / 2, y, (z0 + z1) / 2); list.push(g); };
   const rect = (list, x0, z0, x1, z1, wd) => { seg(list, x0, z0, x1, z0, wd); seg(list, x0, z1, x1, z1, wd); seg(list, x0, z0, x0, z1, wd); seg(list, x1, z0, x1, z1, wd); };
   const arc = (list, cx, cz, r, a0, a1, wd = 0.05, y = 0.004) => { const g = new THREE.RingGeometry(r - wd / 2, r + wd / 2, 64, 1, a0, a1 - a0); g.rotateX(-Math.PI / 2); g.translate(cx, y, cz); list.push(g); };
-  // basketball along the room: 28 × 15
-  const BX = 7.5, BZ = 14, KZ = BZ - 5.8, KX = 2.45, HZ = BZ - 1.575;
-  rect(strips.black, -BX, -BZ, BX, BZ, 0.08); seg(strips.black, -BX, 0, BX, 0, 0.05);
-  arc(strips.black, 0, 0, 1.8, 0, Math.PI * 2);
+  // basketball across the room (along x, 25.6 × 15), half court on the curtain line; the volleyball courts run across it
+  const BX = 7.5, BZ = 12.8, KZ = BZ - 5.8, KX = 2.45, HZ = BZ - 1.575, bb = { black: [], key: [] };
+  rect(bb.black, -BX, -BZ, BX, BZ, 0.08); seg(bb.black, -BX, 0, BX, 0, 0.05);
+  arc(bb.black, 0, 0, 1.8, 0, Math.PI * 2);
   for (const s of [-1, 1]) {
-    rect(strips.black, -KX, s * BZ, KX, s * KZ, 0.05);
-    arc(strips.black, 0, s * KZ, 1.8, 0, Math.PI * 2);
-    const kg = new THREE.PlaneGeometry(KX * 2, BZ - KZ); kg.rotateX(-Math.PI / 2); kg.translate(0, 0.003, s * (BZ + KZ) / 2); strips.key.push(kg);
-    const a = Math.acos(6.6 / 6.75), from = s < 0 ? Math.PI / 2 - (Math.PI / 2 - a) : -Math.PI / 2 - (Math.PI / 2 - a), to = from + (Math.PI - 2 * a);
-    arc(strips.black, 0, s * HZ, 6.75, s < 0 ? -Math.PI + a : a, s < 0 ? -a : Math.PI - a, 0.05);
+    rect(bb.black, -KX, s * BZ, KX, s * KZ, 0.05);
+    arc(bb.black, 0, s * KZ, 1.8, 0, Math.PI * 2);
+    const kg = new THREE.PlaneGeometry(KX * 2, BZ - KZ); kg.rotateX(-Math.PI / 2); kg.translate(0, 0.003, s * (BZ + KZ) / 2); bb.key.push(kg);
+    const a = Math.acos(6.6 / 6.75);
+    arc(bb.black, 0, s * HZ, 6.75, s < 0 ? -Math.PI + a : a, s < 0 ? -a : Math.PI - a, 0.05);
     const zj = s * (HZ - Math.sqrt(6.75 * 6.75 - 6.6 * 6.6));
-    for (const sx of [-1, 1]) seg(strips.black, sx * 6.6, s * BZ, sx * 6.6, zj, 0.05);
-    void from; void to;
+    for (const sx of [-1, 1]) seg(bb.black, sx * 6.6, s * BZ, sx * 6.6, zj, 0.05);
   }
+  for (const k of ['black', 'key']) for (const g of bb[k]) { g.rotateY(Math.PI / 2); g.translate(CURT, 0, 0); strips[k].push(g); }
   // the volleyball court we play on (9 × 18, the arena's lines) in yellow, with the attack lines and their dashes
   rect(strips.yellow, -HALF_W, -HALF_L, HALF_W, HALF_L, 0.05); seg(strips.yellow, -HALF_W, 0, HALF_W, 0); seg(strips.yellow, -HALF_W, -3, HALF_W, -3); seg(strips.yellow, -HALF_W, 3, HALF_W, 3);
-  // a red volleyball court across the far end and green badminton courts down the sides
-  rect(strips.red, -9, -15.2, 9, -6.2, 0.05); seg(strips.red, 0, -15.2, 0, -6.2); seg(strips.red, -3, -15.2, -3, -6.2); seg(strips.red, 3, -15.2, 3, -6.2);
-  for (const s of [-1, 1]) { rect(strips.green, s * 8.0, -6.7, s * 13.1, 6.7, 0.04); seg(strips.green, s * 8.0, 0, s * 13.1, 0, 0.04); seg(strips.green, s * 8.0, -1.98, s * 13.1, -1.98, 0.04); seg(strips.green, s * 8.0, 1.98, s * 13.1, 1.98, 0.04); seg(strips.green, s * 10.55, -6.7, s * 10.55, -1.98, 0.04); seg(strips.green, s * 10.55, 1.98, s * 10.55, 6.7, 0.04); }
+  // the second volleyball court past the curtain in red, and a green badminton court down our left side
+  rect(strips.red, C2 - 4.5, -9, C2 + 4.5, 9, 0.05); seg(strips.red, C2 - 4.5, 0, C2 + 4.5, 0); seg(strips.red, C2 - 4.5, -3, C2 + 4.5, -3); seg(strips.red, C2 - 4.5, 3, C2 + 4.5, 3);
+  { const x0 = -12.3, x1 = -6.2, xm = (x0 + x1) / 2; rect(strips.green, x0, -6.7, x1, 6.7, 0.04); seg(strips.green, x0, 0, x1, 0, 0.04); seg(strips.green, x0, -1.98, x1, -1.98, 0.04); seg(strips.green, x0, 1.98, x1, 1.98, 0.04); seg(strips.green, xm, -6.7, xm, -1.98, 0.04); seg(strips.green, xm, 1.98, xm, 6.7, 0.04); }
   merged(strips.key, lineM(0x56524e, 0.88));
   merged(strips.green, lineM(0x3e8f3a)); merged(strips.red, lineM(0xc23a2e)); merged(strips.black, lineM(0x141414)); merged(strips.yellow, lineM(0xf2c21a));
 
@@ -21990,12 +21992,12 @@ function buildSchool() {
     g.strokeStyle = 'rgba(120,100,80,0.28)'; g.lineWidth = 2; // block joints: 0.4 × 0.2 m, running bond
     for (let r = 0; r * 0.2 < H; r++) { const y = Y(r * 0.2); g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke();
       for (let x = (r % 2) * 0.2 * PX; x <= w; x += 0.4 * PX) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - 0.2 * PX); g.stroke(); } }
-    band(2.3, 2.9, '#3c4aa8', 0.2); band(4.6, 5.2, '#e98c72', 0.2);
+    band(2.3, 2.9, '#3c4aa8', 0.2); band(4.6, 5.2, '#e98c72', 0.2); band(8.75, H, '#3c4aa8', 0.2);
     g.fillStyle = '#2b2f7a'; g.fillRect(0, Y(0.12), w, 0.12 * PX); // the cove base
   }, null);
   wallTex.wrapS = THREE.RepeatWrapping;
   const wallFor = (len) => { const t = wallTex.clone(); t.needsUpdate = true; t.repeat.set(len / 4, 1); return mat({ map: t, roughness: 0.92 }); };
-  onWall('far', 0, H / 2, W * 2, H, wallFor(W * 2), 0); onWall('near', 0, H / 2, W * 2, H, wallFor(W * 2), 0);
+  onWall('far', CX, H / 2, RW, H, wallFor(RW), 0); onWall('near', -CX, H / 2, RW, H, wallFor(RW), 0);
   onWall('left', 0, H / 2, L * 2, H, wallFor(L * 2), 0); onWall('right', 0, H / 2, L * 2, H, wallFor(L * 2), 0);
 
   // ---- purple wall pads (panels with seams), on the end walls and the right wall
@@ -22004,9 +22006,9 @@ function buildSchool() {
     const w = Math.min(1.2, u1 - u), p = new THREE.BoxGeometry(w, 2.1, 0.08);
     const o = new THREE.Object3D(); const c = u + w / 2;
     if (side === 'far') o.position.set(c, 1.12, -L + 0.06); else if (side === 'near') { o.position.set(-c, 1.12, L - 0.06); o.rotation.y = Math.PI; }
-    else if (side === 'left') { o.position.set(-W + 0.06, 1.12, c); o.rotation.y = Math.PI / 2; } else { o.position.set(W - 0.06, 1.12, -c); o.rotation.y = -Math.PI / 2; }
+    else if (side === 'left') { o.position.set(XL + 0.06, 1.12, c); o.rotation.y = Math.PI / 2; } else { o.position.set(XR - 0.06, 1.12, -c); o.rotation.y = -Math.PI / 2; }
     o.updateMatrix(); pads.push(p.applyMatrix4(o.matrix)); } };
-  padRow('far', -W + 0.1, -4.4); padRow('far', 4.4, W - 0.1); padRow('near', -W + 0.1, W - 0.1); padRow('right', -12, -2.5); padRow('right', 4.5, 12);
+  padRow('far', XL + 0.1, -4.4); padRow('far', 4.4, XR - 0.1); padRow('near', -XR + 0.1, -0.8); padRow('right', -12, -2.5); padRow('right', 4.5, 12); /* (the near wall's left end has the window, the doors and the panther pads) */
   merged(pads, padM);
 
   // ---- doors: blue double doors (push bars), a wood door, a dark double door on the right wall
@@ -22058,7 +22060,7 @@ function buildSchool() {
     for (let r = 0; r < 22; r++) { const n = r > 12 ? 1 + (r % 3 === 0 ? 1 : 0) : 0; for (let c = 0; c < n; c++) g.fillRect(c * bw, r * bh, bw, bh); }
     g.globalCompositeOperation = 'source-over';
   });
-  onWall('far', 0, 6.2, 9.0, 5.6, mat({ map: mural, transparent: true, alphaTest: 0.5, roughness: 0.9 }), 0.02);
+  onWall('far', -4.2, 6.2, 9.0, 5.6, mat({ map: mural, transparent: true, alphaTest: 0.5, roughness: 0.9 }), 0.02);
 
   // ---- the school's name painted on the far wall's right: a made-up school (NORTHRIDGE) with the panther's team name
   const word = canvasTex(1024, 512, (g, w, h) => {
@@ -22070,7 +22072,7 @@ function buildSchool() {
     const gr = g.createLinearGradient(0, y - 190, 0, y); gr.addColorStop(0, '#4a55b8'); gr.addColorStop(0.55, '#4a55b8'); gr.addColorStop(1, '#7a6a2a'); g.fillStyle = gr; g.fillText(t, cx, y);
     g.lineWidth = 4; g.strokeStyle = '#1a1d3a'; g.strokeText(t, cx, y);
   });
-  onWall('far', W - 4.4, 5.3, 8.0, 4.0, mat({ map: word, transparent: true, alphaTest: 0.3, roughness: 0.9 }), 0.02);
+  onWall('far', 3.8, 5.6, 6.0, 3.0, mat({ map: word, transparent: true, alphaTest: 0.3, roughness: 0.9 }), 0.02);
 
   // ---- championship pennants (made-up league, sports and years; no people's names), one atlas, rows on the walls
   const SPORTS = [['SR. GIRLS', 'VOLLEYBALL'], ['JR. BOYS', 'VOLLEYBALL'], ['SR. BOYS', 'BASKETBALL'], ['SR. GIRLS', 'SOCCER'], ['CO-ED', 'SLO-PITCH'], ['SR.', 'BADMINTON'],
@@ -22101,10 +22103,12 @@ function buildSchool() {
     for (let i = 0; i < uv.count; i++) uv.setXY(i, cu + uv.getX(i) / NC, cv + uv.getY(i) / NR);
     const o = new THREE.Object3D(), u = u0 + k * gap;
     if (side === 'far') o.position.set(u, y, -L + 0.04); else if (side === 'near') { o.position.set(-u, y, L - 0.04); o.rotation.y = Math.PI; }
-    else if (side === 'left') { o.position.set(-W + 0.04, y, u); o.rotation.y = Math.PI / 2; } else { o.position.set(W - 0.04, y, -u); o.rotation.y = -Math.PI / 2; }
+    else if (side === 'left') { o.position.set(XL + 0.04, y, u); o.rotation.y = Math.PI / 2; } else { o.position.set(XR - 0.04, y, -u); o.rotation.y = -Math.PI / 2; }
     o.updateMatrix(); bans.push(g.applyMatrix4(o.matrix)); } };
-  pennants('far', -W + 0.6, 10, 7.75); pennants('far', -W + 0.6, 10, 5.85);
-  pennants('left', -16.8, 19, 7.75); pennants('right', -16.8, 19, 7.75); pennants('near', -W + 0.6, 31, 7.75);
+  pennants('far', XL + 0.6, 5, 7.75); pennants('far', XL + 0.6, 5, 5.85); pennants('far', 8.8, 16, 7.75); pennants('far', 8.8, 16, 5.85);
+  pennants('right', -16.8, 19, 7.75);
+  // the near wall: two packed rows from the left corner, over the window and the doors (photo)
+  pennants('near', -(XL + 0.55 + 27 * 0.8), 28, 7.75, 0.8, 0.72); pennants('near', -(XL + 0.55 + 27 * 0.8), 28, 6.0, 0.8, 0.72);
   merged(bans, banM);
 
   // ---- the old caged scoreboard (Home / Guests, period, fouls), high on the left wall near the far corner
@@ -22128,12 +22132,13 @@ function buildSchool() {
   // ---- folded bleachers on the left wall (purple rows, a metal aisle up the middle) and a wooden bench
   const bleachM = mat({ color: 0x5a4f8e, roughness: 0.7 }), stepM = mat({ color: 0xb8bcc4, roughness: 0.4, metalness: 0.5 }), bl = [], st = [];
   for (let r = 0; r < 7; r++) { const y = 0.2 + r * 0.29, x = -W + 1.05 - r * 0.06;
-    for (const [z0, z1] of [[-9, -0.9], [0.9, 9]]) bl.push(boxGeo(0.16, 0.26, z1 - z0, x, y, (z0 + z1) / 2));
+    for (const [z0, z1] of [[-12.5, -0.9], [0.9, 12.5]]) bl.push(boxGeo(0.16, 0.26, z1 - z0, x, y, (z0 + z1) / 2));
     st.push(boxGeo(0.9, 0.03, 1.7, x - 0.35, y + 0.13, 0)); }
-  bl.push(boxGeo(1.1, 0.2, 18, -W + 0.55, 0.1, 0)); // the base
+  bl.push(boxGeo(1.1, 0.2, 25, -W + 0.55, 0.1, 0)); // the base
   merged(bl, bleachM); merged(st, stepM);
-  const benchM = mat({ color: 0xa07040, roughness: 0.6 }), bench = [boxGeo(0.35, 0.05, 3.2, W - 0.4, 0.42, -6.5)];
-  for (const z of [-7.8, -5.2]) bench.push(boxGeo(0.3, 0.4, 0.06, W - 0.4, 0.2, z));
+  const benchM = mat({ color: 0xa07040, roughness: 0.6 }), bench = [boxGeo(0.35, 0.05, 3.2, XR - 0.4, 0.42, -6.5), boxGeo(3.2, 0.05, 0.35, -9.4, 0.42, L - 0.4)];
+  for (const z of [-7.8, -5.2]) bench.push(boxGeo(0.3, 0.4, 0.06, XR - 0.4, 0.2, z));
+  for (const x of [-10.7, -8.1]) bench.push(boxGeo(0.06, 0.4, 0.3, x, 0.2, L - 0.4));
   merged(bench, benchM);
 
   // ---- baskets: white fan boards on the side walls; glass boards swung up at the ends, hanging from the roof
@@ -22146,43 +22151,85 @@ function buildSchool() {
     const rim = add(new THREE.Mesh(new THREE.TorusGeometry(0.23, 0.012, 8, 32), rimM), gq); rim.rotation.x = Math.PI / 2; rim.position.set(0, 0.1, 0.3);
     const nt = add(new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.15, 0.4, 16, 1, true), hoopNetM), gq); nt.position.set(0, -0.1, 0.3);
     for (const s of [-1, 1]) { const a = add(new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.6, 8), frameM), gq); a.position.set(s * 0.6, 0.6, -0.7); a.rotation.x = 0.9; } };
-  sideHoop(-W + 1.35, 11.5, Math.PI / 2); sideHoop(-W + 1.35, -11.5, Math.PI / 2); sideHoop(W - 1.35, 14, -Math.PI / 2); sideHoop(W - 1.35, -14, -Math.PI / 2);
-  const glassM = new THREE.MeshPhysicalMaterial({ color: 0xdfe8ee, roughness: 0.08, transmission: 0, transparent: true, opacity: 0.25, side: THREE.DoubleSide });
-  for (const s of [-1, 1]) { const gq = new THREE.Group(); gq.position.set(0, 7.3, s * (L - 1.7)); gq.rotation.x = s * 1.15; roof.add(gq);
-    add(new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.05), glassM), gq);
-    const fr = []; fr.push(boxGeo(1.84, 0.05, 0.05, 0, 0.53, 0), boxGeo(1.84, 0.05, 0.05, 0, -0.53, 0), boxGeo(0.05, 1.1, 0.05, -0.92, 0, 0), boxGeo(0.05, 1.1, 0.05, 0.92, 0, 0), boxGeo(0.6, 0.45, 0.04, 0, -0.1, 0));
-    merged(fr, frameM, gq); const rim = add(new THREE.Mesh(new THREE.TorusGeometry(0.23, 0.012, 8, 32), rimM), gq); rim.position.set(0, -0.45, 0.25); rim.rotation.x = Math.PI / 2;
-    for (const k of [-1, 1]) { const a = add(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.6, 8), frameM), roof); a.position.set(k * 0.8, 8.4, s * (L - 2.2)); a.rotation.x = s * 0.5; } }
+  const hangHoop = (x, face, y) => { const gq = new THREE.Group(); gq.position.set(x, y, 0); gq.rotation.y = face; G.add(gq);
+    add(new THREE.Mesh(new THREE.ShapeGeometry(fan, 24), mat({ color: 0xf2f2f0, roughness: 0.5, side: THREE.DoubleSide })), gq);
+    const rim = add(new THREE.Mesh(new THREE.TorusGeometry(0.23, 0.012, 8, 32), rimM), gq); rim.rotation.x = Math.PI / 2; rim.position.set(0, 0.1, 0.3);
+    const nt = add(new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.15, 0.4, 16, 1, true), hoopNetM), gq); nt.position.set(0, -0.1, 0.3);
+    const hf = [], top = H - 0.3 - y; // the hanger: two posts up to the roof, a cross brace and a diagonal back
+    for (const sx of [-0.55, 0.55]) hf.push(boxGeo(0.07, top, 0.07, sx, 1.4 + (top - 1.4) / 2, -0.12));
+    hf.push(boxGeo(1.2, 0.07, 0.07, 0, 1.45, -0.12), boxGeo(1.2, 0.07, 0.07, 0, top - 0.2, -0.12), boxGeo(0.07, Math.hypot(top - 1.4, 1.6), 0.07, 0, 1.4 + (top - 1.4) / 2, -0.9, 0, Math.atan2(1.6, top - 1.4)));
+    merged(hf, frameM, gq); return gq; };
+  hangHoop(XL + 1.6, Math.PI / 2, 2.95); /* down, by the bleachers */
+  hangHoop(CURT - 12.8 + 1.2, Math.PI / 2, 6.9); hangHoop(CURT + 12.8 - 1.2, -Math.PI / 2, 6.9); /* the main court's, cranked up for volleyball */
 
   // ---- the roof: an orange-red deck, orange trusses across the room, black ducts, long light strips
-  const deckTex = canvasTex(64, 256, (g, w, h) => { for (let x = 0; x < w; x += 8) { g.fillStyle = x % 16 ? '#a8492a' : '#b85634'; g.fillRect(x, 0, 8, h); } }, [W * 2 / 0.5, 1]);
-  const deck = add(new THREE.Mesh(new THREE.PlaneGeometry(W * 2, L * 2), mat({ map: deckTex, roughness: 0.8, side: THREE.DoubleSide, emissive: 0xffffff, emissiveMap: deckTex, emissiveIntensity: 0.32 })), roof); /* (lit from below by the strips: emissive, or it read near black) */ deck.rotation.x = Math.PI / 2; deck.position.y = H;
+  const deckTex = canvasTex(64, 256, (g, w, h) => { for (let x = 0; x < w; x += 8) { g.fillStyle = x % 16 ? '#a8492a' : '#b85634'; g.fillRect(x, 0, 8, h); } }, [RW / 0.5, 1]);
+  const deck = add(new THREE.Mesh(new THREE.PlaneGeometry(RW, L * 2), mat({ map: deckTex, roughness: 0.8, side: THREE.DoubleSide, emissive: 0xffffff, emissiveMap: deckTex, emissiveIntensity: 0.32 })), roof); /* (lit from below by the strips: emissive, or it read near black) */ deck.rotation.x = Math.PI / 2; deck.position.set(CX, H, 0);
   const trussM = mat({ color: 0xd8643a, roughness: 0.65, metalness: 0.2, emissive: 0x5a200c }), tr = [];
   for (let z = -L + 2.5; z <= L - 2.4; z += 5) {
-    tr.push(boxGeo(W * 2, 0.12, 0.12, 0, H - 0.25, z), boxGeo(W * 2, 0.12, 0.12, 0, ROOF_Y + 0.35, z));
-    for (let x = -W; x < W - 0.1; x += 1.6) { const hh = H - 0.25 - ROOF_Y - 0.35; tr.push(boxGeo(0.06, Math.hypot(hh, 1.6), 0.06, x + 0.8, ROOF_Y + 0.35 + hh / 2, z, 0, 0, (x / 1.6) % 2 ? Math.atan2(1.6, hh) : -Math.atan2(1.6, hh))); }
+    tr.push(boxGeo(RW, 0.12, 0.12, CX, H - 0.25, z), boxGeo(RW, 0.12, 0.12, CX, ROOF_Y + 0.35, z));
+    for (let x = XL; x < XR - 0.1; x += 1.6) { const hh = H - 0.25 - ROOF_Y - 0.35; tr.push(boxGeo(0.06, Math.hypot(hh, 1.6), 0.06, x + 0.8, ROOF_Y + 0.35 + hh / 2, z, 0, 0, (x / 1.6) % 2 ? Math.atan2(1.6, hh) : -Math.atan2(1.6, hh))); }
   }
-  for (let x = -W + 1; x < W; x += 2.2) tr.push(boxGeo(0.08, 0.16, L * 2, x, H - 0.12, 0)); // the joists along the room
+  for (let x = XL + 1; x < XR; x += 2.2) tr.push(boxGeo(0.08, 0.16, L * 2, x, H - 0.12, 0)); // the joists along the room
   merged(tr, trussM, roof);
   const ductM = mat({ color: 0x24262c, roughness: 0.5, metalness: 0.5 }), du = [];
-  for (const x of [-9.5, 9.5]) { const c = new THREE.CylinderGeometry(0.3, 0.3, L * 2, 16); c.rotateX(Math.PI / 2); c.translate(x, H - 0.9, 0); du.push(c);
+  for (const x of [-9.5, CX + 1, XR - 4]) { const c = new THREE.CylinderGeometry(0.3, 0.3, L * 2, 16); c.rotateX(Math.PI / 2); c.translate(x, H - 0.9, 0); du.push(c);
     for (let z = -16; z <= 16; z += 8) { const d = new THREE.CylinderGeometry(0.22, 0.28, 0.25, 16); d.translate(x, H - 1.3, z); du.push(d); } }
   merged(du, ductM, roof);
   const stripM = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 2.2, toneMapped: false }), sl = [], hous = [];
-  for (const x of [-10, -5, 0, 5, 10]) for (let z = -L + 2; z < L - 2; z += 8.2) { sl.push(boxGeo(0.22, 0.04, 7.6, x, ROOF_Y + 0.08, z + 3.8)); hous.push(boxGeo(0.34, 0.1, 7.8, x, ROOF_Y + 0.15, z + 3.8)); }
+  for (const x of [-10, -5, 0, 5, 10, 15, 20]) for (let z = -L + 2; z < L - 2; z += 8.2) { sl.push(boxGeo(0.22, 0.04, 7.6, x, ROOF_Y + 0.08, z + 3.8)); hous.push(boxGeo(0.34, 0.1, 7.8, x, ROOF_Y + 0.15, z + 3.8)); }
   merged(sl, stripM, roof); merged(hous, mat({ color: 0xd8dade, roughness: 0.5, metalness: 0.4 }), roof);
   // speakers high on the walls
   const spk = [];
-  for (const [x, z, ry] of [[-W + 0.3, -6, Math.PI / 2], [-W + 0.3, 6, Math.PI / 2], [W - 0.3, -6, -Math.PI / 2], [W - 0.3, 6, -Math.PI / 2], [-6, -L + 0.3, 0], [6, -L + 0.3, 0]]) spk.push(boxGeo(0.5, 0.75, 0.4, x, 6.4, z, ry));
+  for (const [x, z, ry] of [[-W + 0.3, -6, Math.PI / 2], [-W + 0.3, 6, Math.PI / 2], [XR - 0.3, -6, -Math.PI / 2], [XR - 0.3, 6, -Math.PI / 2], [-6, -L + 0.3, 0], [6, -L + 0.3, 0]]) spk.push(boxGeo(0.5, 0.75, 0.4, x, 6.4, z, ry));
   merged(spk, mat({ color: 0x15161a, roughness: 0.6 }));
 
-  // ---- the divider curtain: heavy white fabric bunched against the right wall at the near end, on a track across the room
-  const cg = new THREE.PlaneGeometry(5.0, 8.0, 70, 4), cp = cg.attributes.position;
-  for (let i = 0; i < cp.count; i++) { const x = cp.getX(i), y = cp.getY(i); cp.setZ(i, Math.sin(x * 7) * 0.18 + Math.sin(x * 2.1 + 1) * 0.12 + (y < -3.6 ? 0.1 * (-3.6 - y) : 0)); }
-  cg.computeVertexNormals();
-  const curtain = add(new THREE.Mesh(cg, mat({ color: 0xeeebe2, roughness: 0.95, side: THREE.DoubleSide })), G, true); curtain.position.set(W - 2.5, 4.0, L - 2.6);
-  boxAt(W * 2, 0.1, 0.1, frameM, 0, ROOF_Y + 0.05, L - 2.6, roof);
-  for (const x of [W - 5.0, W - 2.6]) boxAt(0.08, ROOF_Y, 0.08, mat({ color: 0xf0f0f0 }), x, ROOF_Y / 2, L - 2.55);
+  // ---- the divider curtain, let down between the two courts: pleated white vinyl to 4.6 m, see-through netting above, a weighted hem
+  const curt = new THREE.Group(); curt.position.x = CURT; G.add(curt);
+  const pleat = (geo) => { const cp = geo.attributes.position; for (let i = 0; i < cp.count; i++) { const x = cp.getX(i); cp.setZ(i, Math.sin(x * 6.5) * 0.09 + Math.sin(x * 1.3 + 2) * 0.05); } geo.computeVertexNormals(); geo.rotateY(Math.PI / 2); return geo; };
+  const vin = pleat(new THREE.PlaneGeometry(L * 2 - 0.2, 4.6, 420, 1)); vin.translate(0, 2.3, 0);
+  add(new THREE.Mesh(vin, mat({ color: 0xeceae2, roughness: 0.9, side: THREE.DoubleSide })), curt);
+  const meshTex = canvasTex(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = '#f4f4f2'; g.lineWidth = 5; g.strokeRect(0, 0, w, h); }, [(L * 2) / 0.09, (ROOF_Y - 4.6) / 0.09]);
+  const net2 = pleat(new THREE.PlaneGeometry(L * 2 - 0.2, ROOF_Y - 4.6, 420, 1)); net2.translate(0, 4.6 + (ROOF_Y - 4.6) / 2, 0);
+  add(new THREE.Mesh(net2, mat({ map: meshTex, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide, roughness: 0.9 })), curt);
+  merged([boxGeo(0.12, 0.12, L * 2 - 0.2, 0, 0.06, 0), boxGeo(0.06, 0.08, L * 2 - 0.2, 0, 4.6, 0)], mat({ color: 0xd6d3c8, roughness: 0.8 }), curt);
+  boxAt(0.12, 0.12, L * 2, frameM, CURT, ROOF_Y + 0.05, 0, roof);
+
+  // ---- the second court past the curtain: its own net and posts
+  const n2 = new THREE.Group(); n2.position.x = C2; G.add(n2);
+  const postM = mat({ color: 0xb8bcc4, roughness: 0.4, metalness: 0.6 }), padM2 = mat({ color: 0x4a2f7a, roughness: 0.75 });
+  for (const s of [-1, 1]) { add(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.55, 12), postM), n2, true).position.set(s * 5.5, 1.275, 0);
+    add(new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.8, 0.3), padM2), n2).position.set(s * 5.5, 0.9, 0); }
+  const net2Tex = canvasTex(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = '#151515'; g.lineWidth = 4; g.strokeRect(0, 0, w, h); }, [9.5 / 0.1, 1 / 0.1]);
+  add(new THREE.Mesh(new THREE.PlaneGeometry(9.5, 0.95), mat({ map: net2Tex, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide })), n2).position.set(0, 1.95, 0);
+  merged([boxGeo(9.6, 0.07, 0.015, 0, 2.4, 0), boxGeo(9.6, 0.05, 0.015, 0, 1.48, 0)], mat({ color: 0xf4f4f2, roughness: 0.6 }), n2);
+  for (const s of [-1, 1]) add(new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 1.8, 6), mat({ color: 0xd8333a })), n2).position.set(s * 4.5, 2.3, 0);
+
+  // ---- the near wall (from the photo): a window and a bench at the left corner, double doors with an EXIT sign, and purple pads
+  // with a panther's head painted across them (our own drawing)
+  const winTex = canvasTex(256, 112, (g, w, h) => { g.fillStyle = '#d8dde2'; g.fillRect(0, 0, w, h); const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#f4f7fa'); gr.addColorStop(1, '#b9c4cc'); g.fillStyle = gr; g.fillRect(8, 8, w - 16, h - 16);
+    g.strokeStyle = '#9aa2aa'; g.lineWidth = 3; for (let x = 8; x < w; x += 40) { g.beginPath(); g.moveTo(x, 8); g.lineTo(x, h - 8); g.stroke(); } });
+  onWall('near', 11.3, 1.75, 2.6, 1.15, mat({ map: winTex, roughness: 0.3, emissive: 0xffffff, emissiveMap: winTex, emissiveIntensity: 0.35 }), 0.03);
+  onWall('near', 6.3, 1.15, 1.9, 2.3, mat({ map: doorTex('blue'), roughness: 0.6 }), 0.03);
+  const exitTex = canvasTex(128, 48, (g, w, h) => { g.fillStyle = '#f2f2ee'; g.fillRect(0, 0, w, h); g.fillStyle = '#d0202a'; g.font = font(40, 800); g.textAlign = 'center'; g.fillText('EXIT', w / 2, 40); });
+  onWall('near', 6.3, 2.6, 0.46, 0.18, mat({ map: exitTex, emissive: 0xffffff, emissiveMap: exitTex, emissiveIntensity: 0.6 }), 0.06);
+  const pantherPads = canvasTex(1024, 512, (g, w, h) => {
+    g.fillStyle = '#4a2f7a'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 4; for (let x = w / 4.3; x < w; x += w / 4.3) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
+    const cx = w * 0.64, cy = h * 0.5, k = 1.05;
+    g.fillStyle = '#151318'; g.beginPath(); g.moveTo(cx - 190 * k, cy - 80 * k); g.quadraticCurveTo(cx - 210 * k, cy + 120 * k, cx - 60 * k, cy + 200 * k); g.lineTo(cx + 60 * k, cy + 200 * k);
+    g.quadraticCurveTo(cx + 210 * k, cy + 120 * k, cx + 190 * k, cy - 80 * k); g.quadraticCurveTo(cx, cy - 200 * k, cx - 190 * k, cy - 80 * k); g.fill();
+    for (const s of [-1, 1]) { g.beginPath(); g.moveTo(cx + s * 120 * k, cy - 120 * k); g.lineTo(cx + s * 205 * k, cy - 205 * k); g.lineTo(cx + s * 195 * k, cy - 60 * k); g.fill(); }
+    g.fillStyle = '#7a5ab8'; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(cx + s * 135 * k, cy - 115 * k); g.lineTo(cx + s * 185 * k, cy - 168 * k); g.lineTo(cx + s * 180 * k, cy - 85 * k); g.fill(); }
+    g.strokeStyle = '#8a6ac8'; g.lineWidth = 6; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(cx + s * 30, cy - 150 * k); g.quadraticCurveTo(cx + s * 90, cy - 60 * k, cx + s * 150 * k, cy + 10); g.stroke(); }
+    for (const s of [-1, 1]) { g.fillStyle = '#e8f05a'; g.beginPath(); g.moveTo(cx + s * 30 * k, cy - 20 * k); g.lineTo(cx + s * 110 * k, cy - 48 * k); g.lineTo(cx + s * 95 * k, cy - 2 * k); g.closePath(); g.fill(); g.fillStyle = '#0a0a0a'; g.fillRect(cx + s * 66 * k - 4, cy - 38 * k, 8, 30); }
+    g.fillStyle = '#2a2232'; g.beginPath(); g.ellipse(cx, cy + 90 * k, 95 * k, 75 * k, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#8c1830'; g.beginPath(); g.ellipse(cx, cy + 120 * k, 62 * k, 42 * k, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#f4f2ea'; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(cx + s * 40 * k, cy + 82 * k); g.lineTo(cx + s * 30 * k, cy + 140 * k); g.lineTo(cx + s * 18 * k, cy + 84 * k); g.fill();
+      g.beginPath(); g.moveTo(cx + s * 40 * k, cy + 160 * k); g.lineTo(cx + s * 32 * k, cy + 118 * k); g.lineTo(cx + s * 20 * k, cy + 158 * k); g.fill(); }
+    g.fillStyle = '#0a0a0c'; g.beginPath(); g.moveTo(cx - 26, cy + 40 * k); g.lineTo(cx + 26, cy + 40 * k); g.lineTo(cx, cy + 66 * k); g.fill();
+  });
+  onWall('near', 2.6, 1.32, 4.6, 2.5, mat({ map: pantherPads, roughness: 0.75 }), 0.07);
 
   // ---- the club's kit by the left sideline: the KABOOM pop-up banner, a party speaker, a flip scorecard, a chair, balls
   const kab = SPONSORS.find((b) => b.kind === 'kaboom');
@@ -22218,20 +22265,21 @@ function buildSchool() {
 
   // ---- reflections: the gym's own light (cream walls, the orange roof and its strips) for the floor, skin and ball
   const envS = new THREE.Scene();
-  envS.add(new THREE.Mesh(new THREE.BoxGeometry(W * 2, H, L * 2), new THREE.MeshBasicMaterial({ color: 0x8c8274, side: THREE.BackSide }))).position.y = H / 2;
-  const ceilE = new THREE.Mesh(new THREE.PlaneGeometry(W * 2, L * 2), new THREE.MeshBasicMaterial({ color: 0x6a2c18 })); ceilE.rotation.x = Math.PI / 2; ceilE.position.y = H - 0.05; envS.add(ceilE);
+  envS.add(new THREE.Mesh(new THREE.BoxGeometry(RW, H, L * 2), new THREE.MeshBasicMaterial({ color: 0x8c8274, side: THREE.BackSide }))).position.set(CX, H / 2, 0);
+  const ceilE = new THREE.Mesh(new THREE.PlaneGeometry(RW, L * 2), new THREE.MeshBasicMaterial({ color: 0x6a2c18 })); ceilE.rotation.x = Math.PI / 2; ceilE.position.set(CX, H - 0.05, 0); envS.add(ceilE);
   const pan = new THREE.MeshBasicMaterial({ color: 0xffffff }); pan.color.setScalar(10);
   for (const x of [-10, -5, 0, 5, 10]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(0.4, L * 1.8), pan); p.rotation.x = Math.PI / 2; p.position.set(x, ROOF_Y, 0); envS.add(p); }
-  const fl = new THREE.Mesh(new THREE.PlaneGeometry(W * 2, L * 2), new THREE.MeshBasicMaterial({ color: 0x8a5a24 })); fl.rotation.x = -Math.PI / 2; fl.position.y = 0.02; envS.add(fl);
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(RW, L * 2), new THREE.MeshBasicMaterial({ color: 0x8a5a24 })); fl.rotation.x = -Math.PI / 2; fl.position.set(CX, 0.02, 0); envS.add(fl);
   const pm = new THREE.PMREMGenerator(renderer); const env = pm.fromScene(envS, 0.03).texture; pm.dispose();
 
   G.traverse((o) => { if (o.isMesh) o.frustumCulled = true; });
-  SCHOOL = { G, roof, env, W, L, H, ROOF_Y, hid: null, padWas: padMat.color.getHex() };
+  SCHOOL = { G, roof, curt, CURT, env, W, L, H, ROOF_Y, hid: null, padWas: padMat.color.getHex() };
 }
 // the roof hides itself while the camera is above it (portrait/bird's-eye views look in from above)
 function schoolTick() {
   if (!SCHOOL || !SCHOOL.G.visible) return;
   SCHOOL.roof.visible = camera.position.y < SCHOOL.ROOF_Y - 0.1;
+  SCHOOL.curt.visible = camera.position.x < SCHOOL.CURT - 0.3; // (the side camera past it looks back through)
 }
 const venueOf = () => (BEACH || settings.court === 'beach' ? 'arena' : TUT.on ? 'school' : settings.venue === 'sar' || settings.venue === 'orb' ? settings.venue : 'arena'); // (Learn & practise: the school gym)
 // what's showing indoors: the arena's building, the Sar Centre or The Orb (settings.venue), and the Sar Centre's roof
