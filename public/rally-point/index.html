@@ -22770,6 +22770,7 @@ function buildRiver() {
   let ti = 0;
   for (const s of [-1, 1]) for (let x = -170; x <= 170; x += 12.5) {
     if (Math.abs(Math.abs(x) - 62) < 9 || Math.abs(Math.abs(x) - 140) < 8) continue;
+    if (s < 0 && Math.abs(x - 6) < 8) continue; // (none in front of the big screen)
     const tx = x + rand(-2, 2), tz = s * (RV_W + 3.3), willow = (ti++ % 3) !== 1, hex = TREE_COL[Math.floor(Math.random() * 4)];
     if (willow) {
       trunks.push(cg(new THREE.CylinderGeometry(0.2, 0.32, 4.6, 8).translate(tx, 5.7, tz), 0x2a2118));
@@ -22821,8 +22822,8 @@ function buildRiver() {
     const cone = new THREE.ConeGeometry(2.4, 12, 20, 1, true); cone.translate(0, -6, 0); const b = add(new THREE.Mesh(cone, beamM)); b.position.set(x, 3.8, z); b.rotation.x = Math.PI - 0.25; }
 
   // ---- the big screen on the far bank (the arena's live score) and banners on the far railing
-  solid.push(box(8.8, 5.2, 0.3, 6, 11.6, -(RV_W + 5.85), 0x101215));
-  { const sc = add(new THREE.Mesh(new THREE.PlaneGeometry(8.4, 4.8), venue.screenMat)); sc.position.set(6, 11.6, -(RV_W + 5.68)); R.screen = sc; }
+  solid.push(box(8.8, 5.2, 0.3, 6, 13.0, -(RV_W + 5.85), 0x101215));
+  { const sc = add(new THREE.Mesh(new THREE.PlaneGeometry(8.4, 4.8), venue.screenMat)); sc.position.set(6, 13.0, -(RV_W + 5.68)); R.screen = sc; }
   {
     const kab = SPONSORS.find((b) => b.kind === 'kaboom');
     const tex = canvasTex(768, 128, (g, w, h) => { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, '#3a0d5c'); gr.addColorStop(1, '#0d2a5c'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
@@ -22833,19 +22834,56 @@ function buildRiver() {
   }
 
   // ---- boats: kayaks and paddleboards round the court, a moored river boat each side
-  const person = (shirt, sit) => { const g = new THREE.Group(), sk = new THREE.MeshStandardMaterial({ color: [0xe8c4a8, 0xc89878, 0x8a5a3c, 0x5a3a28][Math.floor(Math.random() * 4)], roughness: 0.8 });
-    const t = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.55, 0.22), new THREE.MeshStandardMaterial({ color: shirt, roughness: 0.85 })); t.position.y = sit ? 0.42 : 1.25; g.add(t);
-    const h = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), sk); h.position.y = sit ? 0.84 : 1.67; g.add(h);
-    if (!sit) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.95, 0.18), new THREE.MeshStandardMaterial({ color: 0x23262d, roughness: 0.9 })); l.position.y = 0.5; g.add(l); }
-    return g; };
+  // paddlers: a shaped body in a life vest, a head with hair or a cap, legs when standing; their arms are worked out every
+  // frame from the shoulders to the hands on the paddle (rvPaddle), so the stroke and the arms always agree
+  const paddler = (g, shirt, sit) => {
+    const pick = (a) => a[Math.floor(Math.random() * a.length)], M = (hex, r = 0.8) => new THREE.MeshStandardMaterial({ color: hex, roughness: r });
+    const skin = M(pick([0xf0cfb4, 0xdcb08c, 0xb07a56, 0x7a4e32, 0x4a3020]), 0.7), top = M(shirt), vest = M(pick([0xff5a1a, 0xe8262b, 0xffcf3a, 0x2f6fe0, 0x1d1f24]), 0.6);
+    const base = sit ? 0.02 : 0.92, part = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
+    if (!sit) { const legM = M(pick([0x1d1f24, 0x2a3a5a, 0x3a6a8a, 0x5a4a3a])); // board shorts over bare legs, barefoot, knees a little bent
+      part(new THREE.CapsuleGeometry(0.15, 0.12, 4, 12).scale(1.2, 1, 0.8), legM, 0, base - 0.05, 0);
+      for (const sx of [-0.1, 0.1]) { part(new THREE.CylinderGeometry(0.085, 0.075, 0.3, 9), legM, sx, base - 0.2, 0.02);
+        part(new THREE.CylinderGeometry(0.07, 0.058, 0.3, 9), skin, sx, base - 0.42, 0.02); part(new THREE.SphereGeometry(0.058, 8, 6), skin, sx, base - 0.57, 0.025); // thigh, knee
+        part(new THREE.CylinderGeometry(0.056, 0.045, 0.5, 9), skin, sx, 0.3, 0.02);
+        part(new THREE.SphereGeometry(0.06, 8, 6).scale(1, 0.6, 1.8), skin, sx, 0.035, 0.06); } }
+    else part(new THREE.CapsuleGeometry(0.075, 0.5, 4, 8).rotateX(Math.PI / 2).scale(2.4, 1, 1), M(0x1d1f24), 0, base + 0.06, 0.3); // the legs, under the deck
+    part(new THREE.CapsuleGeometry(0.15, 0.3, 4, 12).scale(1.15, 1, 0.7), top, 0, base + 0.36, 0);
+    part(new THREE.CapsuleGeometry(0.165, 0.18, 4, 12).scale(1.2, 1, 0.82), vest, 0, base + 0.4, 0);
+    part(new THREE.CylinderGeometry(0.05, 0.055, 0.1, 8), skin, 0, base + 0.68, 0);
+    part(new THREE.SphereGeometry(0.105, 14, 10).scale(1, 1.15, 1.02), skin, 0, base + 0.8, 0.005);
+    const hairC = pick([0x1a120c, 0x4a3020, 0x8a6a40, 0xc8a868, 0x2a1c12]);
+    if (Math.random() < 0.4) { part(new THREE.SphereGeometry(0.118, 14, 8, 0, 6.283, 0, Math.PI * 0.5).scale(1, 0.75, 1.05), M(pick([0xf2f2ee, 0x2f6fe0, 0xe8402a, 0x1d1f24]), 0.6), 0, base + 0.83, 0); const brim = part(new THREE.CylinderGeometry(0.1, 0.1, 0.012, 12, 1, false, -Math.PI / 2, Math.PI), M(0x1d1f24), 0, base + 0.83, 0.07); brim.scale.z = 1.1; } // a cap
+    else part(new THREE.SphereGeometry(0.115, 14, 8, 0, 6.283, 0, Math.PI * 0.56).scale(1, 1.1, 1.05), M(hairC, 0.75), 0, base + 0.825, -0.012);
+    const upG = new THREE.CylinderGeometry(0.058, 0.05, 1, 8).translate(0, 0.5, 0), foG = new THREE.CylinderGeometry(0.046, 0.038, 1, 8).translate(0, 0.5, 0); // upper arm (a sleeve), forearm (skin)
+    const arms = [[part(upG, top, 0, 0, 0), part(foG, skin, 0, 0, 0)], [part(upG, top, 0, 0, 0), part(foG, skin, 0, 0, 0)]], hands = [part(new THREE.SphereGeometry(0.048, 8, 6).scale(0.9, 1, 1.2), skin, 0, 0, 0), part(new THREE.SphereGeometry(0.048, 8, 6).scale(0.9, 1, 1.2), skin, 0, 0, 0)];
+    for (const sx of [-1, 1]) part(new THREE.SphereGeometry(0.07, 10, 8), top, sx * 0.19, base + 0.53, 0); // shoulders
+    return { sh: [new V3(-0.19, base + 0.53, 0.02), new V3(0.19, base + 0.53, 0.02)], arms, hands };
+  };
   const kayak = (x, z, ry, hex, sup) => {
     const g = new THREE.Group(); g.position.set(x, RV_Y, z); g.rotation.y = ry; G.add(g);
-    if (sup) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.1, 3.1), new THREE.MeshStandardMaterial({ color: hex, roughness: 0.4 })); b.position.y = 0.02; g.add(b); const p = person(0x1fc8d8, false); p.position.y = 0.07; g.add(p);
-      const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 2.1, 6), new THREE.MeshStandardMaterial({ color: 0x111111 })); pad.position.set(0.3, 1.2, 0.2); pad.rotation.x = 0.4; g.add(pad); g.userData.pad = pad; }
-    else { const hull = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), new THREE.MeshStandardMaterial({ color: hex, roughness: 0.35 })); hull.scale.set(0.32, 0.16, 1.9); g.add(hull);
-      const p = person([0xffcf3a, 0xff5ab4, 0xffffff, 0x2f6fe0][Math.floor(Math.random() * 4)], true); p.position.y = -0.05; g.add(p);
-      const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 2.2, 6), new THREE.MeshStandardMaterial({ color: 0x111111 })); pad.position.y = 0.62; pad.rotation.z = Math.PI / 2; g.add(pad); g.userData.pad = pad; }
-    R.boats.push({ g, x, z, ph: Math.random() * 6, sup, amp: rand(0.6, 2.2) });
+    const shaft = new THREE.MeshStandardMaterial({ color: 0x1b1e22, roughness: 0.4, metalness: 0.3 }), bladeM = new THREE.MeshStandardMaterial({ color: [0xffcf3a, 0xf2f2ee, 0x1d1f24, 0xe8402a][Math.floor(Math.random() * 4)], roughness: 0.45 });
+    const pad = new THREE.Group(); g.add(pad); let grips, who;
+    if (sup) { // a board with a rounded nose and a grip pad; standing, a single-bladed paddle down one side
+      const b = new THREE.Mesh(new THREE.CapsuleGeometry(0.38, 2.4, 6, 16).rotateX(Math.PI / 2).scale(1, 0.18, 1), new THREE.MeshStandardMaterial({ color: hex, roughness: 0.35 })); b.position.y = 0.02; g.add(b);
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.012, 1.0), new THREE.MeshStandardMaterial({ color: 0x2a2c30, roughness: 0.9 })); deck.position.set(0, 0.095, -0.1); g.add(deck);
+      const n0 = g.children.length; who = paddler(g, 0x1fc8d8, false); g.children.slice(n0).forEach((o) => { o.position.y += 0.09; }); who.sh.forEach((v) => { v.y += 0.09; }); // (standing on the board's deck)
+      pad.position.set(0.34, 1.45, 0.12);
+      const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 1.9, 6), shaft); sh.position.y = -0.6; pad.add(sh);
+      const tg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.03, 0.03), shaft); tg.position.y = 0.35; pad.add(tg);
+      const bl = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.3, 4, 8).scale(1, 1, 0.12), bladeM); bl.position.y = -1.6; pad.add(bl);
+      grips = [new V3(0, 0.3, 0), new V3(0, -0.3, 0)];
+    } else { // a sit-on kayak: a pointed hull, a cockpit rim; a double-bladed paddle across in front
+      const hull = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), new THREE.MeshStandardMaterial({ color: hex, roughness: 0.3 })); hull.scale.set(0.34, 0.17, 1.95); g.add(hull);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.03, 8, 20), new THREE.MeshStandardMaterial({ color: 0x1b1e22, roughness: 0.6 })); rim.rotation.x = Math.PI / 2; rim.scale.set(1, 1.5, 1); rim.position.set(0, 0.15, 0.05); g.add(rim);
+      for (const zz of [-1.2, 1.2]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.006, 0.006), shaft); l.position.set(0, 0.165, zz); g.add(l); } // deck lines
+      who = paddler(g, [0xffcf3a, 0xff5ab4, 0xffffff, 0x2f6fe0][Math.floor(Math.random() * 4)], true);
+      pad.position.set(0, 0.48, 0.38);
+      const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 2.2, 6), shaft); sh.rotation.z = Math.PI / 2; pad.add(sh);
+      for (const sx of [-1, 1]) { const bl = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.3, 4, 8).rotateZ(Math.PI / 2).scale(1, 1, 0.14), bladeM); bl.position.x = sx * 1.12; bl.rotation.x = sx * 0.5; pad.add(bl); }
+      grips = [new V3(-0.36, 0, 0), new V3(0.36, 0, 0)];
+    }
+    g.userData.pad = pad;
+    R.boats.push({ g, x, z, ph: Math.random() * 6, sup, amp: rand(0.6, 2.2), pad, grips, who });
   };
   kayak(-12, 12.6, 1.4, 0xe8402a); kayak(-16, -12.2, -1.7, 0xffcf3a); kayak(14, 13, 1.7, 0x2fb85a); kayak(19, -12.6, -1.4, 0xe8402a);
   kayak(-24, 5, 0.2, 0xff8a1a); kayak(27, -4, -0.3, 0x2f6fe0); kayak(22, 4.5, 0.6, 0xf2f2f2, true); kayak(-21, -4, -0.4, 0x2fb8c8, true);
@@ -22939,6 +22977,24 @@ function buildRiver() {
     const dm = new THREE.Mesh(new THREE.SphereGeometry(6.5, 20, 10, 0, 6.283, 0, Math.PI / 2), green); dm.position.set(0, 22, -4); H.add(dm);
     for (const sx of [-6, 0, 6]) hb(2.4, 5, 0.2, sx, 8, 7.1, lit(0xffcf8a)); // its doors and windows, lit
     const halo2 = glow(0xffb0a0, 55, 275, 22, 6, 0.14); halo2.material.fog = false;
+  }
+}
+// a paddler's stroke: the paddle moves, then each arm runs from its shoulder to its hand on the paddle (in the boat's frame)
+const _pY = new V3(0, 1, 0), _pD = new V3(), _pG = new V3(), _pqE = new V3(), _pM = new V3(), _pH = new V3();
+function rvPaddle(b, t) {
+  if (!b.pad || !b.who) return;
+  const k = t * (b.sup ? 1.7 : 2.3) + b.ph, p = b.pad;
+  if (b.sup) { p.rotation.set(0.15 + Math.sin(k) * 0.5, 0, -0.12); } // a long pull down the side
+  else { p.rotation.set(0, Math.cos(k) * 0.32, Math.sin(k) * 0.5); } // one blade dips, then the other, sweeping back
+  p.updateMatrix();
+  for (let i = 0; i < 2; i++) {
+    _pG.copy(b.grips[i]).applyMatrix4(p.matrix); /* (on the board: the left hand on top, the paddle down the right) */ const s = b.who.sh[i], a = b.who.arms[i];
+    // two bones of 0.31 m: the elbow bends out, down and back, off the line from shoulder to hand
+    _pD.subVectors(_pG, s); const d = Math.min(_pD.length(), 0.615), L = 0.31, h = Math.sqrt(Math.max(0, L * L - d * d / 4)); _pD.normalize();
+    _pqE.set(s.x < 0 ? -1 : 1, -0.7, -0.4); _pqE.addScaledVector(_pD, -_pqE.dot(_pD)).normalize();
+    const el = _pM.copy(s).addScaledVector(_pD, d / 2).addScaledVector(_pqE, h), hand = _pH.copy(s).addScaledVector(_pD, d);
+    for (const [seg, from, to] of [[a[0], s, el], [a[1], el, hand]]) { _pqE.subVectors(to, from); const l = _pqE.length(); seg.position.copy(from); seg.quaternion.setFromUnitVectors(_pY, _pqE.multiplyScalar(1 / l)); seg.scale.set(1, l, 1); }
+    b.who.hands[i].position.copy(hand);
   }
 }
 // the River Court's spraying passes: a shank (or now and then a poor pass) heads out just past the nearest deck edge,
@@ -23078,7 +23134,7 @@ function lifeguardTick(dt) {
   const up = L.mode === 'hold' ? smooth01(k / 0.3) : L.mode === 'toss' ? 1 - smooth01((k - 0.12) / 0.25) : 0, fw = L.mode === 'toss' ? smooth01((k - 0.05) / 0.2) : 0;
   const T = { ...STAND, lean: 1.15 * lean + 0.12 * fw, kneeL: 0.5 * lean + 0.1, kneeR: 0.5 * lean + 0.1, hipL: -0.35 * lean, hipR: -0.35 * lean,
     shL: lerp(lerp(-0.15, -1.25, lean), -2.75, Math.max(up, 0)) + 1.2 * fw, shR: lerp(lerp(-0.15, -1.25, lean), -2.75, Math.max(up, 0)) + 1.2 * fw,
-    shLz: 0.18, shRz: -0.18, elL: lerp(-0.3, -1.1, up) * (1 - fw), elR: lerp(-0.3, -1.1, up) * (1 - fw), headX: 0.3 * lean - 0.2 * up };
+    shLz: lerp(-0.2, 0.18, Math.max(lean, up)), shRz: lerp(0.2, -0.18, Math.max(lean, up)), elL: lerp(-0.3, -1.1, up) * (1 - fw), elR: lerp(-0.3, -1.1, up) * (1 - fw), headX: 0.3 * lean - 0.2 * up }; /* (at rest the arms hang clear of the body; they come together only to scoop and throw) */
   const c = L.c; for (const n in T) c[n] = c[n] == null ? T[n] : c[n] + (T[n] - c[n]) * (1 - Math.exp(-14 * dt));
   c.py = L_THIGH + L_SHIN + HIP_DROP + FOOT; applyRig(L.guard.mesh, c, false, true); applyHands(L.guard.mesh, c, 1);
   if (state === 'serve' && Number.isFinite(aiServeAt) && (L.mode === 'go' || L.mode === 'pick' || L.mode === 'hold' || L.mode === 'toss')) aiServeAt = Math.max(aiServeAt, now + 0.5); // (the serve waits for the ball)
@@ -23173,7 +23229,7 @@ function riverTick(dt) {
   for (const r of R.rings) if (r.m.visible) { r.t += dt; const u = r.t / r.life; if (u >= 1) { r.m.visible = false; continue; } const s = lerp(r.s0, r.s1, 1 - Math.pow(1 - u, 2)); r.m.scale.set(s, 1, s); r.m.material.opacity = r.a * (1 - u); }
   // boats bob and drift, paddles stroke
   for (const b of R.boats) { const k = R.t * 0.35 + b.ph; b.g.position.x = b.x + Math.sin(k) * b.amp; b.g.position.y = RV_Y + Math.sin(R.t * 1.7 + b.ph) * 0.02; b.g.rotation.z = Math.sin(R.t * 1.3 + b.ph) * 0.04;
-    if (b.g.userData.pad) { if (b.sup) b.g.userData.pad.rotation.x = 0.2 + Math.sin(R.t * 1.6 + b.ph) * 0.5; else b.g.userData.pad.rotation.x = Math.sin(R.t * 2.2 + b.ph) * 0.5; } }
+    rvPaddle(b, R.t); }
   // the crowd (every other frame)
   if ((R.tick++ & 1) === 0) {
     const P = R.ppl, m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s1 = new V3(1, 1, 1), pos = new V3(), ch = clamp(cheer, 0, 1), ph = R.phones; ph.p.length = 0;
