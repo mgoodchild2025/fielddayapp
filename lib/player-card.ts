@@ -9,9 +9,13 @@ import { getMedalCountsForUsers } from '@/lib/medal-queries'
  * falls back to name + avatar, exactly like the roster modal.
  */
 
+export type MedalCounts = { gold: number; silver: number; bronze: number; tier_champion: number }
+
 export interface PlayerCardData {
   bio: BioCardData
   career: PlayerCareer
+  /** Career medal counts in this org (the shared card image draws them; emoji don't render there). */
+  medals: MedalCounts
 }
 
 type Db = ReturnType<typeof createServiceRoleClient>
@@ -50,5 +54,6 @@ export async function getPlayerCardData(db: Db, orgId: string, userId: string): 
       medalShelf: formatMedalShelf(medalCounts.get(userId)),
     },
     career,
+    medals: medalCounts.get(userId) ?? { gold: 0, silver: 0, bronze: 0, tier_champion: 0 },
   }
 }
