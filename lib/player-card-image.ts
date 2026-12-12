@@ -20,9 +20,12 @@ export interface CardImageModel {
   /** "3rd season · Guelph" */
   meta: string | null
   tagline: string | null
-  /** Up to four big numbers for the strip (seasons, the career line, medals). */
+  /** Up to three big numbers for the strip (seasons, then the career line). */
   stats: CardImageStat[]
   medals: { gold: number; silver: number; bronze: number; titles: number }
+  /** The medal shelf above the numbers, best first: one entry per medal, or
+   *  one per kind with a count once there are too many to line up. */
+  shelf: { kind: 'gold' | 'silver' | 'bronze' | 'title'; count: number }[]
   rookie: boolean
   champion: boolean
 }
@@ -40,6 +43,16 @@ export function plainText(s: string | null | undefined, max: number): string | n
   const t = s.replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}\u{1F3FB}-\u{1F3FF}]/gu, '').replace(/\s+/g, ' ').trim()
   if (!t) return null
   return t.length > max ? t.slice(0, max - 1).trimEnd() + '…' : t
+}
+
+/** Most medals lined up one by one; past this, one of each kind with a count. */
+export const SHELF_MAX = 8
+
+export function medalShelf(n: { gold: number; silver: number; bronze: number; title: number }): CardImageModel['shelf'] {
+  const kinds = (['gold', 'silver', 'bronze', 'title'] as const).filter((k) => n[k] > 0)
+  const total = kinds.reduce((t, k) => t + n[k], 0)
+  if (total <= SHELF_MAX) return kinds.flatMap((k) => Array.from({ length: n[k] }, () => ({ kind: k, count: 1 })))
+  return kinds.map((k) => ({ kind: k, count: n[k] }))
 }
 
 export function cardImageModel(card: PlayerCardData): CardImageModel {
@@ -70,8 +83,6 @@ export function cardImageModel(card: PlayerCardData): CardImageModel {
       }
     }
   }
-  const medalTotal = medals.gold + medals.silver + medals.bronze + medals.tier_champion
-  if (medalTotal > 0) stats.push({ label: medalTotal === 1 ? 'Medal' : 'Medals', value: String(medalTotal) })
 
   return {
     name,
@@ -80,8 +91,9 @@ export function cardImageModel(card: PlayerCardData): CardImageModel {
     teamName: plainText(bio.teamName, 32),
     meta: metaBits.length > 0 ? metaBits.join(' · ') : null,
     tagline: plainText(bio.tagline, 120),
-    stats: stats.slice(0, 4),
+    stats: stats.slice(0, 3),
     medals: { gold: medals.gold, silver: medals.silver, bronze: medals.bronze, titles: medals.tier_champion },
+    shelf: medalShelf({ gold: medals.gold, silver: medals.silver, bronze: medals.bronze, title: medals.tier_champion }),
     rookie: career.seasonCount <= 1,
     champion: career.reigningChampion === true,
   }
@@ -103,4 +115,15 @@ export function photoCrop(srcW: number, srcH: number, outW: number, outH: number
   }
   const height = Math.max(1, Math.min(srcH, Math.round(srcW / want)))
   return { left: 0, top: Math.floor((srcH - height) * 0.4), width: srcW, height }
+}
+
+/**
+ * Fill the box ('cover', trimmed by photoCrop) only when that keeps at least
+ * 88% of the photo's height and width; otherwise show it whole ('contain').
+ * Every fixed crop tried cut someone's head off: the box is wide and most
+ * player photos are tall phone shots with the face anywhere.
+ */
+export function photoFit(srcW: number, srcH: number, outW: number, outH: number): 'cover' | 'contain' {
+  const c = photoCrop(srcW, srcH, outW, outH)
+  return c.width / srcW >= 0.88 && c.height / srcH >= 0.88 ? 'cover' : 'contain'
 }
