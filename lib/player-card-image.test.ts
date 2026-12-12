@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { cardImageModel, plainText, photoCrop } from './player-card-image'
+import { cardImageModel, plainText, photoCrop, photoFit, medalShelf, SHELF_MAX } from './player-card-image'
 import type { PlayerCardData } from './player-card'
 
 const NO_MEDALS = { gold: 0, silver: 0, bronze: 0, tier_champion: 0 }
@@ -48,7 +48,7 @@ describe('cardImageModel', () => {
     expect(m.rookie).toBe(false)
   })
 
-  it('uses real stat columns and adds medals, four numbers at most', () => {
+  it('uses real stat columns, three numbers at most, medals on the shelf', () => {
     const m = cardImageModel(card({
       career: {
         seasons: [], seasonCount: 2, reigningChampion: true,
@@ -60,7 +60,8 @@ describe('cardImageModel', () => {
       },
       medals: { gold: 1, silver: 1, bronze: 0, tier_champion: 0 },
     }))
-    expect(m.stats.map((s) => s.label)).toEqual(['Seasons', 'Kills', 'Aces', 'Medals'])
+    expect(m.stats.map((s) => s.label)).toEqual(['Seasons', 'Kills', 'Aces'])
+    expect(m.shelf).toEqual([{ kind: 'gold', count: 1 }, { kind: 'silver', count: 1 }])
     expect(m.champion).toBe(true)
     expect(m.medals).toEqual({ gold: 1, silver: 1, bronze: 0, titles: 0 })
   })
@@ -88,5 +89,33 @@ describe('photoCrop', () => {
   })
   it('uses the whole photo when the shape already matches', () => {
     expect(photoCrop(980, 760, 980, 760)).toEqual({ left: 0, top: 0, width: 980, height: 760 })
+  })
+})
+
+describe('photoFit', () => {
+  it('fills the box when the shapes are close', () => {
+    expect(photoFit(1500, 1000, 980, 660)).toBe('cover')
+    expect(photoFit(1200, 900, 980, 660)).toBe('cover') // 4:3 keeps 90% of its height
+    expect(photoFit(1000, 900, 980, 660)).toBe('contain') // would lose a quarter of its height
+  })
+  it('shows a tall phone photo whole', () => {
+    expect(photoFit(900, 1200, 980, 660)).toBe('contain')
+    expect(photoFit(1080, 1920, 980, 660)).toBe('contain')
+  })
+})
+
+describe('medalShelf', () => {
+  it('lines medals up one by one, best first', () => {
+    expect(medalShelf({ gold: 1, silver: 0, bronze: 2, title: 1 })).toEqual([
+      { kind: 'gold', count: 1 }, { kind: 'bronze', count: 1 }, { kind: 'bronze', count: 1 }, { kind: 'title', count: 1 },
+    ])
+  })
+  it('groups by kind once there are too many', () => {
+    expect(medalShelf({ gold: SHELF_MAX, silver: 1, bronze: 0, title: 0 })).toEqual([
+      { kind: 'gold', count: SHELF_MAX }, { kind: 'silver', count: 1 },
+    ])
+  })
+  it('is empty without medals', () => {
+    expect(medalShelf({ gold: 0, silver: 0, bronze: 0, title: 0 })).toEqual([])
   })
 })

@@ -1,4 +1,5 @@
 import type { CardImageModel } from '@/lib/player-card-image'
+import { medalDataUri } from '@/lib/medal-art'
 
 /**
  * The shareable player card, drawn for next/og (Satori: flexbox only, every
@@ -9,8 +10,7 @@ import type { CardImageModel } from '@/lib/player-card-image'
 
 const GOLD = '#e9c96a'
 /** The photo box on the 1080×1350 card (the server crops the photo to it). */
-export const POST_PHOTO = { width: 980, height: 660 } as const
-const MEDAL_COLOURS = { gold: '#e9c96a', silver: '#c9ced6', bronze: '#c98a55', titles: '#8fb3ff' }
+export const POST_PHOTO = { width: 980, height: 600 } as const
 
 function Photo({ photo, initial, accent, width, height, fontSize }: {
   photo: string | null; initial: string; accent: string; width: number; height: number; fontSize: number
@@ -35,15 +35,19 @@ function Ribbon({ m, size }: { m: CardImageModel; size: number }) {
   )
 }
 
-function MedalDots({ m, size }: { m: CardImageModel; size: number }) {
-  const kinds = (['gold', 'silver', 'bronze', 'titles'] as const).filter((k) => m.medals[k] > 0)
-  if (kinds.length === 0) return null
+/** The medal shelf: each medal on its ribbon (the brand colour), a gold cup per division title. */
+function MedalShelf({ m, accent, height }: { m: CardImageModel; accent: string; height: number }) {
+  if (m.shelf.length === 0) return null
+  const w = Math.round(height * 80 / 112)
   return (
-    <div style={{ display: 'flex', gap: size * 0.6 }}>
-      {kinds.map((k) => (
-        <div key={k} style={{ display: 'flex', alignItems: 'center', gap: size * 0.25 }}>
-          <div style={{ display: 'flex', width: size, height: size, borderRadius: size, background: MEDAL_COLOURS[k], border: '3px solid rgba(255,255,255,0.5)' }} />
-          <div style={{ display: 'flex', fontSize: size * 0.9, fontWeight: 800 }}>{`×${m.medals[k]}`}</div>
+    <div style={{ display: 'flex', alignItems: 'flex-end', gap: Math.round(height * 0.12) }}>
+      {m.shelf.map((s, i) => (
+        <div key={`${s.kind}${i}`} style={{ display: 'flex', alignItems: 'flex-end' }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={medalDataUri(s.kind, accent)} width={w} height={height} alt="" />
+          {s.count > 1 && (
+            <div style={{ display: 'flex', marginLeft: 4, marginBottom: Math.round(height * 0.04), fontSize: Math.round(height * 0.3), fontWeight: 800 }}>{`×${s.count}`}</div>
+          )}
         </div>
       ))}
     </div>
@@ -72,7 +76,10 @@ export function PlayerCardImage({ m, photo, orgName, accent, onAccent, variant }
               {[m.numberLine, m.teamName].filter(Boolean).join(' · ')}
             </div>
           )}
-          <div style={{ display: 'flex', marginTop: 'auto', gap: 40 }}>
+          <div style={{ display: 'flex', marginTop: 'auto' }}>
+            <MedalShelf m={m} accent={accent} height={72} />
+          </div>
+          <div style={{ display: 'flex', marginTop: 20, gap: 40 }}>
             {m.stats.map((s) => (
               <div key={s.label} style={{ display: 'flex', flexDirection: 'column' }}>
                 <div style={{ display: 'flex', fontSize: 56, fontWeight: 900, lineHeight: 1 }}>{s.value}</div>
@@ -95,12 +102,6 @@ export function PlayerCardImage({ m, photo, orgName, accent, onAccent, variant }
           <div style={{ display: 'flex', position: 'absolute', left: 0, right: 0, bottom: 0, height: 90, background: 'linear-gradient(180deg, rgba(17,26,46,0) 0%, #111a2e 100%)' }} />
           <div style={{ display: 'flex', position: 'absolute', top: 36, left: 40, right: 40, justifyContent: 'space-between', alignItems: 'center' }}>
             <Ribbon m={m} size={30} />
-            {/* Medals on a dark pill so they read over any picture. */}
-            {(m.medals.gold + m.medals.silver + m.medals.bronze + m.medals.titles) > 0 && (
-              <div style={{ display: 'flex', padding: '10px 20px', borderRadius: 999, background: 'rgba(11,18,32,0.72)' }}>
-                <MedalDots m={m} size={30} />
-              </div>
-            )}
           </div>
         </div>
 
@@ -112,10 +113,11 @@ export function PlayerCardImage({ m, photo, orgName, accent, onAccent, variant }
               </div>
             </div>
           )}
-          <div style={{ display: 'flex', marginTop: 14, fontSize: m.name.length > 16 ? 80 : 104, fontWeight: 900, lineHeight: 0.98, letterSpacing: -3, textTransform: 'uppercase' }}>{m.name}</div>
+          <div style={{ display: 'flex', marginTop: 14, fontSize: m.name.length > 16 ? 72 : 104, fontWeight: 900, lineHeight: 0.98, letterSpacing: -3, textTransform: 'uppercase' }}>{m.name}</div>
           {m.meta && <div style={{ display: 'flex', marginTop: 16, fontSize: 28, letterSpacing: 3, textTransform: 'uppercase', color: 'rgba(255,255,255,0.65)' }}>{m.meta}</div>}
           {m.tagline && <div style={{ display: 'flex', marginTop: 8, fontSize: 28, fontStyle: 'italic', color: 'rgba(255,255,255,0.85)', lineHeight: 1.3 }}>{`“${m.tagline}”`}</div>}
-          <div style={{ display: 'flex', flexDirection: 'column', marginTop: 'auto', paddingTop: 16 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', marginTop: 'auto', paddingTop: 14, gap: 14 }}>
+            <MedalShelf m={m} accent={accent} height={88} />
             <div style={{ display: 'flex', gap: 56 }}>
               {m.stats.map((s) => (
                 <div key={s.label} style={{ display: 'flex', flexDirection: 'column' }}>

@@ -1,7 +1,7 @@
 import sharp from 'sharp'
 import type { createServiceRoleClient } from '@/lib/supabase/service'
 import { isOurStorageUrl } from '@/lib/rally-point'
-import { photoCrop } from '@/lib/player-card-image'
+import { photoCrop, photoFit } from '@/lib/player-card-image'
 
 type Db = ReturnType<typeof createServiceRoleClient>
 
@@ -33,17 +33,31 @@ export async function cardPhotoDataUrl(url: string | null, width: number, height
     if (!res.ok) throw new Error(`photo ${res.status}`)
     const len = Number(res.headers.get('content-length') ?? 0)
     if (len > 15_000_000) throw new Error('photo too large')
-    // Turn it the right way up first, so the crop is measured on what people see.
-    const { data, info } = await sharp(Buffer.from(await res.arrayBuffer()), { limitInputPixels: 60_000_000 })
-      .rotate()
-      .toBuffer({ resolveWithObject: true })
-    const jpg = await sharp(data)
-      .extract(photoCrop(info.width, info.height, width, height))
-      .resize(width, height)
-      .jpeg({ quality: 82 })
-      .toBuffer()
+    const jpg = await fitPhoto(Buffer.from(await res.arrayBuffer()), width, height)
     return `data:image/jpeg;base64,${jpg.toString('base64')}`
   } catch {
     return null
   }
+}
+
+/**
+ * Fits a photo to the card's photo box as a JPEG. When the shapes are close it
+ * fills the box (a light trim, a little above centre). When filling would cut
+ * much of it — a tall phone photo in the wide box — the WHOLE photo is shown,
+ * centred over a blurred, darkened copy of itself, so nobody's head is cut off
+ * whatever the photo.
+ */
+export async function fitPhoto(input: Buffer, width: number, height: number): Promise<Buffer> {
+  // Turn it the right way up first, so the shape is measured on what people see.
+  const { data, info } = await sharp(input, { limitInputPixels: 60_000_000 })
+    .rotate()
+    .toBuffer({ resolveWithObject: true })
+  if (photoFit(info.width, info.height, width, height) === 'cover') {
+    return sharp(data).extract(photoCrop(info.width, info.height, width, height)).resize(width, height).jpeg({ quality: 82 }).toBuffer()
+  }
+  const [back, front] = await Promise.all([
+    sharp(data).resize(width, height, { fit: 'cover' }).blur(28).modulate({ brightness: 0.55 }).toBuffer(),
+    sharp(data).resize(width, height, { fit: 'inside' }).toBuffer(),
+  ])
+  return sharp(back).composite([{ input: front, gravity: 'centre' }]).jpeg({ quality: 82 }).toBuffer()
 }
