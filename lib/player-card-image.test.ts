@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { cardImageModel, plainText } from './player-card-image'
+import { cardImageModel, plainText, photoCrop } from './player-card-image'
 import type { PlayerCardData } from './player-card'
 
 const NO_MEDALS = { gold: 0, silver: 0, bronze: 0, tier_champion: 0 }
@@ -75,5 +75,18 @@ describe('cardImageModel', () => {
     expect(m.meta).toBeNull()
     expect(m.stats).toEqual([{ label: 'Season', value: '1' }])
     expect(m.rookie).toBe(true)
+  })
+})
+
+describe('photoCrop', () => {
+  it('keeps the top of a tall photo', () => {
+    // 1000×2000 into a 1:1 box: 1000 tall, an eighth of the spare 1000 above.
+    expect(photoCrop(1000, 2000, 500, 500)).toEqual({ left: 0, top: 125, width: 1000, height: 1000 })
+  })
+  it('centres a wide photo', () => {
+    expect(photoCrop(3000, 1000, 1000, 1000)).toEqual({ left: 1000, top: 0, width: 1000, height: 1000 })
+  })
+  it('uses the whole photo when the shape already matches', () => {
+    expect(photoCrop(980, 760, 980, 760)).toEqual({ left: 0, top: 0, width: 980, height: 760 })
   })
 })

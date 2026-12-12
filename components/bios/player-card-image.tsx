@@ -87,10 +87,18 @@ export function PlayerCardImage({ m, photo, orgName, accent, onAccent, variant }
     <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', background: '#0b1220', color: 'white', fontFamily: 'Inter, sans-serif', padding: 40 }}>
       <div style={{ display: 'flex', flexDirection: 'column', flex: 1, borderRadius: 36, border: `10px solid ${frame}`, overflow: 'hidden', background: '#111a2e' }}>
         {/* Photo with the name over its foot */}
-        <div style={{ display: 'flex', position: 'relative', width: 980, height: 760 }}>
-          <Photo photo={photo} initial={m.initial} accent={accent} width={980} height={760} fontSize={420} />
+        <div style={{ display: 'flex', position: 'relative', width: 980, height: 800 }}>
+          <Photo photo={photo} initial={m.initial} accent={accent} width={980} height={800} fontSize={420} />
           <div style={{ display: 'flex', position: 'absolute', left: 0, right: 0, bottom: 0, height: 380, background: 'linear-gradient(180deg, rgba(17,26,46,0) 0%, rgba(17,26,46,0.85) 60%, #111a2e 100%)' }} />
-          <div style={{ display: 'flex', position: 'absolute', top: 36, left: 40 }}><Ribbon m={m} size={30} /></div>
+          <div style={{ display: 'flex', position: 'absolute', top: 36, left: 40, right: 40, justifyContent: 'space-between', alignItems: 'center' }}>
+            <Ribbon m={m} size={30} />
+            {/* Medals ride on the photo, on a dark pill so they read over any picture. */}
+            {(m.medals.gold + m.medals.silver + m.medals.bronze + m.medals.titles) > 0 && (
+              <div style={{ display: 'flex', padding: '10px 20px', borderRadius: 999, background: 'rgba(11,18,32,0.72)' }}>
+                <MedalDots m={m} size={30} />
+              </div>
+            )}
+          </div>
           <div style={{ display: 'flex', flexDirection: 'column', position: 'absolute', left: 48, right: 48, bottom: 20 }}>
             {(m.numberLine || m.teamName) && (
               <div style={{ display: 'flex' }}>
@@ -105,9 +113,8 @@ export function PlayerCardImage({ m, photo, orgName, accent, onAccent, variant }
 
         <div style={{ display: 'flex', flexDirection: 'column', flex: 1, padding: '24px 48px 36px' }}>
           {m.meta && <div style={{ display: 'flex', fontSize: 32, letterSpacing: 3, textTransform: 'uppercase', color: 'rgba(255,255,255,0.65)' }}>{m.meta}</div>}
-          {m.tagline && <div style={{ display: 'flex', marginTop: 14, fontSize: 36, fontStyle: 'italic', color: 'rgba(255,255,255,0.85)', lineHeight: 1.3 }}>{`“${m.tagline}”`}</div>}
-          <div style={{ display: 'flex', flexDirection: 'column', marginTop: 'auto', gap: 28 }}>
-            <MedalDots m={m} size={34} />
+          {m.tagline && <div style={{ display: 'flex', marginTop: 10, fontSize: 31, fontStyle: 'italic', color: 'rgba(255,255,255,0.85)', lineHeight: 1.3 }}>{`“${m.tagline}”`}</div>}
+          <div style={{ display: 'flex', flexDirection: 'column', marginTop: 'auto', paddingTop: 20 }}>
             <div style={{ display: 'flex', gap: 56 }}>
               {m.stats.map((s) => (
                 <div key={s.label} style={{ display: 'flex', flexDirection: 'column' }}>
