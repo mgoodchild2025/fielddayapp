@@ -22549,7 +22549,7 @@ const RIVER_WATER = {
       vec3 refl = texture2DProj(tDiffuse, uv).rgb;
       vec3 v = normalize(cameraPosition - vWp);
       float fres = 0.3 + 0.7 * pow(1.0 - clamp(v.y, 0.0, 1.0), 3.0), lum = dot(refl, vec3(0.3, 0.55, 0.15));
-      vec3 col = color + refl * (0.1 + 0.22 * fres + 0.55 * smoothstep(0.25, 1.1, lum)); // (lights reflect strongly, dim walls hardly at all)
+      vec3 col = color + refl * (0.06 + 0.13 * fres + 0.3 * smoothstep(0.25, 1.1, lum)); /* (dimmer: the reflections were distracting) */ // (lights reflect strongly, dim walls hardly at all)
       col += vec3(0.012, 0.018, 0.03) * smoothstep(0.7, 1.0, a * b) * (1.0 - smoothstep(12.0, 40.0, length(vWp - cameraPosition))); // (faint glints near by; far off they'd alias into dots)
       col = mix(col, uFog, smoothstep(70.0, 230.0, length(vWp - cameraPosition)));
       gl_FragColor = vec4(col, 1.0);
@@ -22575,7 +22575,7 @@ function buildRiver() {
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const dx = H(x + 1, y) - H(x - 1, y), dy = H(x, y + 1) - H(x, y - 1), i = (y * N + x) * 4; im.data[i] = 128 + dx * 70; im.data[i + 1] = 128 + dy * 70; im.data[i + 2] = 255; im.data[i + 3] = 255; }
     g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(90, 9); return t; })();
   R.rip = rip;
-  R.flat = add(new THREE.Mesh(new THREE.PlaneGeometry(360, RV_W * 2 + 0.4), new THREE.MeshStandardMaterial({ color: 0x07101b, roughness: 0.22, metalness: 0.55, normalMap: rip, normalScale: new THREE.Vector2(0.6, 0.6) })));
+  R.flat = add(new THREE.Mesh(new THREE.PlaneGeometry(360, RV_W * 2 + 0.4), new THREE.MeshStandardMaterial({ color: 0x040910, roughness: 0.48, metalness: 0.2, normalMap: rip, normalScale: new THREE.Vector2(0.3, 0.3) })));
   R.flat.rotation.x = -Math.PI / 2; R.flat.position.y = RV_Y;
 
   // ---- LED tubes: the court's lines (white-pink) and the deck's edge (green), each with a soft halo on the water
@@ -22590,8 +22590,8 @@ function buildRiver() {
     add(new THREE.Mesh(mergeGeos(parts), LIT(...rgb)));
     add(new THREE.Mesh(mergeGeos(hal), new THREE.MeshBasicMaterial({ map: haloTex, color: new THREE.Color(rgb[0] * halo, rgb[1] * halo, rgb[2] * halo), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })));
   };
-  tubes([[-4, -8], [4, -8], [4, 8], [-4, 8]], [1.45, 1.0, 1.6], 0.13);
-  tubes([[-5.6, -9.6], [5.6, -9.6], [5.6, 9.6], [-5.6, 9.6]], [0.25, 1.6, 0.38], 0.12);
+  tubes([[-4, -8], [4, -8], [4, 8], [-4, 8]], [1.45, 1.0, 1.6], 0.09);
+  tubes([[-5.6, -9.6], [5.6, -9.6], [5.6, 9.6], [-5.6, 9.6]], [0.25, 1.6, 0.38], 0.08);
   // the posts: tall light tubes round the pads
   for (const sx of [-1, 1]) { const p = add(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 2.42, 24), LIT(0.42, 0.78, 1.35))); p.position.set(sx * 5.5, 1.21 + RV_Y, 0); glow(0x7ab8ff, 1.5, sx * 5.5, 2.5, 0, 0.3); }
 
@@ -22859,14 +22859,34 @@ function buildRiver() {
     for (let x = -42; x <= 44; x += 0.62) { if (Math.random() < 0.85) spots.push([x + rand(-0.15, 0.15), 3.4, -(RV_W + 0.85 + rand(0, 0.25))]); if (Math.random() < 0.5) spots.push([x + rand(-0.2, 0.2), 3.4, -(RV_W + 1.7 + rand(0, 0.3))]); }
     for (let x = -32; x <= 32; x += 0.7) if (Math.random() < 0.75) spots.push([x + rand(-0.15, 0.15), 3.4, RV_W + 0.85 + rand(0, 0.25)]);
     for (const bx of [-62, 62]) for (const ex of [-1, 1]) for (let z = -14; z <= 14; z += 0.75) if (Math.random() < 0.6) spots.push([bx + ex * 4.55 * -Math.sign(bx), 3.95, z + rand(-0.15, 0.15)]);
-    const N = spots.length, mk = (geo, extra = 1) => { const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.85 }), N * extra); m.frustumCulled = false; G.add(m); return m; };
-    const torso = mk(new THREE.BoxGeometry(0.42, 0.6, 0.24)), head = mk(new THREE.SphereGeometry(0.12, 10, 8)), legs = mk(new THREE.BoxGeometry(0.34, 0.85, 0.2)), arms = mk(new THREE.BoxGeometry(0.1, 0.6, 0.1).translate(0, -0.27, 0), 2);
-    const SK = [0xf0cfb4, 0xdcb08c, 0xb07a56, 0x7a4e32, 0x4a3020], SH = [0xffffff, 0x1d1f24, 0xe8402a, 0x2f6fe0, 0xffcf3a, 0xff5ab4, 0x2fb85a, 0x7a3fd0, 0x8a8f98, 0xff8a1a];
-    const c = new THREE.Color(), P = R.ppl = { N, spots, torso, head, legs, arms, ph: [], th: [], yaw: [], phone: [] };
+    // people, not blocks: legs (two tapered limbs) and shoes, a shaped torso, a neck and head, hair (a cap, sometimes long),
+    // arms as a sleeve and a forearm with a hand; each person a little taller or broader than the next. Origins are at the
+    // feet (arms: at the shoulder) so one scale sizes the whole person.
+    const N = spots.length, mk = (geo, extra = 1, opt = {}) => { const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.85, ...opt }), N * extra); m.frustumCulled = false; G.add(m); return m; };
+    const limb = (r0, r1, len, x, y) => new THREE.CylinderGeometry(r0, r1, len, 9).translate(x, y - len / 2, 0);
+    const legsG = mergeGeos([limb(0.085, 0.06, 0.84, -0.09, 0.9), limb(0.085, 0.06, 0.84, 0.09, 0.9), new THREE.CylinderGeometry(0.17, 0.16, 0.2, 12).scale(1, 1, 0.68).translate(0, 0.92, 0)]);
+    const shoesG = mergeGeos([new THREE.BoxGeometry(0.1, 0.08, 0.25).translate(-0.09, 0.04, 0.04), new THREE.BoxGeometry(0.1, 0.08, 0.25).translate(0.09, 0.04, 0.04)]);
+    const torsoG = new THREE.CapsuleGeometry(0.16, 0.34, 4, 12).scale(1.18, 1, 0.66).translate(0, 1.22, 0);
+    const headG = mergeGeos([new THREE.SphereGeometry(0.105, 14, 10).scale(1, 1.16, 1.02).translate(0, 1.64, 0.005), new THREE.CylinderGeometry(0.05, 0.055, 0.12, 8).translate(0, 1.5, 0)]);
+    const hairG = new THREE.SphereGeometry(0.115, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.55).scale(1, 1.1, 1.05).translate(0, 1.665, -0.012);
+    const longG = new THREE.CylinderGeometry(0.1, 0.12, 0.34, 12, 1, true, Math.PI * 0.5, Math.PI).translate(0, 1.5, -0.02);
+    const sleeveG = new THREE.CylinderGeometry(0.058, 0.052, 0.28, 8).translate(0, -0.14, 0), foreG = mergeGeos([new THREE.CylinderGeometry(0.044, 0.038, 0.28, 8).translate(0, -0.42, 0), new THREE.SphereGeometry(0.048, 8, 6).scale(0.85, 1.2, 0.6).translate(0, -0.6, 0)]);
+    const legs = mk(legsG), shoes = mk(shoesG, 1, { roughness: 0.6 }), torso = mk(torsoG), head = mk(headG, 1, { roughness: 0.7 }), hair = mk(hairG, 1, { roughness: 0.75 }), hairL = mk(longG, 1, { roughness: 0.75, side: THREE.DoubleSide }), sleeves = mk(sleeveG, 2), fore = mk(foreG, 2, { roughness: 0.7 });
+    const arms = sleeves; // (kept for the old name)
+    const SK = [0xf0cfb4, 0xe2b896, 0xc8946c, 0xa06a46, 0x7a4e32, 0x4a3020];
+    const TOP = [0xf2f2ee, 0x1d1f24, 0x1f2a44, 0x6a7078, 0xb8322e, 0x2f5f9e, 0x3a6a44, 0x7a2a4a, 0xd8c8a8, 0xff8a1a, 0xffcf3a, 0x5a3a6a, 0x9a3a2a, 0x2a2a2a];
+    const BOT = [0x2a3a5a, 0x34466a, 0x1c1e22, 0x4a4036, 0x6a6458, 0x222a3a, 0x8a7a62, 0x3a3a3e];
+    const HAIR = [0x1a120c, 0x2a1c12, 0x4a3020, 0x6a4a2a, 0x8a6a40, 0xc8a868, 0x3a3a3a, 0x9a9a98, 0x0e0c0a];
+    const c = new THREE.Color(), P = R.ppl = { N, spots, torso, head, legs, arms, shoes, hair, hairL, sleeves, fore, ph: [], th: [], yaw: [], phone: [], sc: [], longH: [] };
     spots.forEach(([x, y, z], i) => {
-      P.ph.push(Math.random() * 6.28); P.th.push(rand(0.25, 0.85)); P.yaw.push(Math.atan2(-x * 0.35, -z)); P.phone.push(Math.random() < 0.12);
-      const sk = SK[Math.floor(Math.random() * SK.length)]; c.setHex(SH[Math.floor(Math.random() * SH.length)]); torso.setColorAt(i, c);
-      c.setHex(sk); head.setColorAt(i, c); arms.setColorAt(i * 2, c); arms.setColorAt(i * 2 + 1, c); c.setHex([0x23262d, 0x2a3a5a, 0x5a4a3a, 0x1a1a1a][i % 4]); legs.setColorAt(i, c);
+      P.ph.push(Math.random() * 6.28); P.th.push(rand(0.25, 0.85)); P.yaw.push(Math.atan2(-x * 0.35, -z) + rand(-0.25, 0.25)); P.phone.push(Math.random() < 0.12);
+      const hgt = rand(0.9, 1.08), wid = rand(0.92, 1.12); P.sc.push(new V3(wid, hgt, wid)); P.longH.push(Math.random() < 0.38);
+      const sk = SK[Math.floor(Math.random() * SK.length)], top = TOP[Math.floor(Math.random() * TOP.length)], longSleeve = Math.random() < 0.45;
+      c.setHex(top); torso.setColorAt(i, c); c.setHex(longSleeve ? top : sk); for (const k of [0, 1]) sleeves.setColorAt(i * 2 + k, c.clone().multiplyScalar(longSleeve ? 0.92 : 1));
+      c.setHex(longSleeve && Math.random() < 0.5 ? top : sk); for (const k of [0, 1]) fore.setColorAt(i * 2 + k, c);
+      c.setHex(sk); head.setColorAt(i, c);
+      const hc = Math.random() < 0.08 ? sk : HAIR[Math.floor(Math.random() * HAIR.length)]; c.setHex(hc); hair.setColorAt(i, c); hairL.setColorAt(i, c);
+      c.setHex(BOT[Math.floor(Math.random() * BOT.length)]); legs.setColorAt(i, c); c.setHex([0xf0f0ec, 0x1a1a1a, 0x4a3426, 0x8a8f98][Math.floor(Math.random() * 4)]); shoes.setColorAt(i, c);
     });
     R.phones = partSystem(80, true); scene.remove(R.phones.pts); G.add(R.phones.pts);
   }
@@ -22952,23 +22972,71 @@ function lgWay(pos, to) { // the next point to steer for: the shortest way round
 function lgBuild() {
   const L = RV.lg = { mode: 'home', pos: LG.home.clone(), yaw: LG.homeYaw, dead: null, spot: null, t0: 0, sp: 0 };
   const B = L.boat = new THREE.Group(); RV.G.add(B);
-  const red = new THREE.MeshStandardMaterial({ color: 0xd8262b, roughness: 0.45 }), white = new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.5 }), dark = new THREE.MeshStandardMaterial({ color: 0x1b1e22, roughness: 0.6 });
-  const hull = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.62, 2.9), red); hull.position.set(0, 0.06, -0.25); B.add(hull);
-  const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.725, 0.725, 0.62, 20, 1, false, -Math.PI / 2, Math.PI), red); bow.scale.set(1, 1, 1.6); bow.position.set(0, 0.06, 1.2); B.add(bow);
-  for (const sx of [-1, 1]) { const st = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.09, 2.9), white); st.position.set(sx * 0.73, 0.24, -0.25); B.add(st);
-    const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.26, 0.08), white), crossH = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.08, 0.26), white);
-    crossV.position.set(sx * 0.735, 0.1, 0.35); crossH.position.copy(crossV.position); B.add(crossV, crossH); }
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.04, 2.7), new THREE.MeshStandardMaterial({ color: 0x9aa0a8, roughness: 0.8 })); deck.position.set(0, 0.33, -0.2); B.add(deck);
-  const con = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.62, 0.48), white); con.position.set(0, 0.66, -0.75); B.add(con); // the console and its windscreen
-  const ws = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.34, 0.02), new THREE.MeshStandardMaterial({ color: 0x9fc6e0, roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.55 })); ws.position.set(0, 1.1, -0.55); ws.rotation.x = -0.35; B.add(ws);
-  for (const sx of [-1, 1]) { const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 2.2, 6), new THREE.MeshStandardMaterial({ color: 0xc8ccd2, metalness: 0.7, roughness: 0.3 })); rail.rotation.x = Math.PI / 2; rail.position.set(sx * 0.66, 0.62, 0.1); B.add(rail); }
-  const motor = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.55, 0.38), dark); motor.position.set(0, 0.5, -1.82); B.add(motor);
-  const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.5, 0.1), dark); shaft.position.set(0, 0.05, -1.86); B.add(shaft);
-  const buoy = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.07, 8, 18), new THREE.MeshStandardMaterial({ color: 0xff7a1a, roughness: 0.5 })); buoy.rotation.y = Math.PI / 2; buoy.position.set(0.76, 0.32, -0.9); B.add(buoy);
-  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.3, 6), dark); mast.position.set(0, 1.0, -1.3); B.add(mast);
-  L.beacon = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: 0x3a7bff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); L.beacon.scale.set(0.7, 0.7, 1); L.beacon.position.set(0, 1.7, -1.3); B.add(L.beacon);
+  // a rigid-inflatable rescue boat (after a photo): a grey fibreglass V-hull inside a red tube that runs down both sides and
+  // round the bow, rising a little toward it; black bands with red chevrons, a black rubbing strake, a grab line in loops;
+  // a grey deck, a centre console with a tinted screen, a steel grab rail and a wheel, a jockey seat, a big black outboard
+  // on the transom; a light mast with the blue beacon. Bow is +z, the tube's centre 0.2 m over the boat's origin.
+  const red = new THREE.MeshStandardMaterial({ color: 0xcf1f24, roughness: 0.42 }), black = new THREE.MeshStandardMaterial({ color: 0x151619, roughness: 0.5 }),
+    grey = new THREE.MeshStandardMaterial({ color: 0x8e959d, roughness: 0.55 }), greyL = new THREE.MeshStandardMaterial({ color: 0xb9bfc6, roughness: 0.6 }),
+    steel = new THREE.MeshStandardMaterial({ color: 0xd4d8de, metalness: 0.85, roughness: 0.25 }), white = new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.5 }), dark = black;
+  const HW = 0.66, BZ = 0.95, ST = -1.85, TR = 0.25; // tube's half-width, where the bow's arc begins, the stern, the tube's radius
+  const along = (off, dy, n = 40) => { const pts = []; // a path round the tube: up the port side, round the bow, down starboard
+    for (let k = 0; k <= 10; k++) { const z = ST + (BZ - ST) * k / 10; pts.push(new V3(-(HW + off), TR - 0.05 + dy + 0.12 * Math.pow(Math.max(0, (z - ST) / (BZ - ST)), 2), z)); }
+    for (let k = 1; k < 18; k++) { const a = Math.PI - k / 18 * Math.PI; pts.push(new V3(Math.cos(a) * (HW + off), TR + 0.07 + dy + 0.05 * Math.sin(k / 18 * Math.PI), BZ + Math.sin(a) * (HW + off) * 1.05)); }
+    for (let k = 10; k >= 0; k--) { const z = ST + (BZ - ST) * k / 10; pts.push(new V3(HW + off, TR - 0.05 + dy + 0.12 * Math.pow(Math.max(0, (z - ST) / (BZ - ST)), 2), z)); }
+    return new THREE.CatmullRomCurve3(pts); };
+  const tube = new THREE.Mesh(new THREE.TubeGeometry(along(0, 0), 96, TR, 18), red); B.add(tube);
+  for (const sx of [-1, 1]) { // the stern ends: cones past the transom
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(TR, 0.42, 18), black); cone.rotation.x = -Math.PI / 2; cone.position.set(sx * HW, TR - 0.05, ST - 0.2); B.add(cone);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(TR * 1.01, TR * 1.01, 0.34, 18), black); cap.rotation.x = Math.PI / 2; cap.position.set(sx * HW, TR - 0.05, ST + 0.15); B.add(cap); }
+  // black bands with red chevrons on the outside of each side tube (a canvas: three chevrons on black)
+  const chevT = canvasTex(256, 128, (g, w, h) => { g.fillStyle = '#151619'; g.fillRect(0, 0, w, h); g.fillStyle = '#cf1f24';
+    for (let k = 0; k < 3; k++) { const x = 40 + k * 62; g.beginPath(); g.moveTo(x, 34); g.lineTo(x + 26, 34); g.lineTo(x + 50, 64); g.lineTo(x + 26, 94); g.lineTo(x, 94); g.lineTo(x + 24, 64); g.closePath(); g.fill(); } });
+  const bandM = new THREE.MeshStandardMaterial({ map: chevT, roughness: 0.5 });
+  for (const sx of [-1, 1]) for (const [z0, z1] of [[-0.55, 0.15], [-1.75, -1.35]]) {
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(TR * 1.02, TR * 1.02, z1 - z0, 24, 1, true, sx < 0 ? Math.PI : 0, Math.PI), z0 > -1 ? bandM : black);
+    band.rotation.x = Math.PI / 2; band.position.set(sx * HW, TR - 0.05 + 0.12 * Math.pow((((z0 + z1) / 2) - ST) / (BZ - ST), 2), (z0 + z1) / 2); B.add(band); }
+  for (const sx of [-1, 1]) { // the name panel: white letters on the black stern band (made up: RESCUE)
+    const nt = canvasTex(256, 64, (g, w, h) => { g.fillStyle = '#151619'; g.fillRect(0, 0, w, h); g.font = '800 italic 44px "Barlow Condensed", sans-serif'; g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('RESCUE', w / 2, h / 2 + 2); });
+    const np = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.155), new THREE.MeshStandardMaterial({ map: nt, roughness: 0.5 })); np.position.set(sx * (HW + TR + 0.006), TR - 0.05, -1.0); np.rotation.y = sx * Math.PI / 2; B.add(np); }
+  B.add(new THREE.Mesh(new THREE.TubeGeometry(along(TR * 0.8, -0.14), 96, 0.035, 6), black)); // the rubbing strake
+  { const c = along(TR * 0.55, TR * 0.62), pts = []; // the grab line: loops of rope between patches on the top of the tube
+    for (let k = 0; k <= 120; k++) { const u = 0.04 + 0.92 * k / 120, q = c.getPointAt(u); q.y -= 0.06 * Math.abs(Math.sin(u * Math.PI * 14)); pts.push(q); }
+    B.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 240, 0.012, 5), new THREE.MeshStandardMaterial({ color: 0x2a2c30, roughness: 0.8 }))); }
+  // the hull: a grey V under the tubes, the transom across the stern, the deck inside
+  { const sh = new THREE.Shape(); sh.moveTo(-HW, 0.12); sh.lineTo(HW, 0.12); sh.lineTo(0.18, -0.2); sh.lineTo(-0.18, -0.2); sh.closePath();
+    const hg = new THREE.ExtrudeGeometry(sh, { depth: BZ - ST + 0.5, bevelEnabled: false }); hg.translate(0, 0, ST); const hull = new THREE.Mesh(hg, grey); B.add(hull); }
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(HW * 2 - 0.1, 0.04, BZ - ST + 0.1), greyL); deck.position.set(0, 0.12, (BZ + ST) / 2); B.add(deck);
+  const bowDeck = new THREE.Mesh(new THREE.CylinderGeometry(HW - 0.05, HW - 0.05, 0.04, 24, 1, false, -Math.PI / 2, Math.PI), greyL); bowDeck.position.set(0, 0.13, BZ); B.add(bowDeck);
+  const locker = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.16, 20, 1, false, -Math.PI / 2, Math.PI), grey); locker.scale.z = 1.2; locker.position.set(0, 0.22, BZ + 0.05); B.add(locker); // a bow locker
+  const transom = new THREE.Mesh(new THREE.BoxGeometry(HW * 2, 0.5, 0.08), grey); transom.position.set(0, 0.2, ST); B.add(transom);
+  // the console: a grey pod with a sloping face, a tinted screen, a steel grab rail over it and a wheel on the helm side (−z)
+  const con = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.78, 0.5), greyL); con.position.set(0, 0.53, -0.55); B.add(con);
+  const conTop = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.05, 0.42), grey); conTop.position.set(0, 0.93, -0.52); conTop.rotation.x = 0.35; B.add(conTop);
+  const ws = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.3, 0.015), new THREE.MeshStandardMaterial({ color: 0x5a6a78, roughness: 0.08, metalness: 0.4, transparent: true, opacity: 0.55 })); ws.position.set(0, 1.1, -0.38); ws.rotation.x = -0.4; B.add(ws);
+  const gr = new THREE.Mesh(new THREE.TorusGeometry(0.31, 0.016, 8, 24, Math.PI), steel); gr.position.set(0, 0.96, -0.4); gr.rotation.x = -0.25; B.add(gr);
+  const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.015, 8, 22), black); wheel.position.set(0.05, 0.86, -0.83); wheel.rotation.x = -0.5; B.add(wheel);
+  for (let k = 0; k < 3; k++) { const sp = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.13, 0.012), black); sp.position.copy(wheel.position); sp.rotation.set(-0.5, 0, k * Math.PI * 2 / 3); sp.translateY(0.065); B.add(sp); }
+  const gauge = new THREE.Mesh(new THREE.CircleGeometry(0.04, 14), new THREE.MeshStandardMaterial({ color: 0x0a0a0a, emissive: 0x3a8aff, emissiveIntensity: 0.6 })); gauge.position.set(-0.14, 0.9, -0.8); gauge.rotation.set(Math.PI - 0.5, 0, Math.PI); B.add(gauge);
+  // the jockey seat behind it: a grey base, a dark cushion, a steel backrest frame
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.5, 0.48), greyL); seat.position.set(0, 0.39, -1.2); B.add(seat);
+  const cush = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.1, 0.5), new THREE.MeshStandardMaterial({ color: 0x3a3e44, roughness: 0.8 })); cush.position.set(0, 0.69, -1.2); B.add(cush);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.32, 0.07), new THREE.MeshStandardMaterial({ color: 0x3a3e44, roughness: 0.8 })); back.position.set(0, 0.92, -1.42); B.add(back);
+  // the outboard: a rounded black cowling over a leg down into the water, a grey stripe, the anti-cavitation plate
+  { const cow = new THREE.Mesh(new THREE.SphereGeometry(0.26, 18, 12), black); cow.scale.set(0.9, 1.1, 1.25); cow.position.set(0, 0.78, ST - 0.3); B.add(cow);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.235, 0.21, 0.06, 18), new THREE.MeshStandardMaterial({ color: 0x5a6068, roughness: 0.5 })); band.scale.z = 1.3; band.position.set(0, 0.55, ST - 0.3); B.add(band);
+    const mid = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.5, 0.3), black); mid.position.set(0, 0.28, ST - 0.27); B.add(mid);
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.5, 0.2), black); leg.position.set(0, -0.15, ST - 0.27); B.add(leg);
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.02, 0.34), black); plate.position.set(0, -0.1, ST - 0.27); B.add(plate);
+    const clamp_ = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.2, 0.12), new THREE.MeshStandardMaterial({ color: 0x5a6068, roughness: 0.5 })); clamp_.position.set(0, 0.42, ST - 0.07); B.add(clamp_); }
+  // a lifebuoy on the console's side, and the light mast behind the seat with the blue beacon
+  const buoy = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.055, 8, 18), new THREE.MeshStandardMaterial({ color: 0xff7a1a, roughness: 0.5 })); buoy.rotation.y = Math.PI / 2; buoy.position.set(0.3, 0.6, -0.55); B.add(buoy);
+  for (const sx of [-1, 1]) { const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.55, 8), steel); leg.position.set(sx * 0.35, 0.92, -1.62); leg.rotation.z = -sx * 0.2; B.add(leg); }
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.24, 8), steel); bar.rotation.z = Math.PI / 2; bar.position.set(0, 1.68, -1.62); B.add(bar);
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.12, 10), black); mast.position.set(0, 1.76, -1.62); B.add(mast);
+  L.beacon = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: 0x3a7bff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); L.beacon.scale.set(0.7, 0.7, 1); L.beacon.position.set(0, 1.86, -1.62); B.add(L.beacon);
   const o = L.guard = makeOfficial({ role: 'lifeguard', sex: 'F', top: 0xe8262b, bottom: 0xffcf3a, hair: ['hair_long'], x: 0, z: 0 }, 61);
-  scene.remove(o.mesh.g); B.add(o.mesh.g); o.mesh.g.position.set(0, 0.35, 0.25);
+  scene.remove(o.mesh.g); B.add(o.mesh.g); o.mesh.g.position.set(0, 0.14, 0.3); /* (on the deck, ahead of the console) */
   L.c = { ...STAND }; setHand(L.c, 'holdBall');
 }
 function lgHands() { const b = RV.lg.guard.mesh.rig.bones, a = b.hand_l.getWorldPosition(new V3()), c = b.hand_r.getWorldPosition(new V3()); return Number.isFinite(a.x + c.x) ? a.add(c).multiplyScalar(0.5) : RV.lg.boat.position.clone().add(new V3(0, 1.6, 0)); }
@@ -23109,18 +23177,19 @@ function riverTick(dt) {
   // the crowd (every other frame)
   if ((R.tick++ & 1) === 0) {
     const P = R.ppl, m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s1 = new V3(1, 1, 1), pos = new V3(), ch = clamp(cheer, 0, 1), ph = R.phones; ph.p.length = 0;
+    const zero = new V3(0, 0, 0);
     for (let i = 0; i < P.N; i++) {
-      const [x, y, z] = P.spots[i], up = smooth01((ch - P.th[i]) / 0.25), bob = up * Math.max(0, Math.sin(R.t * 7 + P.ph[i])) * 0.08 + Math.sin(R.t * 0.8 + P.ph[i]) * 0.01, yaw = P.yaw[i];
-      e.set(0, yaw, 0); q.setFromEuler(e);
-      m.compose(pos.set(x, y + 0.42 + bob, z), q, s1); P.legs.setMatrixAt(i, m);
-      m.compose(pos.set(x, y + 1.15 + bob, z), q, s1); P.torso.setMatrixAt(i, m);
-      m.compose(pos.set(x, y + 1.58 + bob, z), q, s1); P.head.setMatrixAt(i, m);
-      const raise = P.phone[i] ? 2.4 : lerp(0.12, 2.75, up) + up * Math.sin(R.t * 9 + P.ph[i]) * 0.25;
-      for (const sd of [-1, 1]) { const sx = Math.cos(yaw) * 0.25 * sd, sz = -Math.sin(yaw) * 0.25 * sd, a = sd > 0 || !P.phone[i] ? raise : lerp(0.12, 2.75, up);
-        e.set(0, yaw, 0, 'YXZ'); e.z = -sd * a; q.setFromEuler(e); m.compose(pos.set(x + sx, y + 1.4 + bob, z + sz), q, s1); P.arms.setMatrixAt(i * 2 + (sd > 0 ? 1 : 0), m);
+      const [x, y, z] = P.spots[i], up = smooth01((ch - P.th[i]) / 0.25), bob = up * Math.max(0, Math.sin(R.t * 7 + P.ph[i])) * 0.08 + Math.sin(R.t * 0.8 + P.ph[i]) * 0.01, yaw = P.yaw[i] + Math.sin(R.t * 0.3 + P.ph[i] * 3) * 0.12, sc = P.sc[i];
+      e.set(0, yaw, 0); q.setFromEuler(e); pos.set(x, y + bob, z);
+      m.compose(pos, q, sc); P.legs.setMatrixAt(i, m); P.shoes.setMatrixAt(i, m); P.torso.setMatrixAt(i, m); P.head.setMatrixAt(i, m); P.hair.setMatrixAt(i, m);
+      m.compose(pos, q, P.longH[i] ? sc : zero); P.hairL.setMatrixAt(i, m);
+      const raise = P.phone[i] ? 2.4 : lerp(0.1, 2.75, up) + up * Math.sin(R.t * 9 + P.ph[i]) * 0.25;
+      for (const sd of [-1, 1]) { const sw = 0.215 * sc.x, sx = Math.cos(yaw) * sw * sd, sz = -Math.sin(yaw) * sw * sd, a = sd > 0 || !P.phone[i] ? raise : lerp(0.1, 2.75, up);
+        e.set(0, yaw, 0, 'YXZ'); e.z = -sd * a; q.setFromEuler(e); m.compose(pos.set(x + sx, y + 1.42 * sc.y + bob, z + sz), q, sc); const j = i * 2 + (sd > 0 ? 1 : 0); P.sleeves.setMatrixAt(j, m); P.fore.setMatrixAt(j, m);
         if (sd > 0 && P.phone[i] && ph.p.length < ph.max) { const hx = x + sx * 2.1, hz = z + sz * 2.1; ph.p.push({ x: hx, y: y + 1.95 + bob, z: hz, r: 1.6, g: 1.6, b: 1.7, al: 0.85, s: 0.09 }); } }
+      pos.set(x, y + bob, z);
     }
-    for (const k of ['torso', 'head', 'legs', 'arms']) P[k].instanceMatrix.needsUpdate = true;
+    for (const k of ['torso', 'head', 'legs', 'shoes', 'hair', 'hairL', 'sleeves', 'fore']) P[k].instanceMatrix.needsUpdate = true;
     partFlush(ph);
   }
 }
