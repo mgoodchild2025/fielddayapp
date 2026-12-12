@@ -10766,6 +10766,29 @@ function aiTarget(team, pl) {
   return sp;
 }
 const SET_AIM_LOCK = 0.5;
+// Teammates never stand inside each other (KEEP): nothing kept them apart, and ~8% of demo frames had two teammates
+// closer than 0.42 m, sometimes in the same spot (a hitter landing on a blocker, two players celebrating, a dig under a
+// setter). Each frame a pair closer than KEEP.r is eased apart along the line between them; a player in the air, diving,
+// on an approach or about to touch the ball (team.active) moves only KEEP.busy as much, so plays keep their spots.
+// Not across the net, not for a high five or butt tap (they stand close on purpose), not in intros, a swim or a run-out;
+// the host decides online (guests get positions in snapshots).
+const KEEP = { r: 0.5, busy: 0.12, rate: 0.6 };
+function keepApart() {
+  if (state === 'intro' || state === 'menu' || state === 'fly' || state === 'replay') return;
+  const mob = (p, t) => (p.jumpY > 0.05 || p.jumpT0 >= 0 || p.dive || p.appr || p.broad || p.floatHop || (t.active && t.active.player === p && t.active.tc - now < 0.45) ? KEEP.busy : 1);
+  for (const t of teams) {
+    const ps = t.players;
+    for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
+      const A = ps[i], B = ps[j];
+      if (A.swim || B.swim || A.islHide || B.islHide || A.runOut || B.runOut || A.greet?.to === B || B.greet?.to === A) continue;
+      let dx = B.pos.x - A.pos.x, dz = B.pos.z - A.pos.z, d = Math.hypot(dx, dz);
+      if (d >= KEEP.r) continue;
+      if (d < 1e-4) { const a = (i * 2.4 + j) % 6.28; dx = Math.cos(a); dz = Math.sin(a); d = 0; } else { dx /= d; dz /= d; }
+      const mA = mob(A, t), mB = mob(B, t), push = (KEEP.r - d) * KEEP.rate, fA = mA / (mA + mB), fB = mB / (mA + mB);
+      A.pos.x -= dx * push * fA; A.pos.z -= dz * push * fA; B.pos.x += dx * push * fB; B.pos.z += dz * push * fB;
+    }
+  }
+}
 function updatePlayers(dt) {
   for (const team of teams) for (const p of team.roster || []) if (p.stam != null && p.stam < 1 && !team.players.includes(p)) p.stam = Math.min(1, p.stam + STAM.bench * dt); // off court (a middle while the libero's on): getting it back
   const st = stick();
@@ -17111,6 +17134,7 @@ function step(dt) {
   if (setCardUntil && now > setCardUntil) hideSetCard();
   updatePlayers(dt);
   if (NET.on && NET.role === 'host') netAdopt(dt);
+  if (NET.role !== 'guest') keepApart();
   updateOfficials(dt);
 }
 let last = performance.now();
