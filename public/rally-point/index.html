@@ -4954,7 +4954,10 @@ const APP_PEN = 0.42, APP_CLOSE = 0.17, APP_CADENCE = 13, APP_ARMS_BACK = 1.6, A
 // 0.65 for a front-row approach), because the speed carried into take-off is the broad jump through the 3 m line.
 const APP_BACK = { hip: 0.3, knee: 0.2, drive: 0.3, lean: 0.14, shed: 0.42 };
 const prepLead = (pl, act) => (act.type === 'set' || (act.type === 'free' && act.h > 2)) && Math.hypot(pl.vel.x, pl.vel.z) < 1.5 ? SET_EARLY : 0.45;
-const DIG_LUNGE = 0.5; // how far to the side of a dig the defender stops (moveTarget) and lunges instead
+const DIG_LUNGE = 0.5;
+// a dig (fitted to libero highlight footage): the arms wait ready — shoulders DIG.ready[0] forward, elbows DIG.ready[1] bent, hands
+// apart — and join into the platform from DIG.join s before contact over DIG.joinT; after it the digger stays down DIG.hold s
+const DIG = { ready: [0.75, 0.95], join: 0.22, joinT: 0.12, hold: 0.2 }; // how far to the side of a dig the defender stops (moveTarget) and lunges instead
 const PASS_LUNGE = [0.35, 0.3, 0.12, 0.75, 0.65, 0.3], PASS_ROLL = 0.35; // the lunge at full side: near leg + knee, + hip, + out; far leg × knee, × hip, + out; torso tip (rad)
 // how far to the side a ball is met (the player's left +), as −1..1: nothing inside 0.15 m, a full lunge by 0.6 m, nothing
 // past ~1.3 m (out of reach: they run or dive) and nothing while they're still running to it (the feet would skate)
@@ -5151,7 +5154,7 @@ function platformReach(pl, m, r, c, full) {
   if (a && a.player === pl && !a.done && a.P && (a.type === 'pass' || a.type === 'bumpset' || (a.type === 'free' && a.h <= 2)) && pl.handPose === 'platform') {
     const tl = a.tc - now;
     if (tl > 0.3 || tl < -0.06) return;
-    posAt(a.tc, _pC); C = _pC.distanceTo(a.P) < 0.6 ? _pC : _pC.copy(a.P); w = smooth01((0.3 - tl) / 0.2); // where the ball really is at contact
+    posAt(a.tc, _pC); C = _pC.distanceTo(a.P) < 0.6 ? _pC : _pC.copy(a.P); w = a.inSpeed > 13 ? smooth01((DIG.join - tl) / DIG.joinT) : smooth01((0.3 - tl) / 0.2); // where the ball really is at contact (a dig: from the join)
   } else return;
   if (w < 0.01) return;
   for (let it = 0; it < 3; it++) for (const ch of ['L', 'R']) {
@@ -11124,10 +11127,16 @@ function pose(pl, dt, team) {
       } else {
         // platform: arms straight and together, low, behind the ball; digs go lower still
         const dig = act.inSpeed > 13;
-        pl.passSide = act.P ? passSide(pl, act.P) : 0;
+        pl.passSide = act.P ? passSide(pl, act.P) : 0; pl.digNext = dig ? now : -9; // (remembered for the 'pass' anim: by then lastAction is the pass itself)
         lungeNear = passStance(T, dig ? 1 : 0, 0, pl.passSide, m.rig?.tpl.L === 'l' ? 1 : -1);
         platformArms(T, dig ? 0.95 : 0.85);
-        rate = 16;
+        if (dig) { // DIG (fitted to libero footage): low already, but the arms stay ready — hands apart out in front, elbows
+          // bent — and join into the platform only at the last moment (a dig is a reaction; a serve receive forms it early)
+          const j = smooth01((DIG.join - (act.tc - now)) / DIG.joinT);
+          Object.assign(T, { shL: lerp(-DIG.ready[0], T.shL, j), shR: lerp(-DIG.ready[0], T.shR, j), shLz: lerp(-0.12, T.shLz, j), shRz: lerp(0.12, T.shRz, j), elL: lerp(-DIG.ready[1], T.elL, j), elR: lerp(-DIG.ready[1], T.elR, j) });
+          if (j < 1) rate = 24;
+        }
+        rate = Math.max(rate, 16);
       }
     }
   }
@@ -11157,8 +11166,8 @@ function pose(pl, dt, team) {
   switch (an.type) {
     case 'pass': if (k < 0.55) {
       // drive through the ball with the legs; the platform rises a little but never swings
-      const x = ease((k - 0.02) / 0.2);
-      if (pl.anim.dig == null) pl.anim.dig = (lastAction?.inSpeed ?? 0) > 13 ? 1 : 0;
+      if (pl.anim.dig == null) pl.anim.dig = now - (pl.digNext ?? -9) < 0.15 ? 1 : 0; // a dig if it was shaping up as one just before contact (lastAction is already this pass)
+      const x = pl.anim.dig ? ease((k - DIG.hold) / 0.25) : ease((k - 0.02) / 0.2); // a dig stays down a moment, the platform at the target (DIG)
       lungeNear = passStance(T, pl.anim.dig, x, (pl.passSide || 0) * (1 - 0.5 * x), m.rig?.tpl.L === 'l' ? 1 : -1);
       platformArms(T, 0.88 + 0.12 * x);
       rate = 20;
@@ -11585,7 +11594,7 @@ function pose(pl, dt, team) {
   }
   // ---- hands for the skill being performed
   const prep = act && act.player === pl && !act.done && act.tc - now < prepLead(pl, act) && act.type !== 'spike' && !pl.dive
-    ? (act.type === 'set' || (act.type === 'free' && act.h > 2) ? (act.tc - now > SET_CATCH ? 'setOpen' : act.tc - now < 0.05 ? 'setAbsorb' : 'setHands') : 'platform') : null;
+    ? (act.type === 'set' || (act.type === 'free' && act.h > 2) ? (act.tc - now > SET_CATCH ? 'setOpen' : act.tc - now < 0.05 ? 'setAbsorb' : 'setHands') : act.inSpeed > 13 && act.tc - now > DIG.join - 0.04 ? 'ready' : 'platform') : null;
   const flagFist = !!(pl.spec && pl.spec.flag);
   let hand = state === 'rally' && act && !act.done ? 'ready' : 'relaxed';
   if (blockMine && pl.jumpT0 < 0) hand = 'blockReady';
