@@ -8828,7 +8828,7 @@ function startDive(pl, a) {
     let last = 0; for (let u = 0.1; u <= 1.8; u += 0.05) { const b = over(pl.pos.x + dir.x * u, pl.pos.z + dir.z * u); if (b) { last = u; a.over = a.over || b.name; } else if (last && u - last >= 0.55) break; } // (room to land between two: stop there)
     speed = RIVER ? 4.6 : clamp((last + 0.4) / 0.47, 2.2, 4.4); // (off the River Court's deck: a full-length dive into the water)
   }
-  pl.dive = { t0: now, dir, speed, pancake: !!a.pancake };
+  pl.dive = { t0: now, dir, speed, pancake: !!a.pancake, tH: clamp(left + 0.07, 0.28, 0.42) }; // tH: the arms leave the platform just after the ball has gone (DIVE_CATCH)
   if (!BEACH && !TUT.on && !NET.on && state === 'rally') { // where they'll slide to a stop: a wet patch for the moppers (CREW)
     const end = pl.pos.clone().addScaledVector(dir, Math.min(1.3, speed * 0.47)).setY(0);
     end.t = now + 0.47; end.slid = new Set([pl]); // wet from when they've slid to a stop (the diver gets up off it)
@@ -10974,6 +10974,11 @@ const ease = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
 const diveWeight = (k) => (k < 0.28 ? ease(k / 0.28) : k < 0.95 ? 1 : k < 1.45 ? 1 - ease((k - 0.95) / 0.5) : 0);
 // body pitch (radians forward) and lift for the real models: launch, slide on the chest, push up, knees under, stand
 const DIVE_END = 2.0;
+// the dolphin dive's landing (fitted to libero highlight footage): from tH the arms go from the platform down onto the floor in
+// DIVE_CATCH.reach s, hands planted ahead of the head with the elbows nearly straight — shoulders `sh` rad past hanging
+// straight down, then drawn back a little as the chest slides in; elbows `el` (bending them LIFTS the hands here: the palms
+// then hover over the floor); the feet come back down from legsDown [start, length]
+const DIVE_CATCH = { reach: 0.12, sh: [0.58, 0.44], el: [-0.12, -0.25], legsDown: [0.5, 0.24] };
 function divePitch(k) {
   if (k < 0.28) { const e = ease(k / 0.28); return [1.42 * e, 0.16 * e]; }
   if (k < 0.78) return [1.42, lerp(0.16, 0.13, (k - 0.28) / 0.5)];
@@ -11338,6 +11343,16 @@ function pose(pl, dt, team) {
         }
         if (k < 0.78 && k > 0.22) { // landing on the chest: the knees bend and the feet come up behind, off the floor
           const u = smooth01((k - 0.22) / 0.2); T.kneeL = lerp(T.kneeL, 1.05, u); T.kneeR = lerp(T.kneeR, 1.35, u); T.hipL = lerp(T.hipL, 0.05, u); T.hipR = lerp(T.hipR, -0.05, u);
+          // DIVE_CATCH (fitted to libero dolphin-dive footage): the rock forward over — the feet swing up as the chest lands,
+          // then come back down onto the floor through the slide
+          const d = smooth01((k - DIVE_CATCH.legsDown[0]) / DIVE_CATCH.legsDown[1]); T.kneeL = lerp(T.kneeL, 0.35, d); T.kneeR = lerp(T.kneeR, 0.45, d);
+        }
+        if (k < 0.78 && !pl.dive?.pancake && k > (pl.dive?.tH ?? 0.32)) {
+          // the ball gone, the hands go down and plant on the floor ahead of the head, so the chest lands behind them and
+          // slides on in with the head up; the hands draw back a little before the push-up
+          const P = divePitch(k)[0], u = smooth01((k - (pl.dive?.tH ?? 0.32)) / DIVE_CATCH.reach), s2 = smooth01((k - (pl.dive?.tH ?? 0.32) - DIVE_CATCH.reach) / 0.2);
+          const sh = -(P + lerp(DIVE_CATCH.sh[0], DIVE_CATCH.sh[1], s2)), el = lerp(DIVE_CATCH.el[0], DIVE_CATCH.el[1], s2);
+          Object.assign(T, { shL: lerp(T.shL, sh, u), shR: lerp(T.shR, sh, u), shLz: lerp(T.shLz, -0.32, u), shRz: lerp(T.shRz, 0.32, u), elL: lerp(T.elL, el, u), elR: lerp(T.elR, el, u), headX: lerp(T.headX, -0.85, u) });
         }
         if (k >= 0.78) {
           // getting up, posed against the floor: with the body tilted forward by P, a limb set to -P hangs straight down
@@ -11346,7 +11361,7 @@ function pose(pl, dt, team) {
             // push up: hands under the shoulders, arms extend, the body rises into a plank on hands and toes
             const u = smooth01((k - 0.78) / 0.26);
             Object.assign(T, { lean: -0.05, spine: -0.18 * u, shL: -P - 0.15 * (1 - u), shR: -P - 0.15 * (1 - u), shLz: -0.25, shRz: 0.25,
-              elL: lerp(-1.5, -0.1, u), elR: lerp(-1.5, -0.1, u), hipL: 0, hipR: 0, kneeL: 0.1, kneeR: 0.12, headX: -0.75 });
+              elL: lerp(-1.5, -0.1, u), elR: lerp(-1.5, -0.1, u), hipL: -0.2 * u, hipR: -0.2 * u, kneeL: lerp(0.35, 0.9, u), kneeR: lerp(0.45, 0.95, u), headX: -0.75 }); // a knees-down push-up, not a plank on the toes
           } else if (k < 1.36) {
             // one knee then the other comes under the hips: thighs down, shins flat on the court, arms straight down
             const uL = smooth01((k - 1.04) / 0.12), uR = smooth01((k - 1.1) / 0.13);
@@ -11579,7 +11594,7 @@ function pose(pl, dt, team) {
   if (live) {
     hand = { pass: 'platform', set: k < 0.04 ? 'setAbsorb' : k < 0.24 ? 'setRelease' : 'relaxed', approachRun: 'relaxed', spikeAir: k < 0.1 && spikeIn(pl) > 0.22 ? 'relaxed' : spikeIn(pl) < 0.1 ? 'spikeHit' : 'spikeCock',
       swing: k < 0.035 ? 'spikeHit' : k < 0.12 ? 'spikeSnap' : 'follow', tip: 'setRelease', roll: k < 0.05 ? 'spikeHit' : 'setRelease', block: 'block', serveReady: 'holdBall', serveToss: 'serveToss', jumpToss: 'serveToss',
-      serve: k < 0.06 ? 'spikeHit' : 'follow', floatHit: 'floatHit', dive: (k > 0.78 && k < 1.4) || (pl.dive?.pancake && k > 0.1) ? 'palmsDown' : !pl.dive?.pancake && k < 0.78 ? 'platform' : 'flat', celebrate: pl.cel === 'clap' ? 'flat' : 'fist', huddle: 'flat', dejected: 'relaxed', whistle: 'whistle',
+      serve: k < 0.06 ? 'spikeHit' : 'follow', floatHit: 'floatHit', dive: (k > (pl.dive?.tH ?? 0.78) + 0.04 && k < 1.4) || (pl.dive?.pancake && k > 0.1) ? 'palmsDown' : !pl.dive?.pancake && k < 0.78 ? 'platform' : 'flat', celebrate: pl.cel === 'clap' ? 'flat' : 'fist', huddle: 'flat', dejected: 'relaxed', whistle: 'whistle',
       sigInL: 'flat', sigInR: 'flat', sigOut: 'flat', sigTouch: 'flat', sigNet: 'flat', sigSub: 'fist', flagTouch: 'flat', flagAnt: 'flat', signalL: 'flat', signalR: 'flat', beckonL: 'flat', beckonR: 'flat', flagUp: 'flat', flagDown: 'flat' }[an.type] || hand;
   }
   if (pl.greetHand) hand = pl.greetHand.kind === 'bump' ? 'fist' : 'flat';
