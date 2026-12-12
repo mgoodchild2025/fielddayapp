@@ -22268,6 +22268,45 @@ function buildSchool() {
   merged(cm, frameM, chair, true);
   const ballM = ballMesh.material.clone(), bg = new THREE.SphereGeometry(BALL_R, 24, 16);
   for (const [x, z] of [[8.6, -9.5], [-9.4, 7.2], [10.8, 4.1], [-12.6, -12.2], [6.9, 13.5]]) { const b = add(new THREE.Mesh(bg, ballM), G, true); b.position.set(x, BALL_R, z); b.rotation.set(Math.random() * 3, Math.random() * 3, 0); }
+  // ---- a hammock ball cart by our left sideline (photo): a black bag on folding X legs with casters, full of mixed balls
+  const tube = (list, a, b2, r = 0.014) => { const d = new THREE.Vector3().subVectors(b2, a), len = d.length(), g = new THREE.CylinderGeometry(r, r, len, 8);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); g.translate((a.x + b2.x) / 2, (a.y + b2.y) / 2, (a.z + b2.z) / 2); list.push(g); };
+  const V = (x, y, z) => new THREE.Vector3(x, y, z), blackM = mat({ color: 0x15161a, roughness: 0.45, metalness: 0.5 });
+  const hc = new THREE.Group(); hc.position.set(-6.3, 0, -8.0); hc.rotation.y = 0.35; G.add(hc);
+  const hcT = [];
+  for (const sx of [-0.42, 0.42]) { tube(hcT, V(sx, 0.1, -0.36), V(sx, 0.92, 0.3)); tube(hcT, V(sx, 0.1, 0.36), V(sx, 0.92, -0.3)); }
+  for (const sz of [-0.36, 0.36]) tube(hcT, V(-0.42, 0.1, sz), V(0.42, 0.1, sz));
+  tube(hcT, V(-0.5, 0.95, -0.38), V(0.5, 0.95, -0.38)); tube(hcT, V(-0.5, 0.95, 0.38), V(0.5, 0.95, 0.38)); tube(hcT, V(-0.5, 0.95, -0.38), V(-0.5, 0.95, 0.38)); tube(hcT, V(0.5, 0.95, -0.38), V(0.5, 0.95, 0.38));
+  for (const sx of [-0.42, 0.42]) for (const sz of [-0.36, 0.36]) { const w = new THREE.CylinderGeometry(0.035, 0.035, 0.03, 12); w.rotateZ(Math.PI / 2); w.translate(sx, 0.04, sz); hcT.push(w); tube(hcT, V(sx, 0.04, sz), V(sx, 0.1, sz), 0.01); }
+  merged(hcT, blackM, hc, true);
+  const bag = new THREE.CylinderGeometry(0.7, 0.32, 0.42, 4, 1, true); bag.rotateY(Math.PI / 4); bag.scale(1, 1, 0.76); bag.translate(0, 0.74, 0);
+  add(new THREE.Mesh(bag, mat({ color: 0x111216, roughness: 0.85, side: THREE.DoubleSide })), hc, true);
+  const scriptTex = canvasTex(512, 160, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = '#f2f2f2'; g.font = 'italic 700 96px "Brush Script MT", "Segoe Script", cursive'; g.textAlign = 'center'; g.fillText('Kaboom', w / 2 - 10, 100);
+    g.font = font(30, 800, true); g.fillText('VOLLEYBALL', w / 2 + 90, 140); });
+  const sp = add(new THREE.Mesh(new THREE.PlaneGeometry(0.74, 0.23), mat({ map: scriptTex, transparent: true, alphaTest: 0.3, roughness: 0.8 })), hc);
+  sp.position.set(0, 0.74, 0.281); sp.rotation.x = 0.68;
+  const ballCols = [0xf2e03a, 0x2fa84a, 0xe8642a, 0xf07ab0, 0xe8e8ea, 0x6aa8e8, 0xd8343a, 0x9aa0a8], bgs = new THREE.SphereGeometry(BALL_R, 20, 14);
+  for (let k = 0; k < 16; k++) { const a = k * 2.4, r = k < 6 ? 0.12 : 0.3, m = k % 3 === 0 ? ballM : mat({ color: ballCols[k % ballCols.length], roughness: 0.55 });
+    const b = add(new THREE.Mesh(bgs, m), hc, true); b.position.set(Math.cos(a) * r * 1.25, k < 6 ? 0.78 : 0.95 + (k % 2) * 0.06, Math.sin(a) * r * 0.85); b.rotation.set(k, k * 1.7, 0); }
+
+  // ---- a setting target (photo): a base cage holding balls, a pole up to a lime-green hoop at 3 m, and a funnel net down into the cage
+  const stg = new THREE.Group(); stg.position.set(-6.5, 0, 5.4); stg.rotation.y = 0.5; G.add(stg);
+  const stT = [], q = 0.38;
+  for (const sx of [-q, q]) { tube(stT, V(sx, 0.03, -q - 0.08), V(sx, 0.03, q + 0.08), 0.018); for (const sz of [-q, q]) tube(stT, V(sx, 0.03, sz), V(sx, 0.72, sz), 0.016); tube(stT, V(sx, 0.72, -q), V(sx, 0.72, q), 0.016); }
+  for (const sz of [-q, q]) tube(stT, V(-q, 0.72, sz), V(q, 0.72, sz), 0.016);
+  tube(stT, V(q, 0.72, -q), V(q, 3.0, -q + 0.02), 0.02); tube(stT, V(q, 2.92, -q + 0.02), V(0.1, 2.98, -0.12), 0.014);
+  merged(stT, blackM, stg, true);
+  const hoop = new THREE.TorusGeometry(0.52, 0.022, 6, 4); hoop.rotateZ(Math.PI / 4); hoop.rotateX(-Math.PI / 2 + 0.12); hoop.scale(1, 1, 0.9); hoop.translate(0, 3.0, 0.05);
+  add(new THREE.Mesh(hoop, mat({ color: 0xb8e02a, roughness: 0.5, emissive: 0x2a3a00 })), stg, true);
+  const stNet = canvasTex(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = '#f6f6f4'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, 0); g.lineTo(w, h); g.moveTo(w, 0); g.lineTo(0, h); g.stroke(); }, [10, 18]);
+  const fun = new THREE.CylinderGeometry(0.7, 0.22, 2.25, 4, 6, true); fun.rotateY(Math.PI / 4); fun.scale(1, 1, 0.9); fun.translate(0, 1.86, 0.03);
+  const fp = fun.attributes.position; for (let k = 0; k < fp.count; k++) { const y = fp.getY(k); fp.setX(k, fp.getX(k) - (3 - y) * 0.05); } /* it hangs a little off the pole */
+  add(new THREE.Mesh(fun, mat({ map: stNet, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide, roughness: 0.9 })), stg);
+  const cageNet = canvasTex(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(240,240,240,0.9)'; g.lineWidth = 2; g.strokeRect(0, 0, w, h); }, [8, 6]);
+  const cn = new THREE.BoxGeometry(q * 2 - 0.04, 0.62, q * 2 - 0.04); cn.translate(0, 0.38, 0);
+  add(new THREE.Mesh(cn, mat({ map: cageNet, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide })), stg);
+  for (let k = 0; k < 8; k++) { const b = add(new THREE.Mesh(bgs, ballM), stg, true); b.position.set(-0.18 + (k % 3) * 0.18, 0.16 + Math.floor(k / 3) * 0.17, -0.14 + ((k * 7) % 3) * 0.14); b.rotation.set(k, k * 2, 0); }
+
   // a ball cart in the near-right corner
   const cart = new THREE.Group(); cart.position.set(10.5, 0, -12.5); G.add(cart);
   const cw = [];
