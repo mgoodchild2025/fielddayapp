@@ -8,6 +8,7 @@ import { CardNudge } from '@/components/bios/card-nudge'
 import { useRouter } from 'next/navigation'
 import { ShowCardPrompt } from '@/components/bios/show-card-prompt'
 import { ShareCardButton } from '@/components/bios/share-card-button'
+import { CopyLinkButton } from '@/components/bios/copy-link-button'
 import { MilestoneStrip } from '@/components/milestones/milestone-strip'
 import { describeGaps, type CardGap } from '@/lib/player-card-gaps'
 import { AlertsNudge } from '@/components/pwa/alerts-nudge'
@@ -561,7 +562,7 @@ function SessionHero({ item, timezone }: { item: NextSessionItem; timezone: stri
 
 // ── Main component ────────────────────────────────────────────────────────────
 
-/** The dashboard's "My card" strip: the flip card with Edit / View links
+/** The dashboard's "My card" strip: the flip card with Edit / Copy link
  *  and a Share card button (the card as a picture, straight to the share sheet), or — when the player has no bio yet — a setup prompt naming what
  *  to add. An incomplete card gets one line saying what's missing. Both can
  *  be waved off ("Not now", 60 days on this device). */
@@ -595,11 +596,8 @@ function MyCardSection({ myCardBio, myCareer, myCardHref, hasCardBio, myCardGaps
           <Link href="/profile#bio" className="inline-flex items-center min-h-10 -my-3 text-xs font-medium text-gray-600 hover:text-gray-800">
             Edit →
           </Link>
-          {myCardHref && (
-            <Link href={myCardHref} className="inline-flex items-center min-h-10 -my-3 text-xs font-medium text-gray-600 hover:text-gray-800">
-              View →
-            </Link>
-          )}
+          {/* The card is right here, so no "View": the link is for sending. */}
+          {myCardHref && <CopyLinkButton href={myCardHref} variant="text" />}
         </span>
       </div>
       {myCardGaps.length > 0 && (
