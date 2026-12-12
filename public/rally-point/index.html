@@ -2355,7 +2355,7 @@ function bcPoint(winner, big) { BC.win = { team: winner, t: performance.now() / 
 function fanSay(base, level = 1, pos = null, delay = 0) {
   if (!audible() || !VOX.fans || !VOX_MAP.fans) return false;
   const key = voxAlt('fans', base); if (!voxHas('fans', key)) return false;
-  const [st, len] = VOX_MAP.fans[key], at = pos || (BC.n ? bcPickFan().p : null);
+  const [st, len] = VOX_MAP.fans[key], at = pos || (ISLAND && ISL?.folk?.length ? pick(ISL.folk).m.g.position : BC.n ? bcPickFan().p : null);
   const src = actx.createBufferSource(); src.buffer = VOX.fans; src.playbackRate.value = rand(0.96, 1.05);
   const g = actx.createGain(); g.gain.value = 0.55 * level; src.connect(g).connect(outAt(at, 0.04, 'crowd'));
   src.start(actx.currentTime + delay, Math.max(0, st - 0.02), len + 0.05); return true;
@@ -3702,7 +3702,8 @@ const RIG_ORDER = ['root', 'pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_0
 let modelsReady = false;
 const OFFICIAL_GLSL = `
   float y = vBind.y, ax = abs(vBind.x);
-  if (y < uLm1.w + 0.005) discard; // the foot lives inside the shoe
+  bool barefoot = uMode > 3.5; // (mode 4: Ember Isle's islanders, barefoot on the sand)
+  if (!barefoot && y < uLm1.w + 0.005) discard; // the foot lives inside the shoe
   float pelvisY = uLm1.x + 0.1, footY = uLm1.w, neckY = uLm2.x, shX = uLm2.z;
   vec3 kc = diffuseColor.rgb; float on = 0.0;
   // on the beach: shorts to mid-thigh, bare legs, white ankle socks, and a bright polo (teal for the referees,
@@ -3714,9 +3715,10 @@ const OFFICIAL_GLSL = `
     vec2 q = vBind.xy * 24.0; float f = sin(q.x + 1.6 * sin(q.y * 1.3)) * sin(q.y * 0.9 + 1.4 * sin(q.x * 1.1));
     polo = mix(uJersey, vec3(0.95, 0.72, 0.15), smoothstep(0.55, 0.72, f)); polo = mix(polo, vec3(0.92, 0.9, 0.85), smoothstep(0.6, 0.78, -f));
   }
-  if (y < footY + 0.035) { kc = vec3(0.03); on = 1.0; }
+  if (barefoot) {}
+  else if (y < footY + 0.035) { kc = vec3(0.03); on = 1.0; }
   else if (bch && y < footY + 0.08) { kc = vec3(0.92); on = 1.0; }        // ankle socks
-  else if (y < pelvisY && (!bch || y > shortsY)) { kc = uShorts; on = 1.0; } // trousers (shorts on the sand)
+  if (y >= footY + 0.035 && y < pelvisY && (!bch || y > shortsY) && !(barefoot && y < footY + 0.08)) { kc = uShorts; on = 1.0; } // trousers (shorts on the sand)
   // a polo shirt: round collar, covers the shoulders, short sleeves to mid upper arm
   float d = neckY - y;
   float neckLine = neckY - 0.02 + 0.1 * pow(min(ax / 0.1, 1.0), 2.0);
@@ -6842,13 +6844,13 @@ function makeOfficial(spec, k) {
   const g = new THREE.Group(); g.add(inner);
   const bones = {};
   inner.traverse((o) => { if (o.isBone) bones[o.name] = o; });
-  const kit = { color: spec.top, dark: spec.bottom, mode: spec.role === 'dj' ? 2 : spec.role === 'lifeguard' ? 3 : 1 }; // mode 2: the DJ's Hawaiian shirt
+  const kit = { color: spec.top, dark: spec.bottom, mode: spec.role === 'dj' ? 2 : spec.role === 'lifeguard' ? 3 : spec.role === 'islander' ? 4 : 1 }; // mode 2: the DJ's Hawaiian shirt
   let bodyMesh = null;
   inner.traverse((o) => {
     if (!o.isSkinnedMesh) return;
     o.castShadow = true; o.frustumCulled = false;
     if (/Superhero/i.test(o.material.name)) o.geometry = o.geometry.clone(); // reshaped below, so not shared with the players
-    if (/Superhero/i.test(o.material.name)) { o.material = kitMaterial(o.material, kit, spec.sex, (k * 3 + 1) % BASE_TONES, tpl.lm); bodyMesh = o; }
+    if (/Superhero/i.test(o.material.name)) { o.material = kitMaterial(o.material, kit, spec.sex, spec.tone ?? (k * 3 + 1) % BASE_TONES, tpl.lm); bodyMesh = o; }
     else if (/Hair/i.test(o.material.name)) { o.material = o.material.clone(); o.material.color.setHex(HAIR_COLS[k % HAIR_COLS.length]); }
   });
   for (const h of spec.hair) {
@@ -6858,7 +6860,7 @@ function makeOfficial(spec, k) {
     found.forEach((o) => {
       const sk = new THREE.Skeleton(o.skeleton.bones.map((b) => bones[b.name] || b), o.skeleton.boneInverses);
       o.removeFromParent(); o.bind(sk, o.bindMatrix);
-      o.material = o.material.clone(); o.material.color.setHex(HAIR_COLS[(k + 2) % HAIR_COLS.length]);
+      o.material = o.material.clone(); o.material.color.setHex(spec.hairCol ?? HAIR_COLS[(k + 2) % HAIR_COLS.length]);
       o.castShadow = true; o.frustumCulled = false;
       (bodyMesh?.parent || inner).add(o);
     });
@@ -14769,6 +14771,7 @@ function crowdVoice(kind, level = 1, delay = 0) {
 }
 // the place erupts: a roar, a "yeah!", a storm of hand claps thinning out, and the odd whistle on a big one
 function crowdCheer(level = 1) {
+  if (ISLAND && !TUT.on) return islCheer(level); // (Ember Isle: a handful of people; they cheer with the sound off too)
   if (!audible() || TUT.on) return;
   const t = actx.currentTime + 0.15;
   const take = pickTake('cheer1', 'cheer2', 'cheer3', 'cheer4');
@@ -14866,7 +14869,7 @@ function crowdPoint(winner, reason) {
 const CHANT = { gap: 7, last: -99, beach: 0.55, stompAt: 0, step: 0 };
 const curTarget = () => { const m = MATCH[settings.match]; return m.sets === 3 && setNo === 3 ? 15 : BEACH && settings.match === 'full' ? 21 : m.points; };
 function crowdChant(kind, level = 1, delay = 0, force = false) {
-  if (!audible() || TUT.on || !VOX.crowd || !VOX_MAP.crowd) return false;
+  if (!audible() || TUT.on || ISLAND || !VOX.crowd || !VOX_MAP.crowd) return false; // (no stadium chants on the island)
   const t = actx.currentTime + delay;
   if (!force && t - CHANT.last < CHANT.gap) return false;
   const ks = Object.keys(VOX_MAP.crowd).filter((k) => k.startsWith(kind + '.')); if (!ks.length) return false;
@@ -14880,7 +14883,7 @@ function crowdChant(kind, level = 1, delay = 0, force = false) {
 }
 // a home set/match point: stomp, stomp, clap, (rest) — until the ball is in play
 function chantTick(on) {
-  const tg = curTarget(), sp = on && !TUT.on && !NET.on && state === 'serve' && !replay && home.score >= tg - 1 && home.score > away.score;
+  const tg = curTarget(), sp = on && !TUT.on && !NET.on && !ISLAND && state === 'serve' && !replay && home.score >= tg - 1 && home.score > away.score;
   if (!sp) { CHANT.stompAt = 0; return; }
   const t = actx.currentTime, beat = 0.36, k = BEACH ? CHANT.beach : 1;
   if (!CHANT.stompAt) { CHANT.stompAt = t + 0.4; CHANT.step = 0; }
@@ -14903,7 +14906,7 @@ function rallyClaps(on) {
   if (rallyClapAt && t < rallyClapAt) return;
   const heat = clamp((n - 3) / 7, 0, 1), beat = 1 / lerp(2.1, 3.6, heat); // claps a second
   if (!rallyClapAt) rallyClapAt = t + 0.02;
-  const dst = outAt(null, 0.4, 'crowd'), hands = Math.round(lerp(10, 30, heat));
+  const dst = outAt(null, 0.4, 'crowd'), hands = Math.round(ISLAND ? lerp(3, 7, heat) : lerp(10, 30, heat));
   for (let i = 0; i < hands; i++) burst(dst, rallyClapAt + Math.abs(rand(-1, 1) * rand(0, 1)) * 0.05, { f: rand(1100, 2600), q: 1.1, peak: rand(0.02, 0.05) * lerp(0.5, 1.1, heat), a: 0.001, d: rand(0.008, 0.02) });
   rallyClapAt += beat;
 }
@@ -15425,7 +15428,7 @@ function audioTick(dt) {
     lp(SND.murmur).connect(m).connect(BUS.crowd); lp(SND.excite).connect(x).connect(BUS.crowd); x.connect(xs).connect(BUS_SEND.crowd);
     crowdRec = { m, x };
   }
-  const rec = !!crowdRec, open = BEACH ? 0.7 : 1; // (a smaller crowd on the sand)
+  const rec = !!crowdRec, open = ISLAND ? 0.12 : BEACH ? 0.7 : 1; // (a smaller crowd on the sand; a few people chatting on the island)
   crowdBed.murmur.gain.setTargetAtTime(fans && !rec ? (state === 'serve' ? 0.028 : 0.05) : 0.0001, t, 0.3);
   crowdBed.roar.gain.setTargetAtTime(fans && !rec ? 0.0001 + 0.16 * Math.pow(crowdEx, 1.4) : 0.0001, t, 0.15);
   if (rec) { // the same loudness as the noise it replaces (RMS), the murmur dipping a little under the excitement
@@ -23726,62 +23729,30 @@ function buildIsland() {
   I.lanternM = new THREE.MeshStandardMaterial({ color: 0xf2d7a0, roughness: 0.8, emissive: 0xffa040, emissiveIntensity: 0 });
   I.bulbM = new THREE.MeshBasicMaterial({ color: 0x808080, toneMapped: false });
   I.torchGlow = [];
-  // ---- the people of the island, watching in groups round the court (there are no stands here): families and friends
-  // standing and sitting on mats on the sand, kids among them, in everyday island clothes; they turn with the ball and
-  // cheer from `cheer` (islLocals). Two instanced sets: standing, and sitting (cross-legged on the sand).
+  // ---- where the islanders watch from (I.folkSpecs; the people themselves are built a few a frame once the models are in,
+  // islFolkBuild): a few families and friends round the court, sitting on woven mats or standing, and at each bonfire a
+  // few dancers and two drummers (tall drums between their knees). An intimate crowd: ~30 people, not a stadium
   {
-    const groups = []; // [x, z, count, sitting share, mat]
-    for (const sx of [-1, 1]) { for (const z of [-9.5, -2.5, 4.5, 10.8]) groups.push([sx * rand(11.6, 13.2), z + rand(-0.8, 0.8), 6 + (Math.random() * 4 | 0), 0.55, true]); groups.push([sx * 15.6, rand(-6, 6), 7, 0.3, false]); groups.push([sx * 12.6, 15.2, 5, 0.2, false]); }
-    for (const x of [-6.2, 0.4, 7.4]) groups.push([x + rand(-0.6, 0.6), -16.4, 7 + (Math.random() * 3 | 0), 0.5, true]);
-    const sit = [], stand = [];
-    for (const [gx, gz, n, ss, mat] of groups) {
-      for (let k = 0; k < n; k++) {
-        const a = (k / n) * Math.PI * 2 + rand(-0.3, 0.3), r = n > 8 ? rand(1.9, 2.3) : rand(0.4, 1.5), x = gx + Math.cos(a) * r, z = gz + Math.sin(a) * r;
-        if (Math.abs(x) < 10.2 && Math.abs(z) < 13.6) continue; // never on the court or by the line judges
-        const kid = Math.random() < 0.2, p = { x, z, kid, ph: Math.random() * 6.28, th: rand(0.15, 0.8), fl: Math.random() < 0.3 };
-        (Math.random() < ss ? sit : stand).push(p);
-      }
-      if (mat) { const m = new THREE.Mesh(new THREE.CircleGeometry(n > 8 ? 3.1 : 1.9, 8), I.matM); m.rotation.x = -Math.PI / 2; m.rotation.z = Math.random(); m.position.set(gx, 0.015, gz); G.add(m); }
-    }
-    const SK = [0xc8946c, 0xb07a52, 0xa06a46, 0x8a5a3a, 0x7a4e32, 0x5e3a24, 0x4a2e1c];
-    const TOP = [0xf2f2ee, 0xd8343a, 0x1f6fb8, 0xf2b81c, 0x2f8a5a, 0xe86a2a, 0x7a2a6a, 0x1d1f24, 0x3ab8b0, 0xf07aa0, 0xffffff, 0x2a4a8a];
-    const BOT = [0x1f3a6a, 0x2a2a2e, 0xb8322e, 0x2f7a6a, 0xd8a83a, 0x5a3a6a, 0xe8e0d0, 0x3a5a9a, 0x8a3a2a];
-    const HAIR = [0x0e0a08, 0x1a120c, 0x2a1c12, 0x3a2416, 0x14100c];
-    const FLOW = [0xffffff, 0xff5a8a, 0xffd23a, 0xff8a3a];
-    const limb = (r0, r1, a, b) => { const d = new V3().subVectors(b, a), g = new THREE.CylinderGeometry(r1, r0, d.length(), 8); g.translate(0, d.length() / 2, 0); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), d.clone().normalize())); g.translate(a.x, a.y, a.z); return g; };
-    const mkSet = (list, seated) => {
-      const N = list.length; if (!N) return null;
-      const dy = seated ? -0.74 : 0, mk = (geo, extra = 1, opt = {}) => { const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.85, ...opt }), N * extra); m.frustumCulled = false; G.add(m); return m; };
-      const legsG = seated ? mergeGeos([limb(0.085, 0.07, new V3(-0.09, 0.16, 0), new V3(0.16, 0.2, 0.42)), limb(0.07, 0.055, new V3(0.16, 0.2, 0.42), new V3(-0.05, 0.08, 0.5)), limb(0.085, 0.07, new V3(0.09, 0.16, 0), new V3(-0.16, 0.2, 0.42)), limb(0.07, 0.055, new V3(-0.16, 0.2, 0.42), new V3(0.05, 0.08, 0.5)), new THREE.CylinderGeometry(0.17, 0.16, 0.16, 12).scale(1, 1, 0.75).translate(0, 0.17, 0)])
-        : mergeGeos([new THREE.CylinderGeometry(0.085, 0.06, 0.84, 9).translate(-0.09, 0.48, 0), new THREE.CylinderGeometry(0.085, 0.06, 0.84, 9).translate(0.09, 0.48, 0), new THREE.CylinderGeometry(0.17, 0.16, 0.2, 12).scale(1, 1, 0.68).translate(0, 0.92, 0)]);
-      const torsoG = new THREE.CapsuleGeometry(0.16, 0.34, 4, 12).scale(1.18, 1, 0.66).translate(0, 1.22 + dy, 0);
-      const headG = mergeGeos([new THREE.SphereGeometry(0.105, 14, 10).scale(1, 1.16, 1.02).translate(0, 1.64 + dy, 0.005), new THREE.CylinderGeometry(0.05, 0.055, 0.12, 8).translate(0, 1.5 + dy, 0)]);
-      const hairG = new THREE.SphereGeometry(0.117, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.55).scale(1.02, 1.12, 1.06).translate(0, 1.665 + dy, -0.012);
-      const flowerG = new THREE.SphereGeometry(0.045, 8, 6).scale(1, 0.6, 1).translate(0.1, 1.68 + dy, 0.02);
-      const sleeveG = new THREE.CylinderGeometry(0.058, 0.052, 0.28, 8).translate(0, -0.14, 0), foreG = mergeGeos([new THREE.CylinderGeometry(0.044, 0.038, 0.28, 8).translate(0, -0.42, 0), new THREE.SphereGeometry(0.048, 8, 6).scale(0.85, 1.2, 0.6).translate(0, -0.6, 0)]);
-      const S = { N, list, dy, legs: mk(legsG), torso: mk(torsoG), head: mk(headG, 1, { roughness: 0.7 }), hair: mk(hairG, 1, { roughness: 0.75 }), flower: mk(flowerG, 1, { roughness: 0.6 }), sleeves: mk(sleeveG, 2), fore: mk(foreG, 2, { roughness: 0.7 }), seated };
-      const c = new THREE.Color();
-      list.forEach((p, i) => {
-        p.sc = p.kid ? rand(0.58, 0.72) : rand(0.92, 1.08); p.w = p.kid ? p.sc : p.sc * rand(0.95, 1.15);
-        const sk = SK[Math.random() * SK.length | 0], top = TOP[Math.random() * TOP.length | 0], bare = !p.kid && Math.random() < 0.08;
-        S.torso.setColorAt(i, c.setHex(bare ? sk : top)); for (const k of [0, 1]) { S.sleeves.setColorAt(i * 2 + k, c.setHex(bare || Math.random() < 0.6 ? sk : top)); S.fore.setColorAt(i * 2 + k, c.setHex(sk)); }
-        S.head.setColorAt(i, c.setHex(sk)); S.hair.setColorAt(i, c.setHex(HAIR[Math.random() * HAIR.length | 0])); S.flower.setColorAt(i, c.setHex(FLOW[Math.random() * FLOW.length | 0]));
-        S.legs.setColorAt(i, c.setHex(Math.random() < 0.3 ? sk : BOT[Math.random() * BOT.length | 0]));
-      });
-      return S;
-    };
-    I.locals = [mkSet(stand, false), mkSet(sit, true)].filter(Boolean);
-    // round each bonfire: a ring of dancers (circling it at night, stepping on the beat) and three drummers sitting just
-    // outside it with tall drums between their knees (islLocals poses them; the drums are heard at night: islDrums)
-    const dancers = [], drummers = [], drumG = mergeGeos([islCg(new THREE.CylinderGeometry(0.16, 0.12, 0.56, 12).translate(0, 0.28, 0), 0x6a3a1e), islCg(new THREE.CylinderGeometry(0.165, 0.165, 0.025, 12).translate(0, 0.57, 0), 0xe6d6ae), islCg(new THREE.TorusGeometry(0.16, 0.012, 4, 14).rotateX(Math.PI / 2).translate(0, 0.42, 0), 0x2a1a10)]);
+    const F = I.folkSpecs = [];
+    const grp = (x, z, list, mat) => { if (mat) { const m = new THREE.Mesh(new THREE.CircleGeometry(1.7, 10), I.matM); m.rotation.x = -Math.PI / 2; m.rotation.z = Math.random(); m.position.set(x, 0.015, z); G.add(m); }
+      list.forEach(([kind, dx, dz, kid]) => F.push({ kind, x: x + dx, z: z + dz, kid: !!kid })); };
+    grp(-12.4, -6.5, [['sit', -0.6, 0.4], ['sit', 0.5, 0.6], ['sit', 0, -0.6, true], ['stand', -1.6, 0.2]], true);
+    grp(-13.0, 5.5, [['stand', 0, 0], ['stand', 0.6, 0.7], ['stand', -0.7, 0.5, true]], false);
+    grp(12.6, -3.5, [['sit', 0.5, 0.5], ['sit', -0.5, 0.7], ['stand', 1.5, -0.2], ['stand', 1.1, 0.6, true]], true);
+    grp(12.9, 8.0, [['stand', 0, 0], ['stand', 0.7, -0.4]], false);
+    grp(2.8, -16.6, [['sit', -0.6, 0.3], ['sit', 0.6, 0.3], ['sit', 0, 0.9, true], ['stand', 1.8, -0.3]], true);
+    const drumG = mergeGeos([islCg(new THREE.CylinderGeometry(0.16, 0.12, 0.56, 12).translate(0, 0.28, 0), 0x6a3a1e), islCg(new THREE.CylinderGeometry(0.165, 0.165, 0.025, 12).translate(0, 0.57, 0), 0xe6d6ae), islCg(new THREE.TorusGeometry(0.16, 0.012, 4, 14).rotateX(Math.PI / 2).translate(0, 0.42, 0), 0x2a1a10)]);
+    const drums = [];
     ISL_FIRES.forEach(([fx, fz], fi) => {
-      for (let k = 0; k < 9; k++) dancers.push({ x: fx, z: fz, fx, fz, a: (k / 9) * Math.PI * 2 + rand(-0.15, 0.15), r: rand(2.4, 3.1), kid: Math.random() < 0.18, ph: Math.random() * 6.28, th: 0, fl: Math.random() < 0.55, mode: 'dance' });
-      for (let k = 0; k < 3; k++) { const a = fi * 1.9 + 2.0 + k * 0.42; drummers.push({ x: fx + Math.cos(a) * 4.4, z: fz + Math.sin(a) * 4.4, fx, fz, kid: false, ph: k * 2.1, th: 0, fl: false, mode: 'drum' }); }
+      for (let k = 0; k < 3; k++) F.push({ kind: 'dance', x: fx, z: fz, fx, fz, a: (k / 3) * Math.PI * 2 + fi, r: rand(2.3, 2.8), kid: k === 2 && fi === 1 });
+      for (let k = 0; k < 2; k++) { const a = fi * 1.9 + 2.0 + k * 0.5, x = fx + Math.cos(a) * 4.0, z = fz + Math.sin(a) * 4.0; F.push({ kind: 'drum', x, z, fx, fz }); drums.push([x, z, Math.atan2(fx - x, fz - z)]); }
     });
-    const D = mkSet(dancers, false), R = mkSet(drummers, true); D.mode = 'dance'; R.mode = 'drum'; I.locals.push(D, R);
-    const dm = new THREE.InstancedMesh(drumG, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), drummers.length), o = new THREE.Object3D();
-    drummers.forEach((p, i) => { const yaw = Math.atan2(p.fx - p.x, p.fz - p.z); o.position.set(p.x + Math.sin(yaw) * 0.52, 0, p.z + Math.cos(yaw) * 0.52); o.rotation.y = yaw; o.updateMatrix(); dm.setMatrixAt(i, o.matrix); });
+    const dm = new THREE.InstancedMesh(drumG, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), drums.length), o = new THREE.Object3D();
+    drums.forEach(([x, z, yaw], i) => { o.position.set(x + Math.sin(yaw) * 0.55, 0, z + Math.cos(yaw) * 0.55); o.rotation.y = yaw; o.updateMatrix(); dm.setMatrixAt(i, o.matrix); });
     dm.frustumCulled = false; G.add(dm);
+    const sm = new THREE.InstancedMesh(islCg(new THREE.CylinderGeometry(0.22, 0.25, 0.13, 10).translate(0, 0.065, 0), 0x5a3a22), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), drums.length); // the drummers' stumps
+    drums.forEach(([x, z], i) => { o.position.set(x, 0, z); o.rotation.y = i; o.updateMatrix(); sm.setMatrixAt(i, o.matrix); }); sm.frustumCulled = false; G.add(sm);
+    I.folk = [];
   }
   // ---- lights for the night (lit at night; the poles, lanterns and bulbs are there by day too): a ring of tiki torches
   // round the court, a bamboo pole with paper lanterns at each corner, strings of bulbs between them, three bonfires
@@ -23966,51 +23937,98 @@ function islNight(dt) {
     if (q.sp) { q.r = 1.8; q.g = 0.9; q.b = 0.3; q.al = (1 - u) * 0.9; q.s = 0.05; } else { q.r = 1.7; q.g = 0.95 * (1 - u) + 0.2; q.b = 0.25 * (1 - u); q.al = (1 - u) * 0.75; q.s = 0.55 * (1 - 0.6 * u); } }
   partFlush(F);
 }
-// the islanders watching: heads and bodies turned toward the ball, kids bouncing, everyone up and cheering with `cheer`
-function islLocals(dt) {
-  const I = ISL; if (!I.locals) return;
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), pos = new V3(), sc = new V3(), zero = new V3(0, 0, 0), ch = clamp(cheer, 0, 1), bx = ballMesh.position.x, bz = ballMesh.position.z, t = I.t;
-  const nk = I.night || 0, beat = t * ISL_BPM / 60;
-  for (const S of I.locals) {
-    if (S.mode) { islDancers(S, nk, beat, dt, m, q, e, pos, sc, zero); continue; }
-    S.list.forEach((p, i) => {
-      const want = Math.atan2(bx - p.x, bz - p.z); p.yaw = p.yaw == null ? want : p.yaw + Math.atan2(Math.sin(want - p.yaw), Math.cos(want - p.yaw)) * Math.min(1, dt * (2 + p.ph % 1.5));
-      const up = smooth01((ch - p.th) / 0.25), bob = S.seated ? 0 : up * Math.max(0, Math.sin(t * (p.kid ? 11 : 7) + p.ph)) * (p.kid ? 0.16 : 0.08) + Math.sin(t * 0.8 + p.ph) * 0.008;
-      e.set(0, p.yaw, 0); q.setFromEuler(e); pos.set(p.x, bob, p.z); sc.set(p.w, p.sc, p.w);
-      m.compose(pos, q, sc); for (const k of ['legs', 'torso', 'head', 'hair']) S[k].setMatrixAt(i, m); m.compose(pos, q, p.fl ? sc : zero); S.flower.setMatrixAt(i, m);
-      const raise = lerp(S.seated ? 0.35 : 0.12, 2.7, up) + up * Math.sin(t * 9 + p.ph) * 0.3, clap = !up && p.fl && Math.sin(t * 0.4 + p.ph) > 0.6;
-      for (const sd of [-1, 1]) { const sw = 0.215 * p.w, sx = Math.cos(p.yaw) * sw * sd, sz = -Math.sin(p.yaw) * sw * sd;
-        e.set(clap ? -0.9 : 0, p.yaw, 0, 'YXZ'); e.z = -sd * (clap ? 0.35 : raise); q.setFromEuler(e); m.compose(pos.set(p.x + sx, (1.42 + S.dy) * p.sc + bob, p.z + sz), q, sc); S.sleeves.setMatrixAt(i * 2 + (sd > 0 ? 1 : 0), m); S.fore.setMatrixAt(i * 2 + (sd > 0 ? 1 : 0), m); }
-    });
-    for (const k of ['legs', 'torso', 'head', 'hair', 'flower', 'sleeves', 'fore']) S[k].instanceMatrix.needsUpdate = true;
+// The islanders (I.folk): the game's own people (makeOfficial, role 'islander': everyday clothes in their own colours,
+// brown skin tones, dark hair), posed by islFolkPose like the bench — never clips. Built a few a frame (the clone is the
+// cost) once the models are loaded. Watchers follow the ball with their heads, shift their weight, fold their arms or put
+// hands on hips and chat with a neighbour now and then; sitting ones hug their knees or lean back on their hands.
+// When a point is won (islCheer: ISL.cheerT) the standing ones throw their arms up and bounce, kids jump, the sitting ones
+// clap. At night the dancers step and sway round their fire with their arms up and the drummers beat their drums on
+// ISL_BPM; by day they stand and sit round the unlit fire.
+const ISL_TOPS = [0xf2f2ee, 0xd8343a, 0x1f6fb8, 0xf2b81c, 0x2f8a5a, 0xe86a2a, 0x7a2a6a, 0x3ab8b0, 0xf07aa0, 0x2a4a8a, 0xffffff, 0x1d1f24];
+const ISL_BOTS = [0x1f3a6a, 0x2a2a2e, 0xb8322e, 0x2f7a6a, 0xd8a83a, 0x5a3a6a, 0xe8e0d0, 0x3a5a9a, 0x6a4a32];
+const ISL_TONE = [2, 3, 4, 5, 6, 3, 4]; // (TONES: the darker texture's browns, a tan, a deep brown)
+const SAND_SIT = { lean: 0.05, twist: 0, spine: 0.08, hipL: -2.55, hipLz: 0.2, kneeL: 2.35, hipR: -2.55, hipRz: -0.2, kneeR: 2.35, headX: 0.05, headY: 0 }; // (knees up, feet on the sand: measured ankle ~5 cm up, pelvis 0.12)
+const CROSS_SIT = { lean: 0.22, twist: 0, spine: 0.1, hipL: -1.9, hipLz: 1.0, kneeL: 2.7, hipR: -1.9, hipRz: -1.0, kneeR: 2.7, headX: 0.15, headY: 0 }; // (cross-legged on a low stump)
+const SIT_ARMS = [{ shL: -0.85, shLz: 0.35, elL: -1.25, shR: -0.85, shRz: -0.35, elR: -1.25, supL: 0.6, supR: 0.6 }, // hugging the knees
+  { shL: 0.55, shLz: -0.25, elL: -0.1, shR: 0.55, shRz: 0.25, elR: -0.1, supL: -0.3, supR: -0.3 }, // leaning back on the hands
+  { shL: -0.5, shLz: 0.1, elL: -0.9, shR: -0.35, shRz: -0.2, elR: -0.6, supL: 0.3, supR: 0.3 }]; // elbows on the knees
+function islFolkBuild() {
+  const I = ISL; if (!I.folkSpecs || I.folk.length >= I.folkSpecs.length || !modelsReady || !MODELS.F) return;
+  for (let n = 0; n < 3 && I.folk.length < I.folkSpecs.length; n++) {
+    const sp = I.folkSpecs[I.folk.length], k = I.folk.length, sex = sp.kind === 'drum' ? (k % 3 ? 'M' : 'F') : k % 2 ? 'F' : 'M';
+    const hair = sex === 'F' ? [pick(['hair_long', 'hair_buns', 'hair_long', 'hair_buzzedfemale'])] : [pick(['hair_buzzed', 'hair_simpleparted', 'hair_buzzed'])];
+    const o = makeOfficial({ role: 'islander', sex, top: pick(ISL_TOPS), bottom: pick(ISL_BOTS), hair, tone: ISL_TONE[(k * 5 + 2) % ISL_TONE.length], hairCol: pick([0x0f0d0c, 0x1a1410, 0x2a1a10]), x: sp.x, z: sp.z, yaw: 0 }, 70 + k);
+    if (o.mesh.rig.beachGear) o.mesh.rig.beachGear.visible = false; // (no visor: that's the officials')
+    for (const sh of o.mesh.rig.shoes || []) sh.visible = false; // (barefoot: kit mode 4)
+    const f = { ...sp, o, m: o.mesh, c: { ...STAND }, ph: Math.random() * 6.28, th: rand(0.05, 0.6), yaw: Math.atan2(-sp.x, -sp.z), last: -1 };
+    setHand(f.c, 'relaxed'); f.m.g.scale.multiplyScalar(sp.kid ? rand(0.62, 0.72) : rand(0.95, 1.04)); f.m.g.position.set(sp.x, 0, sp.z); f.m.g.visible = ISLAND;
+    I.folk.push(f);
   }
 }
-// the dancers circling a bonfire and the drummers beside it (only at night; by day they stand and sit round the unlit fire)
-function islDancers(S, nk, beat, dt, m, q, e, pos, sc, zero) {
-  const t = ISL.t, go = nk > 0.5;
-  S.list.forEach((p, i) => {
-    let yaw, bob = 0, tx = 0, tz = 0, armL, armR, fwdL = 0, fwdR = 0;
-    if (S.mode === 'dance') {
-      if (go) p.a += dt * (p.kid ? 0.42 : 0.3);
-      p.x = p.fx + Math.cos(p.a) * p.r; p.z = p.fz + Math.sin(p.a) * p.r;
-      const toFire = Math.atan2(p.fx - p.x, p.fz - p.z), along = Math.atan2(-Math.sin(p.a), Math.cos(p.a));
-      if (go) {
-        const st = beat * Math.PI, sway = Math.sin(st * 0.5 + p.ph);
-        bob = Math.abs(Math.sin(st)) * (p.kid ? 0.16 : 0.11); tz = sway * 0.12; tx = 0.06 + Math.max(0, Math.sin(st * 0.25 + p.ph)) * 0.18; // (stamping on the beat, hips swaying, leaning in now and then)
-        yaw = along + Math.sin(beat * 0.25 + p.ph) * 0.9 + (Math.sin(beat * 0.125 + p.ph * 2) > 0.7 ? 1.4 : 0); // (now and then they turn in to face the fire)
-        armL = 1.3 + 1.1 * Math.sin(st * 0.5 + p.ph); armR = 1.3 + 1.1 * Math.sin(st * 0.5 + p.ph + Math.PI);
-      } else { yaw = toFire + Math.sin(t * 0.3 + p.ph) * 0.3; armL = armR = 0.12; }
-    } else { // drummers: sitting, facing the fire, hands beating the drum in turn
-      yaw = Math.atan2(p.fx - p.x, p.fz - p.z);
-      const hit = (k) => go ? Math.pow(Math.max(0, Math.sin((beat * 2 + k) * Math.PI + p.ph)), 3) : 0;
-      armL = armR = 0.22; fwdL = -(0.95 + 0.5 * hit(0)); fwdR = -(0.95 + 0.5 * hit(1)); bob = go ? Math.sin(beat * Math.PI * 2 + p.ph) * 0.01 : 0; tx = go ? 0.12 : 0.05;
-    }
-    e.set(tx, yaw, tz, 'YXZ'); q.setFromEuler(e); pos.set(p.x, bob, p.z); sc.set(p.w, p.sc, p.w);
-    m.compose(pos, q, sc); for (const k of ['legs', 'torso', 'head', 'hair']) S[k].setMatrixAt(i, m); m.compose(pos, q, p.fl ? sc : zero); S.flower.setMatrixAt(i, m);
-    for (const sd of [-1, 1]) { const sw = 0.215 * p.w, sx = Math.cos(yaw) * sw * sd, sz = -Math.sin(yaw) * sw * sd;
-      e.set(sd > 0 ? fwdR : fwdL, yaw, 0, 'YXZ'); e.z = -sd * (sd > 0 ? armR : armL); q.setFromEuler(e); m.compose(pos.set(p.x + sx, (1.42 + S.dy) * p.sc + bob, p.z + sz), q, sc); S.sleeves.setMatrixAt(i * 2 + (sd > 0 ? 1 : 0), m); S.fore.setMatrixAt(i * 2 + (sd > 0 ? 1 : 0), m); }
-  });
-  for (const k of ['legs', 'torso', 'head', 'hair', 'flower', 'sleeves', 'fore']) S[k].instanceMatrix.needsUpdate = true;
+function islFolk(dt) {
+  const I = ISL; if (!I.folk.length) return;
+  I.folkTick = (I.folkTick || 0) + 1;
+  for (let i = 0; i < I.folk.length; i++) { const f = I.folk[i], busy = (I.night || 0) > 0.5 && (f.kind === 'dance' || f.kind === 'drum'); if (busy || (I.folkTick + i) % 2 === 0) islFolkPose(f, now); }
+}
+function islFolkPose(f, t) {
+  const I = ISL, m = f.m, g = m.g, c = f.c, night = (I.night || 0) > 0.5, beat = I.t * ISL_BPM / 60;
+  const dt = clamp(t - (f.last < 0 ? t : f.last), 0, 0.2); f.last = t;
+  const ck = t - (I.cheerT ?? -99), cheering = ck > f.th * 0.5 && ck < 2.2 + f.th && (I.cheerL || 1) > f.th * 0.9;
+  const T = {}; let hand = 'relaxed', seat = 0, yaw = f.yaw, look = null, bob = 0;
+  if (f.kind === 'dance' && night) { // stepping and swaying round the fire, arms up and waving
+    f.a += dt * (f.kid ? 0.4 : 0.28); g.position.x = f.fx + Math.cos(f.a) * f.r; g.position.z = f.fz + Math.sin(f.a) * f.r;
+    const st = beat * Math.PI, sw = Math.sin(st), side = Math.sin(st * 0.5 + f.ph);
+    yaw = Math.atan2(-Math.sin(f.a), Math.cos(f.a)) + (Math.sin(beat * 0.25 + f.ph) > 0.4 ? 1.3 : 0.2 * side);
+    Object.assign(T, STAND, { hipL: -0.35 * Math.max(0, sw), hipR: -0.35 * Math.max(0, -sw), kneeL: 0.15 + 0.5 * Math.max(0, sw), kneeR: 0.15 + 0.5 * Math.max(0, -sw), roll: 0.12 * side, twist: 0.25 * side, lean: 0.08,
+      shL: -2.3 - 0.4 * Math.sin(st * 0.5 + f.ph), shLz: -0.35, elL: -0.5 - 0.4 * Math.max(0, side), shR: -2.3 - 0.4 * Math.sin(st * 0.5 + f.ph + Math.PI), shRz: 0.35, elR: -0.5 - 0.4 * Math.max(0, -side), supL: 0.4, supR: 0.4 });
+    bob = Math.abs(Math.sin(st)) * 0.05; hand = 'open'; look = 0;
+  } else if (f.kind === 'drum') { // sitting cross-legged at the drum, hands beating it in turn
+    yaw = Math.atan2(f.fx - f.x, f.fz - f.z); seat = 0.22;
+    const hit = (k) => night ? Math.pow(Math.max(0, Math.sin((beat * 2 + k) * Math.PI + f.ph)), 3) : 0;
+    Object.assign(T, CROSS_SIT, { shL: -0.7 - 0.35 * hit(0), shLz: 0.25, elL: -1.0 + 0.3 * hit(0), shR: -0.7 - 0.35 * hit(1), shRz: -0.25, elR: -1.0 + 0.3 * hit(1), supL: 1.2, supR: 1.2, headX: 0.25 });
+    hand = 'open'; look = night ? 0.15 * Math.sin(t * 0.7 + f.ph) : null;
+  } else if (f.kind === 'sit') {
+    seat = 0.14; const arms = SIT_ARMS[Math.floor((t + f.ph * 5) / (11 + f.ph)) % 3];
+    Object.assign(T, SAND_SIT, arms); T.spine += 0.02 * Math.sin(t * 1.6 + f.ph * 2);
+    if (cheering) { const b = 0.5 + 0.5 * Math.cos((ck - f.th * 0.5) * Math.PI * 2 * 2.5), open = 1 - b; Object.assign(T, { shL: -1.15, shR: -1.15, elL: -1.0, elR: -1.0, shLz: CLAP_IN - 0.32 * open, shRz: -CLAP_IN + 0.32 * open, supL: 0.9, supR: 0.9, lean: 0.2 }); hand = 'flat'; }
+  } else { // standing (and the dancers by day): weight on one leg then the other, arms folded or on the hips, chatting
+    const pose = ['relaxed', 'folded', 'hips', 'relaxed', 'oneHip'][Math.floor((t + f.ph * 4) / (7 + f.ph)) % 5];
+    Object.assign(T, STAND, ARMS[pose] || ARMS.relaxed); const ws = Math.sin(t * 0.45 + f.ph);
+    T.hipL = -0.04 + ws * 0.06; T.hipR = 0.03 - ws * 0.06; T.kneeL = 0.08 + Math.max(0, -ws) * 0.15; T.kneeR = 0.05 + Math.max(0, ws) * 0.15; T.roll = ws * 0.04;
+    if (f.kind === 'dance') { g.position.x = f.fx + Math.cos(f.a) * (f.r + 0.6); g.position.z = f.fz + Math.sin(f.a) * (f.r + 0.6); yaw = Math.atan2(f.fx - g.position.x, f.fz - g.position.z); }
+    if ((t * 0.09 + f.ph * 0.31) % 1 < 0.14) { look = (f.ph % 1 < 0.5 ? 1 : -1) * 0.9; T.shR = -0.6 + 0.12 * Math.sin(t * 5 + f.ph); T.elR = -1.5; T.shRz = -0.1; } // a word with someone beside them, a hand moving as they talk
+    if (cheering) { const b = Math.max(0, Math.sin((ck - f.th * 0.5) * 8 + f.ph));
+      Object.assign(T, { lean: -0.05, kneeL: 0.25 * b, kneeR: 0.25 * b, shL: -2.75 - 0.2 * b, shLz: -0.25, elL: -0.25 - (f.ph < 2.5 ? 1.0 * b : 0), shR: -2.7 - 0.2 * b, shRz: 0.25, elR: -0.3, supL: 0, supR: 0 }); hand = 'open';
+      bob = f.kid ? b * 0.22 : b * 0.05; }
+  }
+  setHand(T, 'relaxed');
+  if (hand !== 'relaxed') Object.assign(T, { wfL: -0.2, cuL: 0.08, spL: 0.25, thL: 0.1, wfR: -0.2, cuR: 0.08, spR: 0.25, thR: 0.1 }); // (flat, open hands: clapping, waving, drumming)
+  const e = dt > 0 ? 1 - Math.exp(-dt * ((f.kind === 'dance' || f.kind === 'drum') && night || cheering ? 22 : 6)) : 1;
+  for (const k in T) c[k] = c[k] == null ? T[k] : c[k] + (T[k] - c[k]) * e;
+  // the body turns slowly toward where they face; head and eyes on the ball (they turn round if the play goes behind them)
+  f.ry = f.ry == null ? yaw : f.ry + angleDiff(yaw, f.ry) * Math.min(1, dt * (f.kind === 'dance' ? 6 : 1.5));
+  const bx = ballMesh.position.x - g.position.x, bz = ballMesh.position.z - g.position.z, toBall = Math.atan2(bx, bz);
+  if (f.kind !== 'dance' && f.kind !== 'drum' && Math.abs(angleDiff(toBall, f.ry)) > 1.4) f.yaw = toBall;
+  const want = look != null ? look : clamp(angleDiff(toBall, f.ry), -1.1, 1.1) * 0.85;
+  c.headY += (want - c.headY) * Math.min(1, e);
+  c.headX += (clamp(-Math.atan2(ballMesh.position.y - 1.2, Math.hypot(bx, bz)) * 0.5, -0.4, 0.3) + (seat ? 0.1 : 0) - c.headX) * Math.min(1, e);
+  c.py = L_THIGH + L_SHIN + HIP_DROP + FOOT;
+  g.rotation.set(0, f.ry, 0); g.position.y = bob;
+  applyRig(m, c, false, true); applyHands(m, c, 1);
+  m.rig.inner.position.y = seat ? seat - m.rig.tpl.lm.thighY : 0;
+}
+// a point on the island: a handful of people cheering, not a stadium — a few shouts from where they are, some claps and,
+// on a big one, a whistle (in place of crowdCheer's recorded crowds)
+function islCheer(level = 1) {
+  const I = ISL; if (!I) return; I.cheerT = now; I.cheerL = level;
+  if (!audible()) return;
+  const t = actx.currentTime + 0.12, folk = (I.folk || []).filter((f) => f.kind === 'stand' || f.kind === 'sit');
+  const at = () => folk.length ? pick(folk).m.g.position : null, L = Math.min(1.4, level);
+  for (let i = 0, n = Math.round(2 + 3 * L); i < n; i++) fanSay(pick(['yes', 'nice', 'go', 'come', 'yes']), rand(0.45, 0.75) * L, at(), 0.1 + Math.random() * 1.1);
+  for (let i = 0; i < Math.round(12 * L); i++) burst(outAt(at(), 0.03, 'crowd'), t + 0.25 + Math.pow(Math.random(), 1.4) * 1.8, { f: rand(1200, 2600), q: 1.2, peak: rand(0.03, 0.06) * L, a: 0.001, d: rand(0.008, 0.018) });
+  if (level > 0.9 && Math.random() < 0.6) { const wt = t + rand(0.3, 0.9), o = actx.createOscillator(), wg = actx.createGain(), dst = outAt(at(), 0.03, 'crowd');
+    o.frequency.setValueAtTime(rand(2300, 2600), wt); o.frequency.linearRampToValueAtTime(rand(2900, 3200), wt + 0.15); o.frequency.linearRampToValueAtTime(rand(2400, 2700), wt + 0.4);
+    env(wg, wt, 0.02, 0.03 * L, 0.42); o.connect(wg).connect(dst); o.start(wt); o.stop(wt + 0.55); }
 }
 // the drums at night: a low log-drum and a high hand-drum pattern on the dancers' beat, louder the nearer the camera is to a fire
 const ISL_LOW = [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 0], ISL_HIGH = [0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 1, 0, 1, 1];
@@ -24037,6 +24055,7 @@ function islandShow(on) {
   ISL.G.visible = on;
   if (CHAMP_BEACH) CHAMP_BEACH.visible = !on;
   if (on) islHeliColours();
+  for (const f of ISL.folk || []) f.m.g.visible = on;
   if (!on) { ISL.intro = null; islSound(0, null); if (ISL.dust) { ISL.dust.p.length = 0; partFlush(ISL.dust); } }
 }
 // The intro (from startIntro): everyone waits in the helicopters, hidden; each jumps down from the inner door as it opens
@@ -24109,7 +24128,7 @@ function islandTick(dt) {
   I.lavaTex.offset.y -= dt * 0.03;
   I.glow.material.opacity = (0.42 + 0.12 * Math.sin(I.t * 1.7) + 0.05 * Math.sin(I.t * 5.3)) * (1 + 0.7 * I.dusk); // (the crater shows more as the light goes)
   for (const f of I.torches) { f.scale.set(0.26 + Math.random() * 0.05, 0.4 + Math.random() * 0.08, 1); f.material.opacity = 0.75 + Math.random() * 0.2; }
-  islNight(dt); islLocals(dt); islDrums();
+  islNight(dt); islFolkBuild(); islFolk(dt); islDrums();
   { const k = I.night || 0; I.lavaM.color.setScalar(0.36 + 0.64 * Math.max(k, I.dusk * 0.6)); I.craterM.color.copy(I.lavaM.color); } // (by day the lava is dull red under its crust; it glows as the light goes)
   { const St = I.steam; // steam from the vents, drifting with the breeze and thinning out
     for (const v of I.vents) if (St.p.length < St.max && Math.random() < dt * 9) St.p.push({ x: v.x + gauss() * 2, y: v.y, z: v.z + gauss() * 2, vy: 2.2 + Math.random() * 1.5, t: 0, life: 6 + Math.random() * 4 });
