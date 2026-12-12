@@ -18236,8 +18236,10 @@ freezeStatics();
   const bannerMat = new THREE.MeshStandardMaterial({ map: bannerTex, roughness: 0.8 });
   const banner = (x, z, len, ry) => { const m = add(new THREE.Mesh(new THREE.PlaneGeometry(len, 0.9), bannerMat), false, false); m.position.set(x, 0.55, z); m.rotation.y = ry;
     const back = add(new THREE.Mesh(new THREE.PlaneGeometry(len, 0.9), new THREE.MeshStandardMaterial({ color: 0x1b2230 })), false, false); back.position.copy(m.position); back.rotation.y = ry + Math.PI; };
+  const ADS0 = B.children.length; // (the banners, from here to ADS1: Ember Isle hides them, B.userData.ads)
   banner(-9.2, -4.5, 9, Math.PI / 2); banner(-9.2, 4.5, 9, Math.PI / 2); banner(9.2, -4.5, 9, -Math.PI / 2); banner(9.2, 4.5, 9, -Math.PI / 2);
   banner(-4.5, -13.3, 9, 0); banner(4.5, -13.3, 9, 0);
+  B.userData.ads = B.children.slice(ADS0);
   // shade for each pair: an umbrella over two low beach chairs in the team's colour, and a cooler of water bottles
   // with its lid up. Chairs, coolers, bottles and the DJ's booth are one vertex-coloured mesh. BEACH_SEATS is where
   // the players sit between sets (facing the court).
@@ -18323,7 +18325,7 @@ freezeStatics();
       g.font = '800 74px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.fillStyle = '#ffffff'; g.fillText('LIVE DJ', w / 2, 82);
       g.font = '700 24px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillStyle = '#ffcf3a'; if ('letterSpacing' in g) g.letterSpacing = '6px'; g.fillText('SAND SESSIONS', w / 2, 158);
     }), roughness: 0.6, emissive: 0xffffff, emissiveIntensity: 0.08 })), false, false);
-    sign.position.copy(new V3(0, 0.5, 0.305).applyMatrix4(M)); sign.material.emissiveMap = sign.material.map;
+    sign.position.copy(new V3(0, 0.5, 0.305).applyMatrix4(M)); sign.material.emissiveMap = sign.material.map; B.userData.djSign = sign;
   }
   add(new THREE.Mesh(mergeAll(furn), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.15 })), true, true);
   { // the mainland in one group, so Ember Isle can hide it whatever its pieces' own visibility (DUSK_SET turns lamps on)
@@ -18629,6 +18631,7 @@ function blWeather(dt) {
 const _blc = new THREE.Color(), SKY_BASE = { bg: new THREE.Color(), fog: new THREE.Color(), near: 70, far: 190, sun: 3, hemi: 1 };
 function blSea(dt) {
   const t = BL.t;
+  if (ISLAND) { for (const o of BL.sea) for (const m of [o.g, o.kite, o.lines, o.wave]) if (m) m.visible = false; return; } // (Ember Isle: nobody out on the water)
   // nobody out on the water at night: no swimmers, paddleboard, kite, jet ski or surfer
   for (const o of BL.sea) for (const m of [o.g, o.kite, o.lines, o.wave]) if (m && (NIGHT || o.kind !== 'surf')) m.visible = !NIGHT;
   if (NIGHT) { for (const o of BL.sea) if (o.kind === 'surf') o.t = -1; return; }
@@ -18670,6 +18673,7 @@ function blSea(dt) {
 const _blv = new V3(), _blj = new V3();
 function blShore(dt) {
   const D = BL.dog, O = BL.owner, t = BL.t;
+  D.g.visible = O.p.g.visible = !ISLAND; if (ISLAND) return; // (Ember Isle: the gulls stand undisturbed)
   // the dog: trots along, spots a gull ahead and runs at it; they flap up and land further on
   if (!D.chase) { const g = BL.gulls.filter((q) => q.mode === 'stand' && (q.g.position.x - D.x) * D.dir > 0 && Math.abs(q.g.position.x - D.x) < 30).sort((a, b) => Math.abs(a.g.position.x - D.x) - Math.abs(b.g.position.x - D.x))[0]; if (g && Math.random() < dt * 0.6) D.chase = g; }
   const v = D.chase ? 7 : 2.3; D.v += (v - D.v) * Math.min(1, dt * 3); D.x += D.dir * D.v * dt; D.ph += dt * (4 + D.v * 1.6);
@@ -23428,7 +23432,8 @@ function riverShow(on) {
 const ISL_V = new V3(-170, 0, -660), ISL_VH = 300, ISL_VR = 330, ISL_RC = 34; // the volcano: where, how high, base radius, crater radius
 const ISL_PADS = [new V3(-11, 0, 27), new V3(11, 0, 27)]; // the helipads behind the near end (A: home, B: away)
 const ISL_SUN = new V3(0.36, 0.075, -0.93).normalize(); // where the sun sets at sunset: low over the open sea, right of the volcano as seen from the court
-const ISL_FLY = 23; // the helicopters' arrival before the player shots (intro seconds)
+const ISL_FLY = 23;
+const ISL_FIRES = [[-18.5, -16.5], [18.5, 14.5], [-1.2, -23]]; // the bonfires, where the islanders dance and drum at night // the helicopters' arrival before the player shots (intro seconds)
 // [t, x, y, z] for heli A (B flies 22 m to its right, a little higher and ISL_LAG s behind): in over the lagoon in front of the
 // volcano, over the court, slowing over the pad, a hover while it turns to face the court, then down
 const ISL_KEYS = [[0, 40, 80, -430], [4.5, 10, 62, -260], [8, -14, 40, -110], [10.8, -18, 22, -20], [12.8, -11, 10, 22], [14.2, -11, 6.5, 27], [15.6, -11, 0, 27]];
@@ -23444,13 +23449,37 @@ function islH(x, z) { // the island's ground (not the volcano): sea floor, the b
   if (Math.abs(x) < 308 && z > -70 && z < 88 && h < 1.2) h = -0.3; // under the venue's own sand
   return h;
 }
-function islVolH(r, a) { // the volcano's height r metres from its centre, a = the angle round it
-  if (r < ISL_RC) return ISL_VH - 46 + (r / ISL_RC) ** 2 * 34;
-  const u = (r - ISL_RC) / (ISL_VR - ISL_RC), bell = Math.sin(Math.min(1, u) * Math.PI);
-  let h = ISL_VH * Math.pow(Math.max(0, 1 - u), 1.75) + 7 * Math.exp(-(((r - ISL_RC) / 7) ** 2));
-  h -= Math.pow(Math.sin(a * 19 + Math.sin(a * 5) * 2 + u * 6) * 0.5 + 0.5, 3) * 15 * bell; // gullies
-  h += 9 * Math.sin(a * 7 + u * 9) * bell + 4 * Math.sin(a * 31 + u * 21) * bell; // ridges
-  return h - 6;
+// value noise for the volcano (deterministic, so the shape is the same every visit)
+const islHash = (x, z) => { const v = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return v - Math.floor(v); };
+function islNoise(x, z) { const xi = Math.floor(x), zi = Math.floor(z), xf = x - xi, zf = z - zi, u = xf * xf * (3 - 2 * xf), v = zf * zf * (3 - 2 * zf), a = islHash(xi, zi), b = islHash(xi + 1, zi), c = islHash(xi, zi + 1), d = islHash(xi + 1, zi + 1); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; }
+const islFbm = (x, z, o = 4) => { let t = 0, a = 0.5, f = 1; for (let i = 0; i < o; i++) { t += a * islNoise(x * f, z * f); f *= 2.03; a *= 0.5; } return t; };
+const ISL_LAVA_A = Math.atan2(-ISL_V.x, -ISL_V.z) + 0.3; // the side the lava comes down (toward the court), through a breach in the crater rim
+const angD = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+const islLavaA = (r) => ISL_LAVA_A + 0.05 * Math.sin(r * 0.045) + 0.035 * Math.sin(r * 0.11 + 1) + 0.015 * Math.sin(r * 0.27 + 2); // (the lava channel meanders)
+const islBreach = (a) => Math.exp(-(((Math.abs(angD(a, ISL_LAVA_A)) * ISL_RC) / 12) ** 2)); // (1 at the breach in the crater rim)
+// a young stratovolcano: a concave cone steepening to the summit, eroded into deep radial gullies (barrancos) between sharp
+// ridges, a jagged crater rim breached on the lava side, a parasitic cone low on one flank and a channel the lava runs in
+function islVolH(r, a) {
+  const u = Math.min(1.2, r / ISL_VR), lav = Math.abs(angD(a, islLavaA(r))) * Math.max(r, 20);
+  if (r < ISL_RC) { const rim = ISL_VH - 6 - islBreach(a) * 20; return lerp(ISL_VH - 58, rim, (r / ISL_RC) ** 2.2) + (islNoise(a * 9, r * 0.2) - 0.5) * 4; }
+  const v = (r - ISL_RC) / (ISL_VR - ISL_RC), bell = Math.sin(Math.min(1, v) * Math.PI) ** 0.7;
+  let h = (ISL_VH - 6) * Math.pow(Math.max(0, 1 - v), 1.85) + 9 * Math.exp(-(((r - ISL_RC) / 9) ** 2)) * (1 - islBreach(a));
+  h += (islFbm(a * 4, 0.7, 2) - 0.5) * 14 * Math.exp(-(((r - ISL_RC) / 24) ** 2)); // (the rim's jagged top)
+  const am = a + (islFbm(a * 3 + 5, v * 2.2, 3) - 0.5) * 0.5, ga = am * (12 + v * 10), rid = 1 - Math.abs(islNoise(ga, v * 1.6) * 2 - 1), rid2 = 1 - Math.abs(islNoise(ga * 2.3 + 7, v * 4) * 2 - 1); // (gullies wander and branch on the way down)
+  const keep = 1 - Math.exp(-((lav / 26) ** 2)); // (no gullies right where the lava runs)
+  h -= (Math.pow(1 - rid, 2.6) * 24 * (0.5 + islNoise(ga * 0.5, v * 2 + 9)) + Math.pow(1 - rid2, 2) * 8) * bell * keep; // gullies cut into the slopes, deeper halfway down
+  h += (islFbm(a * 6, v * 5, 3) - 0.5) * 14 * bell; // knobbly flanks
+  h -= Math.exp(-((lav / 7) ** 2)) * 5 * Math.min(1, v * 6) * (v < 0.75 ? 1 : 0); // the lava's channel
+  const pr = Math.hypot(Math.sin(a) * r - Math.sin(ISL_LAVA_A - 1.7) * 215, Math.cos(a) * r - Math.cos(ISL_LAVA_A - 1.7) * 215); // a parasitic cone low on the flank
+  h += Math.max(0, 34 * (1 - pr / 42)) - Math.max(0, 9 * (1 - pr / 10));
+  return r < 272 ? Math.max(h - 6, 1.2 + (272 - r) * 0.02) : h - 6; // (inside the lagoon's cut-out the slope stays above the water)
+}
+// how much of the volcano's surface at (r, a) is green: lush low down, thinning up the cone, none on old lava flows,
+// the upper gullies grey with ash and the summit bare rock
+function islVolVeg(r, a, h) {
+  const t = h / ISL_VH, flows = smooth01((islNoise(a * 8 + 3, 0.4) - 0.68) / 0.08) * smooth01((0.75 - r / ISL_VR) / 0.3 + 0.6);
+  const lav = Math.abs(angD(a, islLavaA(r))) * r;
+  return clamp(smooth01((0.5 - t) / 0.2 + (islFbm(a * 14, r * 0.02, 3) - 0.5) * 1.4) * (1 - flows) * (1 - Math.exp(-((lav / 30) ** 2))), 0, 1);
 }
 const islVolAt = (x, z) => { const dx = x - ISL_V.x, dz = z - ISL_V.z; return islVolH(Math.hypot(dx, dz), Math.atan2(dx, dz)); };
 const ISL_WATER = { // the lagoon: shallows over sand near the shore, turquoise inside the reef, a line of surf, deep blue past it
@@ -23519,17 +23548,23 @@ function buildIsland() {
   }
   // ---- the volcano across the lagoon: a polar grid (finer near the top), rock above, jungle below, a crater
   {
-    const NR = 64, NA = 176, pos = [], col = [], idx = [];
+    const NR = 120, NA = 360, pos = [], col = [], idx = [], c3 = new THREE.Color();
     for (let i = 0; i <= NR; i++) {
       const u = i / NR, r = ISL_VR * Math.pow(u, 1.25);
       for (let j = 0; j <= NA; j++) {
-        const a = (j / NA) * Math.PI * 2, h = islVolH(r, a), t = h / ISL_VH, n = Math.sin(a * 13 + r * 0.05) * 0.5 + Math.sin(a * 41 + r * 0.13) * 0.5;
+        const a = (j / NA) * Math.PI * 2, h = islVolH(r, a), t = h / ISL_VH, n = islFbm(a * 30, r * 0.05, 3), dh = islVolH(r + 3, a) - islVolH(r - 3, a), da = islVolH(r, a + 2 / Math.max(r, 20)) - islVolH(r, a - 2 / Math.max(r, 20));
+        const gully = clamp(-(islVolH(r, a + 4 / Math.max(r, 20)) + islVolH(r, a - 4 / Math.max(r, 20)) - 2 * h) / 6, -1, 1), steep = Math.min(1, Math.hypot(dh, da) / 9), lav = Math.abs(angD(a, islLavaA(r))) * r;
         pos.push(ISL_V.x + Math.sin(a) * r, h, ISL_V.z + Math.cos(a) * r);
-        if (r < ISL_RC) c.setHex(0x2a2522).lerp(c2.setHex(0x5a2a18), 0.4);
-        else if (t > 0.6) c.setHex(0x4a423c).lerp(c2.setHex(0x6a5a4c), n * 0.5 + 0.5);
-        else if (t > 0.36) c.setHex(0x4a423c).lerp(c2.setHex(0x40632e), smooth01((0.6 - t) / 0.24 + n * 0.25));
-        else if (h > 4) c.setHex(0x2c6828).lerp(c2.setHex(0x467f30), n * 0.5 + 0.5);
-        else c.setHex(0x7d7462);
+        // rock: dark basalt, rusty and yellow with sulphur at the summit, ash grey down the upper gullies, black on young lava
+        c.setHex(0x3a332e).lerp(c2.setHex(0x5e554c), n); c.lerp(c2.setHex(0x26211e), steep * 0.35);
+        if (t > 0.78) c.lerp(c2.setHex(0x7a4a30), smooth01((t - 0.78) / 0.12) * (0.4 + 0.5 * islNoise(a * 20, r * 0.1)));
+        if (r < ISL_RC * 1.15) c.lerp(c2.setHex(0xa89a3a), Math.max(0, islNoise(a * 26, r * 0.3) - 0.62) * 2.2);
+        if (gully > 0 && t > 0.3) c.lerp(c2.setHex(0x8a8379), Math.min(1, gully * 1.6) * smooth01((t - 0.3) / 0.2) * 0.75);
+        c.lerp(c2.setHex(0x1c1a19), Math.exp(-((lav / 22) ** 2)) * 0.85 * smooth01((r - ISL_RC) / 10));
+        // green: rainforest low down (darker in the gullies), scrub higher up
+        const veg = islVolVeg(r, a, h);
+        if (veg > 0) { c3.setHex(0x23501f).lerp(c2.setHex(0x3f7a2c), n).lerp(c2.setHex(0x173c18), Math.max(0, gully) * 0.6); if (t > 0.3) c3.lerp(c2.setHex(0x66723a), smooth01((t - 0.3) / 0.15) * 0.7); c.lerp(c3, veg); }
+        if (h < 4) c.lerp(c2.setHex(0x2a2826), 0.8); // (black sand and boulders where it meets the sea)
         col.push(c.r, c.g, c.b);
       }
     }
@@ -23544,14 +23579,18 @@ function buildIsland() {
     I.lavaTex = lavaTex;
     const lavaM = new THREE.MeshBasicMaterial({ map: lavaTex, color: 0xffffff, fog: true });
     const crater = new THREE.Mesh(new THREE.CircleGeometry(ISL_RC * 0.72, 32), lavaM); crater.rotation.x = -Math.PI / 2; crater.position.set(ISL_V.x, ISL_VH - 45, ISL_V.z); G.add(crater);
-    const a0 = Math.atan2(-ISL_V.x, -ISL_V.z) + 0.3, pts = [], uvs = [], ix = [];
+    const a0 = ISL_LAVA_A, pts = [], uvs = [], ix = [];
     for (let k = 0; k <= 60; k++) {
-      const r = ISL_RC + 1 + k * 2.4, a = a0 + Math.sin(k * 0.21) * 0.04 + k * 0.0012, w = 3.4 + k * 0.1, ox = Math.cos(a) * w, oz = -Math.sin(a) * w;
-      for (const s of [-1, 1]) { const x = ISL_V.x + Math.sin(a) * r + s * ox, z = ISL_V.z + Math.cos(a) * r + s * oz; pts.push(x, islVolAt(x, z) + 1.4, z); uvs.push((s + 1) / 2, k / 9); }
-      if (k) { const b = (k - 1) * 2; ix.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); }
+      const r = ISL_RC - 6 + k * 2.4, a = islLavaA(r), w = (1.6 + k * 0.07) * (k > 52 ? 1 + (k - 52) * 0.12 : 1), ox = Math.cos(a) * w, oz = -Math.sin(a) * w;
+      for (const s of [-1, 0, 1]) { const x = ISL_V.x + Math.sin(a) * r + s * ox, z = ISL_V.z + Math.cos(a) * r + s * oz; pts.push(x, islVolAt(x, z) + 0.9, z); uvs.push((s + 1) / 2, k / 9); }
+      if (k) { const b = (k - 1) * 3; ix.push(b, b + 3, b + 1, b + 1, b + 3, b + 4, b + 1, b + 4, b + 2, b + 2, b + 4, b + 5); }
     }
     const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); lg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); lg.setIndex(ix);
-    G.add(new THREE.Mesh(lg, new THREE.MeshBasicMaterial({ map: lavaTex, side: THREE.DoubleSide, fog: true })));
+    I.lavaM = new THREE.MeshBasicMaterial({ map: lavaTex, side: THREE.DoubleSide, fog: true }); G.add(new THREE.Mesh(lg, I.lavaM)); I.craterM = lavaM;
+    // steam from vents on the upper flanks and the crater rim (I.vents: drifting white wisps)
+    I.vents = [];
+    for (const [r, a] of [[ISL_RC + 4, ISL_LAVA_A + 1.2], [ISL_RC + 2, ISL_LAVA_A - 1.6], [ISL_RC + 30, ISL_LAVA_A + 0.5], [ISL_RC + 46, ISL_LAVA_A - 0.7], [ISL_RC + 6, ISL_LAVA_A + 2.8], [ISL_RC + 58, ISL_LAVA_A + 0.12]]) { const x = ISL_V.x + Math.sin(a) * r, z = ISL_V.z + Math.cos(a) * r; I.vents.push(new V3(x, islVolAt(x, z) + 2, z)); }
+    I.steam = partSystem(500, false); I.steam.pts.material.uniforms.square.value = 0; scene.remove(I.steam.pts); G.add(I.steam.pts);
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: 0xff7a30, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
     glow.scale.set(120, 70, 1); glow.position.set(ISL_V.x, ISL_VH - 10, ISL_V.z); G.add(glow); I.glow = glow;
   }
@@ -23569,18 +23608,26 @@ function buildIsland() {
   }
   // ---- jungle: rounded tree crowns over the hills and the volcano's lower slopes (one instanced mesh)
   {
-    const geo = new THREE.IcosahedronGeometry(1, 1); { const p = geo.attributes.position, nm = geo.attributes.normal, v = new V3(); for (let i = 0; i < p.count; i++) { v.set(p.getX(i), p.getY(i), p.getZ(i)).normalize(); nm.setXYZ(i, v.x, v.y, v.z); const k = 1 + Math.sin(v.x * 5.1 + v.z * 3.7) * 0.07 + Math.sin(v.y * 6.3) * 0.05; p.setXYZ(i, v.x * k, v.y * k * 0.8, v.z * k); } } // (soft round crowns: normals from the centre)
+    const geo = new THREE.IcosahedronGeometry(1, 0); { const p = geo.attributes.position, nm = geo.attributes.normal, v = new V3(); for (let i = 0; i < p.count; i++) { v.set(p.getX(i), p.getY(i), p.getZ(i)).normalize(); nm.setXYZ(i, v.x, v.y, v.z); const k = 1 + Math.sin(v.x * 5.1 + v.z * 3.7) * 0.07 + Math.sin(v.y * 6.3) * 0.05; p.setXYZ(i, v.x * k, v.y * k * 0.8, v.z * k); } } // (soft round crowns: normals from the centre)
     const spots = [];
-    for (let n = 0; spots.length < 2000 && n < 40000; n++) {
-      const x = -900 + Math.random() * 1500, z = -1050 + Math.random() * 1700, r = Math.hypot(x - ISL_V.x, z - ISL_V.z);
-      let h;
-      if (r < ISL_VR) { h = islVolAt(x, z); if (h < 3 || h > ISL_VH * 0.42) continue; }
-      else { h = islH(x, z); if (h < 2 || z - islShore(x) < 135) continue; }
-      spots.push([x, h, z]);
+    for (let n = 0; spots.length < 4200 && n < 60000; n++) { // in clumps: a centre, then trees scattered round it
+      const cx = -900 + Math.random() * 1500, cz = -1050 + Math.random() * 1700;
+      for (let m = 0, M = 4 + (Math.random() * 9 | 0); m < M; m++) {
+        const x = cx + gauss() * 9, z = cz + gauss() * 9, r = Math.hypot(x - ISL_V.x, z - ISL_V.z);
+        let h;
+        if (r < ISL_VR) { h = islVolAt(x, z); if (h < 3 || h > ISL_VH * 0.42 || islVolVeg(r, Math.atan2(x - ISL_V.x, z - ISL_V.z), h) < 0.7 + Math.random() * 0.3) continue; }
+        else { h = islH(x, z); if (h < 2 || z - islShore(x) < 135) continue; }
+        spots.push([x, h, z]);
+      }
+    }
+    for (let n = 0, got = 0; got < 1600 && n < 20000; n++) { // more on the volcano's green lower slopes
+      const a = Math.random() * Math.PI * 2, r = ISL_RC + 90 + Math.random() * (ISL_VR - ISL_RC - 90), x = ISL_V.x + Math.sin(a) * r, z = ISL_V.z + Math.cos(a) * r, h = islVolAt(x, z);
+      if (h < 3 || islVolVeg(r, a, h) < 0.6 + Math.random() * 0.4) continue; spots.push([x, h, z]); got++;
     }
     const im = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 1 }), spots.length), o = new THREE.Object3D();
-    spots.forEach(([x, h, z], i) => { const s = 5 + Math.random() * 8; o.position.set(x, h + s * 0.45, z); o.scale.set(s, s * (0.8 + Math.random() * 0.5), s); o.rotation.y = Math.random() * 6; o.updateMatrix(); im.setMatrixAt(i, o.matrix);
-      im.setColorAt(i, c.setHex(0x2a6326).lerp(c2.setHex(0x5a9a3a), Math.random()).multiplyScalar(0.9 + Math.random() * 0.2)); });
+    const TC = [0x1f4a1c, 0x2a5a22, 0x356a28, 0x2c6326, 0x4a7a30, 0x5f8a36, 0x24502a, 0x3d6a2a];
+    spots.forEach(([x, h, z], i) => { const s = 3 + Math.random() * 5.5; o.position.set(x, h + s * 0.35, z); o.scale.set(s * (0.9 + Math.random() * 0.3), s * (0.55 + Math.random() * 0.35), s); o.rotation.set(0, Math.random() * 6, 0); o.updateMatrix(); im.setMatrixAt(i, o.matrix);
+      im.setColorAt(i, c.setHex(TC[Math.random() * TC.length | 0]).multiplyScalar(0.85 + Math.random() * 0.3)); });
     im.frustumCulled = false; G.add(im);
   }
   // ---- palms: along the edge of the jungle behind the beach, round the helipads and out along the arm
@@ -23623,22 +23670,16 @@ function buildIsland() {
     const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.12, 1.8, 12, 1, true).rotateZ(-Math.PI / 2).translate(0.9, 0, 0), new THREE.MeshStandardMaterial({ map: canvasTex(64, 16, (g, w, h) => { for (let k = 0; k < 5; k++) { g.fillStyle = k % 2 ? '#ffffff' : '#ff5a12'; g.fillRect(k * w / 5, 0, w / 5, h); } }), side: THREE.DoubleSide, roughness: 0.8 }));
     sock.position.set(0, 4.9, 38); G.add(sock); I.sock = sock;
   }
-  // ---- tiki torches along the walk from the pads to the court, and a beach bar (LAVA BAR) to the left of it
+  // ---- tiki torches along the walk from the pads to the court, and two outrigger canoes on the sand (no bar: the island is deserted)
   {
     const parts = [];
     for (const sx of [-1, 1]) for (let k = 0; k < 4; k++) { const x = sx * (5.6 + k * 0.4), z = 14 + k * 3.4;
       parts.push(islCg(new THREE.CylinderGeometry(0.05, 0.07, 1.9, 6).translate(x, 0.95, z), 0x6b4a2a), islCg(new THREE.CylinderGeometry(0.12, 0.08, 0.3, 8).translate(x, 2.0, z), 0x3a2a1a));
       const f = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: 0xffa040, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })); f.position.set(x, 2.27, z); f.scale.set(0.28, 0.42, 1); G.add(f); I.torches.push(f); }
-    const bx = -32, bz = 16; // the bar: a counter under a thatched roof on four posts, stools, a sign
-    for (const [dx, dz] of [[-2.6, -1.6], [2.6, -1.6], [-2.6, 1.6], [2.6, 1.6]]) parts.push(islCg(new THREE.CylinderGeometry(0.12, 0.14, 2.8, 8).translate(bx + dx, 1.4, bz + dz), 0x7a5634));
-    parts.push(islCg(new THREE.ConeGeometry(4.6, 2.4, 10).translate(bx, 3.9, bz), 0xc9a663), islCg(new THREE.BoxGeometry(4.6, 1.05, 0.7).translate(bx, 0.52, bz - 1.2), 0x8a6040), islCg(new THREE.BoxGeometry(4.8, 0.08, 0.9).translate(bx, 1.08, bz - 1.2), 0x5a3a22));
-    for (let k = 0; k < 5; k++) parts.push(islCg(new THREE.CylinderGeometry(0.2, 0.2, 0.05, 10).translate(bx - 1.8 + k * 0.9, 0.75, bz - 2.0), 0xd84a2a), islCg(new THREE.CylinderGeometry(0.03, 0.03, 0.75, 5).translate(bx - 1.8 + k * 0.9, 0.37, bz - 2.0), 0x333333));
     // two outrigger canoes pulled up on the sand
     for (const [x, z, ry] of [[44, -60, 0.3], [52, -58, 0.2]]) { const hull = new THREE.CapsuleGeometry(0.32, 6, 4, 10).rotateZ(Math.PI / 2).scale(1, 0.6, 0.7).rotateY(ry).translate(x, 0.25, z); parts.push(islCg(hull, 0xa0522d));
       const fl = new THREE.CapsuleGeometry(0.12, 3.5, 3, 8).rotateZ(Math.PI / 2).rotateY(ry).translate(x - Math.sin(ry) * 1.6, 0.15, z + Math.cos(ry) * 1.6); parts.push(islCg(fl, 0xe8e0c8)); }
     G.add(new THREE.Mesh(mergeGeos(parts), vcol));
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.8), new THREE.MeshStandardMaterial({ map: canvasTex(320, 80, (g, w, h) => { g.fillStyle = '#3a2412'; g.fillRect(0, 0, w, h); g.font = '800 54px "Barlow Condensed", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ffb02e'; g.fillText('LAVA BAR', w / 2, h / 2 + 3); }), roughness: 0.8 }));
-    sign.position.set(bx, 2.75, bz - 1.75); sign.rotation.y = Math.PI; G.add(sign);
   }
   // materials for the islanders' mats and the night lights (lanterns glow and bulbs light up at night: islandTick)
   I.matM = new THREE.MeshStandardMaterial({ roughness: 1, map: canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#c9a66b'; g.fillRect(0, 0, w, h); for (let k = 0; k < w; k += 8) { g.fillStyle = (k / 8) % 2 ? 'rgba(120,80,40,0.35)' : 'rgba(255,240,200,0.18)'; g.fillRect(k, 0, 4, h); g.fillRect(0, k, w, 3); } g.strokeStyle = '#a0402a'; g.lineWidth = 6; g.strokeRect(8, 8, w - 16, h - 16); }) });
@@ -23652,7 +23693,6 @@ function buildIsland() {
     const groups = []; // [x, z, count, sitting share, mat]
     for (const sx of [-1, 1]) { for (const z of [-9.5, -2.5, 4.5, 10.8]) groups.push([sx * rand(11.6, 13.2), z + rand(-0.8, 0.8), 6 + (Math.random() * 4 | 0), 0.55, true]); groups.push([sx * 15.6, rand(-6, 6), 7, 0.3, false]); groups.push([sx * 12.6, 15.2, 5, 0.2, false]); }
     for (const x of [-6.2, 0.4, 7.4]) groups.push([x + rand(-0.6, 0.6), -16.4, 7 + (Math.random() * 3 | 0), 0.5, true]);
-    for (const [x, z] of [[-17.5, -15.5], [17.5, 13.5], [-1.2, -21.4]]) groups.push([x, z, 9, 0.85, true]); // round the bonfires
     const sit = [], stand = [];
     for (const [gx, gz, n, ss, mat] of groups) {
       for (let k = 0; k < n; k++) {
@@ -23691,6 +23731,17 @@ function buildIsland() {
       return S;
     };
     I.locals = [mkSet(stand, false), mkSet(sit, true)].filter(Boolean);
+    // round each bonfire: a ring of dancers (circling it at night, stepping on the beat) and three drummers sitting just
+    // outside it with tall drums between their knees (islLocals poses them; the drums are heard at night: islDrums)
+    const dancers = [], drummers = [], drumG = mergeGeos([islCg(new THREE.CylinderGeometry(0.16, 0.12, 0.56, 12).translate(0, 0.28, 0), 0x6a3a1e), islCg(new THREE.CylinderGeometry(0.165, 0.165, 0.025, 12).translate(0, 0.57, 0), 0xe6d6ae), islCg(new THREE.TorusGeometry(0.16, 0.012, 4, 14).rotateX(Math.PI / 2).translate(0, 0.42, 0), 0x2a1a10)]);
+    ISL_FIRES.forEach(([fx, fz], fi) => {
+      for (let k = 0; k < 9; k++) dancers.push({ x: fx, z: fz, fx, fz, a: (k / 9) * Math.PI * 2 + rand(-0.15, 0.15), r: rand(2.4, 3.1), kid: Math.random() < 0.18, ph: Math.random() * 6.28, th: 0, fl: Math.random() < 0.55, mode: 'dance' });
+      for (let k = 0; k < 3; k++) { const a = fi * 1.9 + 2.0 + k * 0.42; drummers.push({ x: fx + Math.cos(a) * 4.4, z: fz + Math.sin(a) * 4.4, fx, fz, kid: false, ph: k * 2.1, th: 0, fl: false, mode: 'drum' }); }
+    });
+    const D = mkSet(dancers, false), R = mkSet(drummers, true); D.mode = 'dance'; R.mode = 'drum'; I.locals.push(D, R);
+    const dm = new THREE.InstancedMesh(drumG, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), drummers.length), o = new THREE.Object3D();
+    drummers.forEach((p, i) => { const yaw = Math.atan2(p.fx - p.x, p.fz - p.z); o.position.set(p.x + Math.sin(yaw) * 0.52, 0, p.z + Math.cos(yaw) * 0.52); o.rotation.y = yaw; o.updateMatrix(); dm.setMatrixAt(i, o.matrix); });
+    dm.frustumCulled = false; G.add(dm);
   }
   // ---- lights for the night (lit at night; the poles, lanterns and bulbs are there by day too): a ring of tiki torches
   // round the court, a bamboo pole with paper lanterns at each corner, strings of bulbs between them, three bonfires
@@ -23718,7 +23769,7 @@ function buildIsland() {
     const wl = new THREE.Line(new THREE.BufferGeometry().setFromPoints(wire), new THREE.LineBasicMaterial({ color: 0x222222 })); G.add(wl);
     // bonfires: a ring of stones and a stack of logs; flames and sparks at night (I.fireP)
     I.fires = [];
-    for (const [x, z] of [[-17.5, -15.5], [17.5, 13.5], [-1.2, -21.4]]) {
+    for (const [x, z] of ISL_FIRES) {
       for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2; parts.push(islCg(new THREE.SphereGeometry(0.22, 7, 5).scale(1, 0.7, 1).translate(x + Math.cos(a) * 0.85, 0.1, z + Math.sin(a) * 0.85), 0x5a5550)); }
       for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2; const lg = new THREE.CylinderGeometry(0.08, 0.1, 1.1, 6); lg.rotateZ(0.55); lg.rotateY(a); lg.translate(x + Math.cos(a) * 0.15, 0.4, z + Math.sin(a) * 0.15); parts.push(islCg(lg, 0x4a3020)); }
       const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: 0xff8a30, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); gl.position.set(x, 1.0, z); gl.scale.set(7, 6, 1); G.add(gl);
@@ -23848,7 +23899,7 @@ function islHeliParked() { if (!ISL) return; ISL.helis.forEach((h, k) => { const
 function islDoorAt(k) { const h = ISL.helis[k], side = k ? 1 : -1; return new V3(side * 1.25, 0, 0.25).applyAxisAngle(new V3(0, 1, 0), h.yaw).add(h.pos).setY(0); }
 // Ember Isle at night: the torches, lanterns, bulbs and bonfires lit, the warm lights on, stars and the moon, the moon's
 // path on the lagoon, the helicopters' navigation lights, the lava brighter
-const ISL_MOON = new V3(-0.5, 0.32, -0.8).normalize();
+const ISL_MOON = new V3(-0.5, 0.32, -0.8).normalize(), ISL_BPM = 116;
 function islNight(dt) {
   const I = ISL, n = NIGHT ? 1 : 0, t = I.t;
   I.night = (I.night ?? n) + (n - (I.night ?? n)) * Math.min(1, dt * 2); const k = I.night;
@@ -23877,7 +23928,9 @@ function islNight(dt) {
 function islLocals(dt) {
   const I = ISL; if (!I.locals) return;
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), pos = new V3(), sc = new V3(), zero = new V3(0, 0, 0), ch = clamp(cheer, 0, 1), bx = ballMesh.position.x, bz = ballMesh.position.z, t = I.t;
+  const nk = I.night || 0, beat = t * ISL_BPM / 60;
   for (const S of I.locals) {
+    if (S.mode) { islDancers(S, nk, beat, dt, m, q, e, pos, sc, zero); continue; }
     S.list.forEach((p, i) => {
       const want = Math.atan2(bx - p.x, bz - p.z); p.yaw = p.yaw == null ? want : p.yaw + Math.atan2(Math.sin(want - p.yaw), Math.cos(want - p.yaw)) * Math.min(1, dt * (2 + p.ph % 1.5));
       const up = smooth01((ch - p.th) / 0.25), bob = S.seated ? 0 : up * Math.max(0, Math.sin(t * (p.kid ? 11 : 7) + p.ph)) * (p.kid ? 0.16 : 0.08) + Math.sin(t * 0.8 + p.ph) * 0.008;
@@ -23890,10 +23943,53 @@ function islLocals(dt) {
     for (const k of ['legs', 'torso', 'head', 'hair', 'flower', 'sleeves', 'fore']) S[k].instanceMatrix.needsUpdate = true;
   }
 }
+// the dancers circling a bonfire and the drummers beside it (only at night; by day they stand and sit round the unlit fire)
+function islDancers(S, nk, beat, dt, m, q, e, pos, sc, zero) {
+  const t = ISL.t, go = nk > 0.5;
+  S.list.forEach((p, i) => {
+    let yaw, bob = 0, tx = 0, tz = 0, armL, armR, fwdL = 0, fwdR = 0;
+    if (S.mode === 'dance') {
+      if (go) p.a += dt * (p.kid ? 0.42 : 0.3);
+      p.x = p.fx + Math.cos(p.a) * p.r; p.z = p.fz + Math.sin(p.a) * p.r;
+      const toFire = Math.atan2(p.fx - p.x, p.fz - p.z), along = Math.atan2(-Math.sin(p.a), Math.cos(p.a));
+      if (go) {
+        const st = beat * Math.PI, sway = Math.sin(st * 0.5 + p.ph);
+        bob = Math.abs(Math.sin(st)) * (p.kid ? 0.16 : 0.11); tz = sway * 0.12; tx = 0.06 + Math.max(0, Math.sin(st * 0.25 + p.ph)) * 0.18; // (stamping on the beat, hips swaying, leaning in now and then)
+        yaw = along + Math.sin(beat * 0.25 + p.ph) * 0.9 + (Math.sin(beat * 0.125 + p.ph * 2) > 0.7 ? 1.4 : 0); // (now and then they turn in to face the fire)
+        armL = 1.3 + 1.1 * Math.sin(st * 0.5 + p.ph); armR = 1.3 + 1.1 * Math.sin(st * 0.5 + p.ph + Math.PI);
+      } else { yaw = toFire + Math.sin(t * 0.3 + p.ph) * 0.3; armL = armR = 0.12; }
+    } else { // drummers: sitting, facing the fire, hands beating the drum in turn
+      yaw = Math.atan2(p.fx - p.x, p.fz - p.z);
+      const hit = (k) => go ? Math.pow(Math.max(0, Math.sin((beat * 2 + k) * Math.PI + p.ph)), 3) : 0;
+      armL = armR = 0.22; fwdL = -(0.95 + 0.5 * hit(0)); fwdR = -(0.95 + 0.5 * hit(1)); bob = go ? Math.sin(beat * Math.PI * 2 + p.ph) * 0.01 : 0; tx = go ? 0.12 : 0.05;
+    }
+    e.set(tx, yaw, tz, 'YXZ'); q.setFromEuler(e); pos.set(p.x, bob, p.z); sc.set(p.w, p.sc, p.w);
+    m.compose(pos, q, sc); for (const k of ['legs', 'torso', 'head', 'hair']) S[k].setMatrixAt(i, m); m.compose(pos, q, p.fl ? sc : zero); S.flower.setMatrixAt(i, m);
+    for (const sd of [-1, 1]) { const sw = 0.215 * p.w, sx = Math.cos(yaw) * sw * sd, sz = -Math.sin(yaw) * sw * sd;
+      e.set(sd > 0 ? fwdR : fwdL, yaw, 0, 'YXZ'); e.z = -sd * (sd > 0 ? armR : armL); q.setFromEuler(e); m.compose(pos.set(p.x + sx, (1.42 + S.dy) * p.sc + bob, p.z + sz), q, sc); S.sleeves.setMatrixAt(i * 2 + (sd > 0 ? 1 : 0), m); S.fore.setMatrixAt(i * 2 + (sd > 0 ? 1 : 0), m); }
+  });
+  for (const k of ['legs', 'torso', 'head', 'hair', 'flower', 'sleeves', 'fore']) S[k].instanceMatrix.needsUpdate = true;
+}
+// the drums at night: a low log-drum and a high hand-drum pattern on the dancers' beat, louder the nearer the camera is to a fire
+const ISL_LOW = [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 0], ISL_HIGH = [0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 1, 0, 1, 1];
+function islDrums() {
+  const I = ISL; if (!actx || !audible() || (I.night || 0) < 0.5) { I.drumAt = 0; return; }
+  let d = 1e9; for (const [x, z] of ISL_FIRES) d = Math.min(d, Math.hypot(camera.position.x - x, camera.position.z - z));
+  const g = 0.55 / (1 + d / 14), step = 60 / ISL_BPM / 2, out = BUS ? BUS.fx : master, now0 = actx.currentTime;
+  if (!I.drumAt || I.drumAt < now0) { I.drumAt = now0 + 0.05; I.drumStep = Math.round((I.t * ISL_BPM / 60) * 2) % 16; }
+  while (I.drumAt < now0 + 0.2) {
+    const T = I.drumAt, k = I.drumStep % 16, acc = k % 4 === 0 ? 1 : 0.7;
+    if (ISL_LOW[k]) { const o = actx.createOscillator(), v = actx.createGain(); o.frequency.setValueAtTime(110, T); o.frequency.exponentialRampToValueAtTime(52, T + 0.22); v.gain.setValueAtTime(0.0001, T); v.gain.exponentialRampToValueAtTime(g * acc, T + 0.006); v.gain.exponentialRampToValueAtTime(0.0001, T + 0.4); o.connect(v).connect(out); o.start(T); o.stop(T + 0.45); }
+    if (ISL_HIGH[k]) { const n = actx.createBufferSource(); n.buffer = noise; const bp = actx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 520 + (k % 3) * 140; bp.Q.value = 3; const v = actx.createGain(); v.gain.setValueAtTime(0.0001, T); v.gain.exponentialRampToValueAtTime(g * 0.5 * acc, T + 0.004); v.gain.exponentialRampToValueAtTime(0.0001, T + 0.12); n.connect(bp).connect(v).connect(out); n.start(T, Math.random() * 1.5, 0.15);
+      const o = actx.createOscillator(), w = actx.createGain(); o.frequency.setValueAtTime(260 + (k % 3) * 40, T); o.frequency.exponentialRampToValueAtTime(180, T + 0.1); w.gain.setValueAtTime(0.0001, T); w.gain.exponentialRampToValueAtTime(g * 0.35 * acc, T + 0.004); w.gain.exponentialRampToValueAtTime(0.0001, T + 0.16); o.connect(w).connect(out); o.start(T); o.stop(T + 0.18); }
+    I.drumAt += step; I.drumStep++;
+  }
+}
 function islandShow(on) {
   if (on && !ISL) buildIsland();
   const ML = beachVenue?.userData.mainland; if (ML) ML.visible = !on;
-  const ST = beachVenue?.userData.stands; if (ST) ST.visible = !on; // (no bleachers or beach crowd on the island: the islanders watch instead)
+  const ST = beachVenue?.userData.stands; if (ST) ST.visible = !on;
+  for (const o of [...(beachVenue?.userData.ads || []), beachVenue?.userData.djSign]) if (o) o.visible = !on; // (no advertising on a deserted island) // (no bleachers or beach crowd on the island: the islanders watch instead)
   const sky = beachVenue?.userData.sky; if (sky && !on) sky.position.set(0, 0, 0);
   if (!ISL) return;
   ISL.G.visible = on;
@@ -23969,7 +24065,13 @@ function islandTick(dt) {
   I.lavaTex.offset.y -= dt * 0.03;
   I.glow.material.opacity = (0.42 + 0.12 * Math.sin(I.t * 1.7) + 0.05 * Math.sin(I.t * 5.3)) * (1 + 0.7 * I.dusk); // (the crater shows more as the light goes)
   for (const f of I.torches) { f.scale.set(0.26 + Math.random() * 0.05, 0.4 + Math.random() * 0.08, 1); f.material.opacity = 0.75 + Math.random() * 0.2; }
-  islNight(dt); islLocals(dt);
+  islNight(dt); islLocals(dt); islDrums();
+  { const k = I.night || 0; I.lavaM.color.setScalar(0.36 + 0.64 * Math.max(k, I.dusk * 0.6)); I.craterM.color.copy(I.lavaM.color); } // (by day the lava is dull red under its crust; it glows as the light goes)
+  { const St = I.steam; // steam from the vents, drifting with the breeze and thinning out
+    for (const v of I.vents) if (St.p.length < St.max && Math.random() < dt * 9) St.p.push({ x: v.x + gauss() * 2, y: v.y, z: v.z + gauss() * 2, vy: 2.2 + Math.random() * 1.5, t: 0, life: 6 + Math.random() * 4 });
+    for (let i = St.p.length - 1; i >= 0; i--) { const q = St.p[i]; q.t += dt; const u = q.t / q.life; if (u >= 1) { St.p[i] = St.p[St.p.length - 1]; St.p.pop(); continue; }
+      q.x += (3 + wind.x) * dt * u; q.z += (1 + wind.z) * dt * u; q.y += q.vy * dt; const l = NIGHT ? 0.18 : 0.92; q.r = l; q.g = l; q.b = l * 1.02; q.al = Math.sin(u * Math.PI) * 0.2; q.s = 10 + u * 34; }
+    partFlush(St); }
   // the plume
   const drift = new V3(3.2 + wind.x * 1.4, 0, 1.0 + wind.z * 1.4), top = new V3(ISL_V.x, ISL_VH - 30, ISL_V.z);
   for (const q of I.puffs) {
@@ -23977,7 +24079,7 @@ function islandTick(dt) {
     const a = q.age, u = a / q.life, sp = q.sp;
     sp.position.set(top.x + q.dx + drift.x * a * (1 + a * 0.06), top.y + a * 8.5 - a * a * 0.06, top.z + q.dz + drift.z * a * (1 + a * 0.06));
     const s = 26 + a * 5.5; sp.scale.set(s, s, 1); sp.material.rotation += q.spin * dt;
-    sp.material.opacity = smooth01(a / 2.5) * (1 - smooth01((u - 0.5) / 0.5)) * 0.75; sp.material.color.setHex(0xe2ddd8).lerp(_islPink, I.dusk * (0.5 + 0.4 * u)); if (NIGHT) sp.material.color.setHex(0x5a3a32).lerp(_islDark, u); // (lit pink-orange by the low sun; at night lit from below by the crater, fading into the dark)
+    sp.material.opacity = smooth01(a / 2.5) * (1 - smooth01((u - 0.5) / 0.5)) * 0.75; sp.material.color.setHex(u < 0.25 ? 0x9a948c : 0xc9c3bb).lerp(_islPink, I.dusk * (0.5 + 0.4 * u)); if (NIGHT) sp.material.color.setHex(0x5a3a32).lerp(_islDark, u); // (lit pink-orange by the low sun; at night lit from below by the crater, fading into the dark)
   }
   // the helicopters
   const intro = I.intro && state === 'intro', k = intro ? now - introT0 : 0; // (introT0 is pinned while the intro waits for the voices)
