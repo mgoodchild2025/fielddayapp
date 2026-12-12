@@ -22324,6 +22324,16 @@ function buildSchool() {
   for (let k = 0; k < 16; k++) { const a = k * 2.4, r = k < 6 ? 0.12 : 0.3, m = k % 3 === 0 ? ballM : mat({ color: ballCols[k % ballCols.length], roughness: 0.55 });
     const b = add(new THREE.Mesh(bgs, m), hc, true); b.position.set(Math.cos(a) * r * 1.25, k < 6 ? 0.78 : 0.95 + (k % 2) * 0.06, Math.sin(a) * r * 0.85); b.rotation.set(k, k * 1.7, 0); }
 
+  // ---- floor targets for the serve-zone drills: a see-through mat over the zone (resized per drill) with an orange cone at each corner
+  const zone = new THREE.Group(); zone.visible = false; G.add(zone);
+  const zoneTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = 'rgba(255,128,0,0.62)'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(255,214,120,0.55)'; g.lineWidth = 7; for (let k = -h; k < w; k += 48) { g.beginPath(); g.moveTo(k, h); g.lineTo(k + h, 0); g.stroke(); }
+    g.strokeStyle = '#ffffff'; g.lineWidth = 14; g.strokeRect(7, 7, w - 14, h - 14); });
+  const zoneMat = new THREE.MeshBasicMaterial({ map: zoneTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, color: 0xffffff });
+  const zoneMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), zoneMat); zoneMesh.rotation.x = -Math.PI / 2; zoneMesh.position.y = 0.012; zoneMesh.renderOrder = 3; zone.add(zoneMesh); /* (after the see-through floor, or it hid the mat) */
+  const coneG = new THREE.ConeGeometry(0.16, 0.44, 16); coneG.translate(0, 0.22, 0);
+  const coneM = mat({ color: 0xff6a00, roughness: 0.6, emissive: 0x3a1400 }), cones = [];
+  for (let k = 0; k < 4; k++) { const c = new THREE.Mesh(coneG, coneM); c.castShadow = true; zone.add(c); cones.push(c); }
   // ---- the coach's box: a wooden platform with a step, parked by the left wall until a dig drill brings it to the net
   const box = new THREE.Group(); G.add(box); box.position.set(-11.6, 0, -9.4); box.rotation.y = 1.2; box.userData.home = box.position.clone(); box.userData.homeRy = 1.2;
   const plyM = mat({ color: 0xc8a06a, roughness: 0.7 }), bxG = [boxGeo(1.1, 0.7, 1.1, 0, 0.35, 0), boxGeo(0.9, 0.34, 0.4, 0, 0.17, -0.75)];
@@ -22367,7 +22377,7 @@ function buildSchool() {
   const pm = new THREE.PMREMGenerator(renderer); const env = pm.fromScene(envS, 0.03).texture; pm.dispose();
 
   G.traverse((o) => { if (o.isMesh) o.frustumCulled = true; });
-  SCHOOL = { G, roof, curt, CURT, stg, box, coach: null, coachOn: false, tgtAt: null, env, W, L, H, ROOF_Y, hid: null, padWas: padMat.color.getHex() };
+  SCHOOL = { G, roof, curt, CURT, stg, box, zone, zoneMesh, zoneMat, cones, coach: null, coachOn: false, tgtAt: null, env, W, L, H, ROOF_Y, hid: null, padWas: padMat.color.getHex() };
 }
 // ---- the coach's box (the dig drills in the school gym): the other side steps away, and a coach on a wooden box at the
 // net tosses and hits each ball at you — a hit, a tip, a roll or a cut by the drill (foeShot), as coaches run dig lines
@@ -22427,11 +22437,24 @@ function coachTick() {
   for (const key in want) c[key] = c[key] == null ? want[key] : c[key] + (want[key] - c[key]) * k;
   c.py = L_THIGH + L_SHIN + HIP_DROP + FOOT; applyRig(SCHOOL.coach.mesh, c, false, true); applyHands(SCHOOL.coach.mesh, c, 1);
 }
+// the serve-zone drills' floor target, the exact area `zoneOk` judges (on their side, from the server's view), flashing on a hit
+const ZONE_AREA = () => ({ z1: [2.2, 4.5, 6.2, 9], z5: [-4.5, -2.2, 6.2, 9], short: [-4.5, 4.5, 0.15, 3.6] }); // (indoor metres; CX/CZ scale them)
+function zoneTick() {
+  const zn = TUT.on && drill()?.zone, Z = SCHOOL.zone;
+  Z.visible = !!zn; if (!zn) { SCHOOL.zoneGood = null; return; }
+  const [l0, l1, d0, d1] = ZONE_AREA()[zn], s = home.side, x0 = -l0 * s * CX(), x1 = -l1 * s * CX(), z0 = -d0 * s * CZ(), z1 = -d1 * s * CZ();
+  SCHOOL.zoneMesh.position.set((x0 + x1) / 2, 0.012, (z0 + z1) / 2); SCHOOL.zoneMesh.scale.set(Math.abs(x1 - x0), Math.abs(z1 - z0), 1);
+  [[x0, z0], [x1, z0], [x0, z1], [x1, z1]].forEach(([x, z], k) => SCHOOL.cones[k].position.set(x + Math.sign((x0 + x1) / 2 - x) * 0.15, 0, z + Math.sign((z0 + z1) / 2 - z) * 0.15));
+  if (SCHOOL.zoneGood == null) SCHOOL.zoneGood = TUT.good;
+  if (TUT.good > SCHOOL.zoneGood) { SCHOOL.zoneGood = TUT.good; SCHOOL.zoneFlash = now; }
+  const f = Math.max(0, 1 - (now - (SCHOOL.zoneFlash ?? -9)) / 0.9), pulse = f > 0 ? 0.5 + 0.5 * Math.cos((now - SCHOOL.zoneFlash) * 22) : 0;
+  SCHOOL.zoneMat.color.setRGB(1 + 1.6 * f * pulse, 1 + 1.4 * f * pulse, 1 + 0.6 * f * pulse); // (a hit: it flashes bright)
+}
 // the roof hides itself while the camera is above it (portrait/bird's-eye views look in from above)
 function schoolTick() {
   if (!SCHOOL) return;
   if (!SCHOOL.G.visible) { if (SCHOOL.coachOn) coachTick(); return; } // (leaving practice: the other side comes back)
-  coachTick();
+  coachTick(); zoneTick();
   SCHOOL.roof.visible = camera.position.y < SCHOOL.ROOF_Y - 0.1;
   SCHOOL.curt.visible = camera.position.x < SCHOOL.CURT - 0.3; // (the side camera past it looks back through)
   const st = SCHOOL.stg, on = TUT.on && drill()?.target && home;
@@ -24344,6 +24367,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // WHATS_NEW lists only what players would care about: new venues, modes and leagues, new things to unlock or earn,
 // achievements, and real changes to how the game plays. NOT design polish, scenery detail, sound tweaks or small fixes.
 const WHATS_NEW = [
+  [109, '2026-12-12', 'The serve-target drills mark their zone on the floor with a mat and cones, and it flashes when your serve lands in it.'],
   [108, '2026-12-12', 'The dig drills now have a coach on a box at the net who hits, tips, rolls or cuts every ball at you (Learn & practise → Dig and Defence).'],
   [107, '2026-12-12', 'New practice drill: Setting target (Learn & practise → Sets). Set the ball through the hoop at your outside hitter\'s spot.'],
   [106, '2026-12-12', 'Learn & practise has its own gym now: a high-school gym with maple floors, championship banners and the Panthers on the wall.'],
