@@ -22154,15 +22154,28 @@ function buildSchool() {
     ['MIDGET', 'TRACK & FIELD'], ['JR. GIRLS', 'CROSS COUNTRY'], ['SR.', 'WRESTLING'], ['MIXED', 'DOUBLES TENNIS'], ['SR. BOYS', 'VOLLEYBALL'], ['JR. GIRLS', 'BASKETBALL'],
     ['SR. GIRLS', 'RUGBY'], ['JR. BOYS', 'SOCCER'], ['SR.', 'CURLING'], ['JR. GIRLS', 'VOLLEYBALL']];
   const CW = 160, CH = 400, NC = 8, NR = 4;
+  // the gym's own banners from the photo, first in each far-wall row right of PANTHERS (cells 10, 11 over 26, 27); the
+  // students' names on them are left off (the game is public)
+  const REAL = { 10: { lg: 'GBSSA', l1: 'SR. GIRLS', tall: 'SOCCER', res: ['CHAMPIONS'], yr: 2014 }, 11: { lg: 'GBSSA', l1: 'MIDGET BOYS', l2: 'CROSS COUNTRY', res: ['CHAMPION'], yr: 2015 },
+    26: { lg: 'GBSSA', l1: 'WRESTLING', res: ['CHAMPIONS'], yr: 2024 }, 27: { lg: 'OFSAA', l1: 'WRESTLING', res: ['SILVER', 'MEDALISTS'], yr: 2024, red: true } };
   const atlas = canvasTex(CW * NC, CH * NR, (g) => {
     for (let i = 0; i < NC * NR; i++) {
-      const x = (i % NC) * CW, y = Math.floor(i / NC) * CH, red = i % 5 === 2, sp = SPORTS[(i * 7) % SPORTS.length], yr = 2008 + ((i * 11) % 18);
+      const RB = REAL[i];
+      const x = (i % NC) * CW, y = Math.floor(i / NC) * CH, red = RB ? !!RB.red : i % 5 === 2, sp = SPORTS[(i * 7) % SPORTS.length], yr = 2008 + ((i * 11) % 18);
       g.save(); g.translate(x, y);
       g.beginPath(); g.moveTo(6, 6); g.lineTo(CW - 6, 6); g.lineTo(CW - 6, CH - 70); g.lineTo(CW / 2, CH - 8); g.lineTo(6, CH - 70); g.closePath();
       g.fillStyle = '#c9ccd6'; g.fill(); g.save(); g.clip();
       g.beginPath(); g.moveTo(13, 13); g.lineTo(CW - 13, 13); g.lineTo(CW - 13, CH - 74); g.lineTo(CW / 2, CH - 20); g.lineTo(13, CH - 74); g.closePath();
       g.fillStyle = red ? '#c0213e' : '#4b44a8'; g.fill(); g.restore();
       g.fillStyle = '#e8eaf2'; g.textAlign = 'center';
+      if (RB) {
+        g.font = font(38, 800); g.fillText(RB.lg, CW / 2, 56);
+        g.font = font(20, 700); g.fillText(RB.l1, CW / 2, 88, CW - 30); if (RB.l2) g.fillText(RB.l2, CW / 2, 112, CW - 30);
+        if (RB.tall) { g.font = font(27, 800); [...RB.tall].forEach((ch, k) => g.fillText(ch, CW / 2, 120 + k * 23)); } // SOCCER stacked down the middle
+        g.font = font(23, 800); RB.res.forEach((t, k) => g.fillText(t, CW / 2, CH - 140 + k * 24 - (RB.res.length - 1) * 12, CW - 26));
+        g.font = font(34, 800); g.fillText(String(RB.yr), CW / 2, CH - 92);
+        g.restore(); continue;
+      }
       g.font = font(38, 800); g.fillText('NCSAA', CW / 2, 56);
       g.font = font(21, 700); g.fillText(sp[0], CW / 2, 92);
       const big = sp[1]; g.font = font(big.length > 11 ? 19 : 24, 800); g.fillText(big, CW / 2, 122);
