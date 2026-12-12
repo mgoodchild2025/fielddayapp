@@ -22082,6 +22082,12 @@ function buildSchool() {
 
   // ---- doors: blue double doors (push bars), a wood door, a dark double door on the right wall
   const doorTex = (kind) => canvasTex(256, 320, (g, w, h) => {
+    if (kind === 'wood2') { // a wood double door: two leaves, a dark seam between them, a push plate on each (photo)
+      for (const [x0, x1] of [[0, w / 2 - 2], [w / 2 + 2, w]]) { const gr = g.createLinearGradient(x0, 0, x1, 0); gr.addColorStop(0, '#dcb57a'); gr.addColorStop(1, '#c79a5c'); g.fillStyle = gr; g.fillRect(x0, 0, x1 - x0, h); }
+      g.globalAlpha = 0.13; g.fillStyle = '#7a5226'; for (let i = 0; i < 46; i++) g.fillRect(0, Math.random() * h, w, 1); g.globalAlpha = 1;
+      g.fillStyle = '#4a3418'; g.fillRect(w / 2 - 2, 0, 4, h);
+      g.fillStyle = '#9aa0a8'; g.fillRect(w / 2 - 22, h * 0.4, 10, 64); g.fillRect(w / 2 + 12, h * 0.4, 10, 64);
+      g.fillStyle = '#111'; g.fillRect(w * 0.7, 4, 34, 9); g.strokeStyle = '#5a4020'; g.lineWidth = 4; g.strokeRect(2, 2, w - 4, h - 2); return; }
     if (kind === 'wood') { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, '#d4a96a'); gr.addColorStop(1, '#c29455'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
       g.globalAlpha = 0.15; g.fillStyle = '#7a5226'; for (let i = 0; i < 40; i++) g.fillRect(0, Math.random() * h, w, 1); g.globalAlpha = 1;
       g.fillStyle = '#9aa0a8'; g.fillRect(w * 0.78, h * 0.42, 14, 60); g.strokeStyle = '#5a4020'; g.lineWidth = 4; g.strokeRect(2, 2, w - 4, h - 2); return; }
@@ -22092,18 +22098,18 @@ function buildSchool() {
     g.globalAlpha = 0.25; g.fillStyle = '#000'; g.fillRect(0, h - 26, w, 26); g.globalAlpha = 1; // scuffs
   });
   onWall('far', -3.2, 1.15, 1.9, 2.3, mat({ map: doorTex('blue'), roughness: 0.6 }), 0.03);
-  onWall('far', 2.9, 1.15, 1.6, 2.3, mat({ map: doorTex('wood'), roughness: 0.6 }), 0.03);
+  onWall('far', 1.65, 1.15, 2.2, 2.3, mat({ map: doorTex('wood2'), roughness: 0.6 }), 0.03); /* the wood double door right beside the quote (photo) */
   onWall('right', 1.0, 1.15, 1.9, 2.3, mat({ map: doorTex('dark'), roughness: 0.6 }), 0.03);
   onWall('near', 12.3, 1.15, 1.0, 2.25, mat({ map: doorTex('wood'), roughness: 0.6 }), 0.03); /* the wood door in the near corner (photo) */
 
-  // ---- the painted quote between the far doors (our own words)
-  const quote = canvasTex(400, 460, (g, w, h) => {
+  // ---- the painted quote between the far doors (the wording on the club's gym wall)
+  const quote = canvasTex(400, 520, (g, w, h) => {
     g.fillStyle = '#efe8dc'; g.fillRect(0, 0, w, h);
     g.strokeStyle = 'rgba(120,100,80,0.3)'; g.lineWidth = 2; for (let y = 0; y < h; y += 38) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); for (let x = (y / 38) % 2 ? 0 : 100; x < w; x += 200) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 38); g.stroke(); } }
-    g.textAlign = 'center'; g.font = font(56, 900); g.lineJoin = 'round';
-    ['PLAY EVERY', 'BALL LIKE', 'IT’S MATCH', 'POINT.'].forEach((t, i) => { const y = 92 + i * 90; g.lineWidth = 7; g.strokeStyle = '#2c3a78'; g.strokeText(t, w / 2, y); g.fillStyle = '#5a1628'; g.fillText(t, w / 2, y); });
+    g.textAlign = 'center'; g.font = font(70, 900); g.lineJoin = 'round';
+    ['DON’T LET THE', 'FEAR OF', 'STRIKING OUT,', 'KEEP YOU', 'FROM PLAYING', 'THE GAME.'].forEach((t, i) => { const y = 82 + i * 80; g.lineWidth = 8; g.strokeStyle = '#2c3a78'; g.strokeText(t, w / 2, y, w - 30); g.fillStyle = '#5a1628'; g.fillText(t, w / 2, y, w - 30); });
   });
-  onWall('far', -0.35, 1.2, 1.6, 1.85, mat({ map: quote, roughness: 0.9 }), 0.02);
+  onWall('far', -0.35, 1.2, 1.6, 2.08, mat({ map: quote, roughness: 0.9 }), 0.02);
 
   // ---- the mural: a jungle in greens with a panther looking out, its edge stepped along the blocks
   const mural = canvasTex(1024, 640, (g, w, h) => {
@@ -22131,10 +22137,10 @@ function buildSchool() {
   });
   onWall('far', -4.2, 6.2, 9.0, 5.6, mat({ map: mural, transparent: true, alphaTest: 0.5, roughness: 0.9 }), 0.02);
 
-  // ---- the school's name painted on the far wall's right: a made-up school (NORTHRIDGE) with the panther's team name
+  // ---- the school's name painted on the far wall's right: ST. PETER'S over the PANTHERS (the club's home gym, on request)
   const word = canvasTex(1024, 512, (g, w, h) => {
     g.textAlign = 'center';
-    const top = 'NORTHRIDGE', r = 900, cx = w / 2, cy = r + 150; g.font = font(110, 700, true); g.fillStyle = '#4a55b8';
+    const top = 'ST. PETER’S', r = 900, cx = w / 2, cy = r + 150; g.font = font(110, 700, true); g.fillStyle = '#4a55b8';
     const span = 0.62; [...top].forEach((ch, i) => { const a = -span / 2 + span * (i + 0.5) / top.length; g.save(); g.translate(cx + Math.sin(a) * r, cy - Math.cos(a) * r); g.rotate(a); g.fillText(ch, 0, 0); g.restore(); });
     g.font = font(250, 900); const t = 'PANTHERS', y = 440;
     g.fillStyle = '#ffffff'; g.fillText(t, cx + 10, y + 8); // the white drop
