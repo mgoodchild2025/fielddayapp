@@ -8,6 +8,8 @@ import type { CardImageModel } from '@/lib/player-card-image'
  */
 
 const GOLD = '#e9c96a'
+/** The photo box on the 1080×1350 card (the server crops the photo to it). */
+export const POST_PHOTO = { width: 980, height: 660 } as const
 const MEDAL_COLOURS = { gold: '#e9c96a', silver: '#c9ced6', bronze: '#c98a55', titles: '#8fb3ff' }
 
 function Photo({ photo, initial, accent, width, height, fontSize }: {
@@ -86,40 +88,39 @@ export function PlayerCardImage({ m, photo, orgName, accent, onAccent, variant }
   return (
     <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', background: '#0b1220', color: 'white', fontFamily: 'Inter, sans-serif', padding: 40 }}>
       <div style={{ display: 'flex', flexDirection: 'column', flex: 1, borderRadius: 36, border: `10px solid ${frame}`, overflow: 'hidden', background: '#111a2e' }}>
-        {/* Photo with the name over its foot */}
-        <div style={{ display: 'flex', position: 'relative', width: 980, height: 800 }}>
-          <Photo photo={photo} initial={m.initial} accent={accent} width={980} height={800} fontSize={420} />
-          <div style={{ display: 'flex', position: 'absolute', left: 0, right: 0, bottom: 0, height: 380, background: 'linear-gradient(180deg, rgba(17,26,46,0) 0%, rgba(17,26,46,0.85) 60%, #111a2e 100%)' }} />
+        {/* The photo, clear of text: a face can be anywhere in it. Only the
+            badge and medals sit on it, in the top corners. */}
+        <div style={{ display: 'flex', position: 'relative', width: 980, height: POST_PHOTO.height }}>
+          <Photo photo={photo} initial={m.initial} accent={accent} width={980} height={POST_PHOTO.height} fontSize={380} />
+          <div style={{ display: 'flex', position: 'absolute', left: 0, right: 0, bottom: 0, height: 90, background: 'linear-gradient(180deg, rgba(17,26,46,0) 0%, #111a2e 100%)' }} />
           <div style={{ display: 'flex', position: 'absolute', top: 36, left: 40, right: 40, justifyContent: 'space-between', alignItems: 'center' }}>
             <Ribbon m={m} size={30} />
-            {/* Medals ride on the photo, on a dark pill so they read over any picture. */}
+            {/* Medals on a dark pill so they read over any picture. */}
             {(m.medals.gold + m.medals.silver + m.medals.bronze + m.medals.titles) > 0 && (
               <div style={{ display: 'flex', padding: '10px 20px', borderRadius: 999, background: 'rgba(11,18,32,0.72)' }}>
                 <MedalDots m={m} size={30} />
               </div>
             )}
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', position: 'absolute', left: 48, right: 48, bottom: 20 }}>
-            {(m.numberLine || m.teamName) && (
-              <div style={{ display: 'flex' }}>
-                <div style={{ display: 'flex', padding: '8px 18px', background: accent, color: onAccent, fontSize: 30, fontWeight: 700, letterSpacing: 4, textTransform: 'uppercase' }}>
-                  {[m.teamName, m.numberLine].filter(Boolean).join(' · ')}
-                </div>
-              </div>
-            )}
-            <div style={{ display: 'flex', marginTop: 14, fontSize: m.name.length > 16 ? 92 : 118, fontWeight: 900, lineHeight: 0.98, letterSpacing: -3, textTransform: 'uppercase' }}>{m.name}</div>
-          </div>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', flex: 1, padding: '24px 48px 36px' }}>
-          {m.meta && <div style={{ display: 'flex', fontSize: 32, letterSpacing: 3, textTransform: 'uppercase', color: 'rgba(255,255,255,0.65)' }}>{m.meta}</div>}
-          {m.tagline && <div style={{ display: 'flex', marginTop: 10, fontSize: 31, fontStyle: 'italic', color: 'rgba(255,255,255,0.85)', lineHeight: 1.3 }}>{`“${m.tagline}”`}</div>}
-          <div style={{ display: 'flex', flexDirection: 'column', marginTop: 'auto', paddingTop: 20 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', flex: 1, padding: '6px 48px 36px' }}>
+          {(m.numberLine || m.teamName) && (
+            <div style={{ display: 'flex' }}>
+              <div style={{ display: 'flex', padding: '8px 18px', background: accent, color: onAccent, fontSize: 28, fontWeight: 700, letterSpacing: 4, textTransform: 'uppercase' }}>
+                {[m.teamName, m.numberLine].filter(Boolean).join(' · ')}
+              </div>
+            </div>
+          )}
+          <div style={{ display: 'flex', marginTop: 14, fontSize: m.name.length > 16 ? 80 : 104, fontWeight: 900, lineHeight: 0.98, letterSpacing: -3, textTransform: 'uppercase' }}>{m.name}</div>
+          {m.meta && <div style={{ display: 'flex', marginTop: 16, fontSize: 28, letterSpacing: 3, textTransform: 'uppercase', color: 'rgba(255,255,255,0.65)' }}>{m.meta}</div>}
+          {m.tagline && <div style={{ display: 'flex', marginTop: 8, fontSize: 28, fontStyle: 'italic', color: 'rgba(255,255,255,0.85)', lineHeight: 1.3 }}>{`“${m.tagline}”`}</div>}
+          <div style={{ display: 'flex', flexDirection: 'column', marginTop: 'auto', paddingTop: 16 }}>
             <div style={{ display: 'flex', gap: 56 }}>
               {m.stats.map((s) => (
                 <div key={s.label} style={{ display: 'flex', flexDirection: 'column' }}>
-                  <div style={{ display: 'flex', fontSize: 84, fontWeight: 900, lineHeight: 1 }}>{s.value}</div>
-                  <div style={{ display: 'flex', marginTop: 8, fontSize: 24, letterSpacing: 3, textTransform: 'uppercase', color: 'rgba(255,255,255,0.6)' }}>{s.label}</div>
+                  <div style={{ display: 'flex', fontSize: 76, fontWeight: 900, lineHeight: 1 }}>{s.value}</div>
+                  <div style={{ display: 'flex', marginTop: 6, fontSize: 22, letterSpacing: 3, textTransform: 'uppercase', color: 'rgba(255,255,255,0.6)' }}>{s.label}</div>
                 </div>
               ))}
             </div>
