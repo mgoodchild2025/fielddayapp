@@ -7630,6 +7630,9 @@ const SKILLS = {
   quickA: { title: 'The A', short: 'Behind the setter', base: 'spike', quickHit: true, qk: 'A', word: 'A',
     text: () => `You're the middle: you run at the setter as if for a 1, take off on one foot beside them and float behind them. ${HOLD()} as you take off and let go the moment the back set reaches your hand.`,
     how: 'A back quick (back 1). Start toward the 1 in front of the setter so the blockers follow you, then plant hip to hip with the setter and take off on one foot as they touch the ball, drifting along the net to meet it just behind their head. The set is short and fast; swing early and keep the hand on top.' },
+  setTarget: { title: 'Setting target', short: 'Into the hoop', base: 'set', target: true,
+    text: () => `The setting target stands where your outside hitter takes the ball. Set it into the hoop: ${PRESS().toLowerCase()} as the ring meets the white circle.`,
+    how: 'The drill setters use alone: a hoop at the outside hitter\'s spot, about 3 m up and a metre off the net. Get under the ball and square your shoulders to the hoop, take it on your finger pads above the forehead and push up through your arms and legs together, so the ball goes high and drops through the hoop. Sets that land in it every time will land on your hitter\'s hand.' },
   dump: { title: 'Setter dump', short: 'Tip it on two', base: 'set', two: 'dump', text: () => `You're the setter and the pass is tight. Instead of setting, push it over: ${PRESS()} on the ring ${DUMP_HOW()}.`,
     how: 'Show the same hands as a set so the blockers wait for it, then at the last moment push the ball over with one hand (the left, nearer the net) into the open short court, just behind their front row. Use it when the middle isn\'t watching you.' },
   onTwo: { title: 'Attack on two', short: 'Hit the second ball', base: 'set', two: 'swing', text: () => `You're the setter and the pass is tight and high. Swing at it instead: ${PRESS()} on the ring ${ONTWO_HOW()}.`,
@@ -7657,7 +7660,7 @@ const SKILLS = {
   curve: { title: 'Curving serve', short: 'Sidespin', text: () => `A jump serve with sidespin bends in the air. ${CURVE_HOW()}, then let go in the orange.`,
     how: 'A jump serve hit off-centre: brush across the side of the ball as you snap your wrist so it spins sideways and bends away from the passers.' },
 };
-const SKILL_GROUPS = [['Basics', ['pass', 'dig', 'set', 'spike', 'serve', 'block']], ['Sets', ['setHigh', 'setQuick', 'setBack', 'setPipe', 'dump', 'onTwo']], ['Hits', ['line', 'cross', 'deep', 'cut', 'quick', 'quick31', 'quickA']], ['Shots', ['tip', 'roll']], ['Serves', ['float', 'jump', 'curve']], ['Defence', ['digTip', 'digRoll', 'digCut']], ['Serve targets', ['serveZ1', 'serveZ5', 'serveShort']]];
+const SKILL_GROUPS = [['Basics', ['pass', 'dig', 'set', 'spike', 'serve', 'block']], ['Sets', ['setHigh', 'setQuick', 'setBack', 'setPipe', 'setTarget', 'dump', 'onTwo']], ['Hits', ['line', 'cross', 'deep', 'cut', 'quick', 'quick31', 'quickA']], ['Shots', ['tip', 'roll']], ['Serves', ['float', 'jump', 'curve']], ['Defence', ['digTip', 'digRoll', 'digCut']], ['Serve targets', ['serveZ1', 'serveZ5', 'serveShort']]];
 const ZONE_HOW = (side) => `${STEER(side)} as you serve and let go late in the orange for a deep one.`;
 // the serve target drills (SKILLS.zone): where you aimed (performServe's target: x from your side, d from the net), scaled to the court
 const zoneOk = (z) => { const t = lastServeTo; if (!t) return false; const lx = t.lx / CX(), d = t.d / CZ(); return z === 'z1' ? lx >= 2.2 && d >= 6.2 : z === 'z5' ? lx <= -2.2 && d >= 6.2 : d <= 3.6; };
@@ -8267,6 +8270,7 @@ const ERR = { perfect: 0.22, good: 0.7, poor: 1.6, shank: 4 };
 const OOS = { far: 1.8, left: 0.7, hitL: [-3.4, 1.7], hitR: [3.6, 1.7], apex: 5.6, wait: [0.3, 0.8] };
 function hitSpot(team, a, humanAim) {
   const sd = team.side;
+  if (team === home && drill()?.target && SCHOOL?.tgtAt) { team.intendedHitter = null; team.lastSet = 'Target'; return { to: SCHOOL.tgtAt.clone(), apex: SCHOOL.tgtAt.y + 1.5, name: 'Target' }; } /* the setting-target drill: into the hoop */
   let opts = hitterOptions(team, a.player);
   if (a.player.libero && !humanAim) { const pins = opts.filter((o) => o.lane !== 'FM'); if (pins.length) opts = pins; } // LIB2: the libero's ball goes high to a pin
   if (BEACH && opts.length) {
@@ -12950,8 +12954,29 @@ function tutNext() {
   }
   tutDrill();
 }
+// the setting-target drill: the set falls through the hoop (then down the funnel net into the cage) or misses it
+function setTargetTick() {
+  const h = SCHOOL.tgtAt, p = ball.pos, v = velAt(now), tg = TUT.tgt;
+  ball.unplayable = true;
+  if (v.y > 0 || p.y > h.y + 0.02) { tg.prev = p.clone(); return; }
+  const d = hdist(p, h), m = tg.prev || p, R0 = 0.4;
+  TUT.tgt = null;
+  if (d < R0) {
+    const cage = new V3(h.x - 0.08, 0.3, h.z);
+    setBall(h.clone().setY(h.y - 0.02), launchTime(h, cage, 0.55)); ball.unplayable = true;
+    sfxContact?.('pass', 0.15);
+    tutHit(d < 0.18 ? 'Swish · dead centre!' : 'In the hoop!');
+    return;
+  }
+  /* missed: say which way, as the setter sees it */
+  const from = home.side, toward = new V3(h.x - SET_SPOT[0] * from, 0, h.z - SET_SPOT[1] * from).normalize(), off = new V3(m.x - h.x, 0, m.z - h.z);
+  const along = off.dot(toward), across = off.x * -toward.z + off.z * toward.x;
+  const dir = Math.abs(along) >= Math.abs(across) ? (along > 0 ? 'Long · a touch softer' : 'Short · push through it more') : 'Off line · square your shoulders to the hoop';
+  tutMiss(tg.why ? `${tg.why}` : dir);
+}
 // stop the rally where it is (the lesson has seen what it needed)
 function tutCut() {
+  if (TUT.tgt) TUT.tgt = null;
   if (ball.inPlay) ball.dv.copy(velAt(now));
   state = 'dead'; deadT0 = now; ball.inPlay = false; serveInFlight = false; pendingClip = null; afterDead = null;
   for (const t of teams) { t.active = null; t.blockPlan = null; }
@@ -13029,6 +13054,10 @@ function tutTouch(team, a, q, human) {
   if (!human) return;
   if (!({ pass: ['pass'], dig: ['pass'], set: ['set', 'bumpset'], spike: ['spike'] }[k] || []).includes(a.type)) return;
   const dr = drill();
+  if (dr?.target && (a.type === 'set' || a.type === 'bumpset')) { // the setting target: nobody plays it; tutTick watches it reach the hoop
+    TUT.tgt = { why: q === 'perfect' || q === 'good' ? null : timingWhy(a), q }; ball.unplayable = true; for (const t of teams) t.active = null;
+    return;
+  }
   if (dr?.two && a.type === 'set') { // the setter dump / attack on two drills: it has to be that, then timed
     if (!a.twoDone) { if (!twoOk(a)) { TUT.judged = true; TUT.cutAt = now + 0.3; return; } tutMiss(`That was a set · ${PRESS().toLowerCase()} ${dr.two === 'dump' ? DUMP_HOW() : ONTWO_HOW()}`); return; }
     if (a.twoDone !== dr.two) tutMiss(dr.two === 'dump' ? `That was a swing · dump it ${DUMP_HOW()}` : `That was a dump · swing ${ONTWO_HOW()}`);
@@ -13090,6 +13119,7 @@ function tutEnd(winner, reason) {
 // every step of a lesson: slow motion as the moment comes, the "Now!" pop and the pulsing button
 function tutTick() {
   if (TUT.cutAt && now >= TUT.cutAt) { TUT.cutAt = 0; if (state === 'rally') tutCut(); }
+  if (TUT.tgt && SCHOOL?.tgtAt && ball.inPlay) setTargetTick();
   const k = lesson();
   let pop = null;
   if (k && k !== 'point' && state !== 'dead' && !TUT.judged && !(practising() && settings.pracHelp === false)) {
@@ -22290,7 +22320,7 @@ function buildSchool() {
     const b = add(new THREE.Mesh(bgs, m), hc, true); b.position.set(Math.cos(a) * r * 1.25, k < 6 ? 0.78 : 0.95 + (k % 2) * 0.06, Math.sin(a) * r * 0.85); b.rotation.set(k, k * 1.7, 0); }
 
   // ---- a setting target (photo): a base cage holding balls, a pole up to a lime-green hoop at 3 m, and a funnel net down into the cage
-  const stg = new THREE.Group(); stg.position.set(-6.5, 0, 5.4); stg.rotation.y = 0.5; G.add(stg);
+  const stg = new THREE.Group(); stg.position.set(-6.5, 0, 5.4); stg.rotation.y = 0.5; G.add(stg); stg.userData.home = stg.position.clone(); stg.userData.homeRy = 0.5;
   const stT = [], q = 0.38;
   for (const sx of [-q, q]) { tube(stT, V(sx, 0.03, -q - 0.08), V(sx, 0.03, q + 0.08), 0.018); for (const sz of [-q, q]) tube(stT, V(sx, 0.03, sz), V(sx, 0.72, sz), 0.016); tube(stT, V(sx, 0.72, -q), V(sx, 0.72, q), 0.016); }
   for (const sz of [-q, q]) tube(stT, V(-q, 0.72, sz), V(q, 0.72, sz), 0.016);
@@ -22325,13 +22355,16 @@ function buildSchool() {
   const pm = new THREE.PMREMGenerator(renderer); const env = pm.fromScene(envS, 0.03).texture; pm.dispose();
 
   G.traverse((o) => { if (o.isMesh) o.frustumCulled = true; });
-  SCHOOL = { G, roof, curt, CURT, env, W, L, H, ROOF_Y, hid: null, padWas: padMat.color.getHex() };
+  SCHOOL = { G, roof, curt, CURT, stg, tgtAt: null, env, W, L, H, ROOF_Y, hid: null, padWas: padMat.color.getHex() };
 }
 // the roof hides itself while the camera is above it (portrait/bird's-eye views look in from above)
 function schoolTick() {
   if (!SCHOOL || !SCHOOL.G.visible) return;
   SCHOOL.roof.visible = camera.position.y < SCHOOL.ROOF_Y - 0.1;
   SCHOOL.curt.visible = camera.position.x < SCHOOL.CURT - 0.3; // (the side camera past it looks back through)
+  const st = SCHOOL.stg, on = TUT.on && drill()?.target && home;
+  if (on) { const h = SET_TYPES.FL[0].hit, sd = home.side; st.position.set(h[0] * sd, 0, h[1] * sd - 0.05 * sd); st.rotation.y = sd > 0 ? 0 : Math.PI; SCHOOL.tgtAt = new V3(h[0] * sd, 3.0, h[1] * sd); }
+  else if (SCHOOL.tgtAt) { st.position.copy(st.userData.home); st.rotation.y = st.userData.homeRy; SCHOOL.tgtAt = null; }
 }
 const venueOf = () => (BEACH || settings.court === 'beach' ? 'arena' : TUT.on ? 'school' : settings.venue === 'sar' || settings.venue === 'orb' ? settings.venue : 'arena'); // (Learn & practise: the school gym)
 // what's showing indoors: the arena's building, the Sar Centre or The Orb (settings.venue), and the Sar Centre's roof
@@ -24239,6 +24272,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // WHATS_NEW lists only what players would care about: new venues, modes and leagues, new things to unlock or earn,
 // achievements, and real changes to how the game plays. NOT design polish, scenery detail, sound tweaks or small fixes.
 const WHATS_NEW = [
+  [107, '2026-12-12', 'New practice drill: Setting target (Learn & practise → Sets). Set the ball through the hoop at your outside hitter\'s spot.'],
   [106, '2026-12-12', 'Learn & practise has its own gym now: a high-school gym with maple floors, championship banners and the Panthers on the wall.'],
   [105, '2026-12-10', 'Free flight has a leaderboard: signed in, your best time at each venue goes up (Leaderboard → Free flight), and 👻 lets you race the record holder\'s ghost. Controllers now vibrate on touches, spikes, blocks and rings (Settings → Controller vibration).'],
   [104, '2026-12-10', 'Free flight has a ghost drone: your best run at each venue races beside you, and every ring shows how far ahead or behind it you are (👻 Ghost turns it off).'],
