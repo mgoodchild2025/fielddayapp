@@ -10898,7 +10898,7 @@ function updatePlayers(dt) {
     if (ac && ac.jumpSet && ac.player === pl && !ac.done && pl.jumpT0 < 0 && now >= ac.jumpAt && now < ac.tc) startJump(pl, 'jumpSet');
     // facing
     let fx, fz;
-    if (state === 'serve' && pl === server) { fx = 0; fz = -team.side; }
+    if (state === 'serve' && pl === server) { fx = 0; fz = -team.side; const ly = lgFacing(); if (ly != null) { fx = Math.sin(ly); fz = Math.cos(ly); } } // (on the river: to the boat for the throw, then back to the court)
     else if (state === 'serve' && team.idx === servingTeam) { fx = 0; fz = -team.side; } // the serving team watches the other side, not its server
     else if (state === 'break') { if (Math.hypot(pl.vel.x, pl.vel.z) > 0.4) { fx = pl.vel.x; fz = pl.vel.z; } else { fx = 0; fz = -team.side; } }
     else if (inHuddle(team)) { fx = team.huddle.c.x - pl.pos.x; fz = team.huddle.c.z - pl.pos.z; }
@@ -11673,7 +11673,7 @@ function actionDown() {
   if (state === 'intro' && FLY.on) return; // flying the drone: Space is up (Skip is on screen)
   if (state === 'intro') { if (BEACH) endIntro(); else if (SARIN) endSarIntro(); else endIndoorIntro(); return; }     // skip the introductions
   $('#actionBtn').classList.add('down');
-  if (state === 'serve' && youServe() && !charging && !serveSeq && !(NET.role === 'guest' && now - (NET.served ?? -9) < 2)) { charging = true; chargeT0 = now; $('#power').hidden = false; return; }
+  if (state === 'serve' && youServe() && !charging && !serveSeq && lgReady() && !(NET.role === 'guest' && now - (NET.served ?? -9) < 2)) { charging = true; chargeT0 = now; $('#power').hidden = false; return; }
   if (state !== 'rally') return;
   const a = home.active;
   const pl = humanPlayer;
@@ -14661,6 +14661,12 @@ function crowdCheer(level = 1) {
     const dst = outAt(null, BEACH ? 0.05 : 0.2, 'crowd'); // (on the sand: out in the open, hardly any room)
     if (BEACH) { const cl = Math.round(14 * level); for (let i = 0; i < cl; i++) burst(dst, t + 0.15 + Math.pow(Math.random(), 1.5) * 2.4, { f: rand(1300, 2800), q: 1.2, peak: rand(0.02, 0.05) * level, a: 0.001, d: rand(0.008, 0.018) }); }
     playSnd(take, dst, t, { rate: rand(0.97, 1.03), gain: 0.25 * level });
+    if (RIVER) { const tb = pickTake('cheer1', 'cheer2', 'cheer3', 'cheer4'), db = outAt(null, 0.3, 'crowd'); // the bridges: a second crowd, a moment later (60 m off), roaring and whistling
+      if (tb) playSnd(tb, db, t + 0.18, { rate: rand(0.95, 1.05), gain: 0.3 * level });
+      for (let w = 0; w < Math.round(2 + 2 * level); w++) { const wt = t + 0.25 + Math.random() * 1.4, o = actx.createOscillator(), wg = actx.createGain();
+        o.frequency.setValueAtTime(rand(2300, 2700), wt); o.frequency.linearRampToValueAtTime(rand(2900, 3400), wt + 0.16); o.frequency.linearRampToValueAtTime(rand(2400, 2800), wt + 0.42);
+        env(wg, wt, 0.02, 0.03 * level, 0.45); o.connect(wg).connect(db); o.start(wt); o.stop(wt + 0.6); }
+      for (let i = 0; i < Math.round(16 * level); i++) burst(db, t + 0.3 + Math.pow(Math.random(), 1.5) * 2.4, { f: rand(1300, 2800), q: 1.2, peak: rand(0.025, 0.06) * level, a: 0.001, d: rand(0.008, 0.018) }); }
     if (level > 1.1) { const t2 = pickTake('cheer1', 'cheer2', 'cheer3', 'cheer4'); if (t2) playSnd(t2, dst, t + 0.35, { rate: rand(0.97, 1.03), gain: 0.14 * level }); }
     return;
   }
@@ -22896,7 +22902,7 @@ function buildRiver() {
     const spots = [];
     for (let x = -42; x <= 44; x += 0.62) { if (Math.random() < 0.85) spots.push([x + rand(-0.15, 0.15), 3.4, -(RV_W + 0.85 + rand(0, 0.25))]); if (Math.random() < 0.5) spots.push([x + rand(-0.2, 0.2), 3.4, -(RV_W + 1.7 + rand(0, 0.3))]); }
     for (let x = -32; x <= 32; x += 0.7) if (Math.random() < 0.75) spots.push([x + rand(-0.15, 0.15), 3.4, RV_W + 0.85 + rand(0, 0.25)]);
-    for (const bx of [-62, 62]) for (const ex of [-1, 1]) for (let z = -14; z <= 14; z += 0.75) if (Math.random() < 0.6) spots.push([bx + ex * 4.55 * -Math.sign(bx), 3.95, z + rand(-0.15, 0.15)]);
+    for (const bx of [-62, 62]) for (const ex of [-1, 1]) for (let z = -14; z <= 14; z += 0.62) if (Math.random() < 0.88) spots.push([bx + ex * 4.55 * -Math.sign(bx), 3.95, z + rand(-0.15, 0.15)]);
     // people, not blocks: legs (two tapered limbs) and shoes, a shaped torso, a neck and head, hair (a cap, sometimes long),
     // arms as a sleeve and a forearm with a hand; each person a little taller or broader than the next. Origins are at the
     // feet (arms: at the shoulder) so one scale sizes the whole person.
@@ -22917,7 +22923,8 @@ function buildRiver() {
     const HAIR = [0x1a120c, 0x2a1c12, 0x4a3020, 0x6a4a2a, 0x8a6a40, 0xc8a868, 0x3a3a3a, 0x9a9a98, 0x0e0c0a];
     const c = new THREE.Color(), P = R.ppl = { N, spots, torso, head, legs, arms, shoes, hair, hairL, sleeves, fore, ph: [], th: [], yaw: [], phone: [], sc: [], longH: [] };
     spots.forEach(([x, y, z], i) => {
-      P.ph.push(Math.random() * 6.28); P.th.push(rand(0.25, 0.85)); P.yaw.push(Math.atan2(-x * 0.35, -z) + rand(-0.25, 0.25)); P.phone.push(Math.random() < 0.12);
+      const onBridge = y > 3.9; (P.br || (P.br = [])).push(onBridge);
+      P.ph.push(Math.random() * 6.28); P.th.push(onBridge ? rand(0.0, 0.3) : rand(0.25, 0.85)); P.yaw.push(Math.atan2(-x * 0.35, -z) + rand(-0.25, 0.25)); P.phone.push(Math.random() < 0.12);
       const hgt = rand(0.9, 1.08), wid = rand(0.92, 1.12); P.sc.push(new V3(wid, hgt, wid)); P.longH.push(Math.random() < 0.38);
       const sk = SK[Math.floor(Math.random() * SK.length)], top = TOP[Math.floor(Math.random() * TOP.length)], longSleeve = Math.random() < 0.45;
       c.setHex(top); torso.setColorAt(i, c); c.setHex(longSleeve ? top : sk); for (const k of [0, 1]) sleeves.setColorAt(i * 2 + k, c.clone().multiplyScalar(longSleeve ? 0.92 : 1));
@@ -22979,6 +22986,10 @@ function buildRiver() {
     const halo2 = glow(0xffb0a0, 55, 275, 22, 6, 0.14); halo2.material.fog = false;
   }
 }
+// the lifeguard's throw to the server: while it's coming the server faces the boat; nobody serves until the ball has
+// arrived and the server has turned back to the court
+function lgFacing() { const L = RV && RV.lg; if (!RIVER || !L || !server || state !== 'serve') return null; return L.mode === 'toss' || L.mode === 'hold' ? Math.atan2(L.pos.x - server.pos.x, L.pos.z - server.pos.z) : null; }
+function lgReady() { const L = RV && RV.lg; if (!RIVER || !L || !server) return true; if (L.mode === 'go' || L.mode === 'pick' || L.mode === 'hold' || L.mode === 'toss') return false; return Math.abs(angleDiff(server.yaw, Math.atan2(0, -server.team.side))) < 0.3; }
 // a paddler's stroke: the paddle moves, then each arm runs from its shoulder to its hand on the paddle (in the boat's frame)
 const _pY = new V3(0, 1, 0), _pD = new V3(), _pG = new V3(), _pqE = new V3(), _pM = new V3(), _pH = new V3();
 function rvPaddle(b, t) {
@@ -23010,7 +23021,7 @@ function rvSpray(from, s, odds) {
 // LIFEGUARD (the River Court): a red rescue boat waits off the right side of the court. A dead ball floating in the water
 // is fetched: the boat motors round the deck and the rafts (lgWay), pulls up beside the ball, the lifeguard leans over
 // the bow and scoops it up, then throws it two-handed to the next server once the serve is on; the serve waits for it.
-const LG = { home: new V3(9.4, 0, -3.2), homeYaw: Math.PI, speed: 8, reach: 1.15, pick: 0.85, toss: [0.9, 1.5], after: 0.45 };
+const LG = { home: new V3(9.4, 0, -3.2), homeYaw: Math.atan2(-9.4, 3.2), /* (bow to the court) */ speed: 8, reach: 1.15, pick: 0.85, toss: [0.9, 1.5], after: 0.45 };
 const lgRects = () => [[-RV_DX, -RV_DZ, RV_DX, RV_DZ], [-9.2, -13.9, -1.2, -11.5], [REF_STAND.x - 0.95, -0.95, REF_STAND.x + 0.75, 0.95]];
 const lgIn = (p, m) => lgRects().some(([x0, z0, x1, z1]) => p.x > x0 - m && p.x < x1 + m && p.z > z0 - m && p.z < z1 + m) || Math.abs(p.z) > RV_W - 1.0;
 const lgClear = (a, b) => { for (let i = 1; i <= 24; i++) if (lgIn(a.clone().lerp(b, i / 24), 0.85)) return false; return true; };
@@ -23137,7 +23148,7 @@ function lifeguardTick(dt) {
     shLz: lerp(-0.2, 0.18, Math.max(lean, up)), shRz: lerp(0.2, -0.18, Math.max(lean, up)), elL: lerp(-0.3, -1.1, up) * (1 - fw), elR: lerp(-0.3, -1.1, up) * (1 - fw), headX: 0.3 * lean - 0.2 * up }; /* (at rest the arms hang clear of the body; they come together only to scoop and throw) */
   const c = L.c; for (const n in T) c[n] = c[n] == null ? T[n] : c[n] + (T[n] - c[n]) * (1 - Math.exp(-14 * dt));
   c.py = L_THIGH + L_SHIN + HIP_DROP + FOOT; applyRig(L.guard.mesh, c, false, true); applyHands(L.guard.mesh, c, 1);
-  if (state === 'serve' && Number.isFinite(aiServeAt) && (L.mode === 'go' || L.mode === 'pick' || L.mode === 'hold' || L.mode === 'toss')) aiServeAt = Math.max(aiServeAt, now + 0.5); // (the serve waits for the ball)
+  if (state === 'serve' && Number.isFinite(aiServeAt) && !lgReady()) aiServeAt = Math.max(aiServeAt, now + 0.5); // (the serve waits for the ball, and for the server to turn back to the court)
 }
 // the ball while the lifeguard has it (after ballMesh is placed in updateVisuals)
 function lifeguardBall() {
@@ -23235,11 +23246,11 @@ function riverTick(dt) {
     const P = R.ppl, m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s1 = new V3(1, 1, 1), pos = new V3(), ch = clamp(cheer, 0, 1), ph = R.phones; ph.p.length = 0;
     const zero = new V3(0, 0, 0);
     for (let i = 0; i < P.N; i++) {
-      const [x, y, z] = P.spots[i], up = smooth01((ch - P.th[i]) / 0.25), bob = up * Math.max(0, Math.sin(R.t * 7 + P.ph[i])) * 0.08 + Math.sin(R.t * 0.8 + P.ph[i]) * 0.01, yaw = P.yaw[i] + Math.sin(R.t * 0.3 + P.ph[i] * 3) * 0.12, sc = P.sc[i];
+      const br = P.br[i], [x, y, z] = P.spots[i], up = smooth01((ch * (br ? 1.4 : 1) - P.th[i]) / 0.25), bob = up * Math.max(0, Math.sin(R.t * (br ? 9 : 7) + P.ph[i])) * (br ? 0.15 : 0.08) + Math.sin(R.t * 0.8 + P.ph[i]) * 0.01, yaw = P.yaw[i] + Math.sin(R.t * 0.3 + P.ph[i] * 3) * 0.12, sc = P.sc[i];
       e.set(0, yaw, 0); q.setFromEuler(e); pos.set(x, y + bob, z);
       m.compose(pos, q, sc); P.legs.setMatrixAt(i, m); P.shoes.setMatrixAt(i, m); P.torso.setMatrixAt(i, m); P.head.setMatrixAt(i, m); P.hair.setMatrixAt(i, m);
       m.compose(pos, q, P.longH[i] ? sc : zero); P.hairL.setMatrixAt(i, m);
-      const raise = P.phone[i] ? 2.4 : lerp(0.1, 2.75, up) + up * Math.sin(R.t * 9 + P.ph[i]) * 0.25;
+      const raise = P.phone[i] ? 2.4 : lerp(0.1, 2.75, up) + up * Math.sin(R.t * (br ? 12 : 9) + P.ph[i]) * (br ? 0.4 : 0.25);
       for (const sd of [-1, 1]) { const sw = 0.215 * sc.x, sx = Math.cos(yaw) * sw * sd, sz = -Math.sin(yaw) * sw * sd, a = sd > 0 || !P.phone[i] ? raise : lerp(0.1, 2.75, up);
         e.set(0, yaw, 0, 'YXZ'); e.z = -sd * a; q.setFromEuler(e); m.compose(pos.set(x + sx, y + 1.42 * sc.y + bob, z + sz), q, sc); const j = i * 2 + (sd > 0 ? 1 : 0); P.sleeves.setMatrixAt(j, m); P.fore.setMatrixAt(j, m);
         if (sd > 0 && P.phone[i] && ph.p.length < ph.max) { const hx = x + sx * 2.1, hz = z + sz * 2.1; ph.p.push({ x: hx, y: y + 1.95 + bob, z: hz, r: 1.6, g: 1.6, b: 1.7, al: 0.85, s: 0.09 }); } }
