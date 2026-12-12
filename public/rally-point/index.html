@@ -8104,7 +8104,7 @@ function buildPlan(sideIdx, deadline) {
       }
       // the River Court: a ball going out over the deep water is played at the last moment a dive from the edge can reach it
       if (!chase && RIVER && rvOut(posAt(tc)) > 0.05) {
-        let t2 = null; for (let t = tc; t >= now + 0.15; t -= 0.02) { const q = posAt(t); if (rvOut(q) <= RV_LUNGE && q.y >= 0.25 && q.y <= 1.8) { t2 = t; h = q.y; break; } }
+        let t2 = null; for (let t = tc; t >= now + 0.15; t -= 0.02) { const q = posAt(t); if (rvOut(q) <= RV_LUNGE && q.y >= 0.2 && q.y <= 2.1) { t2 = t; h = q.y; break; } }
         if (t2 == null) continue;
         tc = t2; chase = true;
       }
@@ -8409,8 +8409,10 @@ function resolveContact(team, a, q) {
   team.lastSet = null;
   if (a.type === 'pass' || a.type === 'bumpset' || (a.type === 'set' && q === 'shank')) {
     if (q === 'shank') {
-      const to = new V3(rand(-7, 7), BALL_R, s * rand(-4, 12));
+      const to = rvSpray(from, s, RV_CHASE.shank) || new V3(rand(-7, 7), BALL_R, s * rand(-4, 12)); // (the River Court: off the deck into the water, RV_CHASE)
       v = launchApex(from, to, rand(2.5, 5.5));
+    } else if (q === 'poor' && a.type === 'pass' && rvSpray(from, s, RV_CHASE.poor)) {
+      v = launchApex(from, rvSpray.last, rand(3.2, 5.2)); // a poor pass that drifts off toward the water
     } else if (a.type === 'pass' && a.pancake) {
       // off the back of the hand: up, not far, and not very accurate
       v = launchApex(from, scatter(new V3(SET_SPOT[0] * s, H_SET, (SET_SPOT[1] + 1) * s), err * 1.4 + 0.5, true), rand(3.2, 4.3));
@@ -22505,7 +22507,7 @@ function schoolTick() {
 // net's tapes neon. On the quays: a railing, willows, lamps, a crowd (instanced, cheering with `cheer`) and old
 // pastel houses washed magenta (one facade atlas per style, a night emissive map). Bridges up and down the river,
 // kayaks and paddleboards round the court, a moored boat. Every step, landing, dive and ball throws water (riverTick).
-const RV_W = 17, RV_Y = 0.06, RV_DX = 5.6, RV_DZ = 9.6, RV_LUNGE = 1.15; // RV_DX/RV_DZ: the deck's edge (the green tubes); past it the water is deep
+const RV_W = 17, RV_Y = 0.06, RV_DX = 5.6, RV_DZ = 9.6, RV_LUNGE = 1.5; // RV_DX/RV_DZ: the deck's edge (the green tubes); past it the water is deep
 const RIVER_WATER = {
   name: 'RiverWater',
   uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, uT: { value: 0 }, uFog: { value: new THREE.Color(0x0b0916) } },
@@ -22774,6 +22776,16 @@ function buildRiver() {
     const sky = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false })); sky.renderOrder = -10;
     sky.onBeforeRender = (r, s, cam) => sky.position.copy(cam.position); G.add(sky);
   }
+}
+// the River Court's spraying passes: a shank (or now and then a poor pass) heads out just past the nearest deck edge,
+// where a teammate can run to the edge and dive after it (offline; not in lessons). Returns the landing spot or null.
+const RV_CHASE = { shank: 0.65, poor: 0.14, past: [0.4, 2.2] };
+function rvSpray(from, s, odds) {
+  if (!RIVER || NET.on || TUT.on || Math.random() >= odds) return (rvSpray.last = null);
+  const past = rand(RV_CHASE.past[0], RV_CHASE.past[1]), side = Math.random() < 0.8; // mostly over a sideline, sometimes off the back
+  const to = side ? new V3((Math.sign(from.x) || (Math.random() < 0.5 ? -1 : 1)) * (RV_DX + past), BALL_R, s * rand(1.5, RV_DZ - 1))
+    : new V3(rand(-RV_DX + 1, RV_DX - 1), BALL_R, s * (RV_DZ + past));
+  return (rvSpray.last = to);
 }
 // how far past the deck's edge a spot is (≤ 0: on the deck), how deep a player is standing, where they wait between sets
 const rvOut = (p) => Math.max(Math.abs(p.x) - RV_DX, Math.abs(p.z) - RV_DZ);
