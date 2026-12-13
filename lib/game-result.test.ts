@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { outcomeFor, winStreak, resultAlert, setLine, cardHeadline, streakLabel, isFreshResult, nightStillPlaying, nightAlert, orgNight } from './game-result'
+import { outcomeFor, winStreak, resultAlert, setLine, cardHeadline, streakLabel, isFreshResult, nightStillPlaying, nightAlert, orgNight, playedWhen } from './game-result'
 
 describe('outcomeFor / winStreak', () => {
   it('reads each side', () => {
@@ -79,5 +79,29 @@ describe('one alert per night', () => {
   })
   it('the night is the org calendar date', () => {
     expect(orgNight('2026-11-29T02:30:00Z', 'America/Toronto')).toBe('2026-11-28')
+  })
+})
+
+describe('naming the night when scores go in later', () => {
+  const tz = 'America/Toronto'
+  // Friday Dec 11 2026, 7:30 p.m. Toronto = 00:30 UTC Saturday.
+  const fri = '2026-12-12T00:30:00Z'
+  it('says nothing extra on the same night, even after midnight UTC', () => {
+    expect(playedWhen(fri, Date.parse('2026-12-12T03:00:00Z'), tz)).toBeNull()
+  })
+  it('names the weekday once the org day has turned', () => {
+    expect(playedWhen(fri, Date.parse('2026-12-12T15:00:00Z'), tz)).toBe('Friday evening')
+    expect(playedWhen('2026-12-12T15:00:00Z', Date.parse('2026-12-13T15:00:00Z'), tz)).toBe('Saturday morning')
+    expect(playedWhen('2026-12-12T19:00:00Z', Date.parse('2026-12-14T15:00:00Z'), tz)).toBe('Saturday afternoon')
+  })
+  it('puts it in the alert title', () => {
+    expect(resultAlert({ outcome: 'W', myScore: 2, theirScore: 1, opponent: 'Net Results', streak: 1, when: 'Friday evening' }).title)
+      .toBe('W 2–1 vs Net Results · Friday evening 🎉')
+    expect(resultAlert({ outcome: 'W', myScore: 2, theirScore: 1, opponent: 'Net Results', streak: 1 }).title)
+      .toBe('W 2–1 vs Net Results 🎉')
+    expect(resultAlert({ outcome: 'L', myScore: 0, theirScore: 2, opponent: 'A', streak: 0, when: 'Friday evening' }).title)
+      .toBe('0–2 vs A · Friday evening')
+    expect(nightAlert([{ outcome: 'W', my: 2, their: 0, opponent: 'A' }, { outcome: 'L', my: 0, their: 2, opponent: 'B' }, { outcome: 'W', my: 2, their: 1, opponent: 'C' }], 1, 'Friday evening').title)
+      .toBe('2–1 Friday evening 🎉')
   })
 })

@@ -27,6 +27,8 @@ export interface ResultAlertInput {
   streak: number
   /** Set sports: per-set points from MY side, e.g. [{my:25,their:20}]. */
   sets?: { my: number; their: number }[] | null
+  /** When it was played, from playedWhen: null = earlier today, else "Friday evening". */
+  when?: string | null
 }
 
 /** "25–20, 25–18" from my side. */
@@ -44,18 +46,19 @@ export function resultAlert(r: ResultAlertInput): { title: string; body: string 
   const score = `${r.myScore}–${r.theirScore}`
   const sets = setLine(r.sets)
   const setsPart = sets ? ` (${sets})` : ''
+  const whenPart = r.when ? ` · ${r.when}` : ''
   if (r.outcome === 'W') {
     return {
-      title: `W ${score} vs ${r.opponent} 🎉`,
+      title: `W ${score} vs ${r.opponent}${whenPart} 🎉`,
       body: r.streak >= 2
         ? `That's ${r.streak} wins in a row 🔥${setsPart ? ` Sets${setsPart}.` : ''} Tap for your result card.`
         : `Nice win!${setsPart ? ` Sets${setsPart}.` : ''} Tap for your result card.`,
     }
   }
   if (r.outcome === 'T') {
-    return { title: `Tie ${score} vs ${r.opponent}`, body: `All square${setsPart}. Good game!` }
+    return { title: `Tie ${score} vs ${r.opponent}${whenPart}`, body: `All square${setsPart}. Good game!` }
   }
-  return { title: `${score} vs ${r.opponent}`, body: `Good battle${setsPart}. On to the next one 💪` }
+  return { title: `${score} vs ${r.opponent}${whenPart}`, body: `Good battle${setsPart}. On to the next one 💪` }
 }
 
 /** The big word on the result card. */
@@ -109,7 +112,7 @@ export function nightResultLine(r: NightResult): string {
  * "2–1 tonight 🎉" with every result in order. A good night is celebrated; a
  * tough one stays warm.
  */
-export function nightAlert(results: NightResult[], streak: number): { title: string; body: string } {
+export function nightAlert(results: NightResult[], streak: number, when: string | null = null): { title: string; body: string } {
   const w = results.filter((r) => r.outcome === 'W').length
   const l = results.filter((r) => r.outcome === 'L').length
   const t = results.length - w - l
@@ -117,7 +120,7 @@ export function nightAlert(results: NightResult[], streak: number): { title: str
   const lines = results.map(nightResultLine).join(' · ')
   const tail = streak >= 2 ? ` That's ${streak} wins in a row 🔥` : w > l ? '' : w > 0 ? ' Good night out 💪' : ' Good battles. On to the next one 💪'
   return {
-    title: w > l ? `${record} tonight 🎉` : `${record} tonight`,
+    title: `${record} ${when ?? 'tonight'}${w > l ? ' 🎉' : ''}`,
     body: `${lines}.${tail}`,
   }
 }
@@ -125,4 +128,21 @@ export function nightAlert(results: NightResult[], streak: number): { title: str
 /** The org's calendar date (YYYY-MM-DD) of a time — the "night" a result belongs to. */
 export function orgNight(iso: string, timeZone: string): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso))
+}
+
+/**
+ * When the games were played, for an alert sent at nowMs: null when it's still
+ * the same org day (single results say nothing, a night says "tonight"), else
+ * the weekday and part of day — "Friday evening". Scores are often entered the
+ * next morning, and a phone shows the alert's own time ("Yesterday"), so the
+ * alert names the night itself, never "yesterday". Alerts go out within 3 days
+ * of the game (isFreshResult), so a weekday is never ambiguous.
+ */
+export function playedWhen(playedIso: string, nowMs: number, timeZone: string): string | null {
+  const played = new Date(playedIso)
+  if (orgNight(playedIso, timeZone) === orgNight(new Date(nowMs).toISOString(), timeZone)) return null
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone, weekday: 'long', hour: 'numeric', hourCycle: 'h23' }).formatToParts(played)
+  const day = parts.find((p) => p.type === 'weekday')?.value ?? ''
+  const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? 19)
+  return `${day} ${hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}`
 }

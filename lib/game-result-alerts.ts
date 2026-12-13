@@ -1,6 +1,6 @@
 import type { createServiceRoleClient } from '@/lib/supabase/service'
 import { createNotifications } from '@/lib/notify'
-import { outcomeFor, winStreak, resultAlert, isFreshResult, nightAlert, nightStillPlaying, orgNight, type NightResult, type Outcome } from '@/lib/game-result'
+import { outcomeFor, winStreak, resultAlert, isFreshResult, nightAlert, nightStillPlaying, orgNight, playedWhen, type NightResult, type Outcome } from '@/lib/game-result'
 import { getOrgTimezone } from '@/lib/tenant'
 import { parseLocalToUtc } from '@/lib/format-time'
 
@@ -228,20 +228,22 @@ async function alertTeamNight(db: Db, orgId: string, tz: string, teamId: string,
   const last = results[results.length - 1]
   const lastGame = [...results].reverse().find((r) => r.gameId)
 
+  // The first result's start: a night that ran past midnight is still that night.
+  const when = playedWhen(results[0].at || anchorIso, Date.now(), tz)
   let title: string, body: string
   if (results.length === 1 && last.gameId) {
     const side = await loadResultForTeam(db, orgId, last.gameId, teamId)
     if (!side) return
     ;({ title, body } = resultAlert({
       outcome: side.outcome, myScore: side.myScore, theirScore: side.theirScore,
-      opponent: side.opponent.name, streak: side.streak, sets: side.sets,
+      opponent: side.opponent.name, streak: side.streak, sets: side.sets, when,
     }))
   } else {
-    // A streak only when tonight ended on a game win (regular-season games carry it).
+    // A streak only when the night ended on a game win (regular-season games carry it).
     const streak = last.gameId && last.outcome === 'W'
       ? (await loadResultForTeam(db, orgId, last.gameId, teamId))?.streak ?? 0
       : 0
-    ;({ title, body } = nightAlert(results, streak))
+    ;({ title, body } = nightAlert(results, streak, when))
   }
 
   const { data: members } = await db.from('team_members')
