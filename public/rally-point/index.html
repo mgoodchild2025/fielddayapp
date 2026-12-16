@@ -20171,7 +20171,7 @@ void main() {
   // two curved bronze towers and a golf course to the north; further north a two-tone tower with red edges, a tall
   // blue curved one and an observation needle. East, a field of red-roofed townhouses; south, round office towers and
   // teal condos; south-west the big wheel. Made-up names only. Time of day (settings.orbTod) is ORB.time().
-  const SZ = 640, ORB_DAY = { mode: 'night' }, nightPts = [plazaPts];
+  const SZ = 640, STRIP = [-4480, 4480] /* (the Strip's extent: to the edge of the ground, either way past the fog, so it never ends in view) */, ORB_DAY = { mode: 'night' }, nightPts = [plazaPts];
   const SKU = { uTod: { value: 2 }, uT: { value: 0 } }; // the sky: 0 day, 1 sunset (the sun going down over the mountains, west), 2 night
   const sky = put(new THREE.Mesh(new THREE.SphereGeometry(1500, 48, 24), new THREE.ShaderMaterial({ uniforms: SKU, side: THREE.BackSide, depthTest: false, depthWrite: false, fog: false,
     vertexShader: `varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
@@ -20312,9 +20312,9 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
       for (const lm of [8.85, 15.45]) for (let x = 0; x < w; x += 128) g.fillRect(x, Y(sd * lm) - 1.5, 38, 3); }
     for (let i = 0; i < 7; i++) { g.fillStyle = r() < 0.5 ? 'rgba(20,20,24,0.45)' : 'rgba(70,68,72,0.35)'; g.fillRect(r() * w, Y((r() - 0.5) * 40), 20 + r() * 60, 12 + r() * 30); }
     for (let i = 0; i < 10; i++) { const gr = g.createRadialGradient(0, 0, 0, 0, 0, 9); gr.addColorStop(0, 'rgba(0,0,0,0.4)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.save(); g.translate(r() * w, Y((r() < 0.5 ? -1 : 1) * (5 + r() * 15))); g.scale(2.2, 1); g.fillStyle = gr; g.fillRect(-9, -9, 18, 18); g.restore(); } }, [1, 1]);
-  stripT.wrapS = THREE.RepeatWrapping; stripT.repeat.x = 4950 / 20;
+  stripT.wrapS = THREE.RepeatWrapping; stripT.repeat.x = (STRIP[1] - STRIP[0]) / 20;
   const stripM = new THREE.MeshStandardMaterial({ map: stripT, roughness: 0.88, emissive: 0xd8cdb8, emissiveMap: stripT, emissiveIntensity: 0 }); lowMs.push([stripM, 0xffffff]);
-  const strip = put(new THREE.Mesh(new THREE.PlaneGeometry(4950, 46), stripM)); strip.rotation.x = -Math.PI / 2; strip.position.set(225, -0.1, SZ);
+  const strip = put(new THREE.Mesh(new THREE.PlaneGeometry(STRIP[1] - STRIP[0], 46), stripM)); strip.rotation.x = -Math.PI / 2; strip.position.set((STRIP[0] + STRIP[1]) / 2, -0.1, SZ);
   box(gd, -720, 800, 34, 34, 188, null); box(pg, -720, 800, 35, 35, 10, 0xf2f2ee, 186); box(pg, -720, 800, 70, 60, 16, 0xf2f2ee); taken.push([-720, 800, 50]); // the gold tower, its white crown
   scoopTower(-470, 556, 170, 24, 0.72, 190, 'Solenne'); scoopTower(-590, 400, 150, 24, 0.75, 196, 'Aurelle'); /* (set back behind their mountain on the Strip) */ // the two bronze towers
   box(fg, -500, 470, 220, 90, 18, 0xe0d0b0); // (their low casino between them)
@@ -20357,9 +20357,9 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
   // raised sidewalks with joints and curbs, bus shelters with lit ad panels, bins and newspaper boxes
   { const XS = [[-228, 20], [880, 24], [1765, 24]], cut = (a0, a1, extra) => { const segs = []; let a = a0; for (const [x, hw] of XS) { if (x - hw - extra > a) segs.push([a, x - hw - extra]); a = Math.max(a, x + hw + extra); } if (a < a1) segs.push([a, a1]); return segs; };
     const curbs = [], green = [], walk = [];
-    for (const [a0, a1] of cut(-2150, 2700, 4)) { const L = a1 - a0, cx = (a0 + a1) / 2;
+    for (const [a0, a1] of cut(STRIP[0], STRIP[1], 4)) { const L = a1 - a0, cx = (a0 + a1) / 2;
       curbs.push(colGeo(new THREE.BoxGeometry(L, 0.32, 4.4).translate(cx, 0.06, SZ), 0xbab4aa)); green.push(new THREE.BoxGeometry(L - 1, 0.3, 3.6).translate(cx, 0.1, SZ)); }
-    for (const [a0, a1] of cut(-2150, 2700, 6)) { const L = a1 - a0, cx = (a0 + a1) / 2;
+    for (const [a0, a1] of cut(STRIP[0], STRIP[1], 6)) { const L = a1 - a0, cx = (a0 + a1) / 2;
       for (const sd of [-1, 1]) { curbs.push(colGeo(new THREE.BoxGeometry(L, 0.3, 0.5).translate(cx, 0.05, SZ + sd * 23.25), 0xc2bcb2)); walk.push(new THREE.PlaneGeometry(L, 8).rotateX(-Math.PI / 2).translate(cx, 0.19, SZ + sd * 27.5)); } }
     put(new THREE.Mesh(mergeGeos(curbs), plainM));
     const grassT = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#4c6a36'; g.fillRect(0, 0, w, h); for (let i = 0; i < 500; i++) { g.fillStyle = ['#5a7a40', '#3e5a2c', '#6a8a48'][i % 3]; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); } }, [1, 1]);
@@ -20370,7 +20370,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
     const wg = mergeGeos(walk); { const uv = wg.attributes.uv, ps = wg.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, ps.getX(i) / 4, ps.getZ(i) / 4); }
     const wm = new THREE.MeshStandardMaterial({ map: walkT, roughness: 0.9, emissive: 0xffd9a8, emissiveMap: walkT, emissiveIntensity: 0 }); lowMs.push([wm, 0xffffff]); lmEm.push([wm, [0, 0.12, 0.3]]); put(new THREE.Mesh(wg, wm));
     // shrubs and flowers along the median (instanced)
-    const sh = []; for (const [a0, a1] of cut(-2150, 2700, 6)) for (let x = a0 + 3; x < a1 - 3; x += 2.6 + Math.random() * 2) if (Math.abs(x - 2450) > 14) sh.push([x, SZ + (Math.random() - 0.5) * 2]);
+    const sh = []; for (const [a0, a1] of cut(STRIP[0], STRIP[1], 6)) for (let x = a0 + 3; x < a1 - 3; x += 2.6 + Math.random() * 2) if (Math.abs(x - 2450) > 14) sh.push([x, SZ + (Math.random() - 0.5) * 2]);
     const shrub = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1).scale(0.75, 0.5, 0.75), new THREE.MeshStandardMaterial({ roughness: 1, emissive: 0x2a3a22, emissiveIntensity: 0 }), sh.length); lowMs.push([shrub.material, 0xffffff]);
     { const mm = new THREE.Matrix4(), c = new THREE.Color(), q = new THREE.Quaternion(); sh.forEach(([x, z], i) => { const k = 0.6 + Math.random() * 0.6; mm.compose(new V3(x, 0.3 + k * 0.3, z), q.setFromAxisAngle(new V3(0, 1, 0), Math.random() * 6), new V3(k, k, k)); shrub.setMatrixAt(i, mm);
       shrub.setColorAt(i, c.setHex(Math.random() < 0.12 ? [0xc0507a, 0xd8b84a, 0xd07040][i % 3] : [0x3e6a30, 0x4e7a38, 0x355a2a][i % 3])); }); }
@@ -20381,7 +20381,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
         g.fillStyle = '#fff'; g.font = 'bold 22px Arial'; g.textAlign = 'center'; g.fillText(t, x + w / 6, y + h / 2 - 26, w / 3 - 16); }); }, [1, 1]);
     const adM = new THREE.MeshStandardMaterial({ map: adT, emissive: 0xffffff, emissiveMap: adT, emissiveIntensity: 0, roughness: 0.4 }); lmEm.push([adM, [0.15, 0.7, 1.1]]);
     const frame = [], glass = [], ads = [], bins = [];
-    let k = 0; for (const [a0, a1] of cut(-2150, 2700, 10)) for (let x = a0 + 60; x < a1 - 20; x += 190) for (const sd of [-1, 1]) { const z = SZ + sd * 30.2, i = k++ % ADS.length;
+    let k = 0; for (const [a0, a1] of cut(STRIP[0], STRIP[1], 10)) for (let x = a0 + 60; x < a1 - 20; x += 190) for (const sd of [-1, 1]) { const z = SZ + sd * 30.2, i = k++ % ADS.length;
       for (const dx of [-3.6, 3.6]) frame.push(colGeo(new THREE.BoxGeometry(0.14, 2.6, 0.14).translate(x + dx, 1.5, z), 0x40444a), colGeo(new THREE.BoxGeometry(0.14, 2.6, 0.14).translate(x + dx, 1.5, z - sd * 1.6), 0x40444a));
       frame.push(colGeo(new THREE.BoxGeometry(7.8, 0.18, 2.1).translate(x, 2.85, z - sd * 0.8), 0x5a5e66), colGeo(new THREE.BoxGeometry(5.6, 0.12, 0.45).translate(x, 0.65, z - sd * 0.2), 0x7a5a3a));
       glass.push(new THREE.PlaneGeometry(7.2, 2.2).translate(x, 1.5, z + sd * 0.02));
@@ -21520,7 +21520,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
         c.fillStyle = cols[1]; c.font = 'bold 44px Arial'; c.textAlign = 'center'; c.fillText(['EMERALD HALL', 'FIGHT NIGHT', 'HEADLINER'][k], W / 2, 80, W - 20); c.fillStyle = '#fff'; c.font = 'bold 28px Arial'; c.fillText(['LIVE · SAT', 'TICKETS NOW', '8PM NIGHTLY'][k], W / 2, 130); }), 24, 14, 1745, 32, 603, 0);
     taken.push([1880, 470, 70], [1870, 560, 50]); }
   { // the freeway west of the Strip, behind everything on the west side, and the black stadium beyond it
-    for (let x = -2150; x < 2700; x += 50) taken.push([x, 1190, 32]);
+    for (let x = STRIP[0]; x < STRIP[1]; x += 50) taken.push([x, 1190, 32]);
     const SX = 2380, SZ3 = 1390, st = [];
     const finT = canvasTex(256, 64, (c, W, H) => { c.fillStyle = '#0c0c10'; c.fillRect(0, 0, W, H); for (let x = 0; x < W; x += 8) { c.fillStyle = '#4a4e5a'; c.fillRect(x, 0, 3, H); } c.fillStyle = 'rgba(160,180,200,.12)'; c.fillRect(0, H * 0.2, W, 3); }, [16, 1]); finT.wrapS = THREE.RepeatWrapping;
     const wallG = new THREE.CylinderGeometry(1.06, 0.94, 1, 64, 1, true).scale(122, 52, 104).translate(SX, 26, SZ3); /* (black glass sloping out toward the top, with vertical fins) */
@@ -21738,7 +21738,7 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
   // from the garage up the side of the expo hall toward the resorts, and two glass pavilions either side of the gate
   const clear = (x, z, r = 4) => !taken.some(([a, b, rr]) => Math.hypot(x - a, z - b) < rr * 0.9 + r);
   const palms = [...vvPalms], trees = [];
-  for (let x = -2150; x < 2700; x += 22) for (const sd of [-1, 1]) { const z = SZ + sd * 29; if (clear(x, z, 2)) palms.push([x + Math.random() * 4, z]); }
+  for (let x = STRIP[0]; x < STRIP[1]; x += 22) for (const sd of [-1, 1]) { const z = SZ + sd * 29; if (clear(x, z, 2)) palms.push([x + Math.random() * 4, z]); }
   for (let k = 0; k < 44; k++) { const a = (k / 44) * Math.PI * 2; if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 0.35) continue; palms.push([Math.sin(a) * 157, Math.cos(a) * 157]); } // (round the plaza, not across the drone's way in)
   for (const [cx, cz, w, d, n] of [[-500, 470, 260, 110, 46], [40, 470, 210, 60, 22], [-150, 470, 170, 40, 16], [-720, 850, 90, 60, 10], [-30, 840, 90, 50, 10]])
     for (let i = 0; i < n; i++) { const x = cx + (Math.random() - 0.5) * w, z = cz + (Math.random() - 0.5) * d; if (clear(x, z, 3)) palms.push([x, z]); }
@@ -21795,14 +21795,14 @@ void main() { vec3 d = normalize(vD); float e = max(d.y, 0.0);
   // course, one east of it, the Strip, roads further out), lane markings, street lights on both sides (lit after dark),
   // and traffic: instanced cars driving both ways, with headlights and tail lights at night (`traffic`, from outTick)
   const ROADS = [ // axis: the road runs along x or z; c: its fixed coordinate; a0..a1: its extent; w: width; n: cars
-    { axis: 'x', c: SZ, a0: -2150, a1: 2700, w: 46, n: 210 }, // the Strip (on to the needle at its north end)
+    { axis: 'x', c: SZ, a0: STRIP[0], a1: STRIP[1], w: 46, n: 390 }, // the Strip (past the needle at its north end and the welcome sign at its south, out of sight both ways)
     { axis: 'z', c: -228, a0: -1600, a1: 1600, w: 26, n: 60 }, // north of the globe, on to the Strip and across it
     { axis: 'x', c: -270, a0: -240, a1: 1600, w: 16, n: 30 }, // east of the globe
     { axis: 'z', c: 880, a0: -1600, a1: 1600, w: 34, n: 60 }, // south
     { axis: 'z', c: -1300, a0: -1600, a1: 1600, w: 30, n: 50 }, // north
     { axis: 'x', c: -800, a0: -1600, a1: 1600, w: 30, n: 50 }, // further east
     { axis: 'z', c: 1765, a0: -300, a1: 1150, w: 34, n: 50 }, // Tropicana Avenue, across the Strip
-    { axis: 'x', c: 1190, a0: -2200, a1: 2700, w: 44, n: 160 }, // the freeway west of the Strip
+    { axis: 'x', c: 1190, a0: STRIP[0], a1: STRIP[1], w: 44, n: 290 }, // the freeway west of the Strip (as far as the Strip)
   ];
   const laneT = canvasTex(64, 256, (g, w, h) => { g.fillStyle = '#34343a'; g.fillRect(0, 0, w, h); g.fillStyle = '#e8d48a'; g.fillRect(w / 2 - 1.5, 0, 3, h);
     g.fillStyle = '#e6e6e0'; for (let y = 0; y < h; y += 64) { g.fillRect(w * 0.25 - 1, y, 2, 30); g.fillRect(w * 0.75 - 1, y, 2, 30); } g.fillRect(1, 0, 2, h); g.fillRect(w - 3, 0, 2, h); }, [1, 1]);
