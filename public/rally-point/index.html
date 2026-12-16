@@ -4969,6 +4969,32 @@ const LAND_DEEP = new Set(['spikeAir', 'swing', 'tip', 'roll', 'serve']), LAND_D
 // steps run at APP_CADENCE (rad/s of the gait cycle, ~0.24 s a step). Arms: straight and far back at the end of the
 // penultimate, swinging down past the hips by take-off (the lift carries on from there)
 const APP_PEN = 0.42, APP_CLOSE = 0.17, APP_CADENCE = 13, APP_ARMS_BACK = 1.6, APP_ARMS_PLANT = 0.55;
+// APPR_CLIP (a pilot, off unless the address has ?appr=clip): the run-up's last half second as a hand-keyed clip, 'approach' in
+// models/anim_m.json / anim_f.json, keyed in Blender from a coaching breakdown of the 3-step approach (the long low penultimate
+// with both arms flung back, the close to shoulder width with the left toes turned in, arms down past the hips, then through).
+// Its last frame is the take-off: it's played by the time left to take-off, then fades into the jump over APPR_CLIP.out s.
+const APPR_CLIP = { on: new URLSearchParams(location.search).get('appr') === 'clip', out: 0.12, arms: -0.5, armsBack: 0.08 };
+// the clip's arm keys ([t, swing + back, elbow bend], t from 0.5 s before take-off; R = the character's right, the technique's L channel):
+// technique arms follow them while the clip plays, so the arms can hand back to technique before take-off without a jump
+const APPR_ARMS = { R: [[0, -0.6, 1.4], [0.1, 0.2, 0.8], [0.2, 1.4, 0.2], [0.3, 1.6, 0.1], [0.4, 0.5, 0.1], [0.46, 0, 0.15], [0.5, -0.5, 0.2]],
+  L: [[0, 0.6, 1.3], [0.1, 0.9, 0.9], [0.2, 1.45, 0.2], [0.3, 1.6, 0.1], [0.4, 0.5, 0.1], [0.46, 0, 0.15], [0.5, -0.5, 0.2]] };
+function apprArm(side, t) {
+  const K = APPR_ARMS[side]; if (t <= K[0][0]) return K[0];
+  for (let i = 1; i < K.length; i++) if (t <= K[i][0]) { const a = K[i - 1], b = K[i], u = smooth01((t - a[0]) / (b[0] - a[0])); return [t, lerp(a[1], b[1], u), lerp(a[2], b[2], u)]; }
+  return K[K.length - 1];
+}
+function apprClipW(pl, an) {
+  const act = pl.mesh?.rig?.anim?.acts.approach;
+  if (!APPR_CLIP.on || !act) return (pl.apprW = 0);
+  const dur = act.getClip().duration; let w = 0, t = dur;
+  if (an.type === 'approachRun' && pl.appr && !pl.appr.slide) {
+    const tau = pl.appr.t1 - now;
+    if (tau <= dur) { t = dur - Math.max(0, tau); w = smooth01((dur - tau) / 0.08); pl.apprEnd = pl.appr.t1; pl.apprArmW = w * smooth01(tau / APPR_CLIP.armsBack); }
+  } else if (pl.apprEnd != null && now - pl.apprEnd < APPR_CLIP.out) { w = 1 - smooth01((now - pl.apprEnd) / APPR_CLIP.out); pl.apprArmW = 0; }
+  else pl.apprEnd = null;
+  pl.apprT = Math.min(t, dur - 1e-3);
+  return (pl.apprW = w);
+}
 // Back-row attacks (the pipe, fitted to a super-slow-motion side view of two pros' pipes in training): the penultimate is
 // longer and lower still — the step reaching further out (`APP_BACK.hip`), the back leg driving off longer behind
 // (`.drive`), the trunk further over (`.lean`) — and the run brakes less through the plant (`.shed` of the speed lost,
@@ -5347,6 +5373,10 @@ function animateActor(pl, dt) {
     for (const n in A.w) {
       A.acts[n].setEffectiveWeight(sum > 0.001 ? A.w[n] / sum : n === 'idle' ? 1 : 0);
       if (LOOP_SPEED[n]) A.acts[n].timeScale = clamp(sp / LOOP_SPEED[n], 0.65, 1.5);
+    }
+    if (A.acts.approach) { // APPR_CLIP: played by the time left to take-off, at its own weight at once (the usual easing left it half in until the penultimate)
+      A.acts.approach.timeScale = 0; A.acts.approach.time = pl.apprT || 0;
+      if (pl.apprW > 0) { for (const n in A.w) if (n !== 'approach') A.w[n] *= 1 - pl.apprW; A.w.approach = pl.apprW; let s = 0; for (const n in A.w) s += A.w[n]; for (const n in A.w) A.acts[n].setEffectiveWeight(s > 0.001 ? A.w[n] / s : 0); }
     }
     A.mixer.update(dt);
   }
@@ -11286,6 +11316,10 @@ function pose(pl, dt, team) {
           shL: lerp(APP_ARMS_BACK, APP_ARMS_PLANT, b), shR: lerp(APP_ARMS_BACK, APP_ARMS_PLANT, b), shLz: -0.12, shRz: 0.12, elL: -0.08, elR: -0.08,
           lean: lerp(0.62 + BK * APP_BACK.lean, 0.45, b) });
       }
+      if (APPR_CLIP.on && pl.mesh?.rig?.anim?.acts.approach && !ap?.slide && tau <= 0.5) { // APPR_CLIP: technique arms follow the clip's
+        const t = 0.5 - Math.max(0, tau), [, aR, eR] = apprArm('R', t), [, aL, eL] = apprArm('L', t);
+        Object.assign(T, { shL: aR, elL: -eR, shR: aL, elR: -eL, shLz: -0.12, shRz: 0.12 });
+      }
       if (tau <= APP_PEN) pyOverride = 'appr'; // set after the joints settle (below): the low step
       rate = 26;
     } break;
@@ -11293,7 +11327,8 @@ function pose(pl, dt, team) {
       if (k < 0.1 && spikeIn(pl) > 0.22) {
         // two-arm lift off the floor
         const b = ease(k / 0.1);
-        Object.assign(T, { shL: lerp(APP_ARMS_PLANT, -2.7, b), shR: lerp(APP_ARMS_PLANT, -2.8, b), elL: -0.3, elR: -0.2, lean: lerp(0.5, 0, b) });
+        const a0 = pl.apprEnd != null ? APPR_CLIP.arms : APP_ARMS_PLANT; /* APPR_CLIP: the clip's arms are already through */
+        Object.assign(T, { shL: lerp(a0, -2.7, b), shR: lerp(a0, -2.8, b), elL: -0.3, elR: -0.2, lean: lerp(0.5, 0, b) });
         if (pl.slide) Object.assign(T, { hipL: lerp(0.35, SLIDE_KNEE[0], b), kneeL: lerp(0.95, SLIDE_KNEE[1], b), hipR: 0.05, kneeR: 0.3 }); // the knee drives up off one foot
         rate = 40;
       } else {
@@ -11708,6 +11743,7 @@ function pose(pl, dt, team) {
   const landing = pl.landT != null && now - pl.landT < 0.5 && !air && an.type !== 'dive';
   if (landing) ll = Math.min(ll, 0.15);
   if (deepLand) { ll = lerp(ll, 0.95, pl.landMove); ls = Math.max(ls, 0.9 * pl.landMove); } // technique legs and torso for the absorb (the jumpLand clip is a light hop)
+  if (apprClipW(pl, an) > 0) { const k = 1 - pl.apprW; la *= 1 - (pl.apprArmW || 0); ls *= k; ll *= k; } // APPR_CLIP: the clip has the body (the arms until just before take-off)
   T.lwA = la; T.lwS = ls; T.lwL = ll;
   // ---- clip targets (base layer)
   const CT = pl.clipT || (pl.clipT = {});
@@ -11720,6 +11756,7 @@ function pose(pl, dt, team) {
   if (pl.landT != null && pl._landSeen !== pl.landT) { pl._landSeen = pl.landT; if (an.type !== 'dive') pl.trig = 'jumpLand'; }
   if (an.type === 'dejected' && k < 1.8 && !demo) { for (const n in CT) CT[n] *= 0.2; CT.no = 0.8; }
   if (an.type === 'introPose') { for (const n in CT) CT[n] = 0; CT.foldArms = 1; } // arms folded for the camera
+  if (pl.apprW > 0) { for (const n in CT) CT[n] *= 1 - pl.apprW; CT.approach = pl.apprW; } else CT.approach = 0; // APPR_CLIP
   // ---- spring each joint toward its target: fast moves overshoot a touch and settle, like real limbs
   const c = pl.cur || (pl.cur = { ...T, py: 1 });
   const cv = pl.curV || (pl.curV = {});
