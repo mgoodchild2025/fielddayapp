@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server'
+import { isOrgOnlyPath } from '@/lib/org-only-paths'
 import { createServerClient } from '@supabase/ssr'
 import { supabaseKeyHeaders } from '@/lib/supabase/key-headers'
 
@@ -144,16 +145,8 @@ export async function proxy(request: NextRequest) {
   // 404 those at the edge. Auth pages (/login, /register, /choose-org) and
   // the super console stay reachable — they tolerate a missing org.
   if (!orgId) {
-    const ORG_ONLY_PREFIXES = [
-      '/admin', '/dashboard', '/my-events', '/my-teams', '/profile', '/shop',
-      '/reconsent', '/events', '/teams', '/players', '/champions', '/gallery',
-      '/games', '/schedule', '/standings', '/checkin', '/goodbye', '/invite',
-      '/join', '/organizer-invite', '/score', '/scorekeeper-invite', '/scorekeeping', '/sub-invite', '/unsubscribe', '/wrapped', '/register/', '/door', '/api/door',
-    ]
-    const { pathname } = request.nextUrl
-    const orgOnly = ORG_ONLY_PREFIXES.some((prefix) =>
-      prefix.endsWith('/') ? pathname.startsWith(prefix) : pathname === prefix || pathname.startsWith(`${prefix}/`)
-    )
+    // The list lives in lib/org-only-paths.ts (tested against app/(org)).
+    const orgOnly = isOrgOnlyPath(request.nextUrl.pathname)
     if (orgOnly) {
       return new NextResponse('Not found', { status: 404 })
     }
