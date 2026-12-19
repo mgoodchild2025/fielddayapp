@@ -10183,6 +10183,7 @@ function flyLeft() { // seconds of this intro you may still take the drone in
 const flyAvail = () => state === 'intro' && !TUT.on && !introHold && !NET.on && !paused && flyLeft() > 0;
 function flyBox(p) {
   const box = (x, y0, y1, z) => { p.x = clamp(p.x, -x, x); p.z = clamp(p.z, -z, z); p.y = clamp(p.y, y0, y1); };
+  if (RIVER) { p.x = clamp(p.x, -225, 295); p.z = clamp(p.z, -235, 235); p.y = clamp(p.y, 1.5, 150); return; } // the River Court: over the town, short of the hills
   if (BEACH) { const r = Math.hypot(p.x, p.z); if (r > 320) { p.x *= 320 / r; p.z *= 320 / r; } p.y = clamp(p.y, 1.5, 260); return; }
   if (VENUE === 'sar') { if (SAR_OUT) { const r = Math.hypot(p.x, p.z); if (r > 3000) { p.x *= 3000 / r; p.z *= 3000 / r; } p.y = clamp(p.y, 5, 700); }
     else { const o = p.clone().sub(SAR_C).setY(0), r = o.length(); if (r > 92) p.copy(SAR_C.clone().add(o.multiplyScalar(92 / r)).setY(p.y)); p.y = clamp(p.y, 1.5, 75); } return; }
@@ -10229,15 +10230,17 @@ function flyMove(dt) {
 // from the first ring to the last, best times per venue on this device (localStorage rallypoint-flybest). state 'fly':
 // nothing steps, updateCamera's 'freefly' shot flies the drone. At The Orb the course runs up the Strip, round the globe
 // and in through its wall under the dome; at the Sar Centre round the tower's pod; in the arena round the bowl.
-const FREE_START = { orb: [[2250, 110, 640], -Math.PI / 2], sar: [[-420, 150, 420], 2.36], arena: [[0, 12, 25], Math.PI], beach: [[0, 20, 58], Math.PI] };
+const FREE_START = { orb: [[2250, 110, 640], -Math.PI / 2], sar: [[-420, 150, 420], 2.36], arena: [[0, 12, 25], Math.PI], beach: [[0, 20, 58], Math.PI], river: [[200, 14, 0], -Math.PI / 2] };
 const RING_COURSE = {
   orb: { r: 16, p: [[1950, 95, 640], [1650, 70, 615], [1350, 120, 662], [1080, 80, 610], [820, 140, 640], [540, 85, 668], [280, 110, 610], [120, 80, 300], [150, 70, 60], [60, 60, -150], [-120, 55, -40], [-75, 48, 75], [0, 35, 25], [0, 42, -30]] }, /* (the last outside ring stands clear of the shell — it used to straddle it — the next is through the wall) */
   sar: { r: 16, p: [[-260, 120, 260], [-130, 105, 120], [0, 115, -18], [140, 150, -140], [260, 210, -80], [270, 260, 70], [150, 300, 90], [100, 330, 0], [190, 365, -90], [285, 345, 0], [190, 330, 95], [60, 200, 160], [-110, 120, 220]] },
   arena: { r: 3.2, p: [[0, 9, 20], [17, 11, 12], [18, 10.5, -10], [8, 12, -22], [-10, 9, -21], [-17, 10.5, -4], [-16, 12, 16], [0, 6.5, 0], [12, 7, 18], [18, 14, 0], [0, 11, -20]] }, /* (inside the bowl: its walls are at x ±24.6 and z +30.9 / −28.2, the stands slope up below ~9 m; every ring and the line between them checked clear by raycasting) */
+  river: { r: 4.5, p: [[150, 9, 0], [62, 12.5, 0], [22, 8, -7], [-24, 8, 7], [-62, 12.5, 0], [-110, 9, 0], [-140, 22, 0], [-150, 52, -45], [-60, 54, -140], [38, 58, -92], [110, 48, -50], [140, 47, 60], [60, 47, 115], [-70, 50, 60], [-100, 24, 0], [-40, 9, 0]] }, /* (down the river over its bridges, up over the north bank's roofs past the cathedral, back over the south bank, down to the river; over the town the rings and the lines between them stay above the tallest an old block can be, ~35 m, and short of the modern towers past 185 m out; checked clear against every triangle) */
   beach: { r: 6, p: [[0, 12, 34], [16, 11, 9], [26, 20, -22], [0, 24, -42], [-32, 10, -24], [-40, 17, 4], [-16, 18, 36], [0, 9.5, 0], [44, 26, 60], [0, 40, 110], [-60, 20, 40]] }, /* (moved off the stand corner, the sand, the −x bleachers and the net; every course checked clear by raycasting) */
 };
 const RINGS = { g: null, i: 0, t0: 0, done: false, last: new V3(), best: store.get('rallypoint-flybest') || {}, mats: null };
-const ringKey = () => (BEACH ? 'beach' : VENUE);
+const ringKey = () => (RIVER ? 'river' : BEACH ? 'beach' : VENUE);
+const FLIGHT_BOARD = ['arena', 'beach', 'sar', 'orb']; // (venues with a Free flight leaderboard; the River Court's times stay on the device)
 function ringsBuild() {
   if (RINGS.g) { scene.remove(RINGS.g); RINGS.g.traverse((o) => o.geometry?.dispose()); }
   const C = RING_COURSE[ringKey()], g = new THREE.Group();
@@ -10262,13 +10265,13 @@ function ghostRun() {
 }
 const ghostChoices = () => { const key = ringKey(); return ['mine', GHOST.top[key] && !GHOST.top[key].me ? 'top' : null, 'off'].filter((c) => c && (c !== 'mine' || GHOST.runs[key])); };
 async function ghostFetchTop() { // the fastest run at this venue (anyone's), for racing
-  const key = ringKey(); if (!ACCT_OK()) return;
+  const key = ringKey(); if (!ACCT_OK() || !FLIGHT_BOARD.includes(key)) return;
   try { const r = await fetch(`/api/rally-point/flight?venue=${key}&ghost=1`, { credentials: 'same-origin', cache: 'no-store' }); if (!r.ok) return; const j = await r.json();
     if (j && j.ghost && Array.isArray(j.ghost.s) && j.ghost.s.length >= 8 && j.ghost.dt > 0) { GHOST.top[key] = { name: String(j.name || 'Player').replace(/[^\p{L}\p{M} .'’-]/gu, '').trim().slice(0, 24) || 'Player', ms: j.ms | 0, ghost: j.ghost, me: !!j.me }; flyUi(); } } catch {}
 }
 const ACCT_OK = () => !FRAMED; /* (the game's own site, where the server is; anyone may race the record) */
 async function flightSend(key, ms, run) { // your finished run, to the board (the server keeps your best)
-  if (!(typeof ACCT !== 'undefined' && ACCT?.signedIn) || FRAMED) return;
+  if (!(typeof ACCT !== 'undefined' && ACCT?.signedIn) || FRAMED || !FLIGHT_BOARD.includes(key)) return;
   try { const r = await fetch('/api/rally-point/flight', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ venue: key, ms: Math.round(ms), ghost: run }) });
     if (r.ok) { const j = await r.json(); if (j.best) feedback('Your time is on the Free flight leaderboard', 'c-gold'); GHOST.top[key] = null; ghostFetchTop(); } } catch {}
 }
@@ -15699,7 +15702,7 @@ function updateCamera(dt) {
       zoomFov = lerp(director.fov, Math.min(director.fov, 50), ww);
     }
   }
-  const farW = state === 'fly' ? (BEACH ? 460 : VENUE === 'arena' ? 200 : 2400) : SARIN ? 2400 : state === 'intro' && introPhase < 0 ? (ISLAND ? 2400 : 460) : ISLAND ? 2000 : !BEACH && VENUE === 'sar' ? 1600 : RIVER ? 330 : 200; // the drone sees the far side of the sky and the sea
+  const farW = state === 'fly' ? (BEACH ? 460 : VENUE === 'arena' ? 200 : 2400) : SARIN ? 2400 : state === 'intro' && introPhase < 0 ? (ISLAND ? 2400 : 460) : ISLAND ? 2000 : !BEACH && VENUE === 'sar' ? 1600 : RIVER ? 430 : 200; // the drone sees the far side of the sky and the sea
   // at the Sar Centre the far plane is 1.6–2.4 km: with the near plane at 0.1 m the depth buffer can't tell the turf, the
   // track and the court floor apart from high up (they flickered as the drone came in through the roof), so the near plane
   // moves out with the camera's height — 0.1 m low down (the concourse, the serve close-ups), ~2.5 m over the field
@@ -22731,6 +22734,8 @@ function schoolTick() {
 // pastel houses washed magenta (one facade atlas per style, a night emissive map). Bridges up and down the river,
 // kayaks and paddleboards round the court, a moored boat. Every step, landing, dive and ball throws water (riverTick).
 const RV_DJ = { x: -5.2, z: -13.05, y: 0.12 }; // the River Court's DJ, on the raft in front of the KABOOM sign
+const RV_X0 = -205, RV_X1 = 305, RV_BR = [-140, -62, 62, 140, 218]; // the river's length (its −x end runs into the castle hill, its +x end is a quay below the church) and its bridges
+const rvNearBridge = (x, d) => RV_BR.some((b) => Math.abs(x - b) < d);
 const RV_W = 17, RV_Y = 0.06, RV_DX = 5.6, RV_DZ = 9.6, RV_LUNGE = 1.5; // RV_DX/RV_DZ: the deck's edge (the green tubes); past it the water is deep
 const RIVER_WATER = {
   name: 'RiverWater',
@@ -22773,14 +22778,15 @@ function buildRiver() {
 
   // ---- the water: a mirror with ripples where the GPU can afford it, else dark glossy water
   const rw = Math.min(innerWidth, 1600) * 0.5, rh = Math.min(innerHeight, 1000) * 0.5;
-  R.mirror = add(new Reflector(new THREE.PlaneGeometry(360, RV_W * 2 + 0.4), { shader: RIVER_WATER, clipBias: 0.003, textureWidth: rw, textureHeight: rh, color: 0x03070d }));
-  R.mirror.rotation.x = -Math.PI / 2; R.mirror.position.y = RV_Y;
+  const RL = RV_X1 - RV_X0, RM = (RV_X0 + RV_X1) / 2; // (the river's length and middle)
+  R.mirror = add(new Reflector(new THREE.PlaneGeometry(RL, RV_W * 2 + 0.4), { shader: RIVER_WATER, clipBias: 0.003, textureWidth: rw, textureHeight: rh, color: 0x03070d }));
+  R.mirror.rotation.x = -Math.PI / 2; R.mirror.position.set(RM, RV_Y, 0);
   const rip = (() => { const N = 128, cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d'), im = g.createImageData(N, N), H = (x, y) => Math.sin(x * 6.283 * 2 / N + Math.sin(y * 6.283 / N) * 2) + Math.sin(y * 6.283 * 3 / N + Math.sin(x * 6.283 * 2 / N)) * 0.7 + Math.sin((x + y) * 6.283 * 5 / N) * 0.35;
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const dx = H(x + 1, y) - H(x - 1, y), dy = H(x, y + 1) - H(x, y - 1), i = (y * N + x) * 4; im.data[i] = 128 + dx * 70; im.data[i + 1] = 128 + dy * 70; im.data[i + 2] = 255; im.data[i + 3] = 255; }
-    g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(90, 9); return t; })();
+    g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(90 * RL / 360, 9); return t; })();
   R.rip = rip;
-  R.flat = add(new THREE.Mesh(new THREE.PlaneGeometry(360, RV_W * 2 + 0.4), new THREE.MeshStandardMaterial({ color: 0x040910, roughness: 0.48, metalness: 0.2, normalMap: rip, normalScale: new THREE.Vector2(0.3, 0.3) })));
-  R.flat.rotation.x = -Math.PI / 2; R.flat.position.y = RV_Y;
+  R.flat = add(new THREE.Mesh(new THREE.PlaneGeometry(RL, RV_W * 2 + 0.4), new THREE.MeshStandardMaterial({ color: 0x040910, roughness: 0.48, metalness: 0.2, normalMap: rip, normalScale: new THREE.Vector2(0.3, 0.3) })));
+  R.flat.rotation.x = -Math.PI / 2; R.flat.position.set(RM, RV_Y, 0);
 
   // ---- LED tubes: the court's lines (white-pink) and the deck's edge (green), each with a soft halo on the water
   const haloTex = canvasTex(8, 64, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
@@ -22805,21 +22811,21 @@ function buildRiver() {
     for (let r = 0; r < 4; r++) for (let c = -1; c < 4; c++) { const x = c * 64 + (r % 2) * 32, y = r * 64, v = 60 + ((r * 7 + c * 13) % 5) * 7;
       g.fillStyle = `rgb(${v + 8},${v + 4},${v})`; g.fillRect(x + 2, y + 2, 60, 60); g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(x + 2, y + 54, 60, 8); }
     for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '255,255,255'},${Math.random() * 0.06})`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
-  }, [90, 1.3]);
+  }, [90 * RL / 360, 1.3]);
   const stone = new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.95, emissive: 0x2a1440, emissiveIntensity: 0.35 }); // (a little of the purple wash)
   const cobT = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#211e1b'; g.fillRect(0, 0, w, h); // 25 cm cobbles, worn and a little shiny
     for (let r = 0; r < 16; r++) for (let c = 0; c < 17; c++) { const x = c * 16 + (r % 2) * 8 - 8, y = r * 16, v = 64 + Math.floor(Math.random() * 42);
       g.fillStyle = `rgb(${v},${v - 4},${v - 10})`; g.beginPath(); g.ellipse(x + 8, y + 8, 7, 6.4, Math.random(), 0, 7); g.fill();
-      g.fillStyle = 'rgba(255,240,220,0.09)'; g.beginPath(); g.ellipse(x + 6.5, y + 6, 3.4, 2.4, 0, 0, 7); g.fill(); } }, [90, 1.05]);
+      g.fillStyle = 'rgba(255,240,220,0.09)'; g.beginPath(); g.ellipse(x + 6.5, y + 6, 3.4, 2.4, 0, 0, 7); g.fill(); } }, [90 * RL / 360, 1.05]);
   const cobM = new THREE.MeshStandardMaterial({ map: cobT, roughness: 0.62, metalness: 0.05 });
   const slime = canvasTex(4, 64, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(8,14,10,0)'); gr.addColorStop(0.55, 'rgba(8,16,10,0.55)'); gr.addColorStop(1, 'rgba(4,8,6,0.9)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
   for (const s of [-1, 1]) {
-    const wall = add(new THREE.Mesh(new THREE.BoxGeometry(360, 4.9, 2), stone)); wall.position.set(0, 0.95, s * (RV_W + 1));
-    const st = add(new THREE.Mesh(new THREE.PlaneGeometry(360, 1.4), new THREE.MeshBasicMaterial({ map: slime, transparent: true, depthWrite: false }))); st.position.set(0, 0.5, s * (RV_W - 0.01)); st.rotation.y = s > 0 ? Math.PI : 0;
-    solid.push(box(360, 0.28, 2.4, 0, 3.49, s * (RV_W + 1.05), 0x8f8a80));          // coping
-    { const q = add(new THREE.Mesh(new THREE.BoxGeometry(360, 0.3, 4.2), cobM)); q.position.set(0, 3.25, s * (RV_W + 4.1)); } // the quay's cobbles
-    for (let x = -178; x <= 178; x += 1.6) solid.push(box(0.05, 1.05, 0.05, x, 4.15, s * (RV_W + 0.3), 0x1b1e22));
-    for (const y of [4.62, 4.05]) solid.push(box(360, y > 4.3 ? 0.06 : 0.03, 0.06, 0, y, s * (RV_W + 0.3), 0x1b1e22));
+    const wall = add(new THREE.Mesh(new THREE.BoxGeometry(RL, 4.9, 2), stone)); wall.position.set(RM, 0.95, s * (RV_W + 1));
+    const st = add(new THREE.Mesh(new THREE.PlaneGeometry(RL, 1.4), new THREE.MeshBasicMaterial({ map: slime, transparent: true, depthWrite: false }))); st.position.set(RM, 0.5, s * (RV_W - 0.01)); st.rotation.y = s > 0 ? Math.PI : 0;
+    solid.push(box(RL, 0.28, 2.4, RM, 3.49, s * (RV_W + 1.05), 0x8f8a80));          // coping
+    { const q = add(new THREE.Mesh(new THREE.BoxGeometry(RL, 0.3, 4.2), cobM)); q.position.set(RM, 3.25, s * (RV_W + 4.1)); } // the quay's cobbles
+    for (let x = RV_X0 + 2; x <= RV_X1 - 1; x += 1.6) solid.push(box(0.05, 1.05, 0.05, x, 4.15, s * (RV_W + 0.3), 0x1b1e22));
+    for (const y of [4.62, 4.05]) solid.push(box(RL, y > 4.3 ? 0.06 : 0.03, 0.06, RM, y, s * (RV_W + 0.3), 0x1b1e22));
     // steps down to the water (one flight each side)
     const sx0 = s > 0 ? -26 : 21;
     for (let k = 0; k < 11; k++) solid.push(box(0.45, 0.32 * (k + 1), 1.6, sx0 + k * 0.42 * (s > 0 ? 1 : -1), 0.16 * (k + 1) - 0.1, s * (RV_W - 0.8), 0x6c675f));
@@ -22834,7 +22840,8 @@ function buildRiver() {
       const gr = g.createLinearGradient(0, 30, 0, h - 30); gr.addColorStop(0, '#7ff3ff'); gr.addColorStop(1, '#ff5ab4'); g.fillStyle = gr; g.fillText('KABOOM', w / 2, h / 2 + 8);
       g.lineWidth = 5; g.strokeStyle = '#ffffff'; g.strokeText('KABOOM', w / 2, h / 2 + 8);
       for (let i = 0; i < 18; i++) { const x = 150 + Math.random() * 720; g.fillStyle = '#ff5ab4aa'; g.fillRect(x, h / 2 + 70, 4, 20 + Math.random() * 40); }
-      g.font = '700 30px "Barlow Condensed", sans-serif'; g.fillStyle = '#ffcf3a'; g.fillText('RIVER COURT', 860, 40);
+      { g.font = '900 150px "Barlow Condensed", Impact, sans-serif'; const kr = w / 2 + g.measureText('KABOOM').width / 2 + 16; /* (clear of KABOOM's right edge) */
+        g.font = '700 30px "Barlow Condensed", sans-serif'; g.fillStyle = '#ffcf3a'; g.textAlign = 'right'; g.fillText('RIVER COURT', w - 20, 34, Math.max(60, w - 20 - kr)); }
     });
     const m = add(new THREE.Mesh(new THREE.PlaneGeometry(13, 2.85), new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.45, roughness: 0.9 })));
     m.position.set(-5.5, 1.75, -RV_W + 0.02);
@@ -22865,11 +22872,11 @@ function buildRiver() {
   // ---- the old town: rows of pastel houses on both quays, washed magenta and violet after dark
   const STYLES = [['#e8c4be', '#7a3a30'], ['#efe0b2', '#6a4a2a'], ['#cfe0e6', '#3a5060'], ['#e6cfa2', '#5a3a2a'], ['#dcc2dc', '#503050'], ['#f1ece2', '#4a4a4a']];
   const PPM = 1024 / 24; // the atlas: 4 bays (12 m) × 24 m, ground floor 0–4 m, then floors of 3.1 m
-  const facade = (si, night, seed) => canvasTex(512, 1024, (g, w, h) => {
+  const facade = (si, night, seed, wash = true) => canvasTex(512, 1024, (g, w, h) => {
     let s = seed; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
     const [wall, shut] = STYLES[si], Y = (m) => h - m * PPM;
     if (!night) { g.fillStyle = wall; g.fillRect(0, 0, w, h); for (let i = 0; i < 1400; i++) { g.fillStyle = `rgba(0,0,0,${rnd() * 0.05})`; g.fillRect(rnd() * w, rnd() * h, 3, 3); } }
-    else { const gr = g.createLinearGradient(0, h, 0, 0); gr.addColorStop(0, 'rgba(190,60,220,0.62)'); gr.addColorStop(0.35, 'rgba(150,50,200,0.32)'); gr.addColorStop(1, 'rgba(90,40,160,0.1)'); g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.fillStyle = gr; g.fillRect(0, 0, w, h); }
+    else { const gr = g.createLinearGradient(0, h, 0, 0); gr.addColorStop(0, 'rgba(190,60,220,0.62)'); gr.addColorStop(0.35, 'rgba(150,50,200,0.32)'); gr.addColorStop(1, 'rgba(90,40,160,0.1)'); g.fillStyle = '#000'; g.fillRect(0, 0, w, h); if (wash) { g.fillStyle = gr; g.fillRect(0, 0, w, h); } }
     // the ground floor: rusticated stone and arched openings (shops and cafés, lit at night)
     if (!night) { g.fillStyle = 'rgba(0,0,0,0.12)'; g.fillRect(0, Y(4), w, 4 * PPM); for (let y = 0.5; y < 4; y += 0.5) { g.fillStyle = 'rgba(0,0,0,0.16)'; g.fillRect(0, Y(y), w, 2); } }
     for (let b = 0; b < 2; b++) { const cx = (b + 0.5) * w / 2, ow = 2.4 * PPM, top = Y(3.4);
@@ -22903,7 +22910,7 @@ function buildRiver() {
     g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, um, 0, um, 1, 0, 0, um, 1, 0, 1], 2));
     g.setAttribute('color', new THREE.Float32BufferAttribute(Array(6).fill(0).flatMap(() => [c.r, c.g, c.b]), 3)); g.computeVertexNormals(); return g; };
   const prism = (w, d, rh, x, y, z) => { const hw = w / 2, hd = d / 2, P = [[-hw, 0, -hd], [hw, 0, -hd], [hw, rh, 0], [-hw, rh, 0], [-hw, 0, hd], [hw, 0, hd]];
-    const tri = [[0, 1, 2], [0, 2, 3], [5, 4, 3], [5, 3, 2], [0, 3, 4], [1, 5, 2]], pos = [];
+    const tri = [[0, 2, 1], [0, 3, 2], [5, 3, 4], [5, 2, 3], [0, 4, 3], [1, 2, 5]], pos = []; // (wound to face outward: it used to be inside out, so from above the roofs vanished)
     for (const t of tri) for (const i of t) pos.push(P[i][0] + x, P[i][1] + y, P[i][2] + z);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g; };
   const house = (x, w, h, side, si) => {
@@ -22933,7 +22940,7 @@ function buildRiver() {
       (lit ? dLit : dDark).push(quad([x + dx - 0.36, wy - 0.42, wz], [x + dx + 0.36, wy - 0.42, wz], [x + dx + 0.36, wy + 0.42, wz], [x + dx - 0.36, wy + 0.42, wz], 1, lit ? 0xffd08a : 0x101318)); }
     if (Math.random() < 0.7) solid.push(box(0.6, 1.6, 0.6, x + rand(-w / 3, w / 3), 3.4 + h + 1.6, z + rand(-2, 2), 0x6a5a50));
   };
-  for (const side of [0, 1]) { let x = -182; while (x < 182) { const w = rand(8.5, 15); if (Math.abs(Math.abs(x + w / 2) - 62) < 10 || Math.abs(Math.abs(x + w / 2) - 140) < 9) { x += 6; continue; } house(x + w / 2, w - 0.15, rand(12.5, 20.5), side, Math.floor(Math.random() * STYLES.length)); x += w; } }
+  for (const side of [0, 1]) { let x = RV_X0 + 3; while (x < RV_X1 - 3) { const w = rand(8.5, 15); if (rvNearBridge(x + w / 2, 10)) { x += 6; continue; } house(x + w / 2, w - 0.15, rand(12.5, 20.5), side, Math.floor(Math.random() * STYLES.length)); x += w; } }
   for (const side of [0, 1]) for (let si = 0; si < STYLES.length; si++) if (facGeo[side][si].length) add(new THREE.Mesh(mergeGeos(facGeo[side][si]), facMats[side][si]));
   add(new THREE.Mesh(mergeGeos(roofs), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 })));
   { const railT = canvasTex(128, 128, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = '#fff'; g.fillRect(0, 0, w, 9); g.fillRect(0, h - 8, w, 8); g.fillRect(0, h - 30, w, 4); // wrought iron: rails, bars, a scroll in each bay
@@ -22957,7 +22964,8 @@ function buildRiver() {
       solid.push(box(0.36, 0.14, RV_W * 2 + 7.5, bx + ex, 4.79, 0, 0xece6da));
     }
   };
-  for (const bx of [-62, 62, -140, 140]) bridge(bx);
+  for (const bx of RV_BR) bridge(bx);
+  { const e = add(new THREE.Mesh(new THREE.BoxGeometry(2, 4.9, RV_W * 2 + 4), stone)); e.position.set(RV_X1 + 1, 0.95, 0); solid.push(box(2.4, 0.28, RV_W * 2 + 4, RV_X1 + 1.05, 3.49, 0, 0x8f8a80)); } // the quay across the river's +x end, below the church
 
   // ---- trees, lamps and string lights on the quays: weeping willows (a clumpy crown with curtains of hanging strands) and
   // lindens (a taller trunk, branches and a lumpy crown), leaves shaded light on top and dark underneath
@@ -22972,8 +22980,8 @@ function buildRiver() {
       for (let y = 0; y < len; y += 4) { const xx = x + Math.sin(y * 0.028 + i) * 5; g.beginPath(); g.ellipse(xx + (y % 8 ? 2.2 : -2.2), y, 1.5, 3.6, y % 8 ? 0.5 : -0.5, 0, 7); g.fill(); } } }, [6, 1]);
   const trunks = [], leaves = [], curtains = [], TREE_COL = [0x2d5a2e, 0x355f30, 0x2a4f2a, 0x3b6a36];
   let ti = 0;
-  for (const s of [-1, 1]) for (let x = -170; x <= 170; x += 12.5) {
-    if (Math.abs(Math.abs(x) - 62) < 9 || Math.abs(Math.abs(x) - 140) < 8) continue;
+  for (const s of [-1, 1]) for (let x = RV_X0 + 15; x <= RV_X1 - 10; x += 12.5) {
+    if (rvNearBridge(x, 9)) continue;
     if (s < 0 && Math.abs(x - 6) < 8) continue; // (none in front of the big screen)
     const tx = x + rand(-2, 2), tz = s * (RV_W + 3.3), willow = (ti++ % 3) !== 1, hex = TREE_COL[Math.floor(Math.random() * 4)];
     if (willow) {
@@ -23002,11 +23010,11 @@ function buildRiver() {
     for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; lampCaps.push(cg(new THREE.BoxGeometry(0.025, 0.54, 0.025).translate(x + Math.cos(a) * 0.17, y1 + 0.44, z + Math.sin(a) * 0.17), 0x16191d)); }
     glow(0xffc27a, 2.1, x, y1 + 0.44, z, 0.5); };
   const lampsAt = [[], []];
-  for (const s of [-1, 1]) for (let x = -165; x <= 165; x += 15) {
-    if (Math.abs(Math.abs(x) - 62) < 8 || Math.abs(Math.abs(x) - 140) < 8) continue;
+  for (const s of [-1, 1]) for (let x = RV_X0 + 20; x <= RV_X1 - 8; x += 15) {
+    if (rvNearBridge(x, 8)) continue;
     lantern(x, 3.4, 7.0, s * (RV_W + 0.9)); lampsAt[s > 0 ? 1 : 0].push(x);
   }
-  for (const bx of [-62, 62, -140, 140]) for (const ex of [-5.35, 5.35]) for (const z of [-12, -4, 4, 12]) lantern(bx + ex, 4.86, 6.6, z);
+  for (const bx of RV_BR) for (const ex of [-5.35, 5.35]) for (const z of [-12, -4, 4, 12]) lantern(bx + ex, 4.86, 6.6, z);
   add(new THREE.Mesh(mergeGeos(lampPosts), vcol)); add(new THREE.Mesh(mergeGeos(lampCaps), vcol)); add(new THREE.Mesh(mergeGeos(lampGlass), LIT(1.9, 1.32, 0.74)));
   // string lights looping from lantern to lantern along both quays (warm bulbs on a dark wire)
   { const bulbs = [];
@@ -23031,8 +23039,13 @@ function buildRiver() {
   {
     const kab = SPONSORS.find((b) => b.kind === 'kaboom');
     const tex = canvasTex(768, 128, (g, w, h) => { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, '#3a0d5c'); gr.addColorStop(1, '#0d2a5c'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
-      const lh = 64, lw = drawLockup(g, kab, 0, 0, lh, { tag: false, draw: false }); drawLockup(g, kab, 40, h / 2, lh, { mark: '#ffffff', text: '#ffffff', tag: false });
-      g.font = '800 64px "Barlow Condensed", sans-serif'; g.fillStyle = '#7ff3ff'; g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillText('RIVER COURT', w - 36, h / 2 + 4); });
+      /* the logo on the left, RIVER COURT on the right, each sized so they never meet (measured: the font may not have loaded yet, and the fallback is wider) */
+      const WORDS = 'RIVER COURT', GAP = 34, R0 = w - 36, tw = (px) => { g.font = `800 ${px}px "Barlow Condensed", sans-serif`; return g.measureText(WORDS).width; };
+      let lh = 64, lw = drawLockup(g, kab, 0, 0, lh, { tag: false, draw: false }), px = 64;
+      while (px > 34 && 40 + lw + GAP + tw(px) > R0) px -= 2;
+      if (40 + lw + GAP + tw(px) > R0) { lh = Math.max(30, lh * (R0 - 40 - GAP - tw(px)) / lw); lw = drawLockup(g, kab, 0, 0, lh, { tag: false, draw: false }); }
+      drawLockup(g, kab, 40, h / 2, lh, { mark: '#ffffff', text: '#ffffff', tag: false });
+      tw(px); g.fillStyle = '#7ff3ff'; g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillText(WORDS, R0, h / 2 + 4, Math.max(40, R0 - 40 - lw - GAP)); });
     const bm = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.5, roughness: 0.8 });
     for (const x of [-16, 16]) { const b = add(new THREE.Mesh(new THREE.PlaneGeometry(6, 1), bm)); b.position.set(x, 4.0, -RV_W - 0.2); }
   }
@@ -23139,6 +23152,112 @@ function buildRiver() {
   const rg = new THREE.PlaneGeometry(1, 1); rg.rotateX(-Math.PI / 2);
   for (let i = 0; i < 28; i++) { const m = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ map: ringTex, color: 0xcfe4ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); m.visible = false; m.position.y = RV_Y + 0.006; m.renderOrder = 2; G.add(m); R.rings.push({ m, t: 9, life: 1, s0: 0.3, s1: 1.5, a: 0.5 }); }
 
+  // ---- the town behind the river houses (so the drone never looks out over darkness): a street grid of old perimeter
+  // blocks (the river houses' own facades, without the floods' wash) round courtyards, parks, a cathedral, a town hall,
+  // a hotel tower and modern blocks further out, sodium street lights, and hills of lights all round past it.
+  // Streets cross the river at the bridges (|x| = 62, 140, 218) and every 39 m between; along the river at |z| = 37 + 39k.
+  {
+    const XS = [23, 62, 101, 140, 179, 218, 257, 296, 335], ZS = [37, 76, 115, 154, 193, 232, 271, 310], SW = 4; // street centre lines and half a street's width
+    const XL = [...XS.map((x) => -x).reverse(), ...XS];
+    const hillIn = (x, z) => ((x + 275) / 94) ** 2 + (z / 112) ** 2 < 1; // (under the castle hill)
+    const cityMats = STYLES.map((_, si) => { const nt = facade(si, true, 501 + si * 23, false); nt.wrapS = THREE.RepeatWrapping; nt.anisotropy = 8;
+      return new THREE.MeshStandardMaterial({ map: facMats[0][si].map, emissiveMap: nt, emissive: 0xffffff, emissiveIntensity: 0.8, roughness: 0.9 }); });
+    const cityGeo = STYLES.map(() => []), cRoofs = [], towerGeo = [], pT = [], pL = [], reds = [];
+    const bld = (x0, x1, z0, z1, h, si) => { // an old town house: the facade on every side, a tiled roof, a chimney
+      const w = x1 - x0, d = z1 - z0, x = (x0 + x1) / 2, z = (z0 + z1) / 2, g = new THREE.BoxGeometry(w, h, d), p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv, off = Math.random();
+      for (let i = 0; i < p.count; i++) { if (Math.abs(n.getY(i)) > 0.5) { uv.setXY(i, 0, 0); continue; }
+        const a = Math.abs(n.getX(i)) > 0.5 ? p.getZ(i) + d / 2 : p.getX(i) + w / 2; uv.setXY(i, a / 12 + off, (p.getY(i) + h / 2) / 24); }
+      g.translate(x, 3.4 + h / 2, z); cityGeo[si].push(g);
+      const rh = Math.min(w, d) * rand(0.26, 0.4), top = 3.4 + h, hex = [0x8a3a24, 0x7a3322, 0x6a2e22, 0x934a2c, 0x5c4640][Math.floor(Math.random() * 5)];
+      cRoofs.push(cg(w >= d ? prism(w + 0.3, d + 0.4, rh, x, top, z) : prism(d + 0.3, w + 0.4, rh, 0, 0, 0).rotateY(Math.PI / 2).translate(x, top, z), hex));
+      if (Math.random() < 0.55) solid.push(box(0.7, 1.8, 0.7, x + rand(-w / 4, w / 4), top + rh * 0.55, z + rand(-d / 5, d / 5), 0x5a4a42));
+    };
+    // modern blocks further out: glass and concrete with a grid of windows (8 × 4 m across, 8 floors of 3.5 m to a tile)
+    const winDay = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#5a5f66'; g.fillRect(0, 0, w, h); for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) { g.fillStyle = (r * 7 + c * 3) % 5 ? '#1a222c' : '#2a3a4c'; g.fillRect(c * 32 + 5, r * 32 + 7, 22, 19); } }, [1, 1]);
+    const winNight = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) { const k = Math.random(); if (k > 0.5) continue; g.fillStyle = k < 0.08 ? '#a8c4ff' : k < 0.38 ? '#ffd49a' : '#6a4a30'; g.fillRect(c * 32 + 5, r * 32 + 7, 22, 19); } }, [1, 1]);
+    const tower = (x, z, w, d, h) => { const g = new THREE.BoxGeometry(w, h, d), p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv, off = Math.random();
+      for (let i = 0; i < p.count; i++) { if (Math.abs(n.getY(i)) > 0.5) { uv.setXY(i, 0.005, 0.005); continue; }
+        const a = Math.abs(n.getX(i)) > 0.5 ? p.getZ(i) + d / 2 : p.getX(i) + w / 2; uv.setXY(i, a / 32 + off, (p.getY(i) + h / 2) / 28); }
+      g.translate(x, 3.4 + h / 2, z); towerGeo.push(g);
+      solid.push(box(w * 0.5, 3, d * 0.45, x, 3.4 + h + 1.5, z, 0x2a2c30)); // plant on the roof
+      if (h > 40) reds.push(x, 3.4 + h + 3.4, z); };
+    const LANDMARK = [[42.5, -134.5], [-81.5, 95.5], [159.5, 212.5]], parks = [];
+    for (let i = 0; i + 1 < XL.length; i++) for (let j = 0; j + 1 < ZS.length; j++) for (const s of [-1, 1]) {
+      const x0 = XL[i] + SW, x1 = XL[i + 1] - SW, Z0 = s > 0 ? ZS[j] + SW : -(ZS[j + 1] - SW), Z1 = s > 0 ? ZS[j + 1] - SW : -(ZS[j] + SW), cx = (x0 + x1) / 2, cz = (Z0 + Z1) / 2;
+      if (hillIn(cx, cz) || (cx > RV_X1 - 12 && Math.abs(cz) < 80)) continue; // (the castle hill; the church's square)
+      if (LANDMARK.some(([lx, lz]) => Math.abs(lx - cx) < 1 && Math.abs(lz - cz) < 1)) continue;
+      const far = Math.hypot(cx, cz), r = Math.random();
+      if (r < 0.07) { parks.push([x0, x1, Z0, Z1]); continue; }
+      if (far > 185 && r < 0.32) { // a modern block: a tower, or two slabs
+        if (Math.random() < 0.5) tower(cx, cz, rand(16, 24), rand(16, 24), rand(40, 78));
+        else for (const k of [-1, 1]) tower(cx + k * 7.5, cz + k * rand(-3, 3), 12, rand(18, 24), rand(24, 44));
+        continue; }
+      // an old perimeter block: houses round the edge, a courtyard inside
+      const dd = rand(9, 12), hMax = far < 120 ? 21 : 24, H = () => rand(13, hMax), S = () => Math.floor(Math.random() * STYLES.length);
+      const run = (a0, a1, fn) => { let a = a0; while (a1 - a > 4) { let wd = rand(9, 15); if (a1 - a - wd < 6) wd = a1 - a; fn(a, a + wd); a += wd; } };
+      run(x0, x1, (a, b) => bld(a, b, Z0, Z0 + dd, H(), S()));
+      run(x0, x1, (a, b) => bld(a, b, Z1 - dd, Z1, H(), S()));
+      run(Z0 + dd, Z1 - dd, (a, b) => bld(x0, x0 + dd, a, b, H(), S()));
+      run(Z0 + dd, Z1 - dd, (a, b) => bld(x1 - dd, x1, a, b, H(), S()));
+    }
+    for (const [x0, x1, Z0, Z1] of parks) { // parks: grass and lime trees
+      solid.push(box(x1 - x0, 0.06, Z1 - Z0, (x0 + x1) / 2, 3.42, (Z0 + Z1) / 2, 0x1c2a1a));
+      for (let k = 0; k < 9; k++) { const tx = rand(x0 + 3, x1 - 3), tz = rand(Z0 + 3, Z1 - 3);
+        pT.push(cg(new THREE.CylinderGeometry(0.2, 0.32, 4.4, 6).translate(tx, 5.6, tz), 0x2a2118));
+        for (let q = 0; q < 4; q++) pL.push(blob(rand(1.6, 2.4), tx + rand(-1.3, 1.3), 8.6 + rand(-0.6, 1.1), tz + rand(-1.3, 1.3), TREE_COL[q])); } }
+    for (let si = 0; si < STYLES.length; si++) if (cityGeo[si].length) add(new THREE.Mesh(mergeGeos(cityGeo[si]), cityMats[si]));
+    add(new THREE.Mesh(mergeGeos(cRoofs), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 })));
+    if (towerGeo.length) add(new THREE.Mesh(mergeGeos(towerGeo), new THREE.MeshStandardMaterial({ map: winDay, emissiveMap: winNight, emissive: 0xffffff, emissiveIntensity: 0.9, roughness: 0.5, metalness: 0.25 })));
+    if (pT.length) { add(new THREE.Mesh(mergeGeos(pT), vcol)); add(new THREE.Mesh(mergeGeos(pL), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, emissive: 0x0b2412, emissiveIntensity: 0.3 }))); }
+    // landmarks: a floodlit cathedral (north bank), the town hall's clock tower (south bank), a hotel tower with a lit crown
+    { const stoneL = new THREE.MeshStandardMaterial({ color: 0xd9c9a8, roughness: 0.85, emissive: 0xffb070, emissiveIntensity: 0.2 }), copper = new THREE.MeshStandardMaterial({ color: 0x4f7a68, roughness: 0.7, emissive: 0x2a5a48, emissiveIntensity: 0.35 });
+      const clock = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.4, 1.0), toneMapped: false }), S1 = [], C1 = [], K = [], KH = [];
+      const dial = (r, ry, x, y, z) => { K.push(new THREE.CircleGeometry(r, 24).rotateY(ry).translate(x, y, z)); /* a lit clock face with a dark rim and hands (two bare discs read as a pair of eyes) */
+        KH.push(new THREE.RingGeometry(r * 0.92, r * 1.08, 24).translate(0, 0, 0.02), new THREE.BoxGeometry(r * 0.09, r * 0.5, 0.04).translate(0, r * 0.22, 0.04).rotateZ(-0.9), new THREE.BoxGeometry(r * 0.06, r * 0.78, 0.04).translate(0, r * 0.36, 0.05).rotateZ(2.4));
+        for (let i = KH.length - 3; i < KH.length; i++) KH[i] = KH[i].rotateY(ry).translate(x, y, z); };
+      { const x = 42.5, z = -134.5; // the cathedral: nave, apse, a tower toward the river with a green spire
+        S1.push(new THREE.BoxGeometry(14, 22, 28).translate(x, 3.4 + 11, z - 1), new THREE.CylinderGeometry(7, 7, 18, 16, 1, false, 0, Math.PI).rotateY(Math.PI / 2).translate(x, 3.4 + 9, z - 15), new THREE.BoxGeometry(10, 44, 10).translate(x, 3.4 + 22, z + 13));
+        C1.push(prism(28.6, 14.8, 8, 0, 0, 0).rotateY(Math.PI / 2).translate(x, 3.4 + 22, z - 1), new THREE.ConeGeometry(5.6, 24, 8).translate(x, 3.4 + 44 + 12, z + 13));
+        for (const [dx, dz, ry] of [[0, 5.05, 0], [5.05, 0, Math.PI / 2], [-5.05, 0, -Math.PI / 2]]) dial(1.9, ry, x + dx, 3.4 + 36, z + 13 + dz);
+        glow(0xffc890, 46, x, 30, z + 4, 0.12); }
+      { const x = -81.5, z = 95.5; // the town hall: a long front on the square and a clock tower with a pyramid roof
+        S1.push(new THREE.BoxGeometry(28, 18, 16).translate(x, 3.4 + 9, z - 6), new THREE.BoxGeometry(8, 42, 8).translate(x, 3.4 + 21, z - 6));
+        C1.push(prism(28.4, 16.4, 6, x, 3.4 + 18, z - 6), new THREE.ConeGeometry(6, 9, 4).rotateY(Math.PI / 4).translate(x, 3.4 + 42 + 4.5, z - 6));
+        for (const [dx, dz, ry] of [[0, -4.05, Math.PI], [4.05, 0, Math.PI / 2], [-4.05, 0, -Math.PI / 2], [0, 4.05, 0]]) dial(1.5, ry, x + dx, 3.4 + 37, z - 6 + dz);
+        solid.push(box(26, 0.08, 10, x, 3.43, z + 8, 0x3a332c)); glow(0xffc890, 36, x, 26, z - 6, 0.12); }
+      add(new THREE.Mesh(mergeGeos(S1), stoneL)); add(new THREE.Mesh(mergeGeos(C1), copper)); add(new THREE.Mesh(mergeGeos(K), clock)); add(new THREE.Mesh(mergeGeos(KH), new THREE.MeshBasicMaterial({ color: 0x1a1510 })));
+      { const x = 159.5, z = 212.5, hh = 86; tower(x, z, 22, 22, hh); // the hotel, a band of light round its top floor
+        const band = add(new THREE.Mesh(new THREE.BoxGeometry(22.4, 1.2, 22.4), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.5, 1.2, 1.6), toneMapped: false }))); band.position.set(x, 3.4 + hh - 2, z); } }
+    if (reds.length) { const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(reds, 3)); add(new THREE.Points(rg, new THREE.PointsMaterial({ map: flashTex, color: 0xff3020, size: 3.5, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }))); }
+    // the streets: asphalt, pavements and lane marks (one 39 m tile: streets along its u = 0 and v = 0 edges), sodium light pooled on them after dark
+    const T39 = 512 / 39, ST = 8 * T39, PV = 1.6 * T39, wrapTile = (fn) => { for (const dx of [-512, 0, 512]) for (const dy of [-512, 0, 512]) fn(dx, dy); };
+    const gT = canvasTex(512, 512, (g, w, h) => { g.fillStyle = '#1c1a18'; g.fillRect(0, 0, w, h); g.fillStyle = '#2c2825'; g.fillRect(0, 0, ST, h); g.fillRect(0, 0, w, ST);
+      g.fillStyle = '#141316'; g.fillRect(PV, 0, ST - 2 * PV, h); g.fillRect(0, PV, w, ST - 2 * PV);
+      g.fillStyle = 'rgba(220,210,190,0.3)'; for (let y = ST; y < h; y += 3 * T39) g.fillRect(ST / 2 - 1, y, 2, 1.5 * T39); for (let x = ST; x < w; x += 3 * T39) g.fillRect(x, ST / 2 - 1, 1.5 * T39, 2); }, [1, 1]);
+    const gN = canvasTex(512, 512, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
+      for (const [x, y] of [[ST / 2, ST / 2], [ST / 2, 19.5 * T39 + ST / 2], [19.5 * T39 + ST / 2, ST / 2]]) wrapTile((dx, dy) => { const gr = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, 10 * T39); gr.addColorStop(0, 'rgba(255,160,70,0.5)'); gr.addColorStop(1, 'rgba(255,160,70,0)'); g.fillStyle = gr; g.fillRect(x + dx - 10 * T39, y + dy - 10 * T39, 20 * T39, 20 * T39); }); }, [1, 1]);
+    gT.flipY = gN.flipY = false;
+    const gq = []; for (const sx of [-1, 1]) for (const s of [-1, 1]) { const P = [[0, 23.2], [345, 23.2], [345, 345], [0, 345]], pos = [], uvs = [];
+      for (const i of sx * s > 0 ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]) { const [ax, az] = P[i]; pos.push(sx * ax, 3.38, s * az); uvs.push((ax - 19) / 39, (az - 33) / 39); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); g.computeVertexNormals(); gq.push(g); }
+    add(new THREE.Mesh(mergeGeos(gq), new THREE.MeshStandardMaterial({ map: gT, emissiveMap: gN, emissive: 0xffffff, emissiveIntensity: 1, roughness: 0.8 })));
+    const lamps = []; // a glow at each street lamp, both sides of every street
+    for (const s of [-1, 1]) { for (const zz of ZS) for (let x = -334; x <= 334; x += 19.5) if (!hillIn(x, s * zz)) lamps.push(x, 9.6, s * (zz - SW + 0.5), x + 9.75, 9.6, s * (zz + SW - 0.5));
+      for (const xx of XL) for (let zz = 41; zz <= 300; zz += 19.5) if (!hillIn(xx, s * zz)) lamps.push(xx - SW + 0.5, 9.6, s * zz, xx + SW - 0.5, 9.6, s * (zz + 9.75)); }
+    { const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lamps, 3)); add(new THREE.Points(lg, new THREE.PointsMaterial({ map: flashTex, color: 0xffa860, size: 3.4, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }))); }
+    // hills all round past the town, dotted with lights (they follow the camera, like the sky: always out on the horizon)
+    { const N = 180, pos = [], idx = [], hgt = (a) => (14 + 30 * (0.5 + 0.5 * Math.sin(a * 5 + 1.3)) * (0.6 + 0.4 * Math.sin(a * 13 + 0.4)) + 9 * Math.sin(a * 29) ** 2) * (0.35 + 0.65 * Math.abs(Math.sin(a)));
+      for (let i = 0; i <= N; i++) { const a = i / N * 6.283; pos.push(Math.cos(a) * 380, 0, Math.sin(a) * 380, Math.cos(a) * 425, hgt(a), Math.sin(a) * 425); if (i < N) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); } }
+      const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); hg.setIndex(idx);
+      const ring = add(new THREE.Mesh(hg, new THREE.MeshBasicMaterial({ color: 0x07060c, fog: false, side: THREE.DoubleSide })));
+      const lp = [], lc = [], c = new THREE.Color(); for (let i = 0; i < 2200; i++) { const a = Math.random() * 6.283, t = Math.pow(Math.random(), 0.7) * 0.9; lp.push(Math.cos(a) * (380 + 45 * t) * 0.995, hgt(a) * t * 0.97, Math.sin(a) * (380 + 45 * t) * 0.995);
+        c.setHex(Math.random() < 0.8 ? 0xffc890 : 0xd8e4ff).multiplyScalar(rand(0.4, 1)); lc.push(c.r, c.g, c.b); }
+      const lgm = new THREE.BufferGeometry(); lgm.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3)); lgm.setAttribute('color', new THREE.Float32BufferAttribute(lc, 3));
+      const pts = new THREE.Points(lgm, new THREE.PointsMaterial({ vertexColors: true, size: 1.6, sizeAttenuation: false, fog: false, transparent: true, depthWrite: false }));
+      ring.add(pts); ring.position.y = 3.4; ring.frustumCulled = pts.frustumCulled = false;
+      ring.onBeforeRender = (r, sc, cam) => ring.position.set(cam.position.x, 3.4, cam.position.z); }
+  }
+
   add(new THREE.Mesh(mergeGeos(solid.filter(Boolean)), vcol));
   // a dark sky with a city glow low over the roofs (follows the camera)
   {
@@ -23173,7 +23292,7 @@ function buildRiver() {
     for (let k = 0; k < 9; k++) bx(0.2, 1.4, 0.9, -5.1, 2 + (k % 3) * 2.4, -18 + k * 4.6, win); // lit windows on the river side
     const halo = glow(0xffc890, 60, -262, 40, -8, 0.16); halo.material.fog = false;
     // the church
-    const pink = lit(0xd89a8a), pinkD = lit(0xb87a6c), green = lit(0x3f8a6a), H = new THREE.Group(); H.position.set(275, 4, 6); H.rotation.y = -Math.PI / 2; G.add(H);
+    const pink = lit(0xd89a8a), pinkD = lit(0xb87a6c), green = lit(0x3f8a6a), H = new THREE.Group(); H.position.set(345, 3.4, 0); H.rotation.y = -Math.PI / 2; G.add(H);
     const hb = (w, h, d, x, y, z, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); H.add(o); return o; };
     hb(22, 18, 14, 0, 9, 0, pink); hb(24, 1.2, 15, 0, 18.4, 0, pinkD);
     const tri = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 11, 6, 3, 1), pinkD); tri.rotation.set(Math.PI / 2, 0, 0); tri.scale.set(1, 1, 0.12); tri.position.set(0, 21, 7.2); H.add(tri); // the pediment
@@ -23181,7 +23300,7 @@ function buildRiver() {
       const sp2 = new THREE.Mesh(new THREE.ConeGeometry(0.9, 6, 8), green); sp2.position.set(sx * 12, 35, 2); H.add(sp2); hb(2.2, 3.4, 0.2, sx * 12, 24, 5.1, lit(0xf4ead8)); } // towers with clocks
     const dm = new THREE.Mesh(new THREE.SphereGeometry(6.5, 20, 10, 0, 6.283, 0, Math.PI / 2), green); dm.position.set(0, 22, -4); H.add(dm);
     for (const sx of [-6, 0, 6]) hb(2.4, 5, 0.2, sx, 8, 7.1, lit(0xffcf8a)); // its doors and windows, lit
-    const halo2 = glow(0xffb0a0, 55, 275, 22, 6, 0.14); halo2.material.fog = false;
+    const halo2 = glow(0xffb0a0, 55, 345, 22, 0, 0.14); halo2.material.fog = false;
   }
 }
 // the lifeguard's throw to the server: while it's coming the server faces the boat; nobody serves until the ball has
