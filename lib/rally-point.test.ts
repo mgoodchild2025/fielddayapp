@@ -258,6 +258,7 @@ describe('free flight', () => {
   const run = (n: number, dt = 0.12) => ({ dt, s: Array.from({ length: n * 4 }, (_, i) => (i % 4 === 3 ? 1.234 : i * 0.37)), sp: [0, 3.2, 7.9] })
   it('knows the venues and sane times', () => {
     expect(isFlightVenue('orb')).toBe(true)
+    expect(isFlightVenue('river')).toBe(true)
     expect(isFlightVenue('moon')).toBe(false)
     expect(flightMs(22950.4)).toBe(22950)
     expect(flightMs(1200)).toBeNull()

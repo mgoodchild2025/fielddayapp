@@ -259,8 +259,8 @@ export function cleanSeasons(v: unknown): RankedSeason[] {
   return out.sort((a, b) => (a.s < b.s ? 1 : -1)).slice(0, 36)
 }
 
-/** Free flight (migration 225): the venues with a ring course, and a run's "ghost" as the game records it. */
-export const FLIGHT_VENUES = ['arena', 'beach', 'sar', 'orb'] as const
+/** Free flight (migrations 225, 227): the venues with a ring course, and a run's "ghost" as the game records it. */
+export const FLIGHT_VENUES = ['arena', 'beach', 'sar', 'orb', 'river'] as const
 export type FlightVenue = (typeof FLIGHT_VENUES)[number]
 export const isFlightVenue = (v: unknown): v is FlightVenue => typeof v === 'string' && (FLIGHT_VENUES as readonly string[]).includes(v)
 export type FlightGhost = { dt: number; s: number[]; sp: number[] }

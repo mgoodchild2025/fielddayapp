@@ -988,7 +988,7 @@ body.pad-nav :focus { outline: 3px solid #ffb02e !important; outline-offset: 3px
     <div class="kicker">Online</div>
     <h2>Leaderboard</h2>
     <div class="seg lb-tabs" role="tablist" aria-label="Leaderboard"><button type="button" role="tab" id="lbTabRec" aria-selected="true" aria-pressed="true">Records</button><button type="button" role="tab" id="lbTabRank" aria-selected="false">Ranked</button><button type="button" role="tab" id="lbTabFly" aria-selected="false">Free flight</button></div>
-    <div class="seg lb-ven" id="lbFlyVen" hidden aria-label="Venue"><button type="button" data-v="arena">Arena</button><button type="button" data-v="beach">Beach</button><button type="button" data-v="sar">Sar Centre</button><button type="button" data-v="orb">The Orb</button></div>
+    <div class="seg lb-ven" id="lbFlyVen" hidden aria-label="Venue"><button type="button" data-v="arena">Arena</button><button type="button" data-v="beach">Beach</button><button type="button" data-v="sar">Sar Centre</button><button type="button" data-v="orb">The Orb</button><button type="button" data-v="river">River Court</button></div>
     <p class="net-lead" id="lbLead">Confirmed online records. A match counts once a player on each team reports the same score.</p>
     <p class="net-status" id="lbMe"></p>
     <ol class="lb" id="lbList" aria-label="Top online records"></ol>
@@ -10240,7 +10240,7 @@ const RING_COURSE = {
 };
 const RINGS = { g: null, i: 0, t0: 0, done: false, last: new V3(), best: store.get('rallypoint-flybest') || {}, mats: null };
 const ringKey = () => (RIVER ? 'river' : BEACH ? 'beach' : VENUE);
-const FLIGHT_BOARD = ['arena', 'beach', 'sar', 'orb']; // (venues with a Free flight leaderboard; the River Court's times stay on the device)
+const FLIGHT_BOARD = ['arena', 'beach', 'sar', 'orb', 'river']; // (venues with a Free flight leaderboard: FLIGHT_VENUES in lib/rally-point.ts and the table's CHECK, migration 227)
 function ringsBuild() {
   if (RINGS.g) { scene.remove(RINGS.g); RINGS.g.traverse((o) => o.geometry?.dispose()); }
   const C = RING_COURSE[ringKey()], g = new THREE.Group();
@@ -14202,7 +14202,7 @@ async function loadLeaderboard() {
 const LB = { top: null, me: null, at: 0, board: 'records', venue: null };
 function lbTab(board) { // Records (confirmed online wins), Ranked (the rating ladder) or Free flight (ring-course times per venue)
   LB.board = board; for (const [id, b] of [['#lbTabRec', 'records'], ['#lbTabRank', 'ranked'], ['#lbTabFly', 'flight']]) { $(id).setAttribute('aria-selected', String(board === b)); $(id).setAttribute('aria-pressed', String(board === b)); }
-  LB.venue = LB.venue || (settings.court === 'beach' ? 'beach' : settings.venue || 'arena'); $('#lbFlyVen').hidden = board !== 'flight';
+  LB.venue = LB.venue || (settings.court === 'beach' ? (settings.bvenue === 'river' ? 'river' : 'beach') : settings.venue || 'arena'); $('#lbFlyVen').hidden = board !== 'flight';
   $('#lbFlyVen').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === LB.venue)));
   if (board === 'flight') { $('#lbLead').textContent = 'Fastest times round each venue’s ring course (menu → Free flight). Signed in, your best goes up, and the record run flies as a ghost you can race.'; $('#lbMe').textContent = 'Loading…'; $('#lbList').replaceChildren(); loadLeaderboard().then((j) => { if (LB.board === board) renderLeaderboard(!j); }); return; }
   $('#lbLead').textContent = board === 'ranked' ? `The ranked ladder: ${seasonName(new Date().toISOString().slice(0, 7)) || 'this month'}'s season. Ranked match (Play online) rates every 1 v 1; you're on it after ${PLACEMENT_GAMES} placement matches and a match this month. Ratings move halfway back to 1000 when a new month starts.`
