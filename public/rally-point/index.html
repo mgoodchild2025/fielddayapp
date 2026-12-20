@@ -9049,7 +9049,7 @@ function placeTeams(snap) {
 // player ahead of the back-row player behind them (the server excepted). Teams 'stack': each player starts from where
 // they want to play and is pushed only as far as the overlap rules demand, so players crowd together near the spot
 // they'll switch to the moment the ball is served.
-const SWITCH = { net: 0.75, back: 1.9 };
+const SWITCH = { net: 0.75, back: 1.9, gap: 2.1 }; // gap: two players in the "wrong" order stand this far apart, at their own spots
 function serveFormation(team) {
   if (BEACH) { const m = new Map(); for (const p of team.players) m.set(p, beachPos(team, p, team.idx === servingTeam ? 'defense' : 'receive')); return m; }
   const serving = team.idx === servingTeam, sd = team.side, M = 0.5;
@@ -9063,8 +9063,8 @@ function serveFormation(team) {
   for (let it = 0; it < 16; it++) {
     for (const [a, b] of [[0, 1], [1, 2], [3, 4], [4, 5]]) {
       if (out(a) || out(b)) continue;
-      const A = bySpot[a], B = bySpot[b];
-      if (A.x > B.x - M) { const m = (A.x + B.x) / 2; A.x = m - M / 2; B.x = m + M / 2; }
+      const A = bySpot[a], B = bySpot[b], g = A.want > B.want + 0.5 ? SWITCH.gap : M; /* crossed: spread out at their own spots, not squeezed into the middle */
+      if (A.x > B.x - g) { const m = (A.x + B.x) / 2; A.x = m - g / 2; B.x = m + g / 2; }
     }
     for (const [f, b] of [[0, 3], [1, 4], [2, 5]]) {
       if (out(b)) continue;
@@ -9075,7 +9075,7 @@ function serveFormation(team) {
   }
   // SWITCH: two front-row players the overlap rule keeps in the "wrong" order swap sides once the serve is hit.
   // Stagger them (the middle on the net, the other a step behind) so they cross with room, not through each other.
-  if (!serving) for (const [a, b] of [[0, 1], [1, 2], [0, 2]]) {
+  for (const [a, b] of [[0, 1], [1, 2], [0, 2]]) {
     const A = bySpot[a], B = bySpot[b];
     if (!A || !B || A.want <= B.want + 0.5 || A.z > 2.5 || B.z > 2.5) continue;
     const [net, back] = roleOf(B.p) === 'MB' || roleOf(A.p) !== 'MB' && Math.abs(B.want - B.x) < Math.abs(A.want - A.x) ? [B, A] : [A, B];
