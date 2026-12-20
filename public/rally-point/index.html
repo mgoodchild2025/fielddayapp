@@ -4826,7 +4826,7 @@ function applyRig(m, c, air, full = true) {
   }
   // technique legs set their own hip height; the clips carry theirs in the pelvis track
   if (tpl.pelvisRest) bones.pelvis.position.lerp(tpl.pelvisRest, wL);
-  inner.position.y = (c.py - (L_THIGH + L_SHIN + HIP_DROP + FOOT)) * tpl.legScale * wL;
+  inner.position.y = (c.py - (L_THIGH + L_SHIN + HIP_DROP + FOOT)) * tpl.legScale * wL + (m.rig.gfix || 0); // + the feet-on-the-floor lift (groundFeet): a re-pose after it (head turn, a reach) used to drop it for that frame — the body bobbed a centimetre or two
 }
 // ---------------------------------------------------------------- animation: captured clips underneath, volleyball technique on top
 let CLIPS = { M: null, F: null };
@@ -5291,6 +5291,7 @@ function groundFeet(pl, dt) {
   if (!shoes || !shoes.length) return;
   const grounded = (pl.jumpY || 0) < 0.02 && pl.anim.type !== 'dive';
   let fix = 0;
+  r.inner.position.y -= r.gfix || 0; // (measure from the pose alone: applyRig added the last lift)
   if (grounded) {
     r.inner.updateMatrixWorld(true);
     let lo = Infinity;
@@ -5298,7 +5299,7 @@ function groundFeet(pl, dt) {
     fix = clamp(-(lo - pl.mesh.g.position.y) / pl.mesh.g.scale.y, pl.anim.type === 'sit' ? -0.8 : -0.1, 0.25); // sitting: down to the chair
   }
   pl.gfix = pl.gfix == null ? fix : pl.gfix + (fix - pl.gfix) * (1 - Math.exp(-(grounded ? 30 : 8) * dt));
-  r.inner.position.y += pl.gfix;
+  r.gfix = pl.gfix; r.inner.position.y += pl.gfix;
 }
 // Getting up off the floor: hands, knees and toes are what touch the court. Lower (or raise) the body so the lowest of
 // them rests on the floor, and while pushing up straighten the elbows until the palms are actually on it.
@@ -7591,7 +7592,12 @@ function rolePos(team, pl, phase) {
   if (BEACH) return beachPos(team, pl, phase);
   const r = roleOf(pl), f = isFront(pl);
   let p;
-  if (phase === 'receive') {
+  if (phase === 'receive' && setDrillOn(team)) { // the set drills: the hitters wait at their attack spots, the back row passes
+    if (r === 'S') p = f ? [1.6, 0.9] : [2.6, 5.2];
+    else if (f) p = LANES[laneOf(pl)].approach;
+    else { const bk = team.players.filter((q) => !isFront(q) && roleOf(q) !== 'S').sort((a, b) => SPOTS.defense[spotOf(a)][0] - SPOTS.defense[spotOf(b)][0] || a.idx - b.idx);
+      p = [[-2.3, 1.2][bk.indexOf(pl)] ?? 0, 6.0]; }
+  } else if (phase === 'receive') {
     if (r === 'S' && !f) { // REL: the back-row setter hides right behind the front-row player in their column (overlap rule)
       const fp = playerAtSpot(team, spotOf(pl) - 3), q = fp ? rolePos(team, fp, 'receive') : null;
       p = q ? [q.x * team.side + REL.hide[0], q.z * team.side + REL.hide[1]] : [2.3, 3.8];
@@ -7628,6 +7634,8 @@ function hitterOptions(team, setter) {
     .map((pl) => ({ pl, lane: laneOf(pl) }))
     .sort((a, b) => LANE_ORDER.indexOf(a.lane) - LANE_ORDER.indexOf(b.lane));
 }
+// the set drills (Learn to play's Set lesson, every set practice): nobody switches, so nobody runs across the court
+const setDrillOn = (team) => TUT.on && team === home && !BEACH && lesson() === 'set';
 const drillLanes = (d) => d.lanes || [d.lane]; // (the pipe goes to whichever back-row hitter is on: the libero is often in the middle)
 function drillOpt(team, opts) { const d = team === home && drill(); if (!d?.lane) return null; for (const l of drillLanes(d)) { const o = opts.find((q) => q.lane === l); if (o) return o; } return null; }
 function aiPickHitter(opts, lowBall) {
@@ -9037,15 +9045,17 @@ function placeTeams(snap) {
 // player ahead of the back-row player behind them (the server excepted). Teams 'stack': each player starts from where
 // they want to play and is pushed only as far as the overlap rules demand, so players crowd together near the spot
 // they'll switch to the moment the ball is served.
+const SWITCH = { net: 0.75, back: 1.9 };
 function serveFormation(team) {
   if (BEACH) { const m = new Map(); for (const p of team.players) m.set(p, beachPos(team, p, team.idx === servingTeam ? 'defense' : 'receive')); return m; }
   const serving = team.idx === servingTeam, sd = team.side, M = 0.5;
   const bySpot = [];
   for (const p of team.players) {
     const v = rolePos(team, p, serving ? 'defense' : 'receive');
-    bySpot[spotOf(p)] = { p, x: v.x * sd, z: v.z * sd };
+    bySpot[spotOf(p)] = { p, x: v.x * sd, z: v.z * sd, want: v.x * sd };
   }
   const out = (k) => serving && k === 5; // the server is behind the end line
+  if (!serving && setDrillOn(team)) { const m = new Map(); for (const q of bySpot) if (q) m.set(q.p, new V3(q.x * sd, 0, q.z * sd)); return m; } // (no overlap rule in a drill)
   for (let it = 0; it < 16; it++) {
     for (const [a, b] of [[0, 1], [1, 2], [3, 4], [4, 5]]) {
       if (out(a) || out(b)) continue;
@@ -9058,6 +9068,14 @@ function serveFormation(team) {
       if (F.z > B.z - M) { const m = (F.z + B.z) / 2; F.z = m - M / 2; B.z = m + M / 2; }
     }
     for (const q of bySpot) { q.x = clamp(q.x, -4.2, 4.2); q.z = clamp(q.z, 0.5, 8.6); }
+  }
+  // SWITCH: two front-row players the overlap rule keeps in the "wrong" order swap sides once the serve is hit.
+  // Stagger them (the middle on the net, the other a step behind) so they cross with room, not through each other.
+  if (!serving) for (const [a, b] of [[0, 1], [1, 2], [0, 2]]) {
+    const A = bySpot[a], B = bySpot[b];
+    if (!A || !B || A.want <= B.want + 0.5 || A.z > 2.5 || B.z > 2.5) continue;
+    const [net, back] = roleOf(B.p) === 'MB' || roleOf(A.p) !== 'MB' && Math.abs(B.want - B.x) < Math.abs(A.want - A.x) ? [B, A] : [A, B];
+    net.z = Math.min(net.z, SWITCH.net); back.z = Math.max(back.z, SWITCH.back);
   }
   const map = new Map();
   for (const q of bySpot) map.set(q.p, new V3(q.x * sd, 0, q.z * sd));
@@ -13186,6 +13204,7 @@ function tutDrill() {
   TUT.coachAt = 0;
   servingTeam = k === 'serve' || k === 'block' || k === 'dig' ? 0 : 1; // they serve to you, except when you're learning to serve (or they need to attack)
   startServe();
+  if (TUT.fresh) for (const t of teams) for (const pl of t.players) if (pl !== server && t.formation) { pl.pos.copy(t.formation.get(pl)); pl.vel.set(0, 0, 0); } // (a new drill starts with everyone in place, not walking out of a bunch)
   aiServeAt = now + (TUT.fresh ? 2.6 : 1.2); TUT.fresh = false;
   updateScorebug();
 }
