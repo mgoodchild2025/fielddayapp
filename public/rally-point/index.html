@@ -521,6 +521,9 @@ h2 { margin: 0; font-family: var(--display); font-weight: 800; font-style: itali
 .tm-load .tm-chip { display: inline-flex; align-items: stretch; }
 .tm-load .tm-chip > button:first-child { display: inline-flex; align-items: center; gap: 8px; text-align: left; }
 .tm-load .tm-chip > button.tm-x { min-width: 36px; padding: 0 8px; margin-left: -4px; border-top-left-radius: 0; border-bottom-left-radius: 0; color: var(--muted); }
+.tm-load .tm-chip.fresh > button { animation: tmFresh 1.6s ease-out 2; }
+@keyframes tmFresh { 0% { box-shadow: 0 0 0 0 rgba(255,159,28,.9); background: rgba(255,159,28,.35); } 100% { box-shadow: 0 0 0 10px rgba(255,159,28,0); } }
+#teamsSaved { margin: 6px 0 0; text-align: center; }
 .tm-load .tm-sw { width: 16px; height: 16px; border-radius: 4px; flex: none; box-shadow: inset 0 0 0 1px rgba(255,255,255,.35); }
 .net-lead, .net-status { margin: 0; font-size: 15px; line-height: 1.45; color: var(--muted); }
 .net-status:empty { display: none; }
@@ -1051,6 +1054,7 @@ body.pad-nav :focus { outline: 3px solid #ffb02e !important; outline-offset: 3px
     <div class="opt"><span class="lbl">Players · number, name, W/M and indoor position</span><p class="net-status" id="rosterYou" hidden></p><div class="roster" id="rosterRows"></div><p class="hint" id="rosterMix" aria-live="polite"></p></div>
     <div class="opt"><span class="lbl" id="bpLbl">Beach pair · who plays on the sand</span><div class="bpair" id="beachPair" role="group" aria-labelledby="bpLbl"></div></div>
     <div class="actions"><button class="play" id="teamsDone" type="button">Done</button><button class="ghost" id="teamsSave" type="button">Save this team</button><button class="ghost" id="teamsReset" type="button">Reset team</button></div>
+    <p class="net-status" id="teamsSaved" role="status" aria-live="polite"></p>
   </div>
 </div>
 
@@ -13669,10 +13673,12 @@ function renderTeamLoad() {
     const tx = document.createElement('span'); tx.textContent = label; if (sub) { const sm = document.createElement('small'); sm.textContent = sub; tx.append(sm); }
     b.append(s, tx); b.addEventListener('click', onLoad); w.append(b);
     if (onRemove) { const x = document.createElement('button'); x.type = 'button'; x.className = 'tm-x'; x.textContent = '×'; x.setAttribute('aria-label', `Remove ${label}`); x.addEventListener('click', onRemove); w.append(x); }
+    if (fresh && label === fresh && sub === 'Saved') w.classList.add('fresh');
     box.append(w);
   };
   const kitSw = (id) => { const k = KITS.find((q) => q.id === id) || KITS[0]; return `linear-gradient(135deg, ${hexCss(k.j)} 0 60%, ${hexCss(k.t ?? k.s)} 60% 100%)`; };
   const logoSw = (id) => `center / contain no-repeat url(${logoUrl(id)}), #ffffff`;
+  const fresh = renderTeamLoad.fresh; renderTeamLoad.fresh = null;
   savedTeams().forEach((st, i) => chip(st.name, 'Saved', isTeamId(st.logo) ? logoSw(st.logo) : kitSw(st.kit), () => { teamDraft[teamTab] = JSON.parse(JSON.stringify({ ...st, players: st.players.slice(0, 6) })); renderTeams(); announceTeams(`${st.name} loaded`); },
     () => { TEAMSET = { ...(TEAMSET || { teams: [] }), saved: savedTeams().filter((_, j) => j !== i) }; store.set('rallypoint-teams', TEAMSET); acctSave({ team: TEAMSET }); renderTeamLoad(); }));
   for (const ft of FD_TEAMS || []) chip(String(ft.name).slice(0, 24), [ft.event, ft.year].filter(Boolean).join(' · ') || 'Fieldday', isTeamId(ft.logo) ? logoSw(ft.logo) : ft.color || '#888',
@@ -13685,12 +13691,19 @@ function renderTeamLoad() {
   note.textContent = msgs.join(' '); note.hidden = !msgs.length;
 }
 function announceTeams(msg) { const n = $('#tmLoadNote'); n.hidden = false; n.textContent = msg; }
+let teamsSavedT = 0;
 $('#teamsSave').addEventListener('click', () => { // keep this side's team (same name: replaced) to load later, either side
-  const t = draftTeam(teamDraft[teamTab], teamTab), list = savedTeams().filter((x) => x.name !== t.name);
+  const t = draftTeam(teamDraft[teamTab], teamTab), had = savedTeams().some((x) => x.name === t.name), list = savedTeams().filter((x) => x.name !== t.name);
   list.unshift(t);
-  TEAMSET = { teams: TEAMSET?.teams || [null, null], saved: list.slice(0, SAVED_MAX) };
+  TEAMSET = { ...(TEAMSET || {}), teams: TEAMSET?.teams || [null, null], saved: list.slice(0, SAVED_MAX) };
   store.set('rallypoint-teams', TEAMSET); acctSave({ team: TEAMSET });
-  renderTeamLoad(); announceTeams(`${t.name} saved`);
+  renderTeamLoad.fresh = t.name; renderTeamLoad();
+  /* the button is at the bottom of a long screen and "Load a team" is at the top: say so here, where the tap was */
+  const btn = $('#teamsSave'), msg = $('#teamsSaved');
+  btn.textContent = '✓ Saved';
+  msg.textContent = `${t.name} ${had ? 'updated' : 'saved'}. Load it any time from “Load a team” at the top.`;
+  clearTimeout(teamsSavedT);
+  teamsSavedT = setTimeout(() => { btn.textContent = 'Save this team'; msg.textContent = ''; }, 3500);
 });
 function closeTeams(save) {
   if (save) {
