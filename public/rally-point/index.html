@@ -320,6 +320,21 @@ body.touch .kb-only { display: none; }
 .learn-done { font-weight: 700; color: var(--gold); font-size: 14px; }
 #tutStats { margin: 2px 0 0; font-size: 14px; font-weight: 700; color: var(--muted); }
 #tutStats b { color: var(--gold); }
+#tutCard .tut-top #tutFold { min-width: 32px; padding: 0; font-size: 15px; }
+/* folded: one line (the drill and its numbers), tap to open again */
+#tutCard.fold { padding: 5px 8px 6px 12px; gap: 1px; cursor: pointer; }
+#tutCard.fold #tutText, #tutCard.fold #tutStep, #tutCard.fold #tutHow, #tutCard.fold #tutSkip { display: none; }
+#tutCard.fold .tut-top { order: 2; position: absolute; top: 5px; right: 8px; }
+#tutCard.fold #tutTitle { font-size: 18px; padding-right: 92px; min-height: 32px; }
+#tutCard.fold #tutStats { margin: 0; font-size: 13px; }
+#tutCard.fold #tutWhy { font-size: 13px; margin: 0; }
+/* phones: from the left edge to the pause buttons, so it's wide and short */
+body.touch #tutCard { left: calc(8px + env(safe-area-inset-left, 0px)); transform: none; right: calc(62px + env(safe-area-inset-right, 0px)); width: auto; max-width: 540px; padding: 7px 10px 8px; }
+body.touch #tutTitle { font-size: 21px; }
+body.touch #tutCard .tut-step { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: .1em; font-size: 11px; }
+body.touch #tutText { font-size: 13.5px; line-height: 1.3; }
+body.touch #tutCard .tut-top button { min-height: 30px; padding: 0 8px; font-size: 12.5px; }
+body.touch #tutCard.fold #tutTitle { font-size: 17px; }
 #keysHint {
   position: absolute; left: calc(16px + env(safe-area-inset-left, 0px)); bottom: calc(18px + env(safe-area-inset-bottom, 0px));
   font-size: 13px; color: var(--muted); line-height: 1.5;
@@ -778,7 +793,7 @@ body.pad-nav :focus { outline: 3px solid #ffb02e !important; outline-offset: 3px
   <div id="setCard" hidden aria-live="polite"></div>
   <div id="tip" hidden></div>
   <div id="tutCard" hidden role="region" aria-label="Learn to play">
-    <div class="tut-top"><span class="tut-step" id="tutStep"></span><button type="button" id="tutHow" hidden>How</button><button type="button" id="tutSkip">Skip</button><button type="button" id="tutExit">Exit</button></div>
+    <div class="tut-top"><span class="tut-step" id="tutStep"></span><button type="button" id="tutHow" hidden>How</button><button type="button" id="tutSkip">Skip</button><button type="button" id="tutExit">Exit</button><button type="button" id="tutFold" aria-expanded="true" aria-label="Hide the instructions">▴</button></div>
     <h3 id="tutTitle"><span id="tutTitleText"></span><span id="tutDots" aria-hidden="true"></span></h3>
     <p id="tutText"></p>
     <p id="tutWhy" role="status" aria-live="polite" hidden></p>
@@ -13113,7 +13128,30 @@ function tutExit() {
   }
   applyVenue(); applyLight(); // (back out of the school gym)
 }
+// the card folds to one line (tap it, or ▴); remembered per device. A new lesson opens it again,
+// and on a phone it folds itself after your first try at a drill unless you've opened it yourself.
+const TUT_FOLD = { key: 'rallypoint-tutfold', lesson: -1 };
+function tutFold(on, save) {
+  const c = $('#tutCard'), b = $('#tutFold');
+  c.classList.toggle('fold', on); b.textContent = on ? '▾' : '▴';
+  b.setAttribute('aria-expanded', String(!on)); b.setAttribute('aria-label', on ? 'Show the instructions' : 'Hide the instructions');
+  if (save) store.set(TUT_FOLD.key, on ? 'fold' : 'open');
+}
+$('#tutFold').addEventListener('click', (e) => { e.stopPropagation(); e.currentTarget.blur(); tutFold(!$('#tutCard').classList.contains('fold'), true); });
+$('#tutCard').addEventListener('click', (e) => { if ($('#tutCard').classList.contains('fold') && !e.target.closest('button')) tutFold(false, true); });
+function tutFoldFor() {
+  const pref = store.get(TUT_FOLD.key, '');
+  if (!practising()) { // lessons: each new lesson starts open so its instructions are read
+    if (TUT.i !== TUT_FOLD.lesson) { TUT_FOLD.lesson = TUT.i; tutFold(false); }
+    return;
+  }
+  TUT_FOLD.lesson = -1;
+  if (pref === 'fold') tutFold(true);
+  else if (pref === 'open') tutFold(false);
+  else tutFold(document.body.classList.contains('touch') && TUT.reps >= 1);
+}
 function tutCard(why, good) {
+  tutFoldFor();
   const w = $('#tutWhy'), st = $('#tutStats');
   if (practising()) {
     const sk = SKILLS[TUT.skill];
