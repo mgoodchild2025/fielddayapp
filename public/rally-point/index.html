@@ -9673,9 +9673,25 @@ function floorBounce(dt) {
     rollSpin(0.5);
   } else { ball.dv.y = -ball.dv.y * 0.5; ball.dv.x *= 0.8; ball.dv.z *= 0.8; rollSpin(0.8); }
 }
+// the school gym has a ceiling (its light strips at SCHOOL.ROOF_Y): a ball that reaches it comes back down off it
+const ceilingY = () => (!BEACH && VENUE === 'school' && SCHOOL ? SCHOOL.ROOF_Y : Infinity);
+function ceilingBounce() {
+  const top = ceilingY() - BALL_R; if (ball.pos.y <= top) return false;
+  ball.pos.y = top;
+  if (ball.dv.y > 0) { const vy = ball.dv.y; ball.dv.y = -vy * 0.55; ball.dv.x *= 0.85; ball.dv.z *= 0.85; if (vy > 1) sfxBounce(clamp(vy / 12, 0.25, 0.8)); rollSpin(0.5); }
+  return true;
+}
+// in a rally the ceiling is a fault on the side that played it (as in a gym match): the point ends and the ball comes down off it
+function ceilingHit() {
+  ball.pos.y = ceilingY() - BALL_R;
+  if (lastTeam === 0 && !demo) noteMiss('It hit the ceiling');
+  endRally(1 - lastTeam, 'out');
+  ceilingBounce();
+}
 function updateDead(dt) {
   ball.dv.y -= G * dt;
   ball.pos.addScaledVector(ball.dv, dt);
+  ceilingBounce();
   if (ball.pos.y < BALL_R) { const hard = Math.abs(ball.dv.y) > 1.2; floorBounce(dt); if (hard) sfxBounce(0.5); }
   bounceOffBoxes();
   if (TUT.on && state === 'dead') { if (now - deadT0 > 1.5) tutNext(); return; }
@@ -17232,7 +17248,8 @@ function step(dt) {
     }
     if (state === 'rally') {
       for (const t of teams) processActive(t);
-      if (ball.pos.y <= BALL_R || Math.abs(ball.pos.z) > 40 || Math.abs(ball.pos.x) > 40 || ballBoxHit(ball.pos)) {
+      if (ball.pos.y > ceilingY() - BALL_R && !remoteTouchDue()) ceilingHit();
+      else if (ball.pos.y <= BALL_R || Math.abs(ball.pos.z) > 40 || Math.abs(ball.pos.x) > 40 || ballBoxHit(ball.pos)) {
         // the host: a friend's touch is still on its way (judged on their screen at the moment, played out from it when it
         // arrives), so the ball waits where it came down instead of ending the point. A low dig meets the floor ~0.1 s after
         // the contact, far less than a phone's round trip — it used to land first and the friend's "Perfect" was lost.
