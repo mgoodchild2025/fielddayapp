@@ -14220,8 +14220,8 @@ function buildMyLocker(s, x0, steelMat) {
   const hinge = new THREE.Group(); hinge.position.set(x0 + 0.29, 1.0, -2.15 + 0.0125); door.position.x = -0.29; door.castShadow = true; hinge.add(door); g.add(hinge); // hinged on the right, away from your player
   const light = new THREE.PointLight(0xffe2b8, 0, 1.6, 1.5); light.position.set(x0, 1.55, -2.3); g.add(light);
   const medals = [];
-  ACH.forEach((a, i) => { // two columns, three rows, on the back wall
-    const x = x0 + (i % 2 ? 0.12 : -0.12), y = 1.48 - Math.floor(i / 2) * 0.3;
+  ACH.forEach((a, i) => { // three columns, two rows, on the back wall under the shelf (the club's medals below them)
+    const x = x0 + ((i % 3) - 1) * 0.17, y = 1.5 - Math.floor(i / 3) * 0.25;
     const hook = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.05, 8), steelMat); hook.rotation.x = Math.PI / 2; hook.position.set(x, y + 0.1, -2.6); g.add(hook);
     const ribbon = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.1), new THREE.MeshStandardMaterial({ color: 0xff8a00, roughness: 0.8, side: THREE.DoubleSide }));
     ribbon.position.set(x, y + 0.06, -2.595); g.add(ribbon);
@@ -14229,20 +14229,22 @@ function buildMyLocker(s, x0, steelMat) {
     disc.rotation.x = Math.PI / 2; disc.position.set(x, y, -2.59); g.add(disc);
     medals.push({ disc, ribbon });
   });
-  // inside the door: "The Real", up to six medals from Fieldday leagues
+  // on the back wall under the game's medals: "The Real", up to six medals from Fieldday leagues (they used to hang inside
+  // the door, which opens past 110°, so they were seen almost edge-on)
   const real = [], plate = document.createElement('canvas'); plate.width = 256; plate.height = 48;
   const pc = plate.getContext('2d'); pc.fillStyle = '#ffa800'; pc.fillRect(0, 0, 256, 48); pc.fillStyle = '#15171c'; pc.textAlign = 'center'; pc.textBaseline = 'middle';
   pc.font = '800 34px "Barlow Condensed", system-ui, sans-serif'; pc.fillText('THE REAL', 128, 25);
   const ptex = new THREE.CanvasTexture(plate); ptex.colorSpace = THREE.SRGBColorSpace;
   const plateM = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.056), new THREE.MeshStandardMaterial({ map: ptex, roughness: 0.6 }));
-  plateM.rotation.y = Math.PI; plateM.position.set(0, 0.78, -0.014); door.add(plateM);
+  plateM.position.set(x0, 1.07, -2.628); g.add(plateM);
   for (let i = 0; i < 6; i++) {
-    const x = i % 2 ? 0.12 : -0.12, y = 0.5 - Math.floor(i / 2) * 0.3;
+    const x = x0 + ((i % 3) - 1) * 0.17, y = 0.88 - Math.floor(i / 3) * 0.25;
+    const hook = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.05, 8), steelMat); hook.rotation.x = Math.PI / 2; hook.position.set(x, y + 0.1, -2.6); g.add(hook);
     const ribbon = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.1), new THREE.MeshStandardMaterial({ color: 0x1a5fd6, roughness: 0.8, side: THREE.DoubleSide }));
-    ribbon.rotation.y = Math.PI; ribbon.position.set(x, y + 0.07, -0.014); door.add(ribbon);
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.012, 32), new THREE.MeshStandardMaterial({ color: MEDAL_COL[3], roughness: 0.25, metalness: 0.9 }));
-    disc.rotation.x = Math.PI / 2; disc.position.set(x, y, -0.022); door.add(disc);
-    real.push({ disc, ribbon });
+    ribbon.position.set(x, y + 0.06, -2.595); g.add(ribbon);
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.012, 32), new THREE.MeshStandardMaterial({ color: MEDAL_COL[3], roughness: 0.25, metalness: 0.9 }));
+    disc.rotation.x = Math.PI / 2; disc.position.set(x, y, -2.59); g.add(disc);
+    real.push({ disc, ribbon, hook });
   }
   // on the shelf: a trophy for each cup you've won (CUPS: tournaments, Friends Cups, seasons — a season's is the big one)
   const gold = new THREE.MeshStandardMaterial({ color: 0xf2c14e, roughness: 0.2, metalness: 1 }), base = new THREE.MeshStandardMaterial({ color: 0x20242c, roughness: 0.5, metalness: 0.4 });
@@ -14250,7 +14252,7 @@ function buildMyLocker(s, x0, steelMat) {
   const handleGeo = new THREE.TorusGeometry(0.018, 0.0035, 8, 16, Math.PI);
   const trophies = [];
   for (let i = 0; i < 3; i++) {
-    const tg = new THREE.Group(); tg.position.set(x0 + (i - 1) * 0.16, 1.67 + 0.01, -2.45);
+    const tg = new THREE.Group(); tg.position.set(x0 + (i - 1) * 0.18, 1.67 + 0.01, -2.45);
     const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.03, 0.07), base); plinth.position.y = 0.015; tg.add(plinth);
     const cup = new THREE.Mesh(cupGeo, gold); cup.position.y = 0.03; cup.castShadow = true; tg.add(cup);
     for (const sd of [-1, 1]) { const h = new THREE.Mesh(handleGeo, gold); h.position.set(sd * 0.04, 0.13, 0); h.rotation.z = sd * -Math.PI / 2; tg.add(h); }
@@ -14277,10 +14279,10 @@ function dressMyLocker() { // your name and number on the card, a medal on each 
   const r = ACCT?.signedIn ? ACCT.record || {} : {};
   ACH.forEach((a, i) => { const t = achTier(a, r[a.k] | 0); L.medals[i].disc.material.color.setHex(MEDAL_COL[t]); L.medals[i].disc.visible = L.medals[i].ribbon.visible = t > 0; });
   const real = ACCT?.signedIn ? ACCT.medals || [] : [];
-  L.real.forEach((s, i) => { const m = real[i]; s.disc.visible = s.ribbon.visible = !!m; if (m) s.disc.material.color.setHex(MEDAL_COL[REAL_TIER[m.placement]]); });
+  L.real.forEach((s, i) => { const m = real[i]; s.disc.visible = s.ribbon.visible = s.hook.visible = !!m; if (m) s.disc.material.color.setHex(MEDAL_COL[REAL_TIER[m.placement]]); });
   L.plate.visible = real.length > 0;
   const big = (c) => /League/.test(c.event || ''), cups = [...CUPS].sort((x, y) => big(y) - big(x)).slice(0, 3);
-  L.trophies.forEach((tg, i) => { const c = cups[[1, 0, 2][i]]; tg.visible = !!c; if (c) tg.scale.setScalar(big(c) ? 1.3 : 0.95); }); // the biggest in the middle
+  L.trophies.forEach((tg, i) => { const c = cups[[1, 0, 2][i]]; tg.visible = !!c; if (c) tg.scale.setScalar(big(c) ? 1.7 : 1.4); }); // the biggest in the middle (sized to fill the shelf)
 }
 async function loadLeaderboard() {
   try { const r = await fetch(LB.board === 'flight' ? `/api/rally-point/flight?venue=${LB.venue}` : '/api/rally-point/leaderboard' + (LB.board === 'ranked' ? '?board=ranked' : ''), { cache: 'no-store', credentials: 'same-origin' }); if (!r.ok) return null; const j = await r.json(); LB.top = Array.isArray(j.top) ? j.top : []; LB.me = j.me || null; LB.at = performance.now(); return j; } catch { return null; }
@@ -14408,8 +14410,8 @@ function lockerFrame(dt) {
     L.open += ((tro ? 1 : 0) - L.open) * (1 - Math.exp(-(reduceMotion ? 30 : 4) * dt));
     const o = smooth01(L.open);
     L.hinge.rotation.y = 1.95 * o; L.light.intensity = 1.6 * o;
-    const dL = Math.max((2.25 / (2 * t)) * (H / vh), (1.7 / (2 * t * cam.aspect)) * (W / vw)); // the whole locker, its door open beside it
-    const at = new V3(L.x0 + 0.12, 1.05, -2.45), from = new V3(L.x0 - 0.45, 1.25, -2.45 + dL);
+    const dL = Math.max((1.75 / (2 * t)) * (H / vh), (0.85 / (2 * t * cam.aspect)) * (W / vw)); // the inside: trophies on the shelf down to the club's medals
+    const at = new V3(L.x0, 1.3, -2.6), from = new V3(L.x0 - 0.12, 1.38, -2.6 + dL);
     if (o > 0.001) { cam.position.lerp(from, o); const look = new V3(0, lerp(1.08, eyeH - 0.06, z), 0).lerp(at, o); cam.lookAt(look); }
     g.visible = o < 0.5;
   }
