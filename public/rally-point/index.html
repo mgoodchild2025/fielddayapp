@@ -615,13 +615,19 @@ body.pad-nav :focus { outline: 3px solid #ffb02e !important; outline-offset: 3px
 #netWait { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 86px); transform: translateX(-50%); max-width: calc(100% - 32px); background: rgba(7,11,24,.88); border: 1px solid var(--line); color: var(--fg); padding: 9px 16px; border-radius: 999px; font-weight: 600; font-size: 15px; z-index: 30; pointer-events: none; text-align: center; }
 /* the Locker room: the 3D player fills the screen; the panel sits on the right (on phones, the lower half) */
 #lockerMenu { position: fixed; inset: 0; pointer-events: none; z-index: 20; }
-/* each medal in your open locker is named by a tag on the screen under it (sharp at any size; text in the 3D scene was unreadable on a phone) */
-#lkTags { position: absolute; inset: 0; overflow: hidden; }
-.lk-tag { position: absolute; transform: translate(-50%, 0); text-align: center; line-height: 1.1; padding: 2px 4px 3px; border-radius: 5px; background: rgba(8,10,14,.78);
-  color: #fff; font-family: var(--display); font-weight: 700; letter-spacing: .02em; box-sizing: border-box; }
-.lk-tag b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-weight: 700; }
-.lk-tag small { display: block; font-weight: 600; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lk-tag.t1 small { color: #f6b98a; } .lk-tag.t2 small { color: #e6ebf1; } .lk-tag.t3 small { color: #ffd84a; }
+/* a medal or trophy taken out of your locker: its details, over the top of the 3D view (on phones, above the panel) */
+#lkInspect { pointer-events: auto; position: absolute; top: calc(env(safe-area-inset-top, 0px) + 14px); left: 16px; right: calc(min(400px, 45vw) + 32px); margin: 0 auto; max-width: 420px;
+  background: rgba(8,11,20,.86); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; color: var(--fg); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  display: flex; gap: 12px; align-items: flex-start; animation: lkInIn .25s ease-out; }
+@keyframes lkInIn { from { opacity: 0; transform: translateY(-8px); } }
+#lkInspect .ins-t { flex: 1; min-width: 0; }
+#lkInspect .ins-k { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+#lkInspect h3 { margin: 2px 0 4px; font-family: var(--display); font-size: 24px; line-height: 1.05; letter-spacing: .02em; }
+#lkInspect p { margin: 2px 0 0; font-size: 14px; color: var(--muted); }
+#lkInspect p b { color: var(--fg); }
+#lkInspect .ins-k.t1 { color: #f6b98a; } #lkInspect .ins-k.t2 { color: #e6ebf1; } #lkInspect .ins-k.t3 { color: #ffd84a; }
+#lkInspect button { flex: none; min-height: 40px; }
+@media (max-width: 700px), (max-aspect-ratio: 1/1) { #lkInspect { right: 12px; left: 12px; top: auto; bottom: calc(46% + 10px); } }
 .lk-panel { pointer-events: auto; position: absolute; top: 16px; bottom: 16px; right: max(16px, env(safe-area-inset-right, 0px)); width: min(400px, 45vw);
   overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 14px; padding: 18px 18px 20px; box-sizing: border-box;
   background: var(--panel); border: 1px solid var(--line); border-radius: 16px; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
@@ -1066,7 +1072,7 @@ body.pad-nav :focus { outline: 3px solid #ffb02e !important; outline-offset: 3px
 </div>
 
 <div id="lockerMenu" hidden>
-  <div id="lkTags" aria-hidden="true"></div>
+  <div id="lkInspect" role="status" aria-live="polite" hidden><div class="ins-t"><div class="ins-k" id="lkInsK"></div><h3 id="lkInsT"></h3><div id="lkInsP"></div></div><button type="button" class="ghost" id="lkInsBack">Put it back</button></div>
   <div class="lk-panel" role="dialog" aria-labelledby="lkTitle">
     <div class="kicker">Your player</div>
     <h2 id="lkTitle">Locker room</h2>
@@ -14105,37 +14111,72 @@ function medalFace(tier, icon) {
 }
 function medalParts(g, x, y, ribbonCol, steelMat) { // hook, ribbon, disc (face + rim) and a name tag under it
   const hook = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.05, 8), steelMat); hook.rotation.x = Math.PI / 2; hook.position.set(x, y + 0.1, -2.6); g.add(hook);
+  const mg = new THREE.Group(); mg.position.set(x, y, -2.59); g.add(mg); // ribbon + disc: what comes out of the locker when tapped
   const ribbon = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.1), new THREE.MeshStandardMaterial({ color: ribbonCol, roughness: 0.8, side: THREE.DoubleSide }));
-  ribbon.position.set(x, y + 0.06, -2.595); g.add(ribbon);
+  ribbon.position.set(0, 0.06, -0.005); mg.add(ribbon);
   const rim = new THREE.MeshStandardMaterial({ color: 0xe8b23a, roughness: 0.3, metalness: 0.4, emissive: 0xe8b23a, emissiveIntensity: 0.15 });
   const face = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0.25, emissive: 0xffffff, emissiveIntensity: 0.28 });
   const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.012, 40), [rim, face, face]);
-  disc.rotation.x = Math.PI / 2; disc.position.set(x, y, -2.59); g.add(disc);
-  const el = document.createElement('div'); el.className = 'lk-tag'; el.hidden = true; $('#lkTags').append(el);
-  return { hook, ribbon, disc, rim, face, el, at: new V3(x, y - 0.072, -2.59), on: false };
+  disc.rotation.x = Math.PI / 2; mg.add(disc);
+  mg.userData.medal = true;
+  return { hook, ribbon, disc, rim, face, g: mg, on: false, info: null };
 }
-function medalDress(m, tier, icon, name, sub) { // show/hide a medal, paint its face and rim, and word its tag
-  const on = tier > 0; m.on = on; m.hook.visible = m.ribbon.visible = m.disc.visible = on; if (!on) { m.el.hidden = true; return; }
+function medalDress(m, tier, icon, info) { // show/hide a medal, paint its face and rim; info = what the close-up card says
+  const on = tier > 0; m.on = on; m.hook.visible = m.g.visible = on; m.info = on ? info : null; if (!on) return;
   const col = MEDAL_COL[tier]; m.rim.color.setHex(col); m.rim.emissive.setHex(col);
   const f = medalFace(tier, icon); if (m.face.map !== f) { m.face.map = f; m.face.emissiveMap = f; m.face.needsUpdate = true; }
-  const key = tier + '|' + name + '|' + sub; if (m.key === key) return; m.key = key;
-  m.el.className = 'lk-tag t' + tier; const nb = document.createElement('b'); nb.textContent = name; m.el.replaceChildren(nb); const sm = document.createElement('small'); sm.textContent = sub; m.el.append(sm);
-  m.el.title = `${name} · ${sub}`;
 }
-function placeLockerTags(L, cam, show) { // the tags follow their medals on the screen while the locker is open
-  const all = [...L.medals, ...L.real], r = renderer.domElement.getBoundingClientRect();
-  const colPx = show ? Math.abs(new V3(L.x0 + 0.17, 1.2, -2.59).project(cam).x - new V3(L.x0, 1.2, -2.59).project(cam).x) * r.width / 2 : 0;
-  const fs = clamp(colPx * 0.15, 9, 15);
-  for (const m of all) {
-    if (!show || !m.on) { m.el.hidden = true; continue; }
-    const v = m.at.clone().project(cam);
-    m.el.hidden = false; m.el.style.left = `${r.left + (v.x + 1) / 2 * r.width}px`; m.el.style.top = `${r.top + (1 - v.y) / 2 * r.height}px`;
-    m.el.style.width = `${Math.max(40, colPx - 4)}px`; m.el.style.fontSize = `${fs}px`;
-  }
+// tap a medal or trophy in your open locker: it floats out in front of the camera, turning, with its details on a card;
+// tap it again (or anywhere, or "Put it back") and it goes back to its hook or the shelf
+const LKX = { on: null, t: 0, back: false };
+function lkInspectHit(ray) {
+  const L = LK.mine; if (!L) return null;
+  const items = [...L.medals.filter((m) => m.on).map((m) => ({ g: m.g, info: m.info, kind: 'medal' })),
+    ...L.trophies.filter((tg) => tg.visible && tg.userData.info).map((tg) => ({ g: tg, info: tg.userData.info, kind: 'trophy' })),
+    ...L.real.filter((m) => m.on).map((m) => ({ g: m.g, info: m.info, kind: 'medal' }))];
+  let best = null, bd = Infinity;
+  for (const it of items) { const h = ray.intersectObject(it.g, true)[0]; if (h && h.distance < bd) { bd = h.distance; best = it; } }
+  return best;
 }
+function lkInspectStart(it) {
+  if (LKX.on) lkInspectSnap();
+  LKX.on = { ...it, pos: it.g.position.clone(), quat: it.g.quaternion.clone(), scale: it.g.scale.x }; LKX.t = 0; LKX.back = false; LKX.spin = 0; LKX.box = null;
+  const i = it.info; $('#lkInsK').className = 'ins-k t' + (i.tier || 3); $('#lkInsK').textContent = i.kicker; $('#lkInsT').textContent = i.title;
+  $('#lkInsP').replaceChildren(...i.lines.map((ln) => { const e = document.createElement('p'); e.textContent = ln; return e; }));
+  $('#lkInspect').hidden = false; $('#lkInsBack').focus({ preventScroll: true });
+}
+function lkInspectEnd() { if (LKX.on) LKX.back = true; $('#lkInspect').hidden = true; }
+function lkInspectSnap() { // straight back where it was (tab change, locker closed)
+  const o = LKX.on; if (!o) return; o.g.position.copy(o.pos); o.g.quaternion.copy(o.quat); o.g.scale.setScalar(o.scale); LKX.on = null; $('#lkInspect').hidden = true;
+}
+function lkInspectFrame(dt, cam) {
+  const o = LKX.on; if (!o) return;
+  LKX.t = clamp(LKX.t + (LKX.back ? -dt : dt) / (reduceMotion ? 0.05 : 0.45), 0, 1);
+  if (LKX.back && LKX.t <= 0) { lkInspectSnap(); return; }
+  // where it goes: the middle of the screen space the panel and the card leave free, about half that space tall
+  cam.updateMatrixWorld(); /* (lockerFrame's two lookAt calls leave the world matrix half a step behind until the render) */
+  const W = innerWidth, H = innerHeight, pr = $('.lk-panel').getBoundingClientRect(), cr = $('#lkInspect').hidden ? null : $('#lkInspect').getBoundingClientRect();
+  const phone = pr.top > H * 0.3; // the panel is the lower part of the screen (else it's on the right)
+  let top = 0, bot = phone ? pr.top : H; const sx = phone ? W / 2 : pr.left / 2;
+  if (cr && cr.height) { if (cr.top > H * 0.3) bot = Math.min(bot, cr.top); else top = Math.max(top, cr.bottom); }
+  if (!LKX.box || !LKX.back) LKX.box = [sx, (top + bot) / 2, Math.max(80, bot - top)]; // (kept while it goes back, when the card has gone)
+  const [bx, by, bh] = LKX.box, size = o.kind === 'trophy' ? 0.17 * o.scale : 0.19;
+  const dist = (size * H) / (2 * Math.tan((cam.fov * Math.PI) / 360) * bh * 0.55);
+  const dir = new V3((bx / W) * 2 - 1, 1 - (by / H) * 2, 0.5).unproject(cam).sub(cam.position).normalize();
+  const tgt = cam.position.clone().addScaledVector(dir, dist); if (o.kind === 'trophy') tgt.y -= size * 0.5; // (a trophy's origin is its foot)
+  const k = smooth01(LKX.t);
+  const local = o.g.parent.worldToLocal(tgt.clone());
+  o.g.position.lerpVectors(o.pos, local, k);
+  LKX.spin += dt * (reduceMotion ? 0 : 0.9);
+  const face = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.atan2(cam.position.x - tgt.x, cam.position.z - tgt.z) + Math.sin(LKX.spin) * 0.55, 0));
+  o.g.quaternion.copy(o.quat).slerp(face, k);
+  /* (scale stays: the distance sets its size) */
+}
+$('#lkInsBack').addEventListener('click', lkInspectEnd);
 function renderAch() {
   const box = $('#lkAch'); box.replaceChildren();
   const p = (text, cls) => { const e = document.createElement('p'); e.className = cls || 'net-lead'; e.textContent = text; box.append(e); return e; };
+  if (LK.mine && (LK.mine.medals.some((m) => m.on) || LK.mine.real.some((m) => m.on) || LK.mine.trophies.some((t) => t.visible))) p('Tap a medal or trophy in your locker to take it out for a closer look.', 'net-status');
   renderUnlocks(box);
   if (PROG.played) { // your career on this device (PROG)
     const h = document.createElement('div'); h.className = 'lbl'; h.textContent = 'Your career · this device'; box.append(h);
@@ -14291,7 +14332,7 @@ function buildMyLocker(s, x0, steelMat) {
     real.push(medalParts(g, x0 + ((i % 3) - 1) * 0.17, 0.86 - Math.floor(i / 3) * 0.3, 0x1a5fd6, steelMat));
   }
   // on the shelf: a trophy for each cup you've won (CUPS: tournaments, Friends Cups, seasons — a season's is the big one)
-  const gold = new THREE.MeshStandardMaterial({ color: 0xf2c14e, roughness: 0.2, metalness: 1 }), base = new THREE.MeshStandardMaterial({ color: 0x20242c, roughness: 0.5, metalness: 0.4 });
+  const gold = new THREE.MeshStandardMaterial({ color: 0xf2c230, roughness: 0.28, metalness: 0.55, emissive: 0x8a5a08, emissiveIntensity: 0.55 }), /* (full metal had nothing to reflect in the locker: it read black) */ base = new THREE.MeshStandardMaterial({ color: 0x20242c, roughness: 0.5, metalness: 0.4 });
   const cupGeo = new THREE.LatheGeometry([[0, 0], [0.028, 0], [0.028, 0.012], [0.008, 0.02], [0.006, 0.05], [0.012, 0.058], [0.034, 0.075], [0.042, 0.11], [0.044, 0.125], [0.04, 0.125], [0.037, 0.11], [0.03, 0.078], [0, 0.07]].map(([x, y]) => new THREE.Vector2(x, y)), 28);
   const handleGeo = new THREE.TorusGeometry(0.018, 0.0035, 8, 16, Math.PI);
   const trophies = [];
@@ -14321,15 +14362,19 @@ function dressMyLocker() { // your name and number on the card, a medal on each 
   c.fillText(label, 64, 94);
   L.tex.needsUpdate = true;
   const r = ACCT?.signedIn ? ACCT.record || {} : {};
-  ACH.forEach((a, i) => { const t = achTier(a, r[a.k] | 0); medalDress(L.medals[i], t, a.icon, a.name, `${TIER[t]} · ${a.at[t - 1]}`); /* (the full "50 wins" is on the list below) */ });
+  ACH.forEach((a, i) => { const v = r[a.k] | 0, t = achTier(a, v);
+    medalDress(L.medals[i], t, a.icon, { tier: t, kicker: `${TIER[t]} medal · online record`, title: `${a.icon} ${a.name}`,
+      lines: [`For ${a.at[t - 1]} ${a.unit} in confirmed online matches. You have ${v}.`, t < 3 ? `${TIER[t + 1]} at ${a.at[t]} ${a.unit}: ${a.at[t] - v} to go.` : 'The top medal.'] }); });
   const real = ACCT?.signedIn ? ACCT.medals || [] : [];
   L.real.forEach((s, i) => { // each one named by its event (and year) on the tag; a division title wears a cup, the podium its place
     const m = real[i], t = m ? REAL_TIER[m.placement] || 0 : 0;
-    medalDress(s, t, m?.placement === 'tier_champion' ? '🏆' : String(4 - t), m ? String(m.event || m.org || 'Fieldday') : '',
-      m ? String(m.year || (m.placement === 'tier_champion' ? 'Title' : TIER[t])) : ''); });
+    medalDress(s, t, m?.placement === 'tier_champion' ? '🏆' : String(4 - t), m && { tier: t, kicker: `${m.placement === 'tier_champion' ? 'Division title' : TIER[t] + ' medal'} · from your club`,
+      title: String(m.placement === 'tier_champion' && m.label ? m.label : m.event || 'Fieldday'),
+      lines: [[m.placement === 'tier_champion' && m.label ? m.event : null, m.year].filter(Boolean).join(' · '), m.team ? `With ${m.team}` : '', m.org ? `At ${m.org}` : ''].filter(Boolean) }); });
   L.plate.visible = real.length > 0;
   const big = (c) => /League/.test(c.event || ''), cups = [...CUPS].sort((x, y) => big(y) - big(x)).slice(0, 3);
-  L.trophies.forEach((tg, i) => { const c = cups[[1, 0, 2][i]]; tg.visible = !!c; if (c) tg.scale.setScalar(big(c) ? 1.7 : 1.4); }); // the biggest in the middle (sized to fill the shelf)
+  L.trophies.forEach((tg, i) => { const c = cups[[1, 0, 2][i]]; tg.visible = !!c;
+    tg.userData.info = c && { tier: 3, kicker: big(c) ? 'League trophy' : 'Champions', title: String(c.event || 'Cup'), lines: [[c.team && `Won with ${c.team}`, c.year].filter(Boolean).join(' · '), c.org || ''].filter(Boolean) }; if (c) tg.scale.setScalar(big(c) ? 1.7 : 1.4); }); // the biggest in the middle (sized to fill the shelf)
 }
 async function loadLeaderboard() {
   try { const r = await fetch(LB.board === 'flight' ? `/api/rally-point/flight?venue=${LB.venue}` : '/api/rally-point/leaderboard' + (LB.board === 'ranked' ? '?board=ranked' : ''), { cache: 'no-store', credentials: 'same-origin' }); if (!r.ok) return null; const j = await r.json(); LB.top = Array.isArray(j.top) ? j.top : []; LB.me = j.me || null; LB.at = performance.now(); return j; } catch { return null; }
@@ -14464,8 +14509,9 @@ function lockerFrame(dt) {
   }
   cam.setViewOffset(W, H, panelW / 2, (panelH - top) / 2, W, H);
   cam.updateProjectionMatrix();
+  lkInspectFrame(dt, cam);
   renderer.render(LK.scene, cam);
-  if (L) placeLockerTags(L, cam, L.open > 0.85);
+  if (LKX.on && (!L || LK.tab !== 'trophies')) lkInspectSnap();
   if (LK.trash.length) { for (const m of LK.trash) disposeMesh(m); LK.trash.length = 0; }
 }
 function lkWord(k, v) { const s = LK_SLIDERS.find((q) => q[0] === k); return v < 0.38 ? s[2] : v > 0.62 ? s[3] : 'Average'; }
@@ -14545,7 +14591,7 @@ function closeLocker(save) {
     if (first && ME.on && settings.playAs == null) { settings.playAs = ME.slot; store.set('rallypoint-settings', settings); } // you play as your own player
     rebuildPlayers(); if (BEACH) updateNameSigns(); renderPlayAs(); voxPrefetch();
   }
-  LK.open = false; LK.drag = null; // (the player stays for next time; changes you cancelled don't match it, so it's rebuilt)
+  lkInspectSnap(); LK.open = false; LK.drag = null; // (the player stays for next time; changes you cancelled don't match it, so it's rebuilt)
   setMatchBall(ME?.ball | 0); // (a ball tried on and cancelled goes back)
   $('#lockerMenu').hidden = true; $('#menu').hidden = false; $('#lockerBtn').focus();
 }
@@ -14570,6 +14616,8 @@ renderer.domElement.addEventListener('pointerup', (e) => { // a tap (not a turn 
   if (!LK.open || !LK.drag || !LK.mine || Math.hypot(e.clientX - LK.drag.x, e.clientY - LK.drag.y) > 6) return;
   const r = renderer.domElement.getBoundingClientRect(), ray = new THREE.Raycaster();
   ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), LK.cam);
+  if (LKX.on && !LKX.back) { lkInspectEnd(); return; } // something's out: any tap puts it back
+  if (LK.tab === 'trophies' && LK.mine.open > 0.85) { const it = lkInspectHit(ray); if (it) { lkInspectStart(it); return; } }
   if (!ray.intersectObject(LK.mine.g, true).length) return;
   LK.tab = LK.tab === 'trophies' ? LK.prevTab || 'body' : (LK.prevTab = LK.tab, 'trophies'); renderLockerTabs(); $('.lk-panel').scrollTop = 0;
 });
