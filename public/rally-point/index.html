@@ -14097,36 +14097,84 @@ const REAL_TIER = { gold: 3, silver: 2, bronze: 1, tier_champion: 3 };
 // plain metal disc in the dark locker had nothing to reflect and gold came out brown. Cached per tier + icon.
 const MEDAL_PAINT = [null, ['#f6b98a', '#c9773f', '#7d4420'], ['#ffffff', '#d4dae2', '#8c96a3'], ['#fff3b0', '#f2c230', '#a8740c']];
 const MEDAL_FACES = new Map();
-function medalFace(tier, icon) {
-  const key = tier + '|' + icon; if (MEDAL_FACES.has(key)) return MEDAL_FACES.get(key);
-  const cv = document.createElement('canvas'); cv.width = cv.height = 256; const c = cv.getContext('2d'), [hi, mid, lo] = MEDAL_PAINT[tier] || MEDAL_PAINT[3];
-  let g = c.createRadialGradient(96, 84, 10, 128, 128, 128); g.addColorStop(0, hi); g.addColorStop(0.55, mid); g.addColorStop(1, lo);
-  c.fillStyle = g; c.beginPath(); c.arc(128, 128, 128, 0, Math.PI * 2); c.fill();
-  c.lineWidth = 10; c.strokeStyle = lo; c.beginPath(); c.arc(128, 128, 104, 0, Math.PI * 2); c.stroke();
-  c.lineWidth = 4; c.strokeStyle = hi; c.beginPath(); c.arc(128, 128, 96, 0, Math.PI * 2); c.stroke();
-  c.fillStyle = 'rgba(0,0,0,.16)'; c.beginPath(); c.arc(128, 128, 90, 0, Math.PI * 2); c.fill(); // a darker centre, so the icon stands out
-  c.textAlign = 'center'; c.textBaseline = 'middle';
-  if (/^\d$/.test(icon)) { c.font = '800 130px "Barlow Condensed", system-ui, sans-serif'; c.fillStyle = lo; c.fillText(icon, 128, 136); c.fillStyle = hi; c.fillText(icon, 124, 132); }
-  else { c.font = '128px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif'; c.fillText(icon, 128, 136); }
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  MEDAL_FACES.set(key, t); return t;
+// a medal's face, struck like a real one: a raised rim and a beaded ring, the KABOOM K embossed in the middle, its name
+// stamped round the top and the tier (or placing and year) round the bottom. (An emoji under the K came out muddy: gone.)
+// Two canvases from one drawing: the colours, and a height map (white = raised) that the material uses as its bump map.
+function medalFace(tier, icon, top, bot) {
+  const key = [tier, icon, top, bot].join('|'); if (MEDAL_FACES.has(key)) return MEDAL_FACES.get(key);
+  const S = 512, C = S / 2, [hi, mid, lo] = MEDAL_PAINT[tier] || MEDAL_PAINT[3];
+  const mark = document.createElement('canvas'); mark.width = mark.height = 256; // the K in one ink (recoloured per use)
+  { const m = mark.getContext('2d'); drawMark(m, 'kaboom', 128, 128, 236, '#000'); }
+  const inked = (col) => { const k = document.createElement('canvas'); k.width = k.height = 256; const g = k.getContext('2d'); g.drawImage(mark, 0, 0); g.globalCompositeOperation = 'source-in';
+    if (col === 'face') { const gr = g.createLinearGradient(40, 20, 216, 236); gr.addColorStop(0, hi); gr.addColorStop(0.5, mid); gr.addColorStop(1, lo); col = gr; } g.fillStyle = col; g.fillRect(0, 0, 256, 256); return k; };
+  const arcText = (c, text, r, bottom, size) => { // letters round the edge, reading left to right on both arcs
+    c.font = `700 ${size}px "Barlow Condensed", system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    const t = String(text).toUpperCase(), sp = size * 0.12, ws = [...t].map((ch) => c.measureText(ch).width + sp), tot = ws.reduce((x, y) => x + y, 0) - sp;
+    let a = (bottom ? 1 : -1) * Math.PI / 2 + (bottom ? 1 : -1) * -(tot / r) / 2 * (bottom ? -1 : 1);
+    a = bottom ? Math.PI / 2 + tot / r / 2 : -Math.PI / 2 - tot / r / 2;
+    [...t].forEach((ch, i) => { const w = ws[i], aa = a + (bottom ? -1 : 1) * (w - sp) / 2 / r;
+      c.save(); c.translate(C + Math.cos(aa) * r, C + Math.sin(aa) * r); c.rotate(aa + (bottom ? -Math.PI / 2 : Math.PI / 2)); c.fillText(ch, 0, 0); c.restore();
+      a += (bottom ? -1 : 1) * w / r; });
+  };
+  const draw = (c, bump) => {
+    const fill = (col, r) => { c.fillStyle = col; c.beginPath(); c.arc(C, C, r, 0, Math.PI * 2); c.fill(); };
+    if (bump) { fill('#fff', C); fill('#808080', C * 0.86); }
+    else { const g = c.createRadialGradient(C * 0.72, C * 0.62, 10, C, C, C); g.addColorStop(0, hi); g.addColorStop(0.6, mid); g.addColorStop(1, lo); fill(g, C);
+      const f = c.createRadialGradient(C * 0.8, C * 0.7, 10, C, C, C * 0.86); f.addColorStop(0, mid); f.addColorStop(1, lo); c.globalAlpha = 0.55; fill(f, C * 0.86); c.globalAlpha = 1; }
+    c.fillStyle = bump ? '#e0e0e0' : hi; for (let k = 0; k < 56; k++) { const a = (k / 56) * Math.PI * 2; c.beginPath(); c.arc(C + Math.cos(a) * C * 0.815, C + Math.sin(a) * C * 0.815, S * 0.0085, 0, Math.PI * 2); c.fill(); } // the beaded ring
+    const k = S * 0.42, ky = C; // the K, raised (the name round the edge says what it's for)
+    if (bump) c.drawImage(inked('#fff'), C - k / 2, ky - k / 2, k, k);
+    else { c.drawImage(inked(lo), C - k / 2 + 5, ky - k / 2 + 6, k, k); c.drawImage(inked(hi), C - k / 2 - 2, ky - k / 2 - 2, k, k); c.drawImage(inked('face'), C - k / 2, ky - k / 2, k, k); } // (its shadow, a lit edge, then the gold top)
+    for (const [t, btm] of [[top, false], [bot, true]]) if (t) { // stamped lettering: a shadow and a bright face in colour, raised in the height map
+      if (bump) { c.fillStyle = '#f0f0f0'; arcText(c, t, C * 0.7, btm, S * 0.085); }
+      else { c.fillStyle = lo; c.save(); c.translate(2, 3); arcText(c, t, C * 0.7, btm, S * 0.085); c.restore(); c.fillStyle = hi; arcText(c, t, C * 0.7, btm, S * 0.085); } }
+  };
+  const mk = (bump) => { const cv = document.createElement('canvas'); cv.width = cv.height = S; draw(cv.getContext('2d'), bump);
+    const t = new THREE.CanvasTexture(cv); if (!bump) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+  const out = { map: mk(false), bump: mk(true) }; MEDAL_FACES.set(key, out); return out;
 }
-function medalParts(g, x, y, ribbonCol, steelMat) { // hook, ribbon, disc (face + rim) and a name tag under it
-  const hook = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.05, 8), steelMat); hook.rotation.x = Math.PI / 2; hook.position.set(x, y + 0.1, -2.6); g.add(hook);
-  const mg = new THREE.Group(); mg.position.set(x, y, -2.59); g.add(mg); // ribbon + disc: what comes out of the locker when tapped
-  const ribbon = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.1), new THREE.MeshStandardMaterial({ color: ribbonCol, roughness: 0.8, side: THREE.DoubleSide }));
-  ribbon.position.set(0, 0.06, -0.005); mg.add(ribbon);
-  const rim = new THREE.MeshStandardMaterial({ color: 0xe8b23a, roughness: 0.3, metalness: 0.4, emissive: 0xe8b23a, emissiveIntensity: 0.15 });
-  const face = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0.25, emissive: 0xffffff, emissiveIntensity: 0.28 });
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.012, 40), [rim, face, face]);
+// the ribbon: woven stripes with a fabric sheen, narrowing to the gold ring on the medal (game medals KABOOM orange and
+// black; the club's, royal blue with white and gold)
+const RIBBON_TEX = {};
+function ribbonTex(kind) {
+  if (RIBBON_TEX[kind]) return RIBBON_TEX[kind];
+  const W = 128, H = 256, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
+  const bands = kind === 'club' ? [['#1a4fd0', 0.3], ['#ffffff', 0.06], ['#f2c230', 0.08], ['#ffffff', 0.06], ['#1a4fd0', 0.3]]
+    : [['#ff8a00', 0.3], ['#111318', 0.07], ['#ffffff', 0.04], ['#111318', 0.07], ['#ffffff', 0.04], ['#111318', 0.07], ['#ff8a00', 0.3]];
+  const tot = bands.reduce((s, b) => s + b[1], 0); let x = 0;
+  for (const [col, w] of bands) { const bw = (w / tot) * W; c.fillStyle = col; c.fillRect(x, 0, bw + 0.5, H); x += bw; }
+  c.globalAlpha = 0.09; for (let y = 0; y < H; y += 2) { c.fillStyle = y % 4 ? '#000' : '#fff'; c.fillRect(0, y, W, 1); } // the weave
+  c.globalAlpha = 1; const e = c.createLinearGradient(0, 0, W, 0); e.addColorStop(0, 'rgba(0,0,0,.35)'); e.addColorStop(0.08, 'rgba(0,0,0,0)'); e.addColorStop(0.92, 'rgba(0,0,0,0)'); e.addColorStop(1, 'rgba(0,0,0,.35)');
+  c.fillStyle = e; c.fillRect(0, 0, W, H); // hemmed edges
+  const f = c.createLinearGradient(0, 0, 0, H); f.addColorStop(0, 'rgba(0,0,0,0)'); f.addColorStop(0.75, 'rgba(0,0,0,0)'); f.addColorStop(1, 'rgba(0,0,0,.4)'); c.fillStyle = f; c.fillRect(0, 0, W, H); // gathered into the ring
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return (RIBBON_TEX[kind] = t);
+}
+let RIBBON_GEO = null;
+function ribbonGeo() { // 4 cm wide at the hook, gathered to 1.2 cm at the ring (9 cm long), bowed out a little like cloth
+  if (RIBBON_GEO) return RIBBON_GEO;
+  const g = new THREE.PlaneGeometry(0.04, 0.09, 6, 12), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i), v = (y + 0.045) / 0.09, x = p.getX(i); // v: 0 at the ring, 1 at the hook
+    const w = 0.3 + 0.7 * Math.min(1, v * 1.6); p.setX(i, x * w); p.setZ(i, Math.sin(v * Math.PI) * 0.006 + (1 - (2 * x / 0.04) ** 2) * 0.0015); }
+  g.computeVertexNormals(); return (RIBBON_GEO = g);
+}
+function medalParts(g, x, y, kind, steelMat) { // hook, then what comes out of the locker when tapped: ribbon, ring, disc, rim
+  const hook = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.05, 8), steelMat); hook.rotation.x = Math.PI / 2; hook.position.set(x, y + 0.155, -2.6); g.add(hook);
+  const mg = new THREE.Group(); mg.position.set(x, y, -2.59); g.add(mg);
+  const ribbon = new THREE.Mesh(ribbonGeo(), new THREE.MeshPhysicalMaterial({ map: ribbonTex(kind), roughness: 0.62, sheen: 1, sheenRoughness: 0.35, sheenColor: 0xffffff, side: THREE.DoubleSide }));
+  ribbon.position.set(0, 0.075 + 0.045, -0.004); mg.add(ribbon);
+  const rim = new THREE.MeshStandardMaterial({ color: 0xe8b23a, roughness: 0.25, metalness: 0.7, emissive: 0xe8b23a, emissiveIntensity: 0.12 });
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0075, 0.0018, 8, 20), rim); ring.position.set(0, 0.071, 0); mg.add(ring);
+  const face = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0.45, emissive: 0xffffff, emissiveIntensity: 0.16, bumpScale: 4 });
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.01, 48), [rim, face, face]);
   disc.rotation.set(Math.PI / 2, Math.PI / 2, 0); mg.add(disc); /* (the turn about its own axis stands the face's picture upright: a cylinder's cap lays it at 90°) */
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.0028, 10, 64), rim); mg.add(lip); // the rounded edge
   mg.userData.medal = true;
   return { hook, ribbon, disc, rim, face, g: mg, on: false, info: null };
 }
-function medalDress(m, tier, icon, info) { // show/hide a medal, paint its face and rim; info = what the close-up card says
+function medalDress(m, tier, icon, info, top, bot) { // show/hide a medal and strike its face; info = what the close-up card says
   const on = tier > 0; m.on = on; m.hook.visible = m.g.visible = on; m.info = on ? info : null; if (!on) return;
   const col = MEDAL_COL[tier]; m.rim.color.setHex(col); m.rim.emissive.setHex(col);
-  const f = medalFace(tier, icon); if (m.face.map !== f) { m.face.map = f; m.face.emissiveMap = f; m.face.needsUpdate = true; }
+  const f = medalFace(tier, icon, top, bot); if (m.face.map !== f.map) { m.face.map = f.map; m.face.emissiveMap = f.map; m.face.bumpMap = f.bump; m.face.needsUpdate = true; }
 }
 // tap a medal or trophy in your open locker: it floats out in front of the camera, turning, with its details on a card;
 // tap it again (or anywhere, or "Put it back") and it goes back to its hook or the shelf
@@ -14378,7 +14426,7 @@ function buildMyLocker(s, x0, steelMat) {
   const light = new THREE.PointLight(0xffe2b8, 0, 1.6, 1.5); light.position.set(x0, 1.55, -2.3); g.add(light);
   const medals = [];
   ACH.forEach((a, i) => { // three columns, two rows, on the back wall under the shelf (the club's medals below them)
-    medals.push(medalParts(g, x0 + ((i % 3) - 1) * 0.17, 1.52 - Math.floor(i / 3) * 0.25, 0xff8a00, steelMat));
+    medals.push(medalParts(g, x0 + ((i % 3) - 1) * 0.17, 1.52 - Math.floor(i / 3) * 0.25, 'game', steelMat));
   });
   // on the back wall under the game's medals: "The Real", up to six medals from Fieldday leagues (they used to hang inside
   // the door, which opens past 110°, so they were seen almost edge-on)
@@ -14387,9 +14435,9 @@ function buildMyLocker(s, x0, steelMat) {
   pc.font = '800 34px "Barlow Condensed", system-ui, sans-serif'; pc.fillText('THE REAL', 128, 25);
   const ptex = new THREE.CanvasTexture(plate); ptex.colorSpace = THREE.SRGBColorSpace;
   const plateM = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.056), new THREE.MeshStandardMaterial({ map: ptex, roughness: 0.6 }));
-  plateM.position.set(x0, 1.025, -2.628); g.add(plateM);
+  plateM.position.set(x0, 1.07, -2.628); g.add(plateM);
   for (let i = 0; i < 6; i++) {
-    real.push(medalParts(g, x0 + ((i % 3) - 1) * 0.17, 0.86 - Math.floor(i / 3) * 0.3, 0x1a5fd6, steelMat));
+    real.push(medalParts(g, x0 + ((i % 3) - 1) * 0.17, 0.86 - Math.floor(i / 3) * 0.3, 'club', steelMat));
   }
   // on the shelf: a trophy for each cup you've won (CUPS: tournaments, Friends Cups, seasons — a season's is the big one)
   const gold = new THREE.MeshStandardMaterial({ color: 0xf2c230, roughness: 0.28, metalness: 0.55, emissive: 0x8a5a08, emissiveIntensity: 0.55 }), /* (full metal had nothing to reflect in the locker: it read black) */ base = new THREE.MeshStandardMaterial({ color: 0x20242c, roughness: 0.5, metalness: 0.4 });
@@ -14425,13 +14473,15 @@ function dressMyLocker() { // your name and number on the card, a medal on each 
   const r = ACCT?.signedIn ? ACCT.record || {} : {};
   ACH.forEach((a, i) => { const v = r[a.k] | 0, t = achTier(a, v);
     medalDress(L.medals[i], t, a.icon, { tier: t, kicker: `${TIER[t]} medal · online record`, title: `${a.icon} ${a.name}`,
-      lines: [`For ${a.at[t - 1]} ${a.unit} in confirmed online matches. You have ${v}.`, t < 3 ? `${TIER[t + 1]} at ${a.at[t]} ${a.unit}: ${a.at[t] - v} to go.` : 'The top medal.'] }); });
+      lines: [`For ${a.at[t - 1]} ${a.unit} in confirmed online matches. You have ${v}.`, t < 3 ? `${TIER[t + 1]} at ${a.at[t]} ${a.unit}: ${a.at[t] - v} to go.` : 'The top medal.'] },
+      a.name, t ? `${TIER[t]} · ${a.at[t - 1]}` : ''); });
   const real = ACCT?.signedIn ? ACCT.medals || [] : [];
   L.real.forEach((s, i) => { // each one named by its event (and year) on the tag; a division title wears a cup, the podium its place
     const m = real[i], t = m ? REAL_TIER[m.placement] || 0 : 0;
-    medalDress(s, t, m?.placement === 'tier_champion' ? '🏆' : String(4 - t), m && { tier: t, kicker: `${m.placement === 'tier_champion' ? 'Division title' : TIER[t] + ' medal'} · from your club`,
+    medalDress(s, t, null, m && { tier: t, kicker: `${m.placement === 'tier_champion' ? 'Division title' : TIER[t] + ' medal'} · from your club`,
       title: String(m.placement === 'tier_champion' && m.label ? m.label : m.event || 'Fieldday'),
-      lines: [[m.placement === 'tier_champion' && m.label ? m.event : null, m.year].filter(Boolean).join(' · '), m.team ? `With ${m.team}` : '', m.org ? `At ${m.org}` : ''].filter(Boolean) }); });
+      lines: [[m.placement === 'tier_champion' && m.label ? m.event : null, m.year].filter(Boolean).join(' · '), m.team ? `With ${m.team}` : '', m.org ? `At ${m.org}` : ''].filter(Boolean) },
+      m ? String(m.event || 'Fieldday').slice(0, 18) : '', m ? [{ gold: 'Champions', silver: '2nd place', bronze: '3rd place', tier_champion: 'Division champs' }[m.placement] || '', m.year].filter(Boolean).join(' · ') : ''); });
   L.plate.visible = real.length > 0;
   const titles = real.filter((m) => (m.placement === 'gold' || m.placement === 'tier_champion') && /kaboom/i.test(m.org || '')); // KABOOM club titles
   L.club.visible = titles.length > 0;
