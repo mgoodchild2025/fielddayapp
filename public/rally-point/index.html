@@ -627,7 +627,9 @@ body.pad-nav :focus { outline: 3px solid #ffb02e !important; outline-offset: 3px
 #lkInspect p b { color: var(--fg); }
 #lkInspect .ins-k.t1 { color: #f6b98a; } #lkInspect .ins-k.t2 { color: #e6ebf1; } #lkInspect .ins-k.t3 { color: #ffd84a; }
 #lkInspect button { flex: none; min-height: 40px; }
-@media (max-width: 700px), (max-aspect-ratio: 1/1) { #lkInspect { right: 12px; left: 12px; top: auto; bottom: calc(46% + 10px); } }
+@media (max-width: 700px), (max-aspect-ratio: 1/1) { #lkInspect { right: 12px; left: 12px; top: auto; bottom: calc(46% + 10px); padding: 10px 12px; display: block; }
+  #lkInspect .ins-k { padding-right: 96px; } #lkInspect h3 { font-size: 20px; } #lkInspect p { font-size: 13px; }
+  #lkInspect button { position: absolute; top: 8px; right: 8px; min-height: 34px; padding: 4px 12px; font-size: 14px; } }
 .lk-panel { pointer-events: auto; position: absolute; top: 16px; bottom: 16px; right: max(16px, env(safe-area-inset-right, 0px)); width: min(400px, 45vw);
   overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 14px; padding: 18px 18px 20px; box-sizing: border-box;
   background: var(--panel); border: 1px solid var(--line); border-radius: 16px; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
@@ -14117,7 +14119,7 @@ function medalParts(g, x, y, ribbonCol, steelMat) { // hook, ribbon, disc (face 
   const rim = new THREE.MeshStandardMaterial({ color: 0xe8b23a, roughness: 0.3, metalness: 0.4, emissive: 0xe8b23a, emissiveIntensity: 0.15 });
   const face = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0.25, emissive: 0xffffff, emissiveIntensity: 0.28 });
   const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.012, 40), [rim, face, face]);
-  disc.rotation.x = Math.PI / 2; mg.add(disc);
+  disc.rotation.set(Math.PI / 2, Math.PI / 2, 0); mg.add(disc); /* (the turn about its own axis stands the face's picture upright: a cylinder's cap lays it at 90°) */
   mg.userData.medal = true;
   return { hook, ribbon, disc, rim, face, g: mg, on: false, info: null };
 }
@@ -14133,6 +14135,7 @@ function lkInspectHit(ray) {
   const L = LK.mine; if (!L) return null;
   const items = [...L.medals.filter((m) => m.on).map((m) => ({ g: m.g, info: m.info, kind: 'medal' })),
     ...L.trophies.filter((tg) => tg.visible && tg.userData.info).map((tg) => ({ g: tg, info: tg.userData.info, kind: 'trophy' })),
+    ...(L.club.visible && L.club.userData.info ? [{ g: L.club, info: L.club.userData.info, kind: 'trophy' }] : []),
     ...L.real.filter((m) => m.on).map((m) => ({ g: m.g, info: m.info, kind: 'medal' }))];
   let best = null, bd = Infinity;
   for (const it of items) { const h = ray.intersectObject(it.g, true)[0]; if (h && h.distance < bd) { bd = h.distance; best = it; } }
@@ -14158,9 +14161,9 @@ function lkInspectFrame(dt, cam) {
   const W = innerWidth, H = innerHeight, pr = $('.lk-panel').getBoundingClientRect(), cr = $('#lkInspect').hidden ? null : $('#lkInspect').getBoundingClientRect();
   const phone = pr.top > H * 0.3; // the panel is the lower part of the screen (else it's on the right)
   let top = 0, bot = phone ? pr.top : H; const sx = phone ? W / 2 : pr.left / 2;
-  if (cr && cr.height) { if (cr.top > H * 0.3) bot = Math.min(bot, cr.top); else top = Math.max(top, cr.bottom); }
+  if (cr && cr.height) { if (phone) bot = Math.min(bot, cr.top); else top = Math.max(top, cr.bottom); } // (phones: the card sits on the panel; else at the top)
   if (!LKX.box || !LKX.back) LKX.box = [sx, (top + bot) / 2, Math.max(80, bot - top)]; // (kept while it goes back, when the card has gone)
-  const [bx, by, bh] = LKX.box, size = o.kind === 'trophy' ? 0.17 * o.scale : 0.19;
+  const [bx, by, bh] = LKX.box, size = o.kind === 'trophy' ? (o.g.userData.h || 0.17) * o.scale : 0.19;
   const dist = (size * H) / (2 * Math.tan((cam.fov * Math.PI) / 360) * bh * 0.55);
   const dir = new V3((bx / W) * 2 - 1, 1 - (by / H) * 2, 0.5).unproject(cam).sub(cam.position).normalize();
   const tgt = cam.position.clone().addScaledVector(dir, dist); if (o.kind === 'trophy') tgt.y -= size * 0.5; // (a trophy's origin is its foot)
@@ -14176,7 +14179,7 @@ $('#lkInsBack').addEventListener('click', lkInspectEnd);
 function renderAch() {
   const box = $('#lkAch'); box.replaceChildren();
   const p = (text, cls) => { const e = document.createElement('p'); e.className = cls || 'net-lead'; e.textContent = text; box.append(e); return e; };
-  if (LK.mine && (LK.mine.medals.some((m) => m.on) || LK.mine.real.some((m) => m.on) || LK.mine.trophies.some((t) => t.visible))) p('Tap a medal or trophy in your locker to take it out for a closer look.', 'net-status');
+  if (LK.mine && (LK.mine.medals.some((m) => m.on) || LK.mine.real.some((m) => m.on) || LK.mine.trophies.some((t) => t.visible) || LK.mine.club.visible)) p('Tap a medal or trophy in your locker to take it out for a closer look.', 'net-status');
   renderUnlocks(box);
   if (PROG.played) { // your career on this device (PROG)
     const h = document.createElement('div'); h.className = 'lbl'; h.textContent = 'Your career · this device'; box.append(h);
@@ -14303,6 +14306,63 @@ function tryOn(id) {
   else if (kind === 'ball') { const i = BALLS.findIndex((b) => 'ball-' + b.id === id); if (i >= 0) { d.ball = i; setMatchBall(i); } LK.tab = 'extras'; }
   makeLockerPlayer(); renderLockerTabs(); $('.lk-panel').scrollTop = 0;
 }
+// the KABOOM Volleyball Champions trophy (from a photo of the club's real one): a mirror-gold volleyball in a gold cup on a
+// stem, on a two-tier black base with gold plates (the KABOOM mark; KABOOM VOLLEYBALL CHAMPIONS between laurels). Origin
+// at its foot, 0.275 m tall. It stands in the middle of your shelf when you hold a KABOOM club title.
+function ballSeamTex() { // a volleyball's panels on an equirect map: three strips per cube face, each face's strips across its neighbours'
+  const W = 512, H = 256, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d'), img = c.createImageData(W, H), d = img.data;
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const lon = (i / W) * Math.PI * 2, lat = (0.5 - j / H) * Math.PI, v = [Math.cos(lat) * Math.sin(lon), Math.sin(lat), Math.cos(lat) * Math.cos(lon)];
+    const a = v.map(Math.abs), f = a[0] >= a[1] && a[0] >= a[2] ? 0 : a[1] >= a[2] ? 1 : 2, m = a[f];
+    const t = v[(f + 1) % 3] / m, edge = Math.min(...a.filter((_, q) => q !== f).map((x) => m - x)); // strips run along the next axis round
+    const line = Math.min(Math.abs(Math.abs(t) - 1 / 3) * m, edge) < 0.016;
+    const k = (j * W + i) * 4, g = line ? 70 : 255; d[k] = g; d[k + 1] = line ? 50 : 255; d[k + 2] = line ? 10 : 255; d[k + 3] = 255;
+  }
+  c.putImageData(img, 0, 0); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+function plateTex(w, h, draw) { // a gold plate with a dark rule round it
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const c = cv.getContext('2d');
+  const g = c.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#fff0b3'); g.addColorStop(0.45, '#e9bf4c'); g.addColorStop(1, '#b8872a');
+  c.fillStyle = g; c.fillRect(0, 0, w, h); c.strokeStyle = '#6b4c10'; c.lineWidth = h * 0.04; c.strokeRect(h * 0.05, h * 0.05, w - h * 0.1, h - h * 0.1);
+  draw(c, w, h); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+function buildClubTrophy() {
+  const tg = new THREE.Group();
+  const gold = new THREE.MeshStandardMaterial({ color: 0xffd25a, roughness: 0.16, metalness: 0.85, emissive: 0x9a6a0c, emissiveIntensity: 0.6, envMapIntensity: 1.6 });
+  const ballM = new THREE.MeshStandardMaterial({ color: 0xffd25a, map: ballSeamTex(), roughness: 0.14, metalness: 0.85, emissive: 0x9a6a0c, emissiveMap: null, emissiveIntensity: 0.6, envMapIntensity: 1.6 }); /* (a mirror in a dark locker: it glows a little so it reads gold, as in the photo) */
+  const black = new THREE.MeshStandardMaterial({ color: 0x101114, roughness: 0.3, metalness: 0.25 });
+  const box = (w, h, d, y) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), black); m.position.y = y; m.castShadow = true; tg.add(m); return m; };
+  const bevel = (w0, w1, d0, d1, h, y) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(w1 / Math.SQRT2, w0 / Math.SQRT2, h, 4, 1), black); m.rotation.y = Math.PI / 4; m.scale.z = d0 / w0; m.position.y = y + h / 2; tg.add(m); return m; };
+  box(0.118, 0.046, 0.098, 0.023); bevel(0.118, 0.096, 0.098, 0.08, 0.012, 0.046); // the bottom tier and its sloped top
+  box(0.074, 0.04, 0.062, 0.058 + 0.02); bevel(0.074, 0.06, 0.062, 0.05, 0.008, 0.098); // the top tier
+  const mark = document.createElement('canvas'); mark.width = mark.height = 128; // the KABOOM K in one dark ink
+  { const m = mark.getContext('2d'); drawMark(m, 'kaboom', 64, 64, 120, '#000'); m.globalCompositeOperation = 'source-in'; m.fillStyle = '#2b1e06'; m.fillRect(0, 0, 128, 128); }
+  const top = plateTex(256, 128, (c, w, h) => {
+    c.drawImage(mark, w / 2 - 34, 10, 68, 68);
+    c.fillStyle = '#2b1e06'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = '900 30px "Montserrat", "Arial Black", sans-serif'; c.fillText('KABOOM', w / 2, 90);
+    c.font = '700 13px "Montserrat", "Arial Black", sans-serif'; c.fillText('S P O R T S   G R O U P', w / 2, 112);
+  });
+  const bottom = plateTex(512, 192, (c, w, h) => {
+    c.strokeStyle = '#4a340a'; c.fillStyle = '#4a340a'; c.lineWidth = 4;
+    for (const sd of [-1, 1]) for (let k = 0; k < 7; k++) { // laurels either side of the ball
+      const a = Math.PI * (0.62 + k * 0.08), x = w / 2 + sd * Math.cos(a) * -70, y = 70 - Math.sin(a) * 52;
+      c.save(); c.translate(x, y); c.rotate(sd * (a - Math.PI / 2)); c.beginPath(); c.ellipse(0, 0, 6, 13, 0, 0, Math.PI * 2); c.fill(); c.restore(); }
+    c.beginPath(); c.arc(w / 2, 52, 30, 0, Math.PI * 2); c.stroke(); // the ball and its seams
+    c.beginPath(); c.arc(w / 2 - 34, 40, 34, -0.5, 0.9); c.stroke(); c.beginPath(); c.arc(w / 2 + 22, 86, 34, 3.5, 4.8); c.stroke(); c.beginPath(); c.arc(w / 2 + 14, 18, 30, 1.6, 2.9); c.stroke();
+    c.fillStyle = '#2b1e06'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = '800 26px "Montserrat", "Arial Black", sans-serif'; c.fillText('KABOOM VOLLEYBALL', w / 2, 112);
+    c.font = '900 54px "Montserrat", "Arial Black", sans-serif'; c.fillText('CHAMPIONS', w / 2, 156);
+  });
+  const plate = (tex, w, h, y, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.3, metalness: 0.6, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.25 })); m.position.set(0, y, z); tg.add(m); };
+  plate(bottom, 0.096, 0.036, 0.023, 0.0495); plate(top, 0.058, 0.029, 0.078, 0.0315);
+  const stem = new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.024, 0], [0.023, 0.004], [0.015, 0.011], [0.009, 0.019], [0.007, 0.028], [0.011, 0.033], [0.012, 0.038],
+    [0.009, 0.042], [0.014, 0.048], [0.024, 0.054], [0.03, 0.058], [0.029, 0.06], [0, 0.06]].map(([x, y]) => new THREE.Vector2(x, y)), 40), gold);
+  stem.position.y = 0.106; stem.castShadow = true; tg.add(stem);
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.06, 48, 32), ballM); ball.position.y = 0.106 + 0.054 + 0.056; ball.rotation.set(0.35, 0.6, 0.15); ball.castShadow = true; tg.add(ball);
+  tg.userData.h = 0.275; tg.userData.club = true; return tg;
+}
 // the locker itself: a carcass with an inside, a door on a hinge, your name on the card and a medal per kind
 function buildMyLocker(s, x0, steelMat) {
   const g = new THREE.Group(); s.add(g);
@@ -14343,7 +14403,8 @@ function buildMyLocker(s, x0, steelMat) {
     for (const sd of [-1, 1]) { const h = new THREE.Mesh(handleGeo, gold); h.position.set(sd * 0.04, 0.13, 0); h.rotation.z = sd * -Math.PI / 2; tg.add(h); }
     tg.visible = false; g.add(tg); trophies.push(tg);
   }
-  LK.mine = { g, x0, hinge, door, light, medals, real, plate: plateM, canvas, tex, open: 0, trophies };
+  const club = buildClubTrophy(); club.position.set(x0, 1.68, -2.45); club.scale.setScalar(1.1); club.visible = false; g.add(club); // the club's own trophy, centre shelf
+  LK.mine = { g, x0, hinge, door, light, medals, real, plate: plateM, canvas, tex, open: 0, trophies, club };
 }
 function dressMyLocker() { // your name and number on the card, a medal on each hook you've earned
   const L = LK.mine; if (!L) return;
@@ -14372,9 +14433,13 @@ function dressMyLocker() { // your name and number on the card, a medal on each 
       title: String(m.placement === 'tier_champion' && m.label ? m.label : m.event || 'Fieldday'),
       lines: [[m.placement === 'tier_champion' && m.label ? m.event : null, m.year].filter(Boolean).join(' · '), m.team ? `With ${m.team}` : '', m.org ? `At ${m.org}` : ''].filter(Boolean) }); });
   L.plate.visible = real.length > 0;
-  const big = (c) => /League/.test(c.event || ''), cups = [...CUPS].sort((x, y) => big(y) - big(x)).slice(0, 3);
-  L.trophies.forEach((tg, i) => { const c = cups[[1, 0, 2][i]]; tg.visible = !!c;
-    tg.userData.info = c && { tier: 3, kicker: big(c) ? 'League trophy' : 'Champions', title: String(c.event || 'Cup'), lines: [[c.team && `Won with ${c.team}`, c.year].filter(Boolean).join(' · '), c.org || ''].filter(Boolean) }; if (c) tg.scale.setScalar(big(c) ? 1.7 : 1.4); }); // the biggest in the middle (sized to fill the shelf)
+  const titles = real.filter((m) => (m.placement === 'gold' || m.placement === 'tier_champion') && /kaboom/i.test(m.org || '')); // KABOOM club titles
+  L.club.visible = titles.length > 0;
+  L.club.userData.info = titles.length ? { tier: 3, kicker: `Club champions · ${titles.length} ${titles.length === 1 ? 'title' : 'titles'}`, title: 'KABOOM Volleyball Champions',
+    lines: titles.slice(0, 3).map((m) => [m.placement === 'tier_champion' && m.label ? m.label : m.event, m.team && `with ${m.team}`, m.year].filter(Boolean).join(' · ')) } : null;
+  const big = (c) => /League/.test(c.event || ''), cups = [...CUPS].sort((x, y) => big(y) - big(x)).slice(0, L.club.visible ? 2 : 3);
+  L.trophies.forEach((tg, i) => { const c = L.club.visible ? (i === 1 ? null : cups[i ? 1 : 0]) : cups[[1, 0, 2][i]]; tg.visible = !!c; const sideK = L.club.visible ? 0.8 : 1; /* (beside the club's trophy the game's cups stand smaller) */
+    tg.userData.info = c && { tier: 3, kicker: big(c) ? 'League trophy' : 'Champions', title: String(c.event || 'Cup'), lines: [[c.team && `Won with ${c.team}`, c.year].filter(Boolean).join(' · '), c.org || ''].filter(Boolean) }; if (c) tg.scale.setScalar((big(c) ? 1.7 : 1.4) * sideK); }); // the biggest in the middle (sized to fill the shelf)
 }
 async function loadLeaderboard() {
   try { const r = await fetch(LB.board === 'flight' ? `/api/rally-point/flight?venue=${LB.venue}` : '/api/rally-point/leaderboard' + (LB.board === 'ranked' ? '?board=ranked' : ''), { cache: 'no-store', credentials: 'same-origin' }); if (!r.ok) return null; const j = await r.json(); LB.top = Array.isArray(j.top) ? j.top : []; LB.me = j.me || null; LB.at = performance.now(); return j; } catch { return null; }
@@ -26729,6 +26794,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // WHATS_NEW lists only what players would care about: new venues, modes and leagues, new things to unlock or earn,
 // achievements, and real changes to how the game plays. NOT design polish, scenery detail, sound tweaks or small fixes.
 const WHATS_NEW = [
+  [117, '2026-12-21', 'Won a title at KABOOM? The real KABOOM Volleyball Champions trophy now stands in your locker. Tap it, or any medal, to take it out for a closer look (Locker room → Trophies).'],
   [116, '2026-12-12', 'Ember Isle at night: tiki torches, lanterns and bonfires, with the islanders watching from the sand. Pick Night under Match → Venue → Ember Isle (it opens with 3 wins on the sand or a club medal).'],
   [115, '2026-12-12', 'Ember Isle at sunset: watch the sun go down over the lagoon beside the volcano. Pick Sunset under Match → Venue → Ember Isle (it opens with a win on the sand).'],
   [114, '2026-12-12', 'New venue: Ember Isle, a beach court on a volcano island. Both pairs fly in by helicopter and run onto the court. Pick it under Match → Venue (it opens after Learn to play or your first win).'],
