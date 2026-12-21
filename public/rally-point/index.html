@@ -627,9 +627,10 @@ body.pad-nav :focus { outline: 3px solid #ffb02e !important; outline-offset: 3px
 #lkInspect p b { color: var(--fg); }
 #lkInspect .ins-k.t1 { color: #f6b98a; } #lkInspect .ins-k.t2 { color: #e6ebf1; } #lkInspect .ins-k.t3 { color: #ffd84a; }
 #lkInspect button { flex: none; min-height: 40px; }
+#lkInspect .ins-b { flex: none; display: flex; flex-direction: column; gap: 8px; } #lkInspect .ins-b [hidden] { display: none; }
 @media (max-width: 700px), (max-aspect-ratio: 1/1) { #lkInspect { right: 12px; left: 12px; top: auto; bottom: calc(46% + 10px); padding: 10px 12px; display: block; }
-  #lkInspect .ins-k { padding-right: 96px; } #lkInspect h3 { font-size: 20px; } #lkInspect p { font-size: 13px; }
-  #lkInspect button { position: absolute; top: 8px; right: 8px; min-height: 34px; padding: 4px 12px; font-size: 14px; } }
+  #lkInspect h3 { font-size: 20px; } #lkInspect p { font-size: 13px; display: inline; } #lkInspect p + p::before { content: ' · '; }
+  #lkInspect .ins-b { flex-direction: row; justify-content: flex-end; margin-top: 8px; } #lkInspect button { min-height: 36px; padding: 4px 14px; font-size: 14px; } }
 .lk-panel { pointer-events: auto; position: absolute; top: 16px; bottom: 16px; right: max(16px, env(safe-area-inset-right, 0px)); width: min(400px, 45vw);
   overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 14px; padding: 18px 18px 20px; box-sizing: border-box;
   background: var(--panel); border: 1px solid var(--line); border-radius: 16px; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
@@ -1074,7 +1075,7 @@ body.pad-nav :focus { outline: 3px solid #ffb02e !important; outline-offset: 3px
 </div>
 
 <div id="lockerMenu" hidden>
-  <div id="lkInspect" role="status" aria-live="polite" hidden><div class="ins-t"><div class="ins-k" id="lkInsK"></div><h3 id="lkInsT"></h3><div id="lkInsP"></div></div><button type="button" class="ghost" id="lkInsBack">Put it back</button></div>
+  <div id="lkInspect" role="status" aria-live="polite" hidden><div class="ins-t"><div class="ins-k" id="lkInsK"></div><h3 id="lkInsT"></h3><div id="lkInsP"></div></div><div class="ins-b"><button type="button" class="ghost" id="lkInsFlip">Turn it over</button><button type="button" class="ghost" id="lkInsBack">Put it back</button></div></div>
   <div class="lk-panel" role="dialog" aria-labelledby="lkTitle">
     <div class="kicker">Your player</div>
     <h2 id="lkTitle">Locker room</h2>
@@ -14133,6 +14134,45 @@ function medalFace(tier, icon, top, bot) {
     const t = new THREE.CanvasTexture(cv); if (!bump) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
   const out = { map: mk(false), bump: mk(true) }; MEDAL_FACES.set(key, out); return out;
 }
+// the back of a medal, engraved: AWARDED TO round the top, your name across the middle, what it was for under a rule, and
+// KABOOM VOLLEYBALL round the bottom. Engraving is cut in: dark letters with a lit lower edge, sunk in the height map.
+function medalBack(tier, name, l1, l2) {
+  const key = ['back', tier, name, l1, l2].join('|'); if (MEDAL_FACES.has(key)) return MEDAL_FACES.get(key);
+  const S = 512, C = S / 2, [hi, mid, lo] = MEDAL_PAINT[tier] || MEDAL_PAINT[3];
+  const arc = (c, text, r, bottom, size) => { // the same lettering round the edge as the face
+    c.font = `700 ${size}px "Barlow Condensed", system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    const t = String(text).toUpperCase(), sp = size * 0.14, ws = [...t].map((ch) => c.measureText(ch).width + sp), tot = ws.reduce((x, y) => x + y, 0) - sp;
+    let a = bottom ? Math.PI / 2 + tot / r / 2 : -Math.PI / 2 - tot / r / 2;
+    [...t].forEach((ch, i) => { const w = ws[i], aa = a + (bottom ? -1 : 1) * (w - sp) / 2 / r;
+      c.save(); c.translate(C + Math.cos(aa) * r, C + Math.sin(aa) * r); c.rotate(aa + (bottom ? -Math.PI / 2 : Math.PI / 2)); c.fillText(ch, 0, 0); c.restore();
+      a += (bottom ? -1 : 1) * w / r; });
+  };
+  const line = (c, text, y, size, weight, maxW) => { // one line, shrunk to fit inside the ring
+    let fs = size; do { c.font = `${weight} ${fs}px "Barlow Condensed", system-ui, sans-serif`; } while (c.measureText(text).width > maxW && --fs > 14);
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, C, y);
+  };
+  const words = (c) => { // everything that's cut in, in the current fill
+    arc(c, 'Awarded to', C * 0.72, false, S * 0.07); arc(c, 'KABOOM Volleyball', C * 0.72, true, S * 0.07);
+    line(c, String(name || 'KABOOM player').toUpperCase(), C * 0.9, S * 0.13, 800, S * 0.62);
+    c.fillRect(C - S * 0.16, C * 1.08, S * 0.32, S * 0.008);
+    if (l1) line(c, String(l1).toUpperCase(), C * 1.25, S * 0.078, 700, S * 0.6);
+    if (l2) line(c, String(l2).toUpperCase(), C * 1.43, S * 0.066, 700, S * 0.52);
+  };
+  const draw = (c, bump) => {
+    const fill = (col, r) => { c.fillStyle = col; c.beginPath(); c.arc(C, C, r, 0, Math.PI * 2); c.fill(); };
+    if (bump) { fill('#fff', C); fill('#808080', C * 0.86); c.fillStyle = '#383838'; words(c); return; }
+    const g = c.createRadialGradient(C * 0.7, C * 0.6, 10, C, C, C); g.addColorStop(0, hi); g.addColorStop(0.6, mid); g.addColorStop(1, lo); fill(g, C);
+    const f = c.createLinearGradient(0, 0, S, S); f.addColorStop(0, mid); f.addColorStop(1, lo); c.globalAlpha = 0.5; fill(f, C * 0.86); c.globalAlpha = 1;
+    c.save(); c.beginPath(); c.arc(C, C, C * 0.86, 0, Math.PI * 2); c.clip(); c.globalAlpha = 0.07; // a brushed finish
+    for (let y = 0; y < S; y += 3) { c.fillStyle = (y / 3) % 2 ? '#000' : '#fff'; c.fillRect(0, y, S, 1); } c.restore(); c.globalAlpha = 1;
+    c.save(); c.translate(2, 2); c.fillStyle = hi; words(c); c.restore(); // the lit lower edge of each cut
+    c.fillStyle = lo; words(c); c.globalAlpha = 0.35; c.fillStyle = '#000'; words(c); c.globalAlpha = 1; // the cut itself, in shadow
+  };
+  const mk = (bump) => { const cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d');
+    c.translate(S, S); c.rotate(Math.PI); draw(c, bump); /* (drawn half a turn round: the cylinder's back cap lays its picture upside down) */
+    const t = new THREE.CanvasTexture(cv); if (!bump) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+  const out = { map: mk(false), bump: mk(true) }; MEDAL_FACES.set(key, out); return out;
+}
 // the ribbon: woven stripes with a fabric sheen, narrowing to the gold ring on the medal (game medals KABOOM orange and
 // black; the club's, royal blue with white and gold)
 const RIBBON_TEX = {};
@@ -14165,16 +14205,18 @@ function medalParts(g, x, y, kind, steelMat) { // hook, then what comes out of t
   const rim = new THREE.MeshStandardMaterial({ color: 0xe8b23a, roughness: 0.25, metalness: 0.7, emissive: 0xe8b23a, emissiveIntensity: 0.12 });
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0075, 0.0018, 8, 20), rim); ring.position.set(0, 0.071, 0); mg.add(ring);
   const face = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0.45, emissive: 0xffffff, emissiveIntensity: 0.16, bumpScale: 4 });
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.01, 48), [rim, face, face]);
+  const back = face.clone(); // the engraved side
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.01, 48), [rim, face, back]);
   disc.rotation.set(Math.PI / 2, Math.PI / 2, 0); mg.add(disc); /* (the turn about its own axis stands the face's picture upright: a cylinder's cap lays it at 90°) */
   const lip = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.0028, 10, 64), rim); mg.add(lip); // the rounded edge
   mg.userData.medal = true;
-  return { hook, ribbon, disc, rim, face, g: mg, on: false, info: null };
+  return { hook, ribbon, disc, rim, face, back, g: mg, on: false, info: null };
 }
-function medalDress(m, tier, icon, info, top, bot) { // show/hide a medal and strike its face; info = what the close-up card says
+function medalDress(m, tier, icon, info, top, bot, eng) { // show/hide a medal and strike its face; info = what the close-up card says; eng = [name, line 1, line 2] for the back
   const on = tier > 0; m.on = on; m.hook.visible = m.g.visible = on; m.info = on ? info : null; if (!on) return;
   const col = MEDAL_COL[tier]; m.rim.color.setHex(col); m.rim.emissive.setHex(col);
   const f = medalFace(tier, icon, top, bot); if (m.face.map !== f.map) { m.face.map = f.map; m.face.emissiveMap = f.map; m.face.bumpMap = f.bump; m.face.needsUpdate = true; }
+  const b = medalBack(tier, ...(eng || [])); if (m.back.map !== b.map) { m.back.map = b.map; m.back.emissiveMap = b.map; m.back.bumpMap = b.bump; m.back.needsUpdate = true; }
 }
 // tap a medal or trophy in your open locker: it floats out in front of the camera, turning, with its details on a card;
 // tap it again (or anywhere, or "Put it back") and it goes back to its hook or the shelf
@@ -14194,6 +14236,7 @@ function lkInspectStart(it) {
   LKX.on = { ...it, pos: it.g.position.clone(), quat: it.g.quaternion.clone(), scale: it.g.scale.x }; LKX.t = 0; LKX.back = false; LKX.spin = 0; LKX.box = null;
   const i = it.info; $('#lkInsK').className = 'ins-k t' + (i.tier || 3); $('#lkInsK').textContent = i.kicker; $('#lkInsT').textContent = i.title;
   $('#lkInsP').replaceChildren(...i.lines.map((ln) => { const e = document.createElement('p'); e.textContent = ln; return e; }));
+  LKX.flip = 0; LKX.fa = 0; LKX.flipT = 0; LKX.held = false; $('#lkInsFlip').hidden = it.kind !== 'medal'; // medals have an engraved back
   $('#lkInspect').hidden = false; $('#lkInsBack').focus({ preventScroll: true });
 }
 function lkInspectEnd() { if (LKX.on) LKX.back = true; $('#lkInspect').hidden = true; }
@@ -14212,18 +14255,24 @@ function lkInspectFrame(dt, cam) {
   if (cr && cr.height) { if (phone) bot = Math.min(bot, cr.top); else top = Math.max(top, cr.bottom); } // (phones: the card sits on the panel; else at the top)
   if (!LKX.box || !LKX.back) LKX.box = [sx, (top + bot) / 2, Math.max(80, bot - top)]; // (kept while it goes back, when the card has gone)
   const [bx, by, bh] = LKX.box, size = o.kind === 'trophy' ? (o.g.userData.h || 0.17) * o.scale : 0.19;
-  const dist = (size * H) / (2 * Math.tan((cam.fov * Math.PI) / 360) * bh * 0.55);
+  const dist = (size * H) / (2 * Math.tan((cam.fov * Math.PI) / 360) * bh * (o.kind === 'medal' ? 0.8 : 0.55)); // (a medal fills more: its disc is centred, the ribbon may run off the top)
   const dir = new V3((bx / W) * 2 - 1, 1 - (by / H) * 2, 0.5).unproject(cam).sub(cam.position).normalize();
   const tgt = cam.position.clone().addScaledVector(dir, dist); if (o.kind === 'trophy') tgt.y -= size * 0.5; // (a trophy's origin is its foot)
   const k = smooth01(LKX.t);
   const local = o.g.parent.worldToLocal(tgt.clone());
   o.g.position.lerpVectors(o.pos, local, k);
   LKX.spin += dt * (reduceMotion ? 0 : 0.9);
-  const face = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.atan2(cam.position.x - tgt.x, cam.position.z - tgt.z) + Math.sin(LKX.spin) * 0.55, 0));
+  if (o.kind === 'medal') { // a medal turns itself over every few seconds (until you turn it yourself) to show the engraving
+    if (!LKX.held && LKX.t >= 1 && (LKX.flipT += dt) > 4.5) { LKX.flipT = 0; LKX.flip ^= 1; }
+    LKX.fa += (LKX.flip * Math.PI - LKX.fa) * Math.min(1, dt * (reduceMotion ? 60 : 4.5));
+  }
+  const sway = o.kind === 'medal' ? 0.35 : 0.55;
+  const face = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.atan2(cam.position.x - tgt.x, cam.position.z - tgt.z) + (LKX.fa || 0) + Math.sin(LKX.spin) * sway, 0));
   o.g.quaternion.copy(o.quat).slerp(face, k);
   /* (scale stays: the distance sets its size) */
 }
 $('#lkInsBack').addEventListener('click', lkInspectEnd);
+$('#lkInsFlip').addEventListener('click', () => { if (LKX.on) { LKX.held = true; LKX.flip ^= 1; } });
 function renderAch() {
   const box = $('#lkAch'); box.replaceChildren();
   const p = (text, cls) => { const e = document.createElement('p'); e.className = cls || 'net-lead'; e.textContent = text; box.append(e); return e; };
@@ -14471,17 +14520,19 @@ function dressMyLocker() { // your name and number on the card, a medal on each 
   c.fillText(label, 64, 94);
   L.tex.needsUpdate = true;
   const r = ACCT?.signedIn ? ACCT.record || {} : {};
+  const who = String((ACCT?.signedIn && ACCT.name) || d.name || nm || '').trim().slice(0, 28); // engraved on the back of every medal
   ACH.forEach((a, i) => { const v = r[a.k] | 0, t = achTier(a, v);
     medalDress(L.medals[i], t, a.icon, { tier: t, kicker: `${TIER[t]} medal · online record`, title: `${a.icon} ${a.name}`,
       lines: [`For ${a.at[t - 1]} ${a.unit} in confirmed online matches. You have ${v}.`, t < 3 ? `${TIER[t + 1]} at ${a.at[t]} ${a.unit}: ${a.at[t] - v} to go.` : 'The top medal.'] },
-      a.name, t ? `${TIER[t]} · ${a.at[t - 1]}` : ''); });
+      a.name, t ? `${TIER[t]} · ${a.at[t - 1]}` : '', t ? [who, `${a.at[t - 1]} ${a.unit}`, 'Confirmed online matches'] : null); });
   const real = ACCT?.signedIn ? ACCT.medals || [] : [];
   L.real.forEach((s, i) => { // each one named by its event (and year) on the tag; a division title wears a cup, the podium its place
     const m = real[i], t = m ? REAL_TIER[m.placement] || 0 : 0;
     medalDress(s, t, null, m && { tier: t, kicker: `${m.placement === 'tier_champion' ? 'Division title' : TIER[t] + ' medal'} · from your club`,
       title: String(m.placement === 'tier_champion' && m.label ? m.label : m.event || 'Fieldday'),
       lines: [[m.placement === 'tier_champion' && m.label ? m.event : null, m.year].filter(Boolean).join(' · '), m.team ? `With ${m.team}` : '', m.org ? `At ${m.org}` : ''].filter(Boolean) },
-      m ? String(m.event || 'Fieldday').slice(0, 18) : '', m ? [{ gold: 'Champions', silver: '2nd place', bronze: '3rd place', tier_champion: 'Division champs' }[m.placement] || '', m.year].filter(Boolean).join(' · ') : ''); });
+      m ? String(m.event || 'Fieldday').slice(0, 18) : '', m ? [{ gold: 'Champions', silver: '2nd place', bronze: '3rd place', tier_champion: 'Division champs' }[m.placement] || '', m.year].filter(Boolean).join(' · ') : '',
+      m ? [who, String(m.placement === 'tier_champion' && m.label ? m.label : m.event || 'Fieldday').slice(0, 30), [m.team, m.year].filter(Boolean).join(' · ')] : null); });
   L.plate.visible = real.length > 0;
   const titles = real.filter((m) => (m.placement === 'gold' || m.placement === 'tier_champion') && /kaboom/i.test(m.org || '')); // KABOOM club titles
   L.club.visible = titles.length > 0;
@@ -26844,6 +26895,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // WHATS_NEW lists only what players would care about: new venues, modes and leagues, new things to unlock or earn,
 // achievements, and real changes to how the game plays. NOT design polish, scenery detail, sound tweaks or small fixes.
 const WHATS_NEW = [
+  [118, '2026-12-21', 'Your medals now have your name engraved on the back. Take one out in the Locker room (Trophies) and tap Turn it over.'],
   [117, '2026-12-21', 'Won a title at KABOOM? The real KABOOM Volleyball Champions trophy now stands in your locker. Tap it, or any medal, to take it out for a closer look (Locker room → Trophies).'],
   [116, '2026-12-12', 'Ember Isle at night: tiki torches, lanterns and bonfires, with the islanders watching from the sand. Pick Night under Match → Venue → Ember Isle (it opens with 3 wins on the sand or a club medal).'],
   [115, '2026-12-12', 'Ember Isle at sunset: watch the sun go down over the lagoon beside the volcano. Pick Sunset under Match → Venue → Ember Isle (it opens with a win on the sand).'],
