@@ -14221,6 +14221,27 @@ function medalDress(m, tier, icon, info, top, bot, eng) { // show/hide a medal a
 // tap a medal or trophy in your open locker: it floats out in front of the camera, turning, with its details on a card;
 // tap it again (or anywhere, or "Put it back") and it goes back to its hook or the shelf
 const LKX = { on: null, t: 0, back: false };
+// the shine sweep: a band of light runs across a medal as it comes out, and again each time it's turned over. One pair of
+// additive discs (front and back, just off the faces) moved onto whichever medal is out.
+function lkShine() {
+  if (LKX.shine) return LKX.shine;
+  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+    uniforms: { uT: { value: -1 }, uCol: { value: new THREE.Color(1, 0.95, 0.8) } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec2 vUv; uniform float uT; uniform vec3 uCol;
+      void main() { vec2 p = vUv - 0.5; float d = (p.x + p.y) * 0.7071 - uT;
+        float b = exp(-d * d * 260.0) * 1.1 + exp(-d * d * 30.0) * 0.22; // a bright core in a soft glow
+        float m = smoothstep(0.5, 0.47, length(p)); gl_FragColor = vec4(uCol * b * m, 1.0); }` });
+  const geo = new THREE.CircleGeometry(0.067, 48), g = new THREE.Group();
+  const f = new THREE.Mesh(geo, mat); f.position.z = 0.0058; g.add(f);
+  const k = new THREE.Mesh(geo, mat); k.position.z = -0.0058; k.rotation.y = Math.PI; g.add(k);
+  g.visible = false; g.renderOrder = 5; return (LKX.shine = { g, mat });
+}
+function lkShineAt(o) { // start a sweep on the medal that's out
+  if (reduceMotion || !o || o.kind !== 'medal') return;
+  const sh = lkShine(); if (sh.g.parent !== o.g) o.g.add(sh.g); sh.g.visible = true; LKX.shT = 0;
+  sh.mat.uniforms.uCol.value.setHex([0xffffff, 0xffd8b8, 0xf4f8ff, 0xfff2c8][o.tier || 3]);
+}
 function lkInspectHit(ray) {
   const L = LK.mine; if (!L) return null;
   const items = [...L.medals.filter((m) => m.on).map((m) => ({ g: m.g, info: m.info, kind: 'medal' })),
@@ -14237,11 +14258,13 @@ function lkInspectStart(it) {
   const i = it.info; $('#lkInsK').className = 'ins-k t' + (i.tier || 3); $('#lkInsK').textContent = i.kicker; $('#lkInsT').textContent = i.title;
   $('#lkInsP').replaceChildren(...i.lines.map((ln) => { const e = document.createElement('p'); e.textContent = ln; return e; }));
   LKX.flip = 0; LKX.fa = 0; LKX.flipT = 0; LKX.held = false; $('#lkInsFlip').hidden = it.kind !== 'medal'; // medals have an engraved back
+  LKX.on.tier = it.info && it.info.tier; LKX.shT = null; LKX.shFlip = 0; LKX.shDue = it.kind === 'medal'; // (the shine runs as it arrives)
   $('#lkInspect').hidden = false; $('#lkInsBack').focus({ preventScroll: true });
 }
 function lkInspectEnd() { if (LKX.on) LKX.back = true; $('#lkInspect').hidden = true; }
 function lkInspectSnap() { // straight back where it was (tab change, locker closed)
   const o = LKX.on; if (!o) return; o.g.position.copy(o.pos); o.g.quaternion.copy(o.quat); o.g.scale.setScalar(o.scale); LKX.on = null; $('#lkInspect').hidden = true;
+  if (LKX.shine) { LKX.shine.g.visible = false; LKX.shT = null; }
 }
 function lkInspectFrame(dt, cam) {
   const o = LKX.on; if (!o) return;
@@ -14266,6 +14289,12 @@ function lkInspectFrame(dt, cam) {
     if (!LKX.held && LKX.t >= 1 && (LKX.flipT += dt) > 4.5) { LKX.flipT = 0; LKX.flip ^= 1; }
     LKX.fa += (LKX.flip * Math.PI - LKX.fa) * Math.min(1, dt * (reduceMotion ? 60 : 4.5));
   }
+  if (o.kind === 'medal' && !LKX.back) { // the shine: as it arrives, then after each turn-over settles
+    if (LKX.shDue && LKX.t > 0.6) { LKX.shDue = false; lkShineAt(o); }
+    if (LKX.flip !== LKX.shFlip && Math.abs(LKX.fa - LKX.flip * Math.PI) < 0.25) { LKX.shFlip = LKX.flip; lkShineAt(o); }
+    if (LKX.shT != null && LKX.shine) { LKX.shT += dt / 0.8; const u = LKX.shT;
+      LKX.shine.mat.uniforms.uT.value = -0.75 + 1.5 * (u * u * (3 - 2 * u)); if (u >= 1) { LKX.shT = null; LKX.shine.g.visible = false; } }
+  } else if (LKX.shine && LKX.shine.g.visible) { LKX.shine.g.visible = false; LKX.shT = null; }
   const sway = o.kind === 'medal' ? 0.35 : 0.55;
   const face = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.atan2(cam.position.x - tgt.x, cam.position.z - tgt.z) + (LKX.fa || 0) + Math.sin(LKX.spin) * sway, 0));
   o.g.quaternion.copy(o.quat).slerp(face, k);
