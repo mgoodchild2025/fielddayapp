@@ -377,10 +377,11 @@ export async function saveJerseyLine(orderId: string, lineId: string, input: z.i
   if (a.row.status !== 'collecting') return { error: LOCKED }
   const parsed = lineSchema.safeParse(input)
   if (!parsed.success || !UUID.test(lineId)) return { error: 'Check the details and try again.' }
-  const { data: line } = await a.db.from('team_jersey_lines').select('id, user_id').eq('id', lineId).eq('order_id', orderId).eq('organization_id', a.org.id).maybeSingle()
+  const { data: line } = await a.db.from('team_jersey_lines').select('id, user_id, declined_at').eq('id', lineId).eq('order_id', orderId).eq('organization_id', a.org.id).maybeSingle()
   if (!line) return { error: 'That shirt isn’t on the order any more.' }
   const own = line.user_id === a.userId
   if (!own && !a.isManager) return { error: 'You can only change your own shirt.' }
+  if (line.declined_at) return { error: own ? 'You said no to a shirt. Reload the page to change that.' : 'They’ve said they don’t want a shirt.' }
 
   const d = parsed.data
   const number = cleanNumber(d.number)
@@ -405,7 +406,7 @@ export async function saveJerseyLine(orderId: string, lineId: string, input: z.i
 export async function addJerseyLine(orderId: string, who: { userId: string } | { label: string }): Promise<Result> {
   const a = await openOrder(orderId)
   if ('error' in a) return { error: a.error }
-  const { count } = await a.db.from('team_jersey_lines').select('id', { count: 'exact', head: true }).eq('order_id', orderId)
+  const { count } = await a.db.from('team_jersey_lines').select('id', { count: 'exact', head: true }).eq('order_id', orderId).is('declined_at', null)
   if ((count ?? 0) >= MAX_LINES) return { error: `An order can have up to ${MAX_LINES} shirts.` }
 
   let row
@@ -421,7 +422,7 @@ export async function addJerseyLine(orderId: string, who: { userId: string } | {
     row = { label, print_name: null }
   }
   const { error } = await a.db.from('team_jersey_lines').insert({ ...row, organization_id: a.org.id, order_id: orderId })
-  if (error) return { error: error.code === '23505' ? 'They’re already on the order.' : /locked/.test(error.message) ? LOCKED : FAILED }
+  if (error) return { error: error.code === '23505' ? 'They’ve already answered for this order. Reload the page to see it.' : /locked/.test(error.message) ? LOCKED : FAILED }
   refresh(a.row.team_id, orderId)
   return { error: null }
 }
@@ -442,6 +443,30 @@ export async function removeJerseyLine(orderId: string, lineId: string): Promise
   return { error: null }
 }
 
+/**
+ * A player says they don't want a shirt, or changes their mind. Only the player
+ * says no; the captain can put them back (or take the shirt off with the ✕).
+ * Coming back asks them to check the details again.
+ */
+export async function setJerseyOptOut(orderId: string, lineId: string, out: boolean): Promise<Result> {
+  const a = await orderAccess(orderId)
+  if ('error' in a) return { error: a.error }
+  if (!UUID.test(lineId) || typeof out !== 'boolean') return { error: 'Check the details and try again.' }
+  if (a.row.status !== 'collecting') return { error: LOCKED }
+  const { data: line } = await a.db.from('team_jersey_lines').select('id, user_id').eq('id', lineId).eq('order_id', orderId).eq('organization_id', a.org.id).maybeSingle()
+  if (!line) return { error: 'That shirt isn’t on the order any more.' }
+  const own = line.user_id === a.userId
+  if (!own && (out || !a.isManager)) return { error: 'You can only change your own shirt.' }
+  // The captain has paid for a set number of shirts.
+  if (a.row.paid_at) return { error: 'This order is already paid for. Ask your organizer.' }
+  const { error } = await a.db.from('team_jersey_lines')
+    .update({ declined_at: out ? new Date().toISOString() : null, confirmed_at: null })
+    .eq('id', lineId).eq('order_id', orderId).eq('organization_id', a.org.id)
+  if (error) return { error: /locked/.test(error.message) ? LOCKED : FAILED }
+  refresh(a.row.team_id, orderId)
+  return { error: null }
+}
+
 const ASK_EVERY_MS = 20 * 60 * 60 * 1000
 
 /** Ask everyone who hasn't confirmed their shirt; at most about once a day. */
@@ -449,7 +474,7 @@ export async function askJerseyPlayers(orderId: string): Promise<Result & { sent
   const a = await openOrder(orderId)
   if ('error' in a) return { error: a.error, sent: 0 }
   const { data: waiting } = await a.db.from('team_jersey_lines').select('user_id')
-    .eq('order_id', orderId).eq('organization_id', a.org.id).not('user_id', 'is', null).is('confirmed_at', null)
+    .eq('order_id', orderId).eq('organization_id', a.org.id).not('user_id', 'is', null).is('confirmed_at', null).is('declined_at', null)
   const ids = (waiting ?? []).map((l) => l.user_id).filter((id): id is string => !!id && id !== a.userId)
   if (ids.length === 0) return { error: null, sent: 0 }
 
@@ -465,7 +490,7 @@ export async function askJerseyPlayers(orderId: string): Promise<Result & { sent
   const { error } = await createNotifications(ids.map((user_id) => ({
     organization_id: a.org.id, user_id, type: 'jersey_details',
     title: `👕 ${from} is ordering ${a.row.team_name} jerseys`,
-    body: 'Check your name, number and size.',
+    body: 'Check your name, number and size, or say you don’t want one.',
     data: { href: `/teams/${a.row.team_id}/jerseys`, link_label: 'Check my shirt', team_id: a.row.team_id },
   })))
   if (error) {

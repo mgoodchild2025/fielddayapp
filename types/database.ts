@@ -6047,6 +6047,7 @@ export type Database = {
         Row: {
           confirmed_at: string | null
           created_at: string
+          declined_at: string | null
           id: string
           label: string
           number: string | null
@@ -6059,6 +6060,7 @@ export type Database = {
         Insert: {
           confirmed_at?: string | null
           created_at?: string
+          declined_at?: string | null
           id?: string
           label: string
           number?: string | null
@@ -6071,6 +6073,7 @@ export type Database = {
         Update: {
           confirmed_at?: string | null
           created_at?: string
+          declined_at?: string | null
           id?: string
           label?: string
           number?: string | null

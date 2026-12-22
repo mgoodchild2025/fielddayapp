@@ -21,11 +21,12 @@ export async function JerseyTeamLink({ db, orgId, teamId, leagueId, userId, isMa
   let text: string | null = null
   let urgent = false
   if (order?.status === 'collecting') {
-    if (mine && !mine.confirmed) { text = 'Check your name, number and size'; urgent = true }
+    if (mine && !mine.confirmed) { text = 'Check your shirt, or say no'; urgent = true }
     else if (isManager) {
       const waiting = order.lines.filter((l) => l.userId && !l.confirmed).length
-      text = waiting > 0 ? `${waiting} of ${order.lines.length} still to confirm` : 'Ready to submit'
+      text = order.lines.length === 0 ? 'No shirts on the order yet' : waiting > 0 ? `${waiting} of ${order.lines.length} still to confirm` : 'Ready to submit'
     } else if (mine) text = 'Your shirt is confirmed'
+    else if (order.declined.some((l) => l.userId === userId)) text = 'You’re not getting a shirt'
   } else if (order?.status === 'checkout') {
     if (isManager) { text = 'Finish paying to send the order'; urgent = true } else if (mine) text = 'Your shirt is confirmed'
   } else if (order) {

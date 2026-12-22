@@ -33,7 +33,8 @@ export default async function AdminJerseysPage() {
   const [products, { data: orders }, tz] = await Promise.all([
     loadJerseyProducts(db, org.id),
     db.from('team_jersey_orders')
-      .select('id, team_name, event_name, status, colour, quote, submitted_at, paid_at, paid_cents, refunded_cents, created_at, product:jersey_products(name), lines:team_jersey_lines(count)')
+      .select('id, team_name, event_name, status, colour, quote, submitted_at, paid_at, paid_cents, refunded_cents, created_at, product:jersey_products(name), team_jersey_lines(count)')
+      .is('team_jersey_lines.declined_at', null)
       .eq('organization_id', org.id).neq('status', 'cancelled').order('created_at', { ascending: false }).limit(300),
     getOrgTimezone(org.id),
   ])
@@ -57,7 +58,7 @@ export default async function AdminJerseysPage() {
             {(orders ?? []).map((o) => {
               const quote = o.quote as unknown as JerseyQuote | null
               const product = Array.isArray(o.product) ? o.product[0] : o.product
-              const count = quote?.quantity ?? (o.lines as unknown as { count: number }[])[0]?.count ?? 0
+              const count = quote?.quantity ?? (o.team_jersey_lines as unknown as { count: number }[])[0]?.count ?? 0
               return (
                 <li key={o.id}>
                   <Link href={`/admin/shop/jerseys/${o.id}`} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-gray-50">

@@ -18,7 +18,7 @@ import { JerseyGallery } from '@/components/jerseys/jersey-gallery'
 import { JerseyOrderEditor } from '@/components/jerseys/jersey-order-editor'
 import { JerseyStart } from '@/components/jerseys/jersey-start'
 import { JerseyStatusPill } from '@/components/jerseys/jersey-status'
-import { MyJersey } from '@/components/jerseys/my-jersey'
+import { MyJersey, NoJersey } from '@/components/jerseys/my-jersey'
 import { OrgNav } from '@/components/layout/org-nav'
 import { Footer } from '@/components/layout/footer'
 import { BackLink } from '@/components/ui/back-link'
@@ -54,13 +54,14 @@ export default async function TeamJerseysPage({ params, searchParams }: {
   const open = products.filter((p) => offeredTo(p, team.league_id) && !pastDeadline(p.orderDeadline, today))
   const collecting = order?.status === 'collecting'
   const mine = order?.lines.find((l) => l.userId === user.id) ?? null
+  const declined = order?.declined.find((l) => l.userId === user.id) ?? null
 
   let notOnOrder: { userId: string; name: string }[] = []
   if (order && collecting && a.isManager) {
     const { data: members } = await a.db.from('team_members')
       .select('user_id, profile:profiles!team_members_user_id_fkey(full_name)')
       .eq('team_id', teamId).eq('organization_id', org.id).eq('status', 'active')
-    const on = new Set(order.lines.map((l) => l.userId))
+    const on = new Set([...order.lines, ...order.declined].map((l) => l.userId))
     notOnOrder = (members ?? []).flatMap((m) => {
       const profile = Array.isArray(m.profile) ? m.profile[0] : m.profile
       return m.user_id && !on.has(m.user_id) ? [{ userId: m.user_id, name: profile?.full_name ?? 'Player' }] : []
@@ -95,8 +96,9 @@ export default async function TeamJerseysPage({ params, searchParams }: {
           )}
 
           {order && mine && (
-            <MyJersey key={`${mine.id}-${order.status}`} orderId={order.id} line={mine} product={order.product} look={lookOf(order)} open={collecting} />
+            <MyJersey key={`${mine.id}-${order.status}`} orderId={order.id} line={mine} product={order.product} look={lookOf(order)} open={collecting} canDecline={collecting && !order.pay.paidAt} />
           )}
+          {order && declined && <NoJersey orderId={order.id} lineId={declined.id} canReturn={collecting && !order.pay.paidAt} />}
 
           {order && collecting && pay && (
             <JerseyOrderEditor
@@ -113,7 +115,7 @@ export default async function TeamJerseysPage({ params, searchParams }: {
             />
           )}
 
-          {order && collecting && !a.isManager && !mine && (
+          {order && collecting && !a.isManager && !mine && !declined && (
             <EmptyState icon={Shirt} title="You’re not on this order yet" hint="Ask your captain to add you if you’d like a shirt." />
           )}
 
