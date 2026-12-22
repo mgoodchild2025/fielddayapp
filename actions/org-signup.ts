@@ -7,6 +7,7 @@ import { sendPlatformAlert } from '@/lib/platform-alerts'
 import { getTenantConsentDocs } from './tenant-consent'
 import { writeAcceptanceRows } from '@/lib/tenant-consent'
 import { createClient } from '@supabase/supabase-js'
+import { issueConfirmation } from '@/lib/email-confirmation'
 
 const PLATFORM_DOMAIN = process.env.NEXT_PUBLIC_PLATFORM_DOMAIN ?? 'fielddayapp.ca'
 const LOGO_URL = `https://${PLATFORM_DOMAIN}/Fieldday-Icon.png`
@@ -95,9 +96,7 @@ export async function orgSignup(input: z.infer<typeof signupSchema>) {
   const platformDomain = process.env.NEXT_PUBLIC_PLATFORM_DOMAIN ?? 'fielddayapp.ca'
   const isDev = process.env.NODE_ENV === 'development'
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000'
-  const orgCallbackUrl = isDev
-    ? `${appUrl}/auth/callback?next=/admin/dashboard`
-    : `https://${slug}.${platformDomain}/auth/callback?next=/admin/dashboard`
+  const orgOrigin = isDev ? appUrl : `https://${slug}.${platformDomain}`
 
   // Check if a Supabase auth user already exists for this email
   const { data: existingUsers } = await service.auth.admin.listUsers({ perPage: 1000 })
@@ -125,22 +124,15 @@ export async function orgSignup(input: z.infer<typeof signupSchema>) {
     userId = existingAuthUser.id
     confirmationUrl = undefined
   } else {
-    // New user — create via generateLink so we can send verification through Resend.
-    const { data: linkData, error: authError } = await service.auth.admin.generateLink({
-      type: 'signup',
-      email,
-      password,
-      options: {
-        data: { full_name: fullName },
-        redirectTo: orgCallbackUrl,
-      },
+    // New user — created unconfirmed, with our own confirmation email.
+    // Confirmed on the new org's own site, so no cookie is set here: they type their password there.
+    const issued = await issueConfirmation(service, {
+      email, password, fullName, origin: orgOrigin, next: '/admin/dashboard', platformDomain,
     })
+    if (issued.error !== null) return { error: issued.error, slug: null }
 
-    if (authError) return { error: authError.message, slug: null }
-    if (!linkData?.user) return { error: 'Failed to create account', slug: null }
-
-    userId = linkData.user.id
-    confirmationUrl = linkData.properties?.action_link
+    userId = issued.user.id
+    confirmationUrl = issued.confirmUrl
   }
 
   // Create profile row
@@ -285,7 +277,7 @@ function buildVerificationEmail({
         Thanks for signing up <strong>${esc(orgName)}</strong> on Fieldday. Click the button below to verify your email address and activate your 15-day free trial.
       </p>
       <div style="text-align:center;margin:0 0 28px;">
-        <a href="${confirmationUrl}"
+        <a href="${esc(confirmationUrl)}"
            style="display:inline-block;background:#2563eb;color:#fff;text-decoration:none;padding:14px 36px;border-radius:8px;font-weight:700;font-size:16px;">
           Confirm Email →
         </a>

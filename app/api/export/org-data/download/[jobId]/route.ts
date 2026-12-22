@@ -41,7 +41,8 @@ export async function GET(
       .select('role')
       .eq('organization_id', org.id)
       .eq('user_id', user.id)
-      .single()
+      .eq('status', 'active')
+      .maybeSingle()
 
     if (!member || member.role !== 'org_admin') {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })

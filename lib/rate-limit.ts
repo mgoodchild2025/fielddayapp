@@ -68,7 +68,7 @@ export function createRateLimiter({ windowMs, max }: RateLimiterOptions): RateLi
  * Falls back to a fixed string so the limiter still works behind proxies
  * that strip headers (prevents silent bypass).
  */
-export function getClientIp(request: Request): string {
+export function getClientIp(request: Pick<Request, 'headers'>): string {
   const h = (request as { headers: Headers }).headers
   // The site sits behind Cloudflare, which sets CF-Connecting-IP to the address it saw. X-Forwarded-For's FIRST entry
   // is whatever the browser sent (Cloudflare appends to it), so a client could rotate it to dodge every per-IP limit.

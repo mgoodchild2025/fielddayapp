@@ -2,7 +2,7 @@
 
 import { isFreePlayer, FREE_PLAY_NOTE } from '@/lib/free-play'
 import { revalidatePath } from 'next/cache'
-import { headers } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import { z } from 'zod'
 import { createServerClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
@@ -21,6 +21,7 @@ import { toE164 } from '@/lib/twilio'
 import { createRateLimiter } from '@/lib/rate-limit'
 import { getOrgTaxRates, ratesForScope, computeTax } from '@/lib/tax'
 import { assertEventAdmin } from '@/lib/event-access'
+import { issueConfirmation, SIGNUP_COOKIE, SIGNUP_COOKIE_AGE } from '@/lib/email-confirmation'
 
 // Public guest endpoints are unauthenticated writes — rate-limit by IP.
 const guestRegLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 8 })
@@ -1141,20 +1142,22 @@ export async function claimGuestRegistration(input: z.infer<typeof claimGuestSch
   // guest email is never verified, so anyone could register a drop-in under
   // someone else's address, claim it, and own a verified account for it.)
   const origin = await trustedOrigin(headersList)
-  const isDev = process.env.NODE_ENV === 'development'
-  const { data: linkData, error: createErr } = await db.auth.admin.generateLink({
-    type: 'signup',
+  const issued = await issueConfirmation(db, {
     email,
     password: parsed.data.password,
-    options: {
-      data: { full_name: reg.guest_name ?? '', redirect_destination: `${origin}/dashboard` },
-      redirectTo: isDev ? `${origin}/auth/callback` : `https://app.${process.env.NEXT_PUBLIC_PLATFORM_DOMAIN ?? 'fielddayapp.ca'}/auth/callback`,
-    },
+    fullName: reg.guest_name ?? '',
+    origin,
+    next: '/dashboard',
+    platformDomain: process.env.NEXT_PUBLIC_PLATFORM_DOMAIN ?? 'fielddayapp.ca',
   })
-  if (createErr || !linkData?.user) return { error: createErr?.message ?? 'Could not create the account', email }
-  const newUserId = linkData.user.id
+  if (issued.error !== null) return { error: issued.error, email }
+  const jar = await cookies()
+  jar.set(SIGNUP_COOKIE, issued.cookie, {
+    httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: SIGNUP_COOKIE_AGE,
+  })
+  const newUserId = issued.user.id
   const { sendSignupConfirmation } = await import('@/actions/emails')
-  await sendSignupConfirmation({ email, fullName: reg.guest_name ?? '', confirmUrl: linkData.properties.action_link })
+  await sendSignupConfirmation({ email, fullName: reg.guest_name ?? '', confirmUrl: issued.confirmUrl })
 
   await db.from('profiles').update({
     full_name: reg.guest_name ?? '', // profiles.full_name is NOT NULL
@@ -1182,6 +1185,6 @@ export async function claimGuestRegistration(input: z.infer<typeof claimGuestSch
   await db.from('payments').update({ user_id: newUserId })
     .eq('organization_id', org.id).eq('registration_id', reg.id).is('user_id', null)
 
-  // The player confirms from their inbox, then signs in.
+  // The player confirms from their inbox, which signs them in.
   return { error: null, email, confirmEmail: true as const }
 }

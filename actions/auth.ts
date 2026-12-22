@@ -3,7 +3,7 @@
 import type { Database } from '@/types/database'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { headers } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import { createServerClient, getUserBeforeMfa } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { toE164 } from '@/lib/twilio'
@@ -13,6 +13,7 @@ import { createRateLimiter } from '@/lib/rate-limit'
 import { safeRelativePath } from '@/lib/safe-redirect'
 import { trustedOrigin } from '@/lib/trusted-origin'
 import { mfaStatusFor } from '@/lib/mfa'
+import { issueConfirmation, SIGNUP_COOKIE, SIGNUP_COOKIE_AGE } from '@/lib/email-confirmation'
 
 const PLATFORM_DOMAIN = process.env.NEXT_PUBLIC_PLATFORM_DOMAIN ?? 'fielddayapp.ca'
 
@@ -161,21 +162,17 @@ export async function resendConfirmation(input: { email: string; password: strin
   }
   const headersList = await headers()
   const origin = await trustedOrigin(headersList)
-  const callbackBase = process.env.NODE_ENV === 'development'
-    ? `${origin}/auth/callback`
-    : `https://app.${PLATFORM_DOMAIN}/auth/callback`
   const service = createServiceRoleClient()
-  // A magic link verifies the email (confirms the account) and signs them in;
-  // the callback routes by the redirect_destination stored at sign-up.
-  const { data: link, error: linkError } = await service.auth.admin.generateLink({
-    type: 'magiclink',
-    email: parsed.data.email,
-    options: { redirectTo: callbackBase },
+  // They just proved they know the current password, so the new link keeps it.
+  const issued = await issueConfirmation(service, { email: parsed.data.email, password: parsed.data.password, origin, platformDomain: PLATFORM_DOMAIN })
+  if (issued.error !== null) return { error: "Couldn't send the link — please try again in a minute." }
+  const jar = await cookies()
+  jar.set(SIGNUP_COOKIE, issued.cookie, {
+    httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: SIGNUP_COOKIE_AGE,
   })
-  if (linkError || !link?.properties?.action_link) return { error: "Couldn't send the link — please try again in a minute." }
-  const { data: profile } = await service.from('profiles').select('full_name').eq('id', link.user.id).maybeSingle()
+  const { data: profile } = await service.from('profiles').select('full_name').eq('id', issued.user.id).maybeSingle()
   const { sendSignupConfirmation } = await import('@/actions/emails')
-  await sendSignupConfirmation({ email: parsed.data.email, fullName: profile?.full_name ?? '', confirmUrl: link.properties.action_link })
+  await sendSignupConfirmation({ email: parsed.data.email, fullName: profile?.full_name ?? '', confirmUrl: issued.confirmUrl })
   return { error: null, sent: true }
 }
 
@@ -192,50 +189,25 @@ export async function signUp(input: { email: string; password: string; fullName:
 
   const safeRedirect = safeRelativePath(input.redirectTo) ?? ''
 
-  // Use app.PLATFORM_DOMAIN as the stable callback host for the redirectTo
-  // option. admin.generateLink() stores no PKCE code_challenge, so Supabase's
-  // verify endpoint does a stateless token_hash redirect to our callback —
-  // no PKCE cookie is needed, so cross-domain confirmation works correctly.
-  const isDev = process.env.NODE_ENV === 'development'
-  const callbackBase = isDev
-    ? `${origin}/auth/callback`
-    : `https://app.${PLATFORM_DOMAIN}/auth/callback`
-
-  // Full absolute destination the user should land on after confirming.
-  // Stored in user_metadata so it survives the Supabase redirect without
-  // relying on query params (which Supabase strips) or cross-subdomain cookies.
-  const destination = `${origin}${safeRedirect || '/dashboard'}`
-
-  // Use the service-role admin API to create the user and get action_link.
   const service = createServiceRoleClient()
-  const { data: linkData, error: linkError } = await service.auth.admin.generateLink({
-    type: 'signup',
+  const issued = await issueConfirmation(service, {
     email: parsed.data.email,
     password: parsed.data.password,
-    options: {
-      data: {
-        full_name: parsed.data.fullName,
-        redirect_destination: destination,
-      },
-      redirectTo: callbackBase,
-    },
-  })
-
-  if (linkError) return { data: null, error: linkError.message }
-  if (!linkData?.user) return { data: null, error: 'Sign-up failed' }
-
-  // Send the confirmation email via Resend using action_link — this goes
-  // through Supabase's own verify endpoint which computes the correct
-  // token_hash for the redirect, not the raw hashed_token we tried before.
-  const confirmUrl = linkData.properties.action_link
-  const { sendSignupConfirmation } = await import('@/actions/emails')
-  await sendSignupConfirmation({
-    email: parsed.data.email,
     fullName: parsed.data.fullName,
-    confirmUrl,
+    origin,
+    next: safeRedirect || '/dashboard',
+    platformDomain: PLATFORM_DOMAIN,
+  })
+  if (issued.error !== null) return { data: null, error: issued.error }
+  const jar = await cookies()
+  jar.set(SIGNUP_COOKIE, issued.cookie, {
+    httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: SIGNUP_COOKIE_AGE,
   })
 
-  const userId = linkData.user.id
+  const { sendSignupConfirmation } = await import('@/actions/emails')
+  await sendSignupConfirmation({ email: parsed.data.email, fullName: parsed.data.fullName, confirmUrl: issued.confirmUrl })
+
+  const userId = issued.user.id
   const email = parsed.data.email
 
   // Create profile record
