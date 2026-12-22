@@ -1,7 +1,9 @@
 import Link from 'next/link'
 import { listAllDocuments } from '@/actions/legal'
+import { requirePlatformPage } from '@/lib/auth'
 
 export default async function PlatformLegalPage() {
+  await requirePlatformPage()
   const docs = await listAllDocuments()
 
   return (

@@ -12,6 +12,7 @@ import { SessionPicker } from '@/components/checkin/session-picker'
 import { AdminAddRegistrant } from '@/components/registration/admin-add-registrant'
 import { getAdminScope } from '@/lib/admin-scope'
 import type { Metadata } from 'next'
+import { requireOrgMember } from '@/lib/auth'
 
 export const metadata: Metadata = { title: 'Check-in' }
 
@@ -67,6 +68,7 @@ export default async function AdminCheckInPage({
   const { session: sessionParam } = await searchParams
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
+  await requireOrgMember(org, ['org_admin', 'league_admin'])
 
   if (!await canAccess(org.id, 'player_check_in')) {
     return (

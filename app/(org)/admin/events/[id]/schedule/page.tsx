@@ -19,6 +19,7 @@ import { UpgradeBadge } from '@/components/ui/upgrade-prompt'
 import { formatGameTime } from '@/lib/format-time'
 import type { SchedulePhase } from '@/lib/phases'
 import type { Metadata } from 'next'
+import { requireOrgMember } from '@/lib/auth'
 
 export const metadata: Metadata = { title: 'Schedule' }
 
@@ -28,6 +29,7 @@ export default async function AdminSchedulePage({ params, searchParams }: { para
   const initialFilter = filterParam === 'needs' || filterParam === 'pending' || filterParam === 'cancelled' ? filterParam : 'all'
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
+  await requireOrgMember(org, ['org_admin', 'league_admin'])
   const db = createServiceRoleClient()
   const scope = await getAdminScope(org.id)
   const isOrgAdmin = scope.isOrgAdmin

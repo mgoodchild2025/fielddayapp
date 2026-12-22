@@ -3,12 +3,14 @@ import Link from 'next/link'
 import { getDocument, getVersionHistory } from '@/actions/legal'
 import { LegalDocumentContent } from '@/components/legal/legal-document-content'
 import { VersionContentViewer } from '@/components/legal/version-content-viewer'
+import { requirePlatformPage } from '@/lib/auth'
 
 interface Props {
   params: Promise<{ slug: string }>
 }
 
 export default async function VersionHistoryPage({ params }: Props) {
+  await requirePlatformPage()
   const { slug } = await params
   const [doc, versions] = await Promise.all([
     getDocument(slug),

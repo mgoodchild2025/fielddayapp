@@ -32,6 +32,7 @@ export default async function PlatformOrgDetailPage({
 }: {
   params: Promise<{ id: string }>
 }) {
+  await requirePlatformPage()
   const { id } = await params
   const supabase = createServiceRoleClient()
 
@@ -319,6 +320,7 @@ export default async function PlatformOrgDetailPage({
 
 import { SuspendOrgButton } from './suspend-org-button'
 import { DeleteOrgButton } from './delete-org-button'
+import { requirePlatformPage } from '@/lib/auth'
 
 function SuspendButton({ orgId, currentStatus }: { orgId: string; currentStatus: string }) {
   return <SuspendOrgButton orgId={orgId} currentStatus={currentStatus} />

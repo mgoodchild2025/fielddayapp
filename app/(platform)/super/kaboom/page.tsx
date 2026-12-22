@@ -1,7 +1,5 @@
-import { redirect } from 'next/navigation'
-import { createServerClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
-import { redirectToLogin } from '@/lib/auth'
+import { requirePlatformPage } from '@/lib/auth'
 import { rollupPlays, statsDay, dayBefore, type PlayRow } from '@/lib/rally-stats'
 
 export const dynamic = 'force-dynamic'
@@ -27,12 +25,8 @@ function pct(n: number, d: number): string {
 
 export default async function KaboomStatsPage() {
   // guard before any data loads (the layout and the page render in parallel)
-  const supabase = await createServerClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return redirectToLogin()
+  await requirePlatformPage()
   const db = createServiceRoleClient()
-  const { data: me } = await db.from('profiles').select('platform_role').eq('id', user.id).single()
-  if (me?.platform_role !== 'platform_admin') redirect('/')
 
   const { today, since } = window30()
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- migration 221's table isn't in the generated types yet

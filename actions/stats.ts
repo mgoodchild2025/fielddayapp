@@ -149,9 +149,11 @@ export async function submitGameStats(
       .eq('team_id', parsed.data.teamId)
       .eq('role', 'captain')
       .single(),
-    supabase
+    // Service role: the table is closed to everyone else (migration 232)
+    db
       .from('league_organizers')
       .select('id')
+      .eq('organization_id', org.id)
       .eq('league_id', parsed.data.leagueId)
       .eq('user_id', user.id)
       .eq('status', 'active')

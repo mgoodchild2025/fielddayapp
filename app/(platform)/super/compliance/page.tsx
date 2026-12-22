@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { getPlatformComplianceOverview } from '@/actions/compliance'
+import { requirePlatformPage } from '@/lib/auth'
 
 export const dynamic = 'force-dynamic'
 
@@ -9,6 +10,7 @@ function fmtDate(iso: string | null): string {
 }
 
 export default async function PlatformCompliancePage() {
+  await requirePlatformPage()
   const data = await getPlatformComplianceOverview()
   const { totals } = data
 

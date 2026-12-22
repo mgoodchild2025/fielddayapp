@@ -6,6 +6,7 @@ import { createServiceRoleClient } from '@/lib/supabase/service'
 import { UpgradePrompt } from '@/components/ui/upgrade-prompt'
 import { formatJoinCode } from '@/lib/door/tokens'
 import { DoorAlertAdmin, type AdminStation, type AdminRing } from './door-alert-admin'
+import { requireOrgMember } from '@/lib/auth'
 
 export const metadata: Metadata = { title: 'Door Alert' }
 
@@ -14,6 +15,7 @@ const SCREEN_FRESH_MS = 2 * 60_000
 export default async function DoorAlertSettingsPage() {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
+  await requireOrgMember(org, ['org_admin', 'league_admin'])
 
   if (!(await canAccess(org.id, 'door_alert'))) {
     return (

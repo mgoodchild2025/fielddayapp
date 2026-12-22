@@ -5,12 +5,14 @@ import { getAdminScope } from '@/lib/admin-scope'
 import Link from 'next/link'
 import { EventsTable } from '@/components/admin/events-table'
 import type { Metadata } from 'next'
+import { requireOrgMember } from '@/lib/auth'
 
 export const metadata: Metadata = { title: 'Events' }
 
 export default async function AdminEventsPage() {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
+  await requireOrgMember(org, ['org_admin', 'league_admin'])
   const db = createServiceRoleClient()
   const scope = await getAdminScope(org.id)
 

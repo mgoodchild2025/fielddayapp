@@ -1,4 +1,5 @@
 import { createServiceRoleClient } from '@/lib/supabase/service'
+import { requirePlatformPage } from '@/lib/auth'
 
 export const dynamic = 'force-dynamic'
 
@@ -33,6 +34,7 @@ function fmt(iso: string): string {
 }
 
 export default async function SuperErrorsPage() {
+  await requirePlatformPage()
   const db = createServiceRoleClient()
 
   // Last 7 days, newest first; grouped by digest below.

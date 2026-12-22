@@ -4,12 +4,14 @@ import { GlobalMaintenanceForm } from '@/components/platform/global-maintenance-
 import { PlatformAlertsForm } from './platform-alerts-form'
 import { StripeModeForm } from './stripe-mode-form'
 import { RailwayStatus } from './railway-status'
+import { requirePlatformPage } from '@/lib/auth'
 
 export const metadata = { title: 'Platform Settings — Fieldday' }
 
 const PLATFORM_DOMAIN = process.env.NEXT_PUBLIC_PLATFORM_DOMAIN ?? 'fielddayapp.ca'
 
 export default async function PlatformSettingsPage() {
+  await requirePlatformPage()
   const [signupsEnabled, globalMaintenance, platformAlerts, stripeModeInfo] = await Promise.all([
     getSignupsEnabled(),
     getGlobalMaintenance(),

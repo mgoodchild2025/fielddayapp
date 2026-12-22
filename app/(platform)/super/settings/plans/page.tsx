@@ -1,6 +1,7 @@
 import { getPlanConfigs } from '@/actions/plan-config'
 import { FEATURE_GROUPS } from '@/lib/features'
 import { PlanConfigEditor } from './plan-config-editor'
+import { requirePlatformPage } from '@/lib/auth'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Plan Configuration — Fieldday' }
@@ -8,6 +9,7 @@ export const metadata = { title: 'Plan Configuration — Fieldday' }
 const TIERS = ['free', 'starter', 'pro', 'club', 'internal'] as const
 
 export default async function PlanConfigPage() {
+  await requirePlatformPage()
   const rows = await getPlanConfigs()
 
   // Build a lookup map: tier → feature → { enabled, limit_value }

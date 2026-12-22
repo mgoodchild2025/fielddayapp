@@ -5,6 +5,7 @@ import { getCurrentOrg } from '@/lib/tenant'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getAdminScope } from '@/lib/admin-scope'
 import { TrashRowActions } from './trash-row-actions'
+import { requireOrgMember } from '@/lib/auth'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Trash — Events' }
@@ -14,6 +15,7 @@ const RETENTION_DAYS = 30
 export default async function EventsTrashPage() {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
+  await requireOrgMember(org, ['org_admin', 'league_admin'])
   const scope = await getAdminScope(org.id)
   if (!scope.isOrgAdmin) notFound()
 

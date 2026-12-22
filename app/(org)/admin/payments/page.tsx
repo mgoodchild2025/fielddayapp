@@ -8,6 +8,7 @@ import { pickLedgerPayment } from '@/lib/payment-ledger'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { isFreePlayPayment } from '@/lib/free-play'
+import { requireOrgMember } from '@/lib/auth'
 
 export const metadata: Metadata = { title: 'Payments' }
 
@@ -43,6 +44,7 @@ export default async function AdminPaymentsPage({ searchParams }: { searchParams
   const initialStatus = status && STATUS_FILTERS.includes(status) ? status : 'all'
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
+  await requireOrgMember(org, ['org_admin', 'league_admin'])
   const supabase = createServiceRoleClient()
   const scope = await getAdminScope(org.id)
 

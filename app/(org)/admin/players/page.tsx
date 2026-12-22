@@ -9,6 +9,7 @@ import type { PlayerRow, LeagueOption } from '@/components/players/players-clien
 import { InvitePlayerButton } from '@/components/players/invite-player-form'
 import { PlayersHelpModal } from '@/components/admin/players-help-modal'
 import type { Metadata } from 'next'
+import { requireOrgMember } from '@/lib/auth'
 
 export const metadata: Metadata = { title: 'Players' }
 
@@ -21,6 +22,7 @@ export default async function PlayersPage({
   const unregisteredOnly = unregistered === '1'
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
+  await requireOrgMember(org, ['org_admin', 'league_admin'])
   const supabase = createServiceRoleClient()
   const scope = await getAdminScope(org.id)
   const authClient = await createServerClient()

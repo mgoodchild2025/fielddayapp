@@ -1,5 +1,6 @@
 import { searchAcceptances } from '@/actions/tenant-consent'
 import { AcceptanceSearchForm } from './search-form'
+import { requirePlatformPage } from '@/lib/auth'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,6 +20,7 @@ interface Props {
 }
 
 export default async function AcceptanceSearchPage({ searchParams }: Props) {
+  await requirePlatformPage()
   const { email, slug, from, to } = await searchParams
 
   const hasFilters = email || slug || from || to

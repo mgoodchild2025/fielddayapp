@@ -6,12 +6,14 @@ import type { RailwayDnsRecord } from '@/lib/railway'
 import { verifyCnameRecords } from '@/lib/dns-check'
 import { BrandingForm } from './branding-form'
 import type { Metadata } from 'next'
+import { requireOrgMember } from '@/lib/auth'
 
 export const metadata: Metadata = { title: 'Branding' }
 
 export default async function AdminBrandingPage() {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
+  await requireOrgMember(org, ['org_admin', 'league_admin'])
   const service = createServiceRoleClient()
 
 
