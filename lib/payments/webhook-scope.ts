@@ -12,6 +12,7 @@ const TABLE_FOR = {
   installmentId: 'payment_plan_installments',
   enrollmentId: 'payment_plan_enrollments',
   sessionId: 'event_sessions',
+  jerseyOrderId: 'team_jersey_orders',
 } as const
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i

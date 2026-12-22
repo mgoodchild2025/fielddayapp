@@ -4,11 +4,13 @@ import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
 import { requireOrgMember } from '@/lib/auth'
 import { canAccess } from '@/lib/features'
-import { getCurrentOrg } from '@/lib/tenant'
+import { getCurrentOrg, getOrgTimezone } from '@/lib/tenant'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { formatDollars } from '@/lib/money'
-import { getOrgTaxRates, taxSuffix } from '@/lib/tax'
-import { checkOrder, countBySize, linePriceCents, LOGO_SPOT_LABEL, orderTotalCents } from '@/lib/jersey'
+import { getOrgTaxRates } from '@/lib/tax'
+import { jerseyDue, payState } from '@/lib/jersey-pay'
+import { JerseyAdminPayment } from '@/components/jerseys/jersey-admin-payment'
+import { checkOrder, countBySize, linePriceCents, LOGO_SPOT_LABEL } from '@/lib/jersey'
 import { lookOf } from '@/lib/jersey-look'
 import { loadJerseyOrder } from '@/lib/jersey-store'
 import { JerseyAdminActions } from '@/components/jerseys/jersey-admin-actions'
@@ -24,15 +26,20 @@ export default async function AdminJerseyOrderPage({ params }: { params: Promise
   await requireOrgMember(org, ['org_admin'])
   if (!(await canAccess(org.id, 'merchandise_shop'))) notFound()
   const db = createServiceRoleClient()
-  const [order, rates] = await Promise.all([loadJerseyOrder(db, org.id, orderId), getOrgTaxRates(db, org.id)])
+  const [order, rates, timeZone] = await Promise.all([loadJerseyOrder(db, org.id, orderId), getOrgTaxRates(db, org.id), getOrgTimezone(org.id)])
   if (!order) notFound()
   const { product, lines } = order
   const { problems, warnings } = checkOrder({ ...order, waiveMinimum: true })
+  const due = jerseyDue(product, lines, rates)
+  const owedCents = order.pay.dueCents ?? due.totalCents
+  const state = payState(order.pay)
+  const keptCents = (order.pay.paidCents ?? 0) - order.pay.refundedCents
   const numbers = product.hasBackNumber || product.hasFrontNumber
   const facts: [string, string][] = [
     ['Jersey', product.name], ['Shirt colour', order.colour], ['Print colour', order.printColour],
     ['Logo', order.logo && order.logoSpot ? `${LOGO_SPOT_LABEL[order.logoSpot]} · ${order.logo.fileName}` : 'None'],
-    ['Total', `${formatDollars(orderTotalCents(product, lines))} ${taxSuffix(rates, 'merch')}`.trim()],
+    ['Shirts', formatDollars(due.subtotalCents)],
+    ['Total with tax', formatDollars(owedCents)],
   ]
 
   return (
@@ -48,13 +55,21 @@ export default async function AdminJerseyOrderPage({ params }: { params: Promise
           {order.teamId && order.status === 'collecting' && <> · <Link href={`/teams/${order.teamId}/jerseys`} className="text-brand-ink hover:underline">Open the team’s order page</Link></>}
         </p>
       </div>
-      <JerseyAdminActions orderId={order.id} status={order.status} shirts={lines.length} />
+      <JerseyAdminActions orderId={order.id} status={order.status} shirts={lines.length} unpaid={state === 'unpaid'} keptCents={keptCents} />
       {order.status === 'collecting' && <p className="text-sm text-gray-600">The team is still filling this in. You can send it to the supplier once the captain submits it.</p>}
+      {order.status === 'checkout' && <p className="text-sm text-gray-600">The captain is paying by card. The order comes in once that’s done, or opens again if they stop.</p>}
       <JerseyChecks problems={problems} warnings={warnings} />
 
       <div className="grid gap-5 lg:grid-cols-[20rem_1fr] lg:items-start">
         <div className="space-y-4">
           <section className="rounded-lg border bg-white p-4"><JerseyGallery look={lookOf(order)} lines={lines} /></section>
+          {(order.status !== 'collecting' || order.pay.paidAt) && (order.status !== 'cancelled' || order.pay.paidAt) && (
+            <JerseyAdminPayment
+              orderId={order.id} state={state} owedCents={owedCents} paidCents={order.pay.paidCents ?? 0} refundedCents={order.pay.refundedCents} method={order.pay.method}
+              paidOn={order.pay.paidAt ? `on ${new Date(order.pay.paidAt).toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: 'numeric', timeZone })}` : null}
+              canMark={['submitted', 'ordered', 'ready', 'delivered'].includes(order.status)}
+            />
+          )}
           <dl className="rounded-lg border bg-white p-4 text-sm">
             {facts.map(([k, v]) => <div key={k} className="flex justify-between gap-4 py-1"><dt className="text-gray-500">{k}</dt><dd className="min-w-0 break-words text-right font-medium">{v}</dd></div>)}
           </dl>

@@ -26,8 +26,11 @@ export async function JerseyTeamLink({ db, orgId, teamId, leagueId, userId, isMa
       const waiting = order.lines.filter((l) => l.userId && !l.confirmed).length
       text = waiting > 0 ? `${waiting} of ${order.lines.length} still to confirm` : 'Ready to submit'
     } else if (mine) text = 'Your shirt is confirmed'
+  } else if (order?.status === 'checkout') {
+    if (isManager) { text = 'Finish paying to send the order'; urgent = true } else if (mine) text = 'Your shirt is confirmed'
   } else if (order) {
-    if (isManager || mine) text = 'Order submitted'
+    if (isManager && !order.pay.paidAt) { text = 'Submitted, not paid yet'; urgent = true }
+    else if (isManager || mine) text = order.status === 'ready' ? 'Ready for pickup' : order.status === 'delivered' ? 'Handed out' : 'Order submitted'
   } else {
     const today = dayInTimezone(timezone)
     if (products.some((p) => offeredTo(p, leagueId) && !pastDeadline(p.orderDeadline, today))) text = 'Design and order your team’s shirts'

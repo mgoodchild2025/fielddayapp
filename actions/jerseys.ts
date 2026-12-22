@@ -6,7 +6,14 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { assertOrgAdmin } from '@/lib/auth'
 import { canAccess } from '@/lib/features'
+import { AUDIT_ACTIONS, getAuditActor, recordAuditLog } from '@/lib/audit'
+import { formatDollars } from '@/lib/money'
 import { createNotifications } from '@/lib/notify'
+import { JERSEY_SESSION_SECONDS, notifyJerseyAdmins, releaseJerseyCheckout, settleJerseyCheckout, stripeForOrg } from '@/lib/payments/jersey-sessions'
+import { checkoutRateLimiter } from '@/lib/rate-limit'
+import { getOrgTaxRates } from '@/lib/tax'
+import { trustedOrigin } from '@/lib/trusted-origin'
+import { chargeLines, jerseyDue } from '@/lib/jersey-pay'
 import { getCurrentOrg, getOrgTimezone } from '@/lib/tenant'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { teamLogoPath } from '@/lib/team-carryover'
@@ -16,7 +23,7 @@ import {
   matchSize, MAX_LINES, nextStatuses, offeredTo, pastDeadline, type JerseyProduct, type JerseyStatus,
 } from '@/lib/jersey'
 import { JERSEY_BUCKET, JERSEY_LOGO_MAX, LOGO_CONTENT_TYPE, LOGO_EXT, processLogo, safeFileName } from '@/lib/jersey-logo'
-import { jerseyAccess, loadJerseyOrder, orderAccess, toProduct, UUID, type Db, type OrderRow } from '@/lib/jersey-store'
+import { jerseyAccess, loadJerseyOrder, loadOrderProduct, loadPayContext, orderAccess, toProduct, UUID, type Db, type JerseyAccess, type OrderRow } from '@/lib/jersey-store'
 import type { Json } from '@/types/database'
 
 type Result = { error: string | null }
@@ -64,6 +71,7 @@ const productSchema = z.object({
   orderDeadline: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
   leagueIds: z.array(z.string().regex(UUID)).max(200).nullable(),
   isActive: z.boolean(),
+  payInstructions: z.string().trim().max(1000),
 })
 export type JerseyProductInput = z.input<typeof productSchema>
 
@@ -93,6 +101,7 @@ export async function saveJerseyProduct(productId: string | null, input: JerseyP
     colours: d.colours as Json, print_colours: d.printColours as Json, sizes: d.sizes as Json, logo_spots: d.logoSpots,
     has_front_number: d.hasFrontNumber, has_back_name: d.hasBackName, has_back_number: d.hasBackNumber,
     min_quantity: d.minQuantity, order_deadline: d.orderDeadline, league_ids: leagueIds, is_active: d.isActive,
+    pay_instructions: d.payInstructions || null,
   }
   const { data, error } = productId
     ? await a.db.from('jersey_products').update(row).eq('id', productId).eq('organization_id', a.org.id).select('id')
@@ -126,9 +135,21 @@ export async function setJerseyOrderStatus(orderId: string, status: JerseyStatus
   if (!nextStatuses(from).includes(status)) return { error: 'This order has moved on. Reload the page and try again.' }
 
   const reopening = status === 'collecting'
-  const { data: moved, error } = await a.db.from('team_jersey_orders')
-    .update(reopening ? { status, quote: null, reopened_at: new Date().toISOString() } : { status })
-    .eq('id', orderId).eq('organization_id', a.org.id).eq('status', from).select('id')
+  // Nobody may pay for an order that's being changed or called off.
+  if (reopening || status === 'cancelled') {
+    const closing = await closeCheckout(a.db, a.org.id, row)
+    if (closing) { refresh(row.team_id, orderId); return { error: closing } }
+  }
+  // A paid order keeps its terms: its shirts must still come to what was paid.
+  const reopened = {
+    status, reopened_at: new Date().toISOString(),
+    ...(!row.paid_at && { quote: null, due_cents: null, due_tax_cents: 0 }),
+  }
+  // Closing the checkout has already opened an order that was waiting on it.
+  let write = a.db.from('team_jersey_orders').update(reopening ? reopened : { status }).eq('id', orderId).eq('organization_id', a.org.id)
+  write = from === 'checkout' ? write.in('status', ['checkout', 'collecting']) : write.eq('status', from)
+  if (reopening || status === 'cancelled') write = row.paid_at ? write.not('paid_at', 'is', null) : write.is('paid_at', null).is('stripe_session_id', null)
+  const { data: moved, error } = await write.select('id')
   if (error) return { error: FAILED }
   if (!moved?.length) return { error: 'This order has moved on. Reload the page and try again.' }
 
@@ -137,6 +158,14 @@ export async function setJerseyOrderStatus(orderId: string, status: JerseyStatus
       organization_id: a.org.id, user_id: row.submitted_by, type: 'jersey_order',
       title: '👕 Your jersey order is open again',
       body: `Make your changes to the ${row.team_name} jerseys, then submit the order again.`,
+      data: { href: `/teams/${row.team_id}/jerseys`, link_label: 'Open the order', team_id: row.team_id },
+    })
+  }
+  const captain = row.submitted_by ?? row.created_by
+  if (status === 'ready' && from === 'ordered' && captain && captain !== a.userId && row.team_id) {
+    await createNotifications({
+      organization_id: a.org.id, user_id: captain, type: 'jersey_order',
+      title: '👕 Your team’s jerseys are ready', body: `The ${row.team_name} jerseys are ready for pickup.`,
       data: { href: `/teams/${row.team_id}/jerseys`, link_label: 'Open the order', team_id: row.team_id },
     })
   }
@@ -236,9 +265,8 @@ export async function updateJerseyDesign(orderId: string, input: z.input<typeof 
   if ('error' in a) return { error: a.error }
   const parsed = designSchema.safeParse(input)
   if (!parsed.success) return { error: 'Check the details and try again.' }
-  const { data: p } = await a.db.from('jersey_products').select('*').eq('id', a.row.product_id).eq('organization_id', a.org.id).maybeSingle()
-  if (!p) return { error: 'Jersey not found.' }
-  const product = toProduct(p)
+  const product = await loadOrderProduct(a.db, a.org.id, a.row)
+  if (!product) return { error: 'Jersey not found.' }
   const d = parsed.data
   if (d.colour !== undefined && !product.colours.some((c) => c.name === d.colour)) return { error: 'That shirt colour isn’t offered any more.' }
   if (d.printColour !== undefined && !product.printColours.some((c) => c.name === d.printColour)) return { error: 'That print colour isn’t offered any more.' }
@@ -357,8 +385,7 @@ export async function saveJerseyLine(orderId: string, lineId: string, input: z.i
   const d = parsed.data
   const number = cleanNumber(d.number)
   if (d.number.trim() && !number) return { error: 'Use a number from 0 to 99.' }
-  const { data: p } = await a.db.from('jersey_products').select('sizes').eq('id', a.row.product_id).eq('organization_id', a.org.id).maybeSingle()
-  const sizes = (p?.sizes ?? []) as unknown as JerseyProduct['sizes']
+  const sizes = (await loadOrderProduct(a.db, a.org.id, a.row))?.sizes ?? []
   if (d.size && !sizes.some((s) => s.label === d.size)) return { error: 'That size isn’t offered any more.' }
   if (own && !d.size) return { error: 'Pick your size.' }
 
@@ -385,9 +412,9 @@ export async function addJerseyLine(orderId: string, who: { userId: string } | {
   if ('userId' in who) {
     const person = a.row.team_id ? (await rosterOf(a.db, a.org.id, a.row.team_id, null)).find((m) => m.userId === who.userId) : undefined
     if (!person) return { error: 'That player isn’t on the team any more.' }
-    const { data: p } = await a.db.from('jersey_products').select('*').eq('id', a.row.product_id).eq('organization_id', a.org.id).maybeSingle()
-    if (!p) return { error: 'Jersey not found.' }
-    row = (await prefill(a.db, a.org.id, toProduct(p), [person]))[0]
+    const product = await loadOrderProduct(a.db, a.org.id, a.row)
+    if (!product) return { error: 'Jersey not found.' }
+    row = (await prefill(a.db, a.org.id, product, [person]))[0]
   } else {
     const label = String(who.label ?? '').trim().slice(0, 80)
     if (!label) return { error: 'Enter a name, or “Spare”.' }
@@ -449,9 +476,15 @@ export async function askJerseyPlayers(orderId: string): Promise<Result & { sent
   return { error: null, sent: ids.length }
 }
 
-export async function submitJerseyOrder(orderId: string): Promise<Result> {
+/**
+ * Send the order in. 'card' locks it and goes to Stripe (backing out opens it
+ * again); 'later' locks it and leaves the total owing. The amount is always
+ * worked out here from the locked shirts.
+ */
+export async function submitJerseyOrder(orderId: string, how: 'card' | 'later'): Promise<Result & { url?: string }> {
   const a = await openOrder(orderId)
   if ('error' in a) return { error: a.error }
+  if (how !== 'card' && how !== 'later') return { error: 'Pick how to pay.' }
   const check = async () => {
     const o = await loadJerseyOrder(a.db, a.org.id, orderId)
     if (!o) return null
@@ -464,32 +497,250 @@ export async function submitJerseyOrder(orderId: string): Promise<Result> {
   if (!a.isAdmin && !before.o.reopenedAt && pastDeadline(before.o.product.orderDeadline, dayInTimezone(await getOrgTimezone(a.org.id)))) {
     return { error: 'The order deadline has passed. Ask your organizer.' }
   }
+  const alreadyPaid = !!a.row.paid_at
+  const { options, rates } = await loadPayContext(a.db, a.org.id, before.o.product)
+  const free = jerseyDue(before.o.product, before.o.lines, rates).totalCents === 0
+  const byCard = how === 'card' && !alreadyPaid && !free
+  if (!alreadyPaid && !free && !options[how]) return { error: how === 'card' ? 'Card payment isn’t available here.' : 'This order has to be paid by card.' }
 
   // Lock first, then count what's locked: a player's save can land between
   // the check above and here (the trigger refuses any after this).
+  const to = byCard ? 'checkout' : 'submitted'
   const { data: locked, error } = await a.db.from('team_jersey_orders')
-    .update({ status: 'submitted', submitted_at: new Date().toISOString(), submitted_by: a.userId, quote: makeQuote(before.o.product, before.o.lines) as unknown as Json })
+    .update({ status: to, submitted_at: new Date().toISOString(), submitted_by: a.userId, quote: makeQuote(before.o.product, before.o.lines) as unknown as Json })
     .eq('id', orderId).eq('organization_id', a.org.id).eq('status', 'collecting').select('id')
   if (error) return { error: FAILED }
   if (!locked?.length) return { error: LOCKED }
+  const unlock = () => a.db.from('team_jersey_orders')
+    .update({ status: 'collecting', submitted_at: null, submitted_by: null, quote: a.row.paid_at ? a.row.quote : null, ...(!a.row.paid_at && { due_cents: null, due_tax_cents: 0 }) })
+    // Never while someone else has a live payment page for it.
+    .eq('id', orderId).eq('organization_id', a.org.id).eq('status', to).or(`stripe_session_id.is.null,paid_at.not.is.null`)
   const after = await check()
   if (!after || after.problems.length > 0) {
-    await a.db.from('team_jersey_orders').update({ status: 'collecting', submitted_at: null, submitted_by: null, quote: null })
-      .eq('id', orderId).eq('organization_id', a.org.id).eq('status', 'submitted')
+    await unlock()
     refresh(a.row.team_id, orderId)
     return { error: after?.problems[0] ?? FAILED }
   }
   const quote = makeQuote(after.o.product, after.o.lines)
-  await a.db.from('team_jersey_orders').update({ quote: quote as unknown as Json }).eq('id', orderId).eq('organization_id', a.org.id).eq('status', 'submitted')
+  const due = jerseyDue(after.o.product, after.o.lines, rates)
+  const { error: dueError } = await a.db.from('team_jersey_orders').update({
+    quote: quote as unknown as Json,
+    ...(!alreadyPaid && { due_cents: due.totalCents, due_tax_cents: due.taxCents }),
+    ...(!alreadyPaid && free && { paid_cents: 0, paid_at: new Date().toISOString(), pay_method: 'other' }),
+  }).eq('id', orderId).eq('organization_id', a.org.id).eq('status', to)
+  if (dueError) { await unlock(); return { error: FAILED } }
 
-  const { data: admins } = await a.db.from('org_members').select('user_id').eq('organization_id', a.org.id).eq('role', 'org_admin').eq('status', 'active')
-  const to = (admins ?? []).map((m) => m.user_id).filter((id): id is string => !!id && id !== a.userId)
-  await createNotifications(to.map((user_id) => ({
-    organization_id: a.org.id, user_id, type: 'jersey_order',
-    title: `👕 ${a.row.team_name} submitted a jersey order`,
-    body: `${quote.quantity} ${quote.quantity === 1 ? 'shirt' : 'shirts'} · ${quote.productName}`,
-    data: { href: `/admin/shop/jerseys/${orderId}`, link_label: 'Open the order' },
-  })))
+  if (byCard) {
+    const r = await openCardCheckout(a, orderId)
+    if (r.error) await unlock()
+    refresh(a.row.team_id, orderId)
+    return r
+  }
+  await notifyJerseyAdmins(a.db, a.org.id, orderId, `👕 ${a.row.team_name} submitted a jersey order`,
+    `${quote.quantity} ${quote.quantity === 1 ? 'shirt' : 'shirts'} · ${quote.productName}${alreadyPaid || free ? '' : ` · ${formatDollars(due.totalCents)} to pay`}`, a.userId)
+  refresh(a.row.team_id, orderId)
+  return { error: null }
+}
+
+/**
+ * A Stripe Checkout page for a locked, unpaid order. An open one is used
+ * again, so a double tap or a second tab can't lead to two payments.
+ */
+async function openCardCheckout(a: Pick<JerseyAccess, 'org' | 'db' | 'userId'>, orderId: string): Promise<Result & { url?: string }> {
+  if (checkoutRateLimiter.check(`jersey:${a.userId}`).limited) return { error: 'Too many tries. Wait a few minutes, then try again.' }
+  const [stripe, { data: row }, order] = await Promise.all([
+    stripeForOrg(a.db, a.org.id),
+    a.db.from('team_jersey_orders').select('*').eq('id', orderId).eq('organization_id', a.org.id).maybeSingle(),
+    loadJerseyOrder(a.db, a.org.id, orderId),
+  ])
+  if (!row || !order || !row.team_id) return { error: 'Order not found.' }
+  if (row.paid_at) return { error: 'This order is already paid.' }
+  const { options, rates } = await loadPayContext(a.db, a.org.id, order.product)
+  if (!stripe || !options.card) return { error: 'Card payment isn’t available here.' }
+  const page = `${await trustedOrigin(await headers())}/teams/${row.team_id}/jerseys`
+  let fresh: { id: string } | null = null
+  try {
+    if (row.stripe_session_id) {
+      const open = await stripe.checkout.sessions.retrieve(row.stripe_session_id)
+      if (open.status === 'open' && open.url) return { error: null, url: open.url }
+      if (await settleJerseyCheckout(a.db, a.org.id, orderId, row.stripe_session_id, stripe, false) !== 'released') {
+        return { error: 'This order has just been paid. Reload the page.' }
+      }
+      // An order waiting on that checkout has just opened again.
+      if (row.status === 'checkout') return { error: 'That checkout ran out of time. Check the order and pay again.' }
+    }
+    // Frozen when it went in; an order from before payments gets its total now.
+    const due = jerseyDue(order.product, order.lines, rates)
+    const owed = row.due_cents ?? due.totalCents
+    if (owed !== due.totalCents) {
+      // The club's tax changed since: charge what was agreed.
+      due.taxLines = [{ displayName: 'Sales tax', percentage: 0, taxCents: owed - due.subtotalCents }]
+      due.inclusive = owed === due.subtotalCents
+    }
+    const { data: me } = await a.db.from('profiles').select('email').eq('id', a.userId).maybeSingle()
+    const session = await stripe.checkout.sessions.create({
+      payment_method_types: ['card'], mode: 'payment', currency: 'cad',
+      line_items: chargeLines(order.product, order.lines, due).map((l) => ({
+        price_data: { currency: 'cad', unit_amount: l.unitCents, product_data: { name: l.name.replace(' (0%)', '').slice(0, 200) } }, quantity: l.quantity,
+      })),
+      customer_email: me?.email ?? undefined,
+      expires_at: Math.floor(Date.now() / 1000) + JERSEY_SESSION_SECONDS,
+      metadata: { paymentType: 'jersey', orgId: a.org.id, jerseyOrderId: orderId },
+      success_url: `${page}?checkout=done`,
+      cancel_url: `${page}?checkout=cancelled`,
+    })
+    fresh = session
+    // Only if nobody opened another one meanwhile.
+    let claim = a.db.from('team_jersey_orders').update({ stripe_session_id: session.id, due_cents: owed, ...(row.due_cents === null && { due_tax_cents: due.taxCents }) })
+      .eq('id', orderId).eq('organization_id', a.org.id).is('stripe_session_id', null).is('paid_at', null)
+    claim = claim.in('status', ['checkout', 'submitted', 'ordered', 'ready', 'delivered'])
+    const { data: mine } = await claim.select('id')
+    if (!mine?.length || !session.url) {
+      await stripe.checkout.sessions.expire(session.id)
+      return { error: 'This order is being paid in another window. Reload the page.' }
+    }
+    return { error: null, url: session.url }
+  } catch (err) {
+    console.error('[jerseys] checkout failed:', err)
+    // Never leave a payable page nobody is tracking.
+    if (fresh) await stripe.checkout.sessions.expire(fresh.id).catch(() => {})
+    return { error: 'Couldn’t open the card payment. Try again.' }
+  }
+}
+
+/** Pay an order that's in but unpaid, or carry on with a checkout left open. */
+export async function payJerseyOrder(orderId: string): Promise<Result & { url?: string }> {
+  const a = await orderAccess(orderId)
+  if ('error' in a) return { error: a.error }
+  if (!a.isManager) return { error: NOT_MANAGER }
+  if (['collecting', 'cancelled'].includes(a.row.status)) return { error: 'Submit the order first.' }
+  const r = await openCardCheckout(a, orderId)
+  if (r.error) refresh(a.row.team_id, orderId)
+  return r
+}
+
+/**
+ * Close a card checkout so nobody can pay it any more. Error text when it was
+ * paid just now or Stripe can't say; null when there's nothing open.
+ */
+async function closeCheckout(db: Db, orgId: string, row: OrderRow): Promise<string | null> {
+  if (!row.stripe_session_id || row.paid_at) return null
+  const stripe = await stripeForOrg(db, orgId)
+  // The club took its Stripe key out: there's nobody left to ask.
+  if (!stripe) { await releaseJerseyCheckout(db, orgId, row.id, row.stripe_session_id); return null }
+  try {
+    const outcome = await settleJerseyCheckout(db, orgId, row.id, row.stripe_session_id, stripe, true)
+    return outcome === 'released' ? null : 'A card payment has just gone through for this order. Reload the page.'
+  } catch {
+    return 'Couldn’t check the card payment with Stripe. Try again.'
+  }
+}
+
+/** The captain chose to change the order instead of finishing the card payment. */
+export async function leaveJerseyCheckout(orderId: string): Promise<Result> {
+  const a = await orderAccess(orderId)
+  if ('error' in a) return { error: a.error }
+  if (!a.isManager) return { error: NOT_MANAGER }
+  if (a.row.status !== 'checkout') return { error: null }
+  let error = await closeCheckout(a.db, a.org.id, a.row)
+  if (!error) {
+    // No session was ever saved (the server stopped half way): just open it.
+    const { error: failed } = await a.db.from('team_jersey_orders')
+      .update({ status: 'collecting', quote: null, due_cents: null, due_tax_cents: 0, submitted_at: null, submitted_by: null })
+      .eq('id', orderId).eq('organization_id', a.org.id).eq('status', 'checkout').is('stripe_session_id', null).is('paid_at', null)
+    if (failed) error = FAILED
+  }
+  refresh(a.row.team_id, orderId)
+  return { error }
+}
+
+// ── Admin: the money ──────────────────────────────────────────────────────────
+
+const OFFLINE = ['etransfer', 'cash', 'cheque', 'other'] as const
+export type JerseyOfflineMethod = (typeof OFFLINE)[number]
+
+async function moneyOrder(orderId: string) {
+  // jerseyAdmin is org admins only: the same people who may record payments.
+  const a = await jerseyAdmin()
+  if ('error' in a) return { error: a.error! }
+  if (!UUID.test(orderId)) return { error: 'Order not found.' }
+  const { data: row } = await a.db.from('team_jersey_orders').select('*').eq('id', orderId).eq('organization_id', a.org.id).maybeSingle()
+  return row ? { ...a, row } : { error: 'Order not found.' }
+}
+
+async function auditMoney(orgId: string, row: OrderRow, metadata: Record<string, unknown>) {
+  const actor = await getAuditActor()
+  await recordAuditLog({
+    orgId, actorUserId: actor.actorUserId, actorLabel: actor.actorLabel, action: AUDIT_ACTIONS.PAYMENT_MANUAL_RECORDED,
+    targetType: 'jersey_order', targetId: row.id, targetLabel: `${row.team_name} jerseys`, metadata: metadata as Record<string, Json>,
+  })
+}
+
+/** The whole amount arrived by e-transfer, cash… */
+export async function markJerseyPaid(orderId: string, method: JerseyOfflineMethod): Promise<Result> {
+  const a = await moneyOrder(orderId)
+  if ('error' in a) return { error: a.error! }
+  if (!OFFLINE.includes(method)) return { error: 'Pick how they paid.' }
+  if (a.row.paid_at) return { error: 'This order is already paid.' }
+  if (!['submitted', 'ordered', 'ready', 'delivered'].includes(a.row.status)) return { error: 'The captain hasn’t submitted this order yet.' }
+  const closing = await closeCheckout(a.db, a.org.id, a.row)
+  if (closing) { refresh(a.row.team_id, orderId); return { error: closing } }
+  let owed = a.row.due_cents, tax = a.row.due_tax_cents
+  if (owed === null) {
+    const order = await loadJerseyOrder(a.db, a.org.id, orderId)
+    if (!order) return { error: 'Order not found.' }
+    const due = jerseyDue(order.product, order.lines, await getOrgTaxRates(a.db, a.org.id))
+    owed = due.totalCents
+    tax = due.taxCents
+  }
+  const { data, error } = await a.db.from('team_jersey_orders')
+    .update({ due_cents: owed, due_tax_cents: tax, paid_cents: owed, paid_at: new Date().toISOString(), pay_method: method })
+    .eq('id', orderId).eq('organization_id', a.org.id).is('paid_at', null).is('stripe_session_id', null).neq('status', 'collecting').select('id')
+  if (error) return { error: FAILED }
+  if (!data?.length) return { error: 'This order has changed. Reload the page and try again.' }
+  await auditMoney(a.org.id, a.row, { status: 'paid', amount_cents: owed, method })
+  const captain = a.row.submitted_by ?? a.row.created_by
+  if (captain && captain !== a.userId && a.row.team_id) {
+    await createNotifications({
+      organization_id: a.org.id, user_id: captain, type: 'jersey_order', title: '👕 Jersey payment received',
+      body: `${formatDollars(owed)} for the ${a.row.team_name} jerseys. Thanks!`,
+      data: { href: `/teams/${a.row.team_id}/jerseys`, link_label: 'Open the order', team_id: a.row.team_id },
+    })
+  }
+  refresh(a.row.team_id, orderId)
+  return { error: null }
+}
+
+/** Marked paid by mistake. Card payments can't be undone here, only refunded. */
+export async function unmarkJerseyPaid(orderId: string): Promise<Result> {
+  const a = await moneyOrder(orderId)
+  if ('error' in a) return { error: a.error! }
+  if (!a.row.paid_at) return { error: null }
+  if (a.row.pay_method === 'card') return { error: 'This was paid by card. Refund it in Stripe, then record the refund here.' }
+  if (a.row.refunded_cents > 0) return { error: 'A refund is recorded. Set it to $0 first.' }
+  if (a.row.status === 'collecting') return { error: 'The captain is changing this order. Wait until it’s back in.' }
+  const { data, error } = await a.db.from('team_jersey_orders').update({ paid_cents: null, paid_at: null, pay_method: null })
+    .eq('id', orderId).eq('organization_id', a.org.id).eq('paid_at', a.row.paid_at).eq('refunded_cents', 0).neq('status', 'collecting').select('id')
+  if (error) return { error: FAILED }
+  if (!data?.length) return { error: 'This order has changed. Reload the page and try again.' }
+  await auditMoney(a.org.id, a.row, { status: 'unpaid', amount_cents: a.row.paid_cents })
+  refresh(a.row.team_id, orderId)
+  return { error: null }
+}
+
+/** The total given back so far (0 clears it). Moves no money: a card refund is made in Stripe. */
+export async function recordJerseyRefund(orderId: string, refundedCents: number): Promise<Result> {
+  const a = await moneyOrder(orderId)
+  if ('error' in a) return { error: a.error! }
+  if (!a.row.paid_at || a.row.paid_cents === null) return { error: 'This order hasn’t been paid.' }
+  if (!Number.isInteger(refundedCents) || refundedCents < 0 || refundedCents > a.row.paid_cents) {
+    return { error: `Enter an amount up to ${formatDollars(a.row.paid_cents)}.` }
+  }
+  const { error } = await a.db.from('team_jersey_orders')
+    .update({ refunded_cents: refundedCents, refunded_at: refundedCents > 0 ? new Date().toISOString() : null })
+    .eq('id', orderId).eq('organization_id', a.org.id).not('paid_at', 'is', null)
+  if (error) return { error: FAILED }
+  await auditMoney(a.org.id, a.row, { status: 'refunded', refunded_cents: refundedCents })
   refresh(a.row.team_id, orderId)
   return { error: null }
 }
@@ -497,8 +748,9 @@ export async function submitJerseyOrder(orderId: string): Promise<Result> {
 export async function cancelJerseyOrder(orderId: string): Promise<Result> {
   const a = await openOrder(orderId)
   if ('error' in a) return { error: a.error }
+  if (a.row.paid_at) return { error: 'This order is paid. Ask your organizer to cancel it.' }
   const { data, error } = await a.db.from('team_jersey_orders').update({ status: 'cancelled' })
-    .eq('id', orderId).eq('organization_id', a.org.id).eq('status', 'collecting').select('id')
+    .eq('id', orderId).eq('organization_id', a.org.id).eq('status', 'collecting').is('paid_at', null).select('id')
   if (error) return { error: FAILED }
   if (!data?.length) return { error: LOCKED }
   refresh(a.row.team_id, orderId)

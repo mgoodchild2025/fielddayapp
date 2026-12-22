@@ -20,7 +20,7 @@ const START: Omit<JerseyProduct, 'id'> = {
   printColours: [{ name: 'White', hex: '#ffffff' }, { name: 'Black', hex: '#111111' }],
   sizes: ['XS', 'S', 'M', 'L', 'XL', 'XXL'].map((label) => ({ label, extraCents: 0 })),
   logoSpots: ['centre_chest', 'left_chest'], hasFrontNumber: false, hasBackName: true, hasBackNumber: true,
-  minQuantity: 1, orderDeadline: null, leagueIds: null, isActive: true,
+  minQuantity: 1, orderDeadline: null, leagueIds: null, isActive: true, payInstructions: null,
 }
 const SIZE_SETS: { name: string; labels: string[] }[] = [
   { name: "Women's", labels: ['XS', 'S', 'M', 'L', 'XL', 'XXL'].map((s) => `Women's ${s}`) },
@@ -55,14 +55,18 @@ function Colours({ title, hint, rows, onChange }: { title: string; hint: string;
   )
 }
 
-export function JerseyProductForm({ product, events, used }: {
+export function JerseyProductForm({ product, events, used, takesCards, usualInstructions }: {
   product: JerseyProduct | null
   events: { id: string; name: string }[]
   /** A team has ordered it, so it can be turned off but not deleted. */
   used: boolean
+  /** The club's shop takes cards. */
+  takesCards: boolean
+  /** How the club usually takes e-transfers: a new jersey starts with it. */
+  usualInstructions: string | null
 }) {
   const router = useRouter()
-  const start = product ?? START
+  const start = product ?? { ...START, payInstructions: usualInstructions }
   const [p, setP] = useState(start)
   const [price, setPrice] = useState(money(start.priceCents))
   const [minimum, setMinimum] = useState(String(start.minQuantity))
@@ -92,7 +96,7 @@ export function JerseyProductForm({ product, events, used }: {
       colours: p.colours.filter((c) => c.name.trim()), printColours: p.printColours.filter((c) => c.name.trim()),
       sizes: parsed as { label: string; extraCents: number }[], logoSpots: p.logoSpots,
       hasFrontNumber: p.hasFrontNumber, hasBackName: p.hasBackName, hasBackNumber: p.hasBackNumber,
-      minQuantity, orderDeadline: p.orderDeadline || null, leagueIds: p.leagueIds, isActive: p.isActive,
+      minQuantity, orderDeadline: p.orderDeadline || null, leagueIds: p.leagueIds, isActive: p.isActive, payInstructions: p.payInstructions ?? '',
     }))
     setSaving(false)
     if (r.error) return setError(r.error)
@@ -171,6 +175,15 @@ export function JerseyProductForm({ product, events, used }: {
             <label className={tick}><input type="checkbox" className="h-4 w-4" checked={p.hasFrontNumber} onChange={(e) => change({ hasFrontNumber: e.target.checked })} /> Number on the front</label>
             <label className={tick}><input type="checkbox" className="h-4 w-4" checked={p.hasBackName} onChange={(e) => change({ hasBackName: e.target.checked })} /> Name on the back</label>
             <label className={tick}><input type="checkbox" className="h-4 w-4" checked={p.hasBackNumber} onChange={(e) => change({ hasBackNumber: e.target.checked })} /> Number on the back</label>
+          </section>
+
+          <section className="rounded-lg border bg-white p-4 sm:p-5">
+            <h2 className="text-sm font-medium text-gray-700">Paying</h2>
+            <p className="mb-3 text-xs text-gray-500">
+              The captain pays for the whole team. {takesCards ? 'They can pay by card in the app.' : 'Cards aren’t set up for your shop, so they pay you directly.'}
+            </p>
+            <label htmlFor="jp-pay" className={label}>How to pay by e-transfer or cash {takesCards && <span className="font-normal text-gray-500">(leave blank for card only)</span>}</label>
+            <textarea id="jp-pay" rows={3} value={p.payInstructions ?? ''} onChange={(e) => change({ payInstructions: e.target.value })} maxLength={1000} placeholder="e.g. E-transfer to payments@yourclub.ca with your team name in the message." className={field} />
           </section>
 
           <section className="rounded-lg border bg-white p-4 sm:p-5">

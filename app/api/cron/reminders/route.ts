@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { sweepAbandonedShopOrders } from '@/lib/payments/shop-sessions'
+import { sweepJerseyCheckouts } from '@/lib/payments/jersey-sessions'
 import { sendRallyNews } from '@/lib/rally-news-send'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getResend, FROM_EMAIL } from '@/lib/resend'
@@ -1824,6 +1825,11 @@ export async function GET(req: NextRequest) {
     results.push(...await sweepAbandonedShopOrders(supabase))
   } catch (e) {
     results.push(`shop sweep error: ${e instanceof Error ? e.message : e}`)
+  }
+  try {
+    results.push(...await sweepJerseyCheckouts(supabase))
+  } catch (e) {
+    results.push(`jersey sweep error: ${e instanceof Error ? e.message : e}`)
   }
 
   return NextResponse.json({ ok: true, processed: results, sms_diagnostics })

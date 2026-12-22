@@ -10,7 +10,8 @@ import { formatDateOnly } from '@/lib/format-time'
 import { formatDollars } from '@/lib/money'
 import { dayInTimezone, pastDeadline, type JerseyQuote, type JerseyStatus } from '@/lib/jersey'
 import { loadJerseyProducts } from '@/lib/jersey-store'
-import { JerseyStatusPill } from '@/components/jerseys/jersey-status'
+import { payState } from '@/lib/jersey-pay'
+import { JerseyPayPill, JerseyStatusPill } from '@/components/jerseys/jersey-status'
 import { ShopTabs } from '@/components/merchandise/shop-tabs'
 import { EmptyState } from '@/components/ui/empty-state'
 import { UpgradePrompt } from '@/components/ui/upgrade-prompt'
@@ -32,7 +33,7 @@ export default async function AdminJerseysPage() {
   const [products, { data: orders }, tz] = await Promise.all([
     loadJerseyProducts(db, org.id),
     db.from('team_jersey_orders')
-      .select('id, team_name, event_name, status, colour, quote, submitted_at, created_at, product:jersey_products(name), lines:team_jersey_lines(count)')
+      .select('id, team_name, event_name, status, colour, quote, submitted_at, paid_at, paid_cents, refunded_cents, created_at, product:jersey_products(name), lines:team_jersey_lines(count)')
       .eq('organization_id', org.id).neq('status', 'cancelled').order('created_at', { ascending: false }).limit(300),
     getOrgTimezone(org.id),
   ])
@@ -67,8 +68,11 @@ export default async function AdminJerseysPage() {
                       </span>
                     </span>
                     <span className="shrink-0 text-right">
-                      <JerseyStatusPill status={o.status as JerseyStatus} />
-                      <span className="mt-1 block text-xs text-gray-500">{o.submitted_at && o.status !== 'collecting' ? `Submitted ${day(o.submitted_at)}` : `Started ${day(o.created_at)}`}</span>
+                      <span className="flex flex-wrap justify-end gap-1">
+                        {(o.paid_at || !['collecting', 'checkout'].includes(o.status)) && <JerseyPayPill state={payState({ paidAt: o.paid_at, paidCents: o.paid_cents, refundedCents: o.refunded_cents })} />}
+                        <JerseyStatusPill status={o.status as JerseyStatus} />
+                      </span>
+                      <span className="mt-1 block text-xs text-gray-500">{o.submitted_at && !['collecting', 'checkout'].includes(o.status) ? `Submitted ${day(o.submitted_at)}` : `Started ${day(o.created_at)}`}</span>
                     </span>
                   </Link>
                 </li>

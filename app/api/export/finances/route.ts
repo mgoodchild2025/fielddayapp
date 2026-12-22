@@ -6,7 +6,7 @@ import { getCurrentOrg } from '@/lib/tenant'
 import { canAccess } from '@/lib/features'
 import { toCsvBytes } from '@/lib/export/csv-helpers'
 
-const TYPES = ['payments', 'expenses', 'overhead', 'other_income', 'merch'] as const
+const TYPES = ['payments', 'expenses', 'overhead', 'other_income', 'merch', 'jerseys'] as const
 type ExportType = (typeof TYPES)[number]
 
 const dollars = (cents: number | null | undefined) => ((cents ?? 0) / 100).toFixed(2)
@@ -169,6 +169,20 @@ export async function GET(req: NextRequest) {
         amount: dollars(r.amount_cents),
         notes: r.notes ?? '',
       }))
+  } else if (type === 'jerseys') {
+    // One row per payment and one per refund, each on its own date, as the report counts them.
+    const { data } = await db.from('team_jersey_orders')
+      .select('team_name, event_name, status, pay_method, paid_cents, due_tax_cents, paid_at, refunded_cents, refunded_at')
+      .eq('organization_id', org.id).not('paid_at', 'is', null)
+    columns = ['date', 'team', 'event', 'type', 'amount', 'tax_included', 'method', 'order_status']
+    rows = (data ?? []).flatMap((r) => {
+      const base = { team: r.team_name, event: r.event_name ?? '' }
+      const rest = { method: r.pay_method ?? '', order_status: r.status }
+      return [
+        ...(inDateRange(r.paid_at) ? [{ date: r.paid_at!.slice(0, 10), ...base, type: 'payment', amount: dollars(r.paid_cents), tax_included: dollars(r.due_tax_cents), ...rest }] : []),
+        ...(r.refunded_cents > 0 && inDateRange(r.refunded_at) ? [{ date: r.refunded_at!.slice(0, 10), ...base, type: 'refund', amount: dollars(-r.refunded_cents), tax_included: '', ...rest }] : []),
+      ]
+    })
   } else {
     // merch
     const { data } = await db.from('merchandise_orders')

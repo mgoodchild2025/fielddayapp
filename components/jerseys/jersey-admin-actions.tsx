@@ -5,18 +5,24 @@ import { Download } from 'lucide-react'
 import { toast } from 'sonner'
 import { setJerseyOrderStatus } from '@/actions/jerseys'
 import { confirmAction } from '@/components/ui/confirm-dialog'
+import { formatDollars } from '@/lib/money'
 import { safeAction } from '@/lib/action-errors'
 import { JERSEY_STATUS_LABEL, nextStatuses, type JerseyStatus } from '@/lib/jersey'
 
-const ORDER: JerseyStatus[] = ['collecting', 'submitted', 'ordered', 'ready', 'delivered']
+const ORDER: JerseyStatus[] = ['collecting', 'checkout', 'submitted', 'ordered', 'ready', 'delivered']
 
 /** Move an order along, back a step, reopen or cancel it; and the supplier's package. */
-export function JerseyAdminActions({ orderId, status, shirts }: { orderId: string; status: JerseyStatus; shirts: number }) {
+export function JerseyAdminActions({ orderId, status, shirts, unpaid, keptCents }: {
+  orderId: string; status: JerseyStatus; shirts: number; unpaid: boolean
+  /** Paid and not refunded. */
+  keptCents: number
+}) {
   const [busy, setBusy] = useState(false)
 
   async function move(to: JerseyStatus) {
-    if (to === 'collecting' && !(await confirmAction({ title: 'Reopen this order?', message: 'The captain gets an alert, can change it, and has to submit it again.', confirmLabel: 'Reopen' }))) return
-    if (to === 'cancelled' && !(await confirmAction({ title: 'Cancel this order?', message: 'This can’t be undone. The team would have to start a new one.', confirmLabel: 'Cancel the order', cancelLabel: 'Keep it', destructive: true }))) return
+    if (to === 'collecting' && !(await confirmAction({ title: 'Reopen this order?', message: `The captain gets an alert, can change it, and has to submit it again.${keptCents > 0 ? ' It’s paid, so the total has to stay the same.' : ''}`, confirmLabel: 'Reopen' }))) return
+    if (to === 'cancelled' && !(await confirmAction({ title: 'Cancel this order?', message: `${keptCents > 0 ? `They’ve paid ${formatDollars(keptCents)}. Cancelling doesn’t refund it: record any refund first. ` : ''}This can’t be undone. The team would have to start a new one.`, confirmLabel: 'Cancel the order', cancelLabel: 'Keep it', destructive: true }))) return
+    if (to === 'ordered' && status === 'submitted' && unpaid && !(await confirmAction({ title: 'Send it before it’s paid?', message: 'The captain hasn’t paid for this order yet.', confirmLabel: 'Mark it sent' }))) return
     setBusy(true)
     const r = await safeAction(setJerseyOrderStatus(orderId, to))
     setBusy(false)
@@ -31,7 +37,7 @@ export function JerseyAdminActions({ orderId, status, shirts }: { orderId: strin
   }
   return (
     <div className="flex flex-wrap gap-2">
-      {status !== 'collecting' && status !== 'cancelled' && shirts > 0 && (
+      {!['collecting', 'checkout', 'cancelled'].includes(status) && shirts > 0 && (
         <a href={`/api/jerseys/${orderId}/package`} download className="press inline-flex min-h-10 items-center gap-2 rounded-md bg-brand-primary px-4 text-sm font-semibold text-on-brand">
           <Download className="h-4 w-4" aria-hidden="true" /> Supplier package
         </a>

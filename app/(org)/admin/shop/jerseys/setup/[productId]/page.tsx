@@ -19,10 +19,11 @@ export default async function JerseySetupPage({ params }: { params: Promise<{ pr
   if ((!isNew && !UUID.test(productId)) || !(await canAccess(org.id, 'merchandise_shop'))) notFound()
 
   const db = createServiceRoleClient()
-  const [{ data: row }, { data: used }, { data: leagues }] = await Promise.all([
+  const [{ data: row }, { data: used }, { data: leagues }, { data: pay }] = await Promise.all([
     isNew ? Promise.resolve({ data: null }) : db.from('jersey_products').select('*').eq('id', productId).eq('organization_id', org.id).maybeSingle(),
     isNew ? Promise.resolve({ data: [] }) : db.from('team_jersey_orders').select('id').eq('product_id', productId).eq('organization_id', org.id).limit(1),
     db.from('leagues').select('id, name, status').eq('organization_id', org.id).order('created_at', { ascending: false }).limit(300),
+    db.from('org_payment_settings').select('stripe_secret_key, shop_payment_mode, manual_payment_instructions, registration_manual_instructions').eq('organization_id', org.id).maybeSingle(),
   ])
   if (!isNew && !row) notFound()
   const product = row ? toProduct(row) : null
@@ -35,7 +36,9 @@ export default async function JerseySetupPage({ params }: { params: Promise<{ pr
         <BackLink fallbackHref="/admin/shop/jerseys" fallbackLabel="Team jerseys" />
         <h1 className="text-2xl font-bold text-gray-900">{product ? product.name : 'Add a jersey'}</h1>
       </div>
-      <JerseyProductForm product={product} events={events.map((l) => ({ id: l.id, name: l.name }))} used={!!used?.length} />
+      <JerseyProductForm product={product} events={events.map((l) => ({ id: l.id, name: l.name }))} used={!!used?.length}
+        takesCards={!!pay?.stripe_secret_key && pay.shop_payment_mode !== 'manual'}
+        usualInstructions={pay?.registration_manual_instructions?.trim() || pay?.manual_payment_instructions?.trim() || null} />
     </div>
   )
 }
