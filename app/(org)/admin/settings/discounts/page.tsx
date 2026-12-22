@@ -8,12 +8,14 @@ import { DiscountRow } from './discount-row'
 import { HelpLink } from '@/components/ui/help-link'
 import type { Metadata } from 'next'
 import { discountUseCounts } from '@/lib/discount-uses'
+import { requireOrgMember } from '@/lib/auth'
 
 export const metadata: Metadata = { title: 'Discount codes' }
 
 export default async function AdminDiscountsPage() {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
+  await requireOrgMember(org, ['org_admin', 'league_admin'])
   const timeZone = await getOrgTimezone(org.id)
 
   if (!await canAccess(org.id, 'discount_codes')) {

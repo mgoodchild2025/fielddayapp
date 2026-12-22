@@ -3,12 +3,14 @@ import Link from 'next/link'
 import { getDocument, unpublishDocument } from '@/actions/legal'
 import { LegalEditor } from '@/components/legal/legal-editor'
 import { UnpublishButton } from '@/components/legal/unpublish-button'
+import { requirePlatformPage } from '@/lib/auth'
 
 interface Props {
   params: Promise<{ slug: string }>
 }
 
 export default async function PlatformLegalEditorPage({ params }: Props) {
+  await requirePlatformPage()
   const { slug } = await params
   const doc = await getDocument(slug)
   if (!doc) notFound()

@@ -163,6 +163,20 @@ export async function requirePlatformAdmin(): Promise<{ userId: string; email: s
 }
 
 /**
+ * Same check for super console PAGES: sends people away instead of throwing.
+ * Every page there calls it before loading anything, because the layout's check
+ * doesn't stop the page's data being sent (see the admin page rule in CLAUDE.md).
+ */
+export async function requirePlatformPage(): Promise<void> {
+  const supabase = await createServerClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return redirectToLogin()
+  const { data: profile } = await createServiceRoleClient()
+    .from('profiles').select('platform_role').eq('id', user.id).single()
+  if (profile?.platform_role !== 'platform_admin') redirect('/')
+}
+
+/**
  * Guard for private data loaders exported from 'use server' files (each export
  * there is a public endpoint that takes ids from its caller): the caller must
  * be an active admin of the CURRENT org (proxy x-org-id); a passed orgId must

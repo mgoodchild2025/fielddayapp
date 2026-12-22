@@ -5,12 +5,14 @@ import { canAccess } from '@/lib/features'
 import { ComposeMessageForm } from './compose-form'
 import { DeleteAnnouncementButton } from './delete-button'
 import type { Metadata } from 'next'
+import { requireOrgMember } from '@/lib/auth'
 
 export const metadata: Metadata = { title: 'Messages' }
 
 export default async function AdminMessagesPage() {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
+  await requireOrgMember(org, ['org_admin', 'league_admin'])
   const timeZone = await getOrgTimezone(org.id)
   const db = createServiceRoleClient()
   const canSms = await canAccess(org.id, 'sms_notifications')

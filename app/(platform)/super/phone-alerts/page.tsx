@@ -1,5 +1,6 @@
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { pushConfigured } from '@/lib/push'
+import { requirePlatformPage } from '@/lib/auth'
 
 export const dynamic = 'force-dynamic'
 
@@ -40,6 +41,7 @@ function windows(now = Date.now()) {
 }
 
 export default async function PhoneAlertsPage() {
+  await requirePlatformPage()
   const db = createServiceRoleClient()
   const { since, failSince } = windows()
 

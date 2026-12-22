@@ -6,7 +6,7 @@ import { createServiceRoleClient } from '@/lib/supabase/service'
 import { OrgDataControls, type RetentionLog } from '@/components/settings/org-data-controls'
 import { OrgExportControls } from '@/components/settings/org-export-controls'
 import { OrgMediaExport } from '@/components/settings/org-media-export'
-import { redirectToLogin } from '@/lib/auth'
+import { redirectToLogin, requireOrgMember } from '@/lib/auth'
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = { title: 'Data' }
@@ -18,6 +18,7 @@ export const dynamic = 'force-dynamic'
 export default async function AdminDataPage() {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
+  await requireOrgMember(org, ['org_admin', 'league_admin'])
   const supabase = await createServerClient()
   const db = createServiceRoleClient()
 

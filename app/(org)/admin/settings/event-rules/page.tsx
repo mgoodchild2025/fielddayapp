@@ -5,12 +5,14 @@ import { canAccess } from '@/lib/features'
 import { UpgradePrompt } from '@/components/ui/upgrade-prompt'
 import { RuleTemplateList } from './rule-template-list'
 import type { Metadata } from 'next'
+import { requireOrgMember } from '@/lib/auth'
 
 export const metadata: Metadata = { title: 'Event rules' }
 
 export default async function EventRulesPage() {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
+  await requireOrgMember(org, ['org_admin', 'league_admin'])
 
   if (!await canAccess(org.id, 'event_rules_templates')) {
     return (

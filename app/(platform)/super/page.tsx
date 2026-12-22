@@ -1,6 +1,7 @@
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import Link from 'next/link'
 import { CreateOrgButton } from './create-org-button'
+import { requirePlatformPage } from '@/lib/auth'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,6 +19,7 @@ const PLAN_STYLES: Record<string, string> = {
 }
 
 export default async function PlatformSuperPage() {
+  await requirePlatformPage()
   const supabase = createServiceRoleClient()
 
   const { data: orgs } = await supabase

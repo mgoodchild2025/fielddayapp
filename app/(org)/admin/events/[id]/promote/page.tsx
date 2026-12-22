@@ -6,6 +6,7 @@ import { canAccess } from '@/lib/features'
 import { PromoteEventForm } from '@/components/events/promote-event'
 import { EventInterestManager, type InterestRow } from '@/components/events/event-interest-manager'
 import type { Metadata } from 'next'
+import { requireOrgMember } from '@/lib/auth'
 
 export const metadata: Metadata = { title: 'Promote' }
 
@@ -13,6 +14,7 @@ export default async function PromoteEventPage({ params }: { params: Promise<{ i
   const { id } = await params
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
+  await requireOrgMember(org, ['org_admin', 'league_admin'])
   const db = createServiceRoleClient()
 
 

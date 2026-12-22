@@ -4,12 +4,14 @@ import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getAdminScope } from '@/lib/admin-scope'
 import { TeamsTable } from '@/components/admin/teams-table'
 import type { Metadata } from 'next'
+import { requireOrgMember } from '@/lib/auth'
 
 export const metadata: Metadata = { title: 'Teams' }
 
 export default async function AdminTeamsPage() {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
+  await requireOrgMember(org, ['org_admin', 'league_admin'])
   const db = createServiceRoleClient()
   const scope = await getAdminScope(org.id)
 

@@ -6,6 +6,7 @@ import { createServiceRoleClient } from '@/lib/supabase/service'
 import { SignaturesFilterBar } from './signatures-filter-bar'
 import { SignaturesTable } from './signatures-table'
 import type { Metadata } from 'next'
+import { requireOrgMember } from '@/lib/auth'
 
 export const metadata: Metadata = { title: 'Waiver signatures' }
 
@@ -18,6 +19,8 @@ export default async function WaiverSignaturesPage({ searchParams }: Props) {
     await Promise.all([headers(), searchParams])
 
   const org = await getCurrentOrg(headersList)
+
+  await requireOrgMember(org, ['org_admin', 'league_admin'])
   const db = createServiceRoleClient()
 
   const { data: branding } = await db

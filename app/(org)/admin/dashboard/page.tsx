@@ -12,12 +12,14 @@ import { getOrgBrandingCached } from '@/lib/org-cache'
 import { parseLocalToUtc } from '@/lib/format-time'
 import type { Metadata } from 'next'
 import { formatDollars } from '@/lib/money'
+import { requireOrgMember } from '@/lib/auth'
 
 export const metadata: Metadata = { title: 'Admin' }
 
 export default async function AdminDashboardPage() {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
+  await requireOrgMember(org, ['org_admin', 'league_admin'])
   const supabase = await createServerClient()
   // Service role client for queries that require bypassing RLS (org_members,
   // subscriptions, payments — tables where RLS requires app.current_org_id to

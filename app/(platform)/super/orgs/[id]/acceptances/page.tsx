@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getOrgAcceptancesAdmin } from '@/actions/tenant-consent'
 import { ManualAcceptanceForm } from './manual-acceptance-form'
+import { requirePlatformPage } from '@/lib/auth'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,6 +18,7 @@ interface Props {
 }
 
 export default async function OrgAcceptancesPage({ params }: Props) {
+  await requirePlatformPage()
   const { id } = await params
   const db = createServiceRoleClient()
 

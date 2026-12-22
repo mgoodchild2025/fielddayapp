@@ -4,6 +4,7 @@ import { getCurrentOrg } from '@/lib/tenant'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { PrintQrCode } from '@/components/checkin/print-qr-code'
 import type { Metadata } from 'next'
+import { requireOrgMember } from '@/lib/auth'
 
 export const metadata: Metadata = { title: 'Check-in sheet' }
 
@@ -29,6 +30,7 @@ export default async function CheckInPrintPage({
   const { type, sessionId } = await searchParams
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
+  await requireOrgMember(org, ['org_admin', 'league_admin'])
   const db = createServiceRoleClient()
 
   // Determine the public-facing origin from request headers
