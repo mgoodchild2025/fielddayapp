@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { createServerClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getCurrentOrg } from '@/lib/tenant'
-import { convertToWebP } from '@/lib/image-utils'
+import { prepareImage, UNREADABLE_IMAGE } from '@/lib/image-utils'
 import { addRailwayCustomDomain, removeRailwayCustomDomain, getRailwayDomainStatus, isRailwayConfigured, type RailwayDnsRecord } from '@/lib/railway'
 import { syncCustomDomainRedirectUrls, isSupabaseAuthMgmtConfigured } from '@/lib/supabase-management'
 import { recordAuditLog, AUDIT_ACTIONS } from '@/lib/audit'
@@ -371,15 +371,9 @@ export async function uploadOrgLogo(formData: FormData): Promise<{ url: string |
   }
 
   const bytes = await file.arrayBuffer()
-  let converted: Awaited<ReturnType<typeof convertToWebP>> = null
-  try {
-    converted = await convertToWebP(bytes, file.type, { maxWidth: 800, maxHeight: 800 })
-  } catch (err) {
-    console.error('[uploadOrgLogo] convertToWebP failed, falling back to original:', err)
-  }
-  const uploadBytes = converted?.buffer ?? Buffer.from(bytes)
-  const uploadType = converted?.contentType ?? file.type
-  const ext = converted ? 'webp' : (file.name.split('.').pop() ?? 'png')
+  const image = await prepareImage(bytes, file.type, { maxWidth: 800, maxHeight: 800 })
+  if (!image) return { url: null, error: UNREADABLE_IMAGE }
+  const { uploadBytes, uploadType, ext } = image
   const path = `${org.id}/logo.${ext}`
 
   const service = createServiceRoleClient()

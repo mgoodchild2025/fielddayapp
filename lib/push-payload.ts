@@ -60,3 +60,20 @@ export function buildPushPayload(row: NotificationRow, unread?: number): PushPay
 export function shouldDropSubscription(statusCode: number | undefined): boolean {
   return statusCode === 404 || statusCode === 410
 }
+
+/**
+ * Our server POSTs to a subscription's address, and that address comes from the
+ * browser — so only the browsers' own push services are accepted, or anyone
+ * signed in could have us send requests wherever they liked.
+ * Chrome, Edge (Android), Samsung, Brave, Opera → Google · Safari → Apple ·
+ * Firefox → Mozilla · Edge (Windows) → Microsoft.
+ */
+const PUSH_HOSTS = ['fcm.googleapis.com', 'android.googleapis.com', 'jmt17.google.com']
+const PUSH_DOMAINS = ['.push.apple.com', '.push.services.mozilla.com', '.notify.windows.com']
+
+export function isPushService(endpoint: string): boolean {
+  let u: URL
+  try { u = new URL(endpoint) } catch { return false }
+  if (u.protocol !== 'https:' || u.port || u.username || u.password) return false
+  return PUSH_HOSTS.includes(u.hostname) || PUSH_DOMAINS.some((d) => u.hostname.endsWith(d))
+}

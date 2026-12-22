@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getCurrentOrg } from '@/lib/tenant'
 import { requireOrgMember } from '@/lib/auth'
-import { convertToWebP, rotateImage } from '@/lib/image-utils'
+import { prepareImage, UNREADABLE_IMAGE, rotateImage } from '@/lib/image-utils'
 
 // ── Upload a photo ────────────────────────────────────────────────────────────
 
@@ -25,10 +25,9 @@ export async function uploadOrgPhoto(
   }
 
   const bytes = await file.arrayBuffer()
-  const converted = await convertToWebP(bytes, file.type, { maxWidth: 1600, maxHeight: 1600 })
-  const uploadBytes = converted?.buffer ?? Buffer.from(bytes)
-  const uploadType = converted?.contentType ?? file.type
-  const ext = converted ? 'webp' : (file.name.split('.').pop()?.toLowerCase() ?? 'jpg')
+  const image = await prepareImage(bytes, file.type, { maxWidth: 1600, maxHeight: 1600 })
+  if (!image) return { id: null, url: null, error: UNREADABLE_IMAGE }
+  const { uploadBytes, uploadType, ext } = image
   const filename = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`
   const path = `${org.id}/${filename}`
 

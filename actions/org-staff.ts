@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getCurrentOrg } from '@/lib/tenant'
 import { requireOrgMember } from '@/lib/auth'
-import { convertToWebP } from '@/lib/image-utils'
+import { prepareImage, UNREADABLE_IMAGE } from '@/lib/image-utils'
 
 const staffSchema = z.object({
   name: z.string().min(1).max(100),
@@ -82,10 +82,9 @@ export async function uploadStaffAvatar(
     return { url: null, error: 'JPEG, PNG, or WebP only' }
 
   const bytes = await file.arrayBuffer()
-  const converted = await convertToWebP(bytes, file.type, { maxWidth: 400, maxHeight: 400 })
-  const uploadBytes = converted?.buffer ?? Buffer.from(bytes)
-  const uploadType = converted?.contentType ?? file.type
-  const ext = converted ? 'webp' : (file.name.split('.').pop() ?? 'jpg')
+  const image = await prepareImage(bytes, file.type, { maxWidth: 400, maxHeight: 400 })
+  if (!image) return { url: null, error: UNREADABLE_IMAGE }
+  const { uploadBytes, uploadType, ext } = image
   const path = `${org.id}/staff/${staffId}.${ext}`
   const db = createServiceRoleClient()
 

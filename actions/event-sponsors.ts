@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getCurrentOrg } from '@/lib/tenant'
 import { requireEventAdmin } from '@/lib/auth'
-import { convertToWebP } from '@/lib/image-utils'
+import { prepareImage, UNREADABLE_IMAGE } from '@/lib/image-utils'
 import { webLink } from '@/lib/zod-web-link'
 
 export type SponsorTier = 'gold' | 'silver' | 'bronze' | 'standard'
@@ -237,10 +237,9 @@ export async function addEventOnlySponsor(formData: FormData): Promise<{ error: 
     if (!['image/jpeg', 'image/png', 'image/webp', 'image/svg+xml'].includes(file.type))
       return { error: 'Logo must be JPEG, PNG, WebP, or SVG' }
     const bytes = await file.arrayBuffer()
-    const converted = await convertToWebP(bytes, file.type, { maxWidth: 800, maxHeight: 400 })
-    const uploadBytes = converted?.buffer ?? Buffer.from(bytes)
-    const uploadType = converted?.contentType ?? file.type
-    const ext = converted ? 'webp' : (file.name.split('.').pop() ?? 'png')
+    const image = await prepareImage(bytes, file.type, { maxWidth: 800, maxHeight: 400 })
+    if (!image) return { error: UNREADABLE_IMAGE }
+    const { uploadBytes, uploadType, ext } = image
     const path = `${org.id}/event-sponsors/${id}.${ext}`
     const { error: upErr } = await db.storage.from('org-branding').upload(path, uploadBytes, { contentType: uploadType, upsert: true })
     if (!upErr) {
@@ -281,10 +280,9 @@ export async function uploadEventSponsorAd(id: string, leagueId: string, formDat
   const db = createServiceRoleClient()
   const bytes = await file.arrayBuffer()
   // Full-screen creative — keep it large (16:9-ish), convert raster to webp
-  const converted = await convertToWebP(bytes, file.type, { maxWidth: 1920, maxHeight: 1080 })
-  const uploadBytes = converted?.buffer ?? Buffer.from(bytes)
-  const uploadType = converted?.contentType ?? file.type
-  const ext = converted ? 'webp' : (file.name.split('.').pop() ?? 'png')
+  const image = await prepareImage(bytes, file.type, { maxWidth: 1920, maxHeight: 1080 })
+  if (!image) return { error: UNREADABLE_IMAGE }
+  const { uploadBytes, uploadType, ext } = image
   const path = `${org.id}/event-sponsors/${id}-ad.${ext}`
   const { error: upErr } = await db.storage.from('org-branding').upload(path, uploadBytes, { contentType: uploadType, upsert: true })
   if (upErr) return { error: upErr.message }

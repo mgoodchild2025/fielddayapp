@@ -11,7 +11,7 @@ import { getCurrentOrg } from '@/lib/tenant'
 import { getLimit, getActiveLeagueCount } from '@/lib/features'
 import { isLeagueFrozen, invalidateBillingCache } from '@/lib/billing'
 import { assertOrgAdmin, requireEventAdmin } from '@/lib/auth'
-import { convertToWebP } from '@/lib/image-utils'
+import { prepareImage, UNREADABLE_IMAGE } from '@/lib/image-utils'
 import { optionalPhone } from '@/lib/validation'
 import { recordAuditLog, AUDIT_ACTIONS } from '@/lib/audit'
 import { purgeLeagueData } from '@/lib/purge-league'
@@ -489,16 +489,9 @@ export async function uploadEventLogo(
     return { url: null, error: 'JPEG, PNG, WebP, or SVG only' }
 
   const bytes = await file.arrayBuffer()
-  // SVGs kept as-is (vector); raster images converted to WebP
-  let converted: Awaited<ReturnType<typeof convertToWebP>> = null
-  try {
-    converted = await convertToWebP(bytes, file.type, { maxWidth: 800, maxHeight: 800 })
-  } catch (err) {
-    console.error('[uploadEventLogo] convertToWebP failed, falling back to original:', err)
-  }
-  const uploadBytes = converted?.buffer ?? Buffer.from(bytes)
-  const uploadType = converted?.contentType ?? file.type
-  const ext = converted ? 'webp' : (file.name.split('.').pop()?.toLowerCase() ?? 'png')
+  const image = await prepareImage(bytes, file.type, { maxWidth: 800, maxHeight: 800 })
+  if (!image) return { url: null, error: UNREADABLE_IMAGE }
+  const { uploadBytes, uploadType, ext } = image
   const path = `${org.id}/${leagueId}/logo.${ext}`
 
   const db = createServiceRoleClient()

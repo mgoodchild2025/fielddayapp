@@ -6,7 +6,7 @@ import { createServerClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getCurrentOrg } from '@/lib/tenant'
 import { requireOrgMember } from '@/lib/auth'
-import { convertToWebP } from '@/lib/image-utils'
+import { prepareImage, UNREADABLE_IMAGE } from '@/lib/image-utils'
 import { createNotifications } from '@/lib/notify'
 import { cardGaps, describeGaps } from '@/lib/player-card-gaps'
 import { bioPhotoMayReplaceAvatar } from '@/lib/avatar-fallback'
@@ -105,10 +105,9 @@ export async function uploadBioPhoto(formData: FormData): Promise<{ url: string 
   }
 
   const bytes = await file.arrayBuffer()
-  const converted = await convertToWebP(bytes, file.type, { maxWidth: 1000, maxHeight: 1200 })
-  const uploadBytes = converted?.buffer ?? Buffer.from(bytes)
-  const uploadType = converted?.contentType ?? file.type
-  const ext = converted ? 'webp' : (file.name.split('.').pop()?.toLowerCase() ?? 'jpg')
+  const image = await prepareImage(bytes, file.type, { maxWidth: 1000, maxHeight: 1200 })
+  if (!image) return { url: null, error: UNREADABLE_IMAGE }
+  const { uploadBytes, uploadType, ext } = image
   const path = `${user.id}/bio.${ext}`
 
   const service = createServiceRoleClient()

@@ -5,7 +5,7 @@ import { headers } from 'next/headers'
 import { getCurrentOrg } from '@/lib/tenant'
 import { createServerClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
-import { convertToWebP } from '@/lib/image-utils'
+import { prepareImage, UNREADABLE_IMAGE } from '@/lib/image-utils'
 import { createNotifications } from '@/lib/notify'
 import { requireCurrentOrgAdmin } from '@/lib/auth'
 import { escapeHtml } from '@/lib/html-escape'
@@ -373,10 +373,9 @@ export async function uploadMerchandiseImage(
   const db = createServiceRoleClient()
   const arrayBuffer = await file.arrayBuffer()
 
-  const converted = await convertToWebP(arrayBuffer, file.type, { maxWidth: 1200, maxHeight: 1200 })
-  const uploadBytes = converted?.buffer ?? Buffer.from(arrayBuffer)
-  const uploadType = converted?.contentType ?? file.type
-  const ext = converted ? 'webp' : (file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg')
+  const image = await prepareImage(arrayBuffer, file.type, { maxWidth: 1200, maxHeight: 1200 })
+  if (!image) return { error: UNREADABLE_IMAGE, url: null }
+  const { uploadBytes, uploadType, ext } = image
   const path = `${org.id}/${itemId}.${ext}`
 
   const { error: uploadError } = await db.storage
@@ -427,10 +426,9 @@ export async function uploadMerchandiseGalleryImage(
   const db = createServiceRoleClient()
   const arrayBuffer = await file.arrayBuffer()
 
-  const converted = await convertToWebP(arrayBuffer, file.type, { maxWidth: 1200, maxHeight: 1200 })
-  const uploadBytes = converted?.buffer ?? Buffer.from(arrayBuffer)
-  const uploadType = converted?.contentType ?? file.type
-  const ext = converted ? 'webp' : (file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg')
+  const image = await prepareImage(arrayBuffer, file.type, { maxWidth: 1200, maxHeight: 1200 })
+  if (!image) return { error: UNREADABLE_IMAGE, url: null }
+  const { uploadBytes, uploadType, ext } = image
   const path = `${org.id}/${itemId}-gallery-${Date.now()}.${ext}`
 
   const { error: uploadError } = await db.storage
