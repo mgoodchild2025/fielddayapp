@@ -5,6 +5,8 @@
 import { headers } from 'next/headers'
 import { assertOrgAdmin } from '@/lib/auth'
 import { canAccess } from '@/lib/features'
+import { payOptions } from '@/lib/jersey-pay'
+import { getOrgTaxRates } from '@/lib/tax'
 import { getCurrentOrg } from '@/lib/tenant'
 import { createServerClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
@@ -33,6 +35,17 @@ export interface JerseyOrder {
   askedAt: string | null
   submittedAt: string | null
   reopenedAt: string | null
+  pay: {
+    /** Frozen when the order goes in; null before (and on orders from before payments). */
+    dueCents: number | null
+    dueTaxCents: number
+    paidCents: number | null
+    paidAt: string | null
+    refundedCents: number
+    method: string | null
+  }
+  /** What a paid order's shirts came to before tax; null while unpaid. */
+  paidTotalCents: number | null
   /** The jersey, with the terms frozen at submission once submitted. */
   product: JerseyProduct
   lines: JerseyLine[]
@@ -47,6 +60,7 @@ export function toProduct(r: Tables['jersey_products']['Row']): JerseyProduct {
     logoSpots: r.logo_spots as LogoSpot[],
     hasFrontNumber: r.has_front_number, hasBackName: r.has_back_name, hasBackNumber: r.has_back_number,
     minQuantity: r.min_quantity, orderDeadline: r.order_deadline, leagueIds: r.league_ids, isActive: r.is_active,
+    payInstructions: r.pay_instructions ?? null,
   }
 }
 
@@ -63,8 +77,16 @@ export function toOrder(r: OrderRow, product: JerseyProduct, lines: JerseyLine[]
       : null,
     logoVersion: r.logo_path ? r.logo_path.split('/').pop()!.slice(0, 8) : null,
     notes: r.notes, askedAt: r.asked_at, submittedAt: r.submitted_at, reopenedAt: r.reopened_at,
+    pay: { dueCents: r.due_cents ?? null, dueTaxCents: r.due_tax_cents ?? 0, paidCents: r.paid_cents ?? null, paidAt: r.paid_at ?? null, refundedCents: r.refunded_cents ?? 0, method: r.pay_method ?? null },
+    paidTotalCents: r.paid_at ? (r.quote as unknown as JerseyQuote | null)?.totalCents ?? null : null,
     product: withQuote(product, r.quote as unknown as JerseyQuote | null), lines,
   }
+}
+
+/** The jersey an order is on: its frozen terms once it has any, else today's setup. */
+export async function loadOrderProduct(db: Db, orgId: string, row: OrderRow): Promise<JerseyProduct | null> {
+  const { data } = await db.from('jersey_products').select('*').eq('id', row.product_id).eq('organization_id', orgId).maybeSingle()
+  return data ? withQuote(toProduct(data), row.quote as unknown as JerseyQuote | null) : null
 }
 
 export async function loadJerseyProducts(db: Db, orgId: string): Promise<JerseyProduct[]> {
@@ -92,6 +114,21 @@ export async function loadTeamJerseyOrder(db: Db, orgId: string, teamId: string)
   const { data } = await db.from('team_jersey_orders').select('*')
     .eq('team_id', teamId).eq('organization_id', orgId).neq('status', 'cancelled').maybeSingle()
   return data ? complete(db, orgId, data) : null
+}
+
+/** How this club's orders can be paid: for the screens; the actions work it out again. */
+export async function loadPayContext(db: Db, orgId: string, product: JerseyProduct) {
+  const [{ data: pay }, rates] = await Promise.all([
+    db.from('org_payment_settings').select('stripe_secret_key, shop_payment_mode, manual_payment_instructions, registration_manual_instructions').eq('organization_id', orgId).maybeSingle(),
+    getOrgTaxRates(db, orgId),
+  ])
+  return {
+    rates,
+    options: payOptions({
+      hasStripe: !!pay?.stripe_secret_key, shopMode: pay?.shop_payment_mode, productInstructions: product.payInstructions,
+      shopInstructions: pay?.manual_payment_instructions, registrationInstructions: pay?.registration_manual_instructions,
+    }),
+  }
 }
 
 export interface JerseyAccess {

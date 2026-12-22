@@ -54,7 +54,7 @@ export function MyJersey({ orderId, line, product, look, open }: {
             </button>
           </form>
         ) : (
-          <p className="text-sm text-gray-600">Size {line.size ?? 'not set'}. The order has been submitted, so ask your captain about any change.</p>
+          <p className="text-sm text-gray-600">Size {line.size ?? 'not set'}. The order is locked, so ask your captain about any change.</p>
         )}
       </div>
     </section>

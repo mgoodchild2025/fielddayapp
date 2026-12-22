@@ -11,7 +11,7 @@ const product: JerseyProduct = {
   printColours: [{ name: 'White', hex: '#ffffff' }, { name: 'Black', hex: '#111111' }],
   sizes: [{ label: 'S', extraCents: 0 }, { label: 'M', extraCents: 0 }, { label: 'XXL', extraCents: 300 }],
   logoSpots: ['left_chest', 'centre_chest'], hasFrontNumber: false, hasBackName: true, hasBackNumber: true,
-  minQuantity: 2, orderDeadline: null, leagueIds: null, isActive: true,
+  minQuantity: 2, orderDeadline: null, leagueIds: null, isActive: true, payInstructions: null,
 }
 const line = (o: Partial<JerseyLine>): JerseyLine => ({ id: 'x', userId: 'u', label: 'Sam Lee', printName: 'LEE', number: '7', size: 'M', confirmed: true, ...o })
 const logo: JerseyLogo = { fileName: 'l.png', type: 'png', width: 2000, height: 1800, hasBackground: false, canPreview: true }
@@ -81,6 +81,11 @@ describe('checkOrder', () => {
     const r = check([line({})], { waiveMinimum: true })
     expect(r.problems).toEqual([])
     expect(r.warnings).toHaveLength(1)
+  })
+  it('keeps a paid order at what was paid, but lets a name or same-price size change', () => {
+    const paid = { paidTotalCents: 6000 }
+    expect(check([line({ printName: 'LEIGH', size: 'S' }), line({ number: '8' })], paid).problems).toEqual([])
+    expect(check([line({ size: 'XXL' }), line({ number: '8' })], paid).problems[0]).toMatch(/\$60\. They now come to \$63/)
   })
   it('only warns about duplicate numbers; 7 and 07 are different', () => {
     expect(check([line({}), line({ label: 'Jo' })]).warnings).toEqual(['Sam Lee and Jo have the same number (7).'])

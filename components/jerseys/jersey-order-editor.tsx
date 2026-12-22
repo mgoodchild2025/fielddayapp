@@ -15,10 +15,14 @@ import { confirmAction } from '@/components/ui/confirm-dialog'
 import { Overlay, useRetained } from '@/components/ui/overlay'
 import { useUndoableRemove } from '@/components/ui/use-undoable-remove'
 import { safeAction } from '@/lib/action-errors'
-import { checkOrder, countBySize, LOGO_SPOT_LABEL, orderTotalCents, type JerseyColour, type JerseyLine } from '@/lib/jersey'
+import { checkOrder, countBySize, LOGO_SPOT_LABEL, type JerseyColour, type JerseyLine } from '@/lib/jersey'
 import { lookOf } from '@/lib/jersey-look'
 import type { JerseyOrder } from '@/lib/jersey-store'
+import { jerseyDue } from '@/lib/jersey-pay'
 import { formatDollars } from '@/lib/money'
+import type { OrgTaxRate } from '@/lib/tax'
+import { useBfcacheReset } from '@/components/ui/use-bfcache-reset'
+import { JerseyTotal } from '@/components/jerseys/jersey-payment'
 
 const card = 'rounded-xl border bg-white p-4 sm:p-5'
 const quiet = 'press inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md border bg-white px-3 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-60'
@@ -72,14 +76,15 @@ function LineSheet({ order, line, onClose }: { order: JerseyOrder; line: JerseyL
 }
 
 /** The captain's page while the order is open: design, shirts, checks, submit. */
-export function JerseyOrderEditor({ order: saved, notOnOrder, viewerId, isAdmin, hasTeamLogo, taxNote, deadlineText, closed }: {
+export function JerseyOrderEditor({ order: saved, notOnOrder, viewerId, isAdmin, hasTeamLogo, rates, payBy, deadlineText, closed }: {
   order: JerseyOrder
   /** On the roster without a shirt. */
   notOnOrder: { userId: string; name: string }[]
   viewerId: string
   isAdmin: boolean
   hasTeamLogo: boolean
-  taxNote: string
+  rates: OrgTaxRate[]
+  payBy: { card: boolean; later: boolean }
   deadlineText: string | null
   /** Past the deadline: it can't go in any more. */
   closed: boolean
@@ -99,7 +104,11 @@ export function JerseyOrderEditor({ order: saved, notOnOrder, viewerId, isAdmin,
   const lines = order.lines.filter((l) => !isHidden(l.id))
   const { problems, warnings } = checkOrder({ ...order, lines, waiveMinimum: isAdmin })
   const waiting = lines.filter((l) => l.userId && l.userId !== viewerId && !l.confirmed).length
-  const total = orderTotalCents(product, lines)
+  const due = jerseyDue(product, lines, rates)
+  const paid = !!order.pay.paidAt
+  const settled = paid || due.totalCents === 0
+  // Back from Stripe with the swipe: the frozen page still says "Opening…".
+  useBfcacheReset(() => setBusy(null))
   const editingLine = lines.find((l) => l.id === editing) ?? null
   const sheetLine = useRetained(editingLine)
 
@@ -144,13 +153,15 @@ export function JerseyOrderEditor({ order: saved, notOnOrder, viewerId, isAdmin,
     if (await run('add', () => addJerseyLine(order.id, who))) setNewName('')
   }
 
-  async function submit() {
+  async function submit(how: 'card' | 'later') {
     // A note still being typed goes in with the order.
     if (notes.trim() !== (saved.notes ?? '') && !(await run('submit', () => updateJerseyDesign(order.id, { notes })))) return
+    const byCard = how === 'card' && !settled
+    const checks = warnings.length ? ` There ${warnings.length === 1 ? 'is 1 thing' : `are ${warnings.length} things`} marked Check.` : ''
     const ok = await confirmAction({
-      title: `Submit ${lines.length} ${lines.length === 1 ? 'shirt' : 'shirts'}?`,
-      message: `${formatDollars(total)}${taxNote ? ` ${taxNote}` : ''}. Nobody can change names, numbers or sizes after this.${warnings.length ? ` There ${warnings.length === 1 ? 'is 1 thing' : `are ${warnings.length} things`} marked Check.` : ''}`,
-      confirmLabel: 'Submit order',
+      title: `${byCard ? 'Pay for' : 'Submit'} ${lines.length} ${lines.length === 1 ? 'shirt' : 'shirts'}?`,
+      message: `${paid ? 'It’s already paid.' : `${formatDollars(due.totalCents)} for the whole team.`} Nobody can change names, numbers or sizes after this.${checks}`,
+      confirmLabel: byCard ? 'Go to payment' : 'Submit order',
     })
     if (!ok) return
     // Shirts taken off in the last few seconds are still waiting on Undo: take
@@ -158,7 +169,13 @@ export function JerseyOrderEditor({ order: saved, notOnOrder, viewerId, isAdmin,
     for (const l of order.lines.filter((x) => isHidden(x.id))) {
       if (!(await run('submit', () => removeJerseyLine(order.id, l.id)))) return
     }
-    if (await run('submit', () => submitJerseyOrder(order.id))) toast.success('Order submitted')
+    setError(null)
+    setBusy(byCard ? 'card' : 'submit')
+    const r = await safeAction(submitJerseyOrder(order.id, how))
+    if (r.url) { window.location.assign(r.url); return } // stays busy until Stripe opens
+    setBusy(null)
+    if (r.error) setError({ where: 'submit', text: r.error })
+    else toast.success('Order submitted')
   }
 
   async function cancel() {
@@ -236,8 +253,9 @@ export function JerseyOrderEditor({ order: saved, notOnOrder, viewerId, isAdmin,
         <h2 id="jersey-submit" className="font-semibold">Submit the order</h2>
         <dl className="mt-2 space-y-1 text-sm">
           <div className="flex justify-between gap-4"><dt className="text-gray-500">Sizes</dt><dd className="text-right">{countBySize(product.sizes, lines).map((s) => `${s.size} × ${s.count}`).join(', ') || '–'}</dd></div>
-          <div className="flex justify-between gap-4"><dt className="text-gray-500">{lines.length} {lines.length === 1 ? 'shirt' : 'shirts'}</dt><dd className="text-base font-semibold">{formatDollars(total)} {taxNote && <span className="text-xs font-normal text-gray-500">{taxNote}</span>}</dd></div>
         </dl>
+        <JerseyTotal due={due} shirts={lines.length} />
+        {paid && <p className="mt-2 text-sm font-medium text-green-700">✓ Already paid</p>}
         <JerseyChecks problems={problems} warnings={warnings} className="mt-3" />
         <label htmlFor="jersey-notes" className="mt-3 block text-sm font-medium text-gray-700">Note for the organizer <span className="font-normal text-gray-500">(optional)</span></label>
         <textarea id="jersey-notes" rows={2} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)}
@@ -246,13 +264,22 @@ export function JerseyOrderEditor({ order: saved, notOnOrder, viewerId, isAdmin,
         {problem('notes')}
         <p className="mt-2 text-sm text-gray-500">
           {closed ? 'The order deadline has passed. Ask your organizer.' : deadlineText ? `Submit by ${deadlineText}. ` : ''}
-          {!closed && 'Your organizer will tell you how to pay for the whole order.'}
         </p>
-        <button type="button" onClick={submit} disabled={busy === 'submit' || problems.length > 0 || closed} className="press mt-3 min-h-11 w-full rounded-md bg-brand-primary px-4 text-sm font-semibold text-on-brand disabled:opacity-60">
-          {busy === 'submit' ? 'Submitting…' : 'Submit order'}
-        </button>
+        <div className="mt-3 grid gap-2">
+          {!settled && payBy.card && (
+            <button type="button" onClick={() => submit('card')} disabled={!!busy || problems.length > 0 || closed} className="press min-h-11 w-full rounded-md bg-brand-primary px-4 text-sm font-semibold text-on-brand disabled:opacity-60">
+              {busy === 'card' ? 'Opening the payment page…' : `Pay ${formatDollars(due.totalCents)} by card`}
+            </button>
+          )}
+          {(settled || payBy.later) && (
+            <button type="button" onClick={() => submit('later')} disabled={!!busy || problems.length > 0 || closed}
+              className={`press min-h-11 w-full rounded-md px-4 text-sm font-semibold disabled:opacity-60 ${!settled && payBy.card ? 'border bg-white text-gray-700 hover:bg-gray-50' : 'bg-brand-primary text-on-brand'}`}>
+              {busy === 'submit' ? 'Submitting…' : settled ? 'Submit order' : 'Submit and pay by e-transfer or cash'}
+            </button>
+          )}
+        </div>
         {problem('submit')}
-        <button type="button" onClick={cancel} disabled={busy === 'cancel'} className="press mt-2 min-h-10 w-full text-sm font-medium text-red-600 hover:underline">Cancel this order</button>
+        {!paid && <button type="button" onClick={cancel} disabled={!!busy} className="press mt-2 min-h-10 w-full text-sm font-medium text-red-600 hover:underline">Cancel this order</button>}
         {problem('cancel')}
       </section>
 

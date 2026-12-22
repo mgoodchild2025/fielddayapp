@@ -86,7 +86,7 @@ export default async function FinancesPage() {
             <p className="text-xs text-gray-500">Total revenue</p>
             <p className="text-xl font-bold text-gray-900 mt-1">{money(pnl.revenueCents)}</p>
             <p className="text-[11px] text-gray-400 mt-1">
-              registrations + merch{pnl.refundedCents > 0 ? ` − ${money(pnl.refundedCents)} refunds` : ''}
+              registrations + merch{pnl.jerseyRevenueCents > 0 ? ' + jerseys' : ''}{pnl.refundedCents > 0 ? ` − ${money(pnl.refundedCents)} refunds` : ''}
             </p>
           </div>
           <div className="bg-white rounded-xl border p-4">
@@ -120,7 +120,7 @@ export default async function FinancesPage() {
                 </thead>
                 <tbody className="divide-y divide-gray-50">
                   {pnl.events.map((e) => (
-                    <tr key={e.leagueId ?? 'shop'} className="hover:bg-gray-50/50">
+                    <tr key={e.leagueId ?? e.name} className="hover:bg-gray-50/50">
                       <td className="px-4 py-3 text-gray-800 max-w-[260px] truncate">
                         {e.leagueId ? (
                           <Link href={`/admin/events/${e.leagueId}/finances`} className="hover:underline" style={{ color: 'var(--brand-primary-ink, var(--brand-primary))' }}>

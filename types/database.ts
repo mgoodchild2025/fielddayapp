@@ -2409,6 +2409,7 @@ export type Database = {
       }
       jersey_products: {
         Row: {
+          pay_instructions: string | null
           colours: Json
           created_at: string
           description: string | null
@@ -2429,6 +2430,7 @@ export type Database = {
           sizes: Json
         }
         Insert: {
+          pay_instructions?: string | null
           colours?: Json
           created_at?: string
           description?: string | null
@@ -2449,6 +2451,7 @@ export type Database = {
           sizes?: Json
         }
         Update: {
+          pay_instructions?: string | null
           colours?: Json
           created_at?: string
           description?: string | null
@@ -6096,6 +6099,15 @@ export type Database = {
       }
       team_jersey_orders: {
         Row: {
+          due_cents: number | null
+          due_tax_cents: number
+          paid_cents: number | null
+          paid_at: string | null
+          pay_method: string | null
+          refunded_cents: number
+          refunded_at: string | null
+          stripe_session_id: string | null
+          stripe_payment_intent_id: string | null
           asked_at: string | null
           colour: string
           created_at: string
@@ -6123,6 +6135,15 @@ export type Database = {
           team_name: string
         }
         Insert: {
+          due_cents?: number | null
+          due_tax_cents?: number
+          paid_cents?: number | null
+          paid_at?: string | null
+          pay_method?: string | null
+          refunded_cents?: number
+          refunded_at?: string | null
+          stripe_session_id?: string | null
+          stripe_payment_intent_id?: string | null
           asked_at?: string | null
           colour: string
           created_at?: string
@@ -6150,6 +6171,15 @@ export type Database = {
           team_name: string
         }
         Update: {
+          due_cents?: number | null
+          due_tax_cents?: number
+          paid_cents?: number | null
+          paid_at?: string | null
+          pay_method?: string | null
+          refunded_cents?: number
+          refunded_at?: string | null
+          stripe_session_id?: string | null
+          stripe_payment_intent_id?: string | null
           asked_at?: string | null
           colour?: string
           created_at?: string

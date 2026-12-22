@@ -1,7 +1,9 @@
+import { PAY_STATE_LABEL, type JerseyPayState } from '@/lib/jersey-pay'
 import { JERSEY_STATUS_LABEL, type JerseyStatus } from '@/lib/jersey'
 
 const TONE: Record<JerseyStatus, string> = {
   collecting: 'bg-yellow-100 text-yellow-800',
+  checkout: 'bg-yellow-100 text-yellow-800',
   submitted: 'bg-blue-100 text-blue-700',
   ordered: 'bg-purple-100 text-purple-700',
   ready: 'bg-green-100 text-green-700',
@@ -11,6 +13,14 @@ const TONE: Record<JerseyStatus, string> = {
 
 export function JerseyStatusPill({ status }: { status: JerseyStatus }) {
   return <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${TONE[status]}`}>{JERSEY_STATUS_LABEL[status]}</span>
+}
+
+const PAY_TONE: Record<JerseyPayState, string> = {
+  unpaid: 'bg-amber-100 text-amber-800', paid: 'bg-green-100 text-green-700',
+  part_refunded: 'bg-purple-100 text-purple-700', refunded: 'bg-purple-100 text-purple-700',
+}
+export function JerseyPayPill({ state }: { state: JerseyPayState }) {
+  return <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${PAY_TONE[state]}`}>{PAY_STATE_LABEL[state]}</span>
 }
 
 /** Problems stop the order; warnings are worth a look. */

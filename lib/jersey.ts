@@ -4,6 +4,7 @@
  * here, so a warning on one screen is the same warning on another.
  */
 import { contrastRatio } from '@/lib/contrast'
+import { formatDollars } from '@/lib/money'
 
 export interface JerseyColour { name: string; hex: string }
 export interface JerseySize { label: string; extraCents: number }
@@ -28,12 +29,15 @@ export interface JerseyProduct {
   orderDeadline: string | null
   leagueIds: string[] | null
   isActive: boolean
+  /** How to pay without a card; null = card only where the club takes cards. */
+  payInstructions: string | null
 }
 
-export type JerseyStatus = 'collecting' | 'submitted' | 'ordered' | 'ready' | 'delivered' | 'cancelled'
-export const JERSEY_STATUSES: readonly JerseyStatus[] = ['collecting', 'submitted', 'ordered', 'ready', 'delivered', 'cancelled']
+export type JerseyStatus = 'collecting' | 'checkout' | 'submitted' | 'ordered' | 'ready' | 'delivered' | 'cancelled'
+export const JERSEY_STATUSES: readonly JerseyStatus[] = ['collecting', 'checkout', 'submitted', 'ordered', 'ready', 'delivered', 'cancelled']
 export const JERSEY_STATUS_LABEL: Record<JerseyStatus, string> = {
   collecting: 'Collecting details',
+  checkout: 'Paying by card',
   submitted: 'Submitted',
   ordered: 'Sent to supplier',
   ready: 'Ready for pickup',
@@ -172,8 +176,8 @@ export interface JerseyCheck {
 
 const list = (names: string[]) => (names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(names.length === 2 ? ' and ' : ', '))
 
-export function checkOrder({ product, lines, logo, logoSpot, colour, printColour, waiveMinimum = false }: {
-  product: Pick<JerseyProduct, 'sizes' | 'colours' | 'printColours' | 'minQuantity' | 'hasBackName' | 'hasBackNumber' | 'hasFrontNumber'>
+export function checkOrder({ product, lines, logo, logoSpot, colour, printColour, waiveMinimum = false, paidTotalCents = null }: {
+  product: Pick<JerseyProduct, 'sizes' | 'colours' | 'printColours' | 'minQuantity' | 'hasBackName' | 'hasBackNumber' | 'hasFrontNumber' | 'priceCents'>
   lines: JerseyLine[]
   logo: JerseyLogo | null
   logoSpot: LogoSpot | null
@@ -181,6 +185,8 @@ export function checkOrder({ product, lines, logo, logoSpot, colour, printColour
   printColour: string
   /** An admin may send a small order in; for them the minimum is only a warning. */
   waiveMinimum?: boolean
+  /** A paid order reopened for a fix: the shirts (before tax) must still come to what was paid for. */
+  paidTotalCents?: number | null
 }): JerseyCheck {
   const problems: string[] = []
   const warnings: string[] = []
@@ -190,6 +196,10 @@ export function checkOrder({ product, lines, logo, logoSpot, colour, printColour
   const offered = new Set(product.sizes.map((s) => s.label))
   const noSize = lines.filter((l) => !l.size || !offered.has(l.size))
   if (noSize.length > 0) problems.push(`Pick a size for ${list(noSize.map((l) => l.label))}.`)
+  const total = orderTotalCents(product, lines)
+  if (paidTotalCents !== null && total !== paidTotalCents) {
+    problems.push(`This order is already paid, so the shirts must still come to ${formatDollars(paidTotalCents)}. They now come to ${formatDollars(total)}. Ask your organizer about a different total.`)
+  }
   if (!product.colours.some((c) => c.name === colour)) problems.push('Pick a shirt colour.')
   if (!product.printColours.some((c) => c.name === printColour)) problems.push('Pick a print colour.')
 
@@ -251,6 +261,7 @@ export function withQuote(p: JerseyProduct, q: JerseyQuote | null): JerseyProduc
 export function nextStatuses(status: JerseyStatus): JerseyStatus[] {
   switch (status) {
     case 'collecting': return ['cancelled']
+    case 'checkout': return ['collecting', 'cancelled']
     case 'submitted': return ['ordered', 'collecting', 'cancelled']
     case 'ordered': return ['ready', 'submitted']
     case 'ready': return ['delivered', 'ordered']

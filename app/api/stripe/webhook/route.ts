@@ -3,6 +3,7 @@ import Stripe from 'stripe'
 import { clearSupersededOfflinePayments } from '@/lib/payments/clear-superseded-offline'
 import { metadataBelongsToOrg } from '@/lib/payments/webhook-scope'
 import { releaseShopOrders } from '@/lib/payments/shop-sessions'
+import { recordJerseyPaid, releaseJerseyCheckout } from '@/lib/payments/jersey-sessions'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { sendRegistrationConfirmation, sendPaymentFailedEmail, sendAdminPaymentFailedAlert, sendMerchOrderAdminNotification, sendRegistrationAdminNotification, type MerchOrderLine } from '@/actions/emails'
 import { calendarSubscribeUrls, ensureCalendarToken } from '@/lib/calendar-feed'
@@ -187,6 +188,14 @@ export async function POST(request: NextRequest) {
         }
       }
 
+      return NextResponse.json({ received: true })
+    }
+
+    // ── Team jersey order: the captain paid for the whole team ────────────
+    if (paymentType === 'jersey') {
+      const { jerseyOrderId } = session.metadata ?? {}
+      // Only card here, but never record a session whose money hasn't arrived.
+      if (jerseyOrderId && session.payment_status === 'paid') await recordJerseyPaid(supabase, orgId, jerseyOrderId, session)
       return NextResponse.json({ received: true })
     }
 
@@ -594,7 +603,8 @@ export async function POST(request: NextRequest) {
   // ── Shop session expired or cancelled — restore reserved stock ───────────
   if (event.type === 'checkout.session.expired') {
     const session = event.data.object as Stripe.Checkout.Session
-    const { paymentType, merchOrderIds: rawIds } = session.metadata ?? {}
+    const { paymentType, merchOrderIds: rawIds, jerseyOrderId } = session.metadata ?? {}
+    if (paymentType === 'jersey' && jerseyOrderId) await releaseJerseyCheckout(supabase, orgId, jerseyOrderId, session.id)
     if (paymentType === 'shop') {
       // Deletes the still-pending orders and restocks only what it deleted,
       // so a back-out or the sweep releasing them too can't restock twice.

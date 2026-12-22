@@ -1,5 +1,6 @@
 'use server'
 
+import { jerseyMoney, type JerseyMoneyRow } from '@/lib/jersey-pay'
 import { revalidatePath } from 'next/cache'
 import { headers } from 'next/headers'
 import { getCurrentOrg } from '@/lib/tenant'
@@ -447,6 +448,16 @@ export async function deleteEventExpense(expenseId: string, leagueId: string): P
   return { error: null }
 }
 
+/** Every jersey order with money on it. Paid orders per club number in the dozens, so the range is applied in code. */
+async function loadJerseyMoney(db: ReturnType<typeof createServiceRoleClient>, orgId: string): Promise<JerseyMoneyRow[]> {
+  const { data } = await db.from('team_jersey_orders')
+    .select('paid_cents, due_tax_cents, paid_at, refunded_cents, refunded_at')
+    .eq('organization_id', orgId).not('paid_at', 'is', null)
+  return data ?? []
+}
+/** The jerseys' row in the per-event breakdowns. */
+const JERSEY_KEY = 'jerseys'
+
 // ── Period financial report (date-ranged, for tax filing) ────────────────────
 
 export type FinancialReport = {
@@ -463,6 +474,8 @@ export type FinancialReport = {
   refundedCents: number
   merchRevenueCents: number
   merchCogsCents: number
+  /** Team jersey orders (gross, dated by paid_at; refunds are in refundedCents). */
+  jerseyRevenueCents: number
   otherIncomeByCategory: { category: string; amountCents: number }[]
   otherIncomeCents: number
   expensesByCategory: { category: string; amountCents: number }[]
@@ -496,7 +509,7 @@ export async function getFinancialReport(orgId: string, fromDate: string, toDate
     return v >= (v.length === 10 ? fromDate : fromTs) && v <= (v.length === 10 ? toDate : toTs)
   }
 
-  const [{ data: payments }, { data: merchOrders }, { data: expenses }, { data: overhead }, { data: otherRevenue }, { data: leagues }] = await Promise.all([
+  const [{ data: payments }, { data: merchOrders }, { data: expenses }, { data: overhead }, { data: otherRevenue }, { data: leagues }, jerseyRows] = await Promise.all([
 
     db.from('payments')
       .select('amount_cents, tax_cents, refunded_cents, refunded_at, league_id, payment_type, team_id, registration_id, paid_at, created_at')
@@ -513,6 +526,8 @@ export async function getFinancialReport(orgId: string, fromDate: string, toDate
     db.from('event_revenue').select('league_id, category, amount_cents, received_on, created_at').eq('organization_id', orgId),
 
     db.from('leagues').select('id, name').eq('organization_id', orgId),
+
+    loadJerseyMoney(db, orgId),
   ])
 
   const leagueName = new Map<string, string>()
@@ -559,6 +574,13 @@ export async function getFinancialReport(orgId: string, fromDate: string, toDate
     add(revByKey, p.league_id ?? '', p.amount_cents ?? 0)
     addMonth(p.paid_at ?? p.created_at, p.amount_cents ?? 0)
   }
+
+  // Team jersey orders: their own line, not an event's (one supplier bill
+  // usually covers several teams).
+  const jerseys = jerseyMoney(jerseyRows, (d) => inDateRange(d))
+  taxCollectedCents += jerseys.taxCents
+  refundedCents += jerseys.refundedCents
+  for (const m of jerseys.moves) { add(revByKey, JERSEY_KEY, m.cents); addMonth(m.at, m.cents) }
 
   // Merch revenue + COGS within range
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -621,12 +643,12 @@ export async function getFinancialReport(orgId: string, fromDate: string, toDate
     expenseRows.reduce((sum, r) => sum + (r.tax_cents ?? 0), 0) +
     overheadRows.reduce((sum, r) => sum + (r.tax_cents ?? 0), 0)
 
-  const revenueCents = registrationRevenueCents + merchRevenueCents + otherIncomeCents - refundedCents
+  const revenueCents = registrationRevenueCents + merchRevenueCents + jerseys.revenueCents + otherIncomeCents - refundedCents
   const costCents = eventExpenseCents + overheadCents + merchCogsCents
   const events = [...new Set([...revByKey.keys(), ...costByKey.keys()])]
     .map((k) => ({
-      leagueId: k || null,
-      name: k ? (leagueName.get(k) ?? 'Deleted event') : 'Shop / org-wide',
+      leagueId: k === JERSEY_KEY ? null : k || null,
+      name: k === JERSEY_KEY ? 'Team jerseys' : k ? (leagueName.get(k) ?? 'Deleted event') : 'Shop / org-wide',
       revenueCents: revByKey.get(k) ?? 0,
       costCents: costByKey.get(k) ?? 0,
     }))
@@ -638,6 +660,7 @@ export async function getFinancialReport(orgId: string, fromDate: string, toDate
     netTaxRemittanceCents: taxCollectedCents - taxPaidCents,
     refundedCents,
     merchRevenueCents, merchCogsCents,
+    jerseyRevenueCents: jerseys.revenueCents,
     otherIncomeByCategory, otherIncomeCents,
     expensesByCategory, eventExpenseCents,
     overheadByCategory, overheadCents,
@@ -1203,6 +1226,7 @@ export type OrgPnl = {
   /** Refunds issued (already subtracted from revenueCents). */
   refundedCents: number
   merchRevenueCents: number
+  jerseyRevenueCents: number
   otherRevenueCents: number
   merchCogsCents: number
   eventExpenseCents: number
@@ -1258,7 +1282,7 @@ export async function getOrgPnl(
     return !!created && created >= sinceIso
   }
 
-  const [{ data: payments }, { data: merchOrders }, { data: expenses }, { data: overhead }, { data: leagues }, { data: otherRevenue }, { data: overheadAllocs }] = await Promise.all([
+  const [{ data: payments }, { data: merchOrders }, { data: expenses }, { data: overhead }, { data: leagues }, { data: otherRevenue }, { data: overheadAllocs }, jerseyRows] = await Promise.all([
 
     db.from('payments').select('amount_cents, refunded_cents, league_id, payment_type, team_id, registration_id, paid_at, created_at')
       .eq('organization_id', orgId).in('status', ['paid', 'manual', 'refunded'])
@@ -1284,6 +1308,8 @@ export async function getOrgPnl(
     // expense to an event, so they follow whichever overhead rows are in
     // window. Filtered below once those ids are known.
     db.from('org_overhead_allocations').select('league_id, amount_cents, overhead_id').eq('organization_id', orgId),
+
+    loadJerseyMoney(db, orgId),
   ])
 
   // Second step of the window filter: the SQL above also let through rows with
@@ -1334,6 +1360,10 @@ export async function getOrgPnl(
     // Per-event rows show revenue net of refunds.
     add(revByKey, p.league_id ?? '', (p.amount_cents ?? 0) - (p.refunded_cents ?? 0))
   }
+
+  const jerseys = jerseyMoney(jerseyRows, (d) => d >= sinceIso)
+  refundedCents += jerseys.refundedCents
+  for (const m of jerseys.moves) add(revByKey, JERSEY_KEY, m.cents)
 
   // Merch revenue + COGS (needs item/variant costs)
   const orders = (merchOrders ?? []) as {
@@ -1393,21 +1423,21 @@ export async function getOrgPnl(
     const revenue = revByKey.get(k) ?? 0
     const cost = costByKey.get(k) ?? 0
     return {
-      leagueId: k === '' ? null : k,
-      name: k === '' ? 'Shop (no event)' : (leagueName.get(k) ?? 'Unknown event'),
+      leagueId: k === '' || k === JERSEY_KEY ? null : k,
+      name: k === JERSEY_KEY ? 'Team jerseys' : k === '' ? 'Shop (no event)' : (leagueName.get(k) ?? 'Unknown event'),
       revenueCents: revenue,
       costCents: cost,
       profitCents: revenue - cost,
     }
   }).sort((a, b) => b.revenueCents - a.revenueCents)
 
-  const revenueCents = registrationRevenueCents + merchRevenueCents + otherRevenueCents - refundedCents
+  const revenueCents = registrationRevenueCents + merchRevenueCents + jerseys.revenueCents + otherRevenueCents - refundedCents
   const costCents = eventExpenseCents + merchCogsCents + overheadCents
   const profitCents = revenueCents - costCents
   const marginPct = revenueCents > 0 ? profitCents / revenueCents : null
 
   return {
-    registrationRevenueCents, refundedCents, merchRevenueCents, otherRevenueCents, merchCogsCents,
+    registrationRevenueCents, refundedCents, merchRevenueCents, jerseyRevenueCents: jerseys.revenueCents, otherRevenueCents, merchCogsCents,
     eventExpenseCents, overheadCents, revenueCents, costCents, profitCents, marginPct, events,
     periodLabel: window.label,
     periodStart: window.sinceDate,

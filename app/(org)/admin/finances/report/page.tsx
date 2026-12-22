@@ -115,6 +115,7 @@ export default async function FinancialReportPage({
               ['overhead', 'Overhead'],
               ['other_income', 'Other income'],
               ['merch', 'Merch orders'],
+              ['jerseys', 'Team jerseys'],
             ] as const).map(([t, label]) => (
               <a
                 key={t}
@@ -151,6 +152,12 @@ export default async function FinancialReportPage({
                 <td className="py-1.5 text-gray-700">Registration payments</td>
                 <td className="py-1.5 text-right font-medium tabular-nums">{money(report.registrationRevenueCents)}</td>
               </tr>
+              {report.jerseyRevenueCents > 0 && (
+                <tr>
+                  <td className="py-1.5 text-gray-700">Team jersey orders</td>
+                  <td className="py-1.5 text-right font-medium tabular-nums">{money(report.jerseyRevenueCents)}</td>
+                </tr>
+              )}
               {report.taxCollectedCents > 0 && (
                 <tr>
                   <td className="py-1.5 pl-4 text-xs text-gray-500">of which sales tax collected (see remittance below)</td>
@@ -338,7 +345,7 @@ export default async function FinancialReportPage({
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {report.events.map((e) => (
-                  <tr key={e.leagueId ?? 'shop'}>
+                  <tr key={e.leagueId ?? e.name}>
                     <td className="py-1.5 text-gray-700">{e.name}</td>
                     <td className="py-1.5 text-right tabular-nums">{money(e.revenueCents)}</td>
                     <td className="py-1.5 text-right tabular-nums">{money(e.costCents)}</td>
