@@ -48,7 +48,10 @@ export interface JerseyOrder {
   paidTotalCents: number | null
   /** The jersey, with the terms frozen at submission once submitted. */
   product: JerseyProduct
+  /** The shirts to print: everything that counts, prices or exports reads this. */
   lines: JerseyLine[]
+  /** Players who said they don't want one. */
+  declined: JerseyLine[]
 }
 
 export function toProduct(r: Tables['jersey_products']['Row']): JerseyProduct {
@@ -68,7 +71,7 @@ export function toLine(r: Tables['team_jersey_lines']['Row']): JerseyLine {
   return { id: r.id, userId: r.user_id, label: r.label, printName: r.print_name, number: r.number, size: r.size, confirmed: !!r.confirmed_at }
 }
 
-export function toOrder(r: OrderRow, product: JerseyProduct, lines: JerseyLine[]): JerseyOrder {
+export function toOrder(r: OrderRow, product: JerseyProduct, rows: Tables['team_jersey_lines']['Row'][]): JerseyOrder {
   return {
     id: r.id, teamId: r.team_id, teamName: r.team_name, eventName: r.event_name, status: r.status as JerseyStatus,
     colour: r.colour, printColour: r.print_colour, logoSpot: r.logo_spot as LogoSpot | null,
@@ -79,7 +82,9 @@ export function toOrder(r: OrderRow, product: JerseyProduct, lines: JerseyLine[]
     notes: r.notes, askedAt: r.asked_at, submittedAt: r.submitted_at, reopenedAt: r.reopened_at,
     pay: { dueCents: r.due_cents ?? null, dueTaxCents: r.due_tax_cents ?? 0, paidCents: r.paid_cents ?? null, paidAt: r.paid_at ?? null, refundedCents: r.refunded_cents ?? 0, method: r.pay_method ?? null },
     paidTotalCents: r.paid_at ? (r.quote as unknown as JerseyQuote | null)?.totalCents ?? null : null,
-    product: withQuote(product, r.quote as unknown as JerseyQuote | null), lines,
+    product: withQuote(product, r.quote as unknown as JerseyQuote | null),
+    lines: rows.filter((l) => !l.declined_at).map(toLine),
+    declined: rows.filter((l) => l.declined_at).map(toLine),
   }
 }
 
@@ -100,7 +105,7 @@ async function complete(db: Db, orgId: string, row: OrderRow): Promise<JerseyOrd
     db.from('team_jersey_lines').select('*').eq('order_id', row.id).eq('organization_id', orgId)
       .order('created_at', { ascending: true }).order('label', { ascending: true }),
   ])
-  return product ? toOrder(row, toProduct(product), (lines ?? []).map(toLine)) : null
+  return product ? toOrder(row, toProduct(product), lines ?? []) : null
 }
 
 export async function loadJerseyOrder(db: Db, orgId: string, orderId: string): Promise<JerseyOrder | null> {

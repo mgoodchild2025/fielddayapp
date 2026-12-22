@@ -5,7 +5,7 @@ import { Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   addJerseyLine, askJerseyPlayers, cancelJerseyOrder, copyTeamLogoToJersey, removeJerseyLine, removeJerseyLogo,
-  saveJerseyLine, submitJerseyOrder, updateJerseyDesign, uploadJerseyLogo,
+  saveJerseyLine, setJerseyOptOut, submitJerseyOrder, updateJerseyDesign, uploadJerseyLogo,
 } from '@/actions/jerseys'
 import { JerseyGallery } from '@/components/jerseys/jersey-gallery'
 import { draftPrint, JerseyLineFields, type LineDraft } from '@/components/jerseys/jersey-line-fields'
@@ -103,6 +103,8 @@ export function JerseyOrderEditor({ order: saved, notOnOrder, viewerId, isAdmin,
   const { product } = order
   const lines = order.lines.filter((l) => !isHidden(l.id))
   const { problems, warnings } = checkOrder({ ...order, lines, waiveMinimum: isAdmin })
+  const confirmed = lines.filter((l) => l.confirmed).length
+  const unanswered = lines.filter((l) => l.userId && !l.confirmed).length
   const waiting = lines.filter((l) => l.userId && l.userId !== viewerId && !l.confirmed).length
   const due = jerseyDue(product, lines, rates)
   const paid = !!order.pay.paidAt
@@ -225,7 +227,12 @@ export function JerseyOrderEditor({ order: saved, notOnOrder, viewerId, isAdmin,
           <h2 id="jersey-shirts" className="font-semibold">Shirts <span className="ml-1 text-sm font-normal text-gray-500">{lines.length}</span></h2>
           {waiting > 0 && <button type="button" disabled={busy === 'ask'} onClick={ask} className={quiet}>{busy === 'ask' ? 'Asking…' : `${order.askedAt ? 'Remind' : 'Ask'} ${waiting} to confirm`}</button>}
         </div>
-        <p className="mt-1 text-sm text-gray-500">Players check their own shirt on this page. Tap one to fill it in for them.</p>
+        {(confirmed > 0 || order.declined.length > 0) && (
+          <p className="mt-1 text-sm font-medium text-gray-700">
+            {[`${confirmed} confirmed`, unanswered > 0 && `${unanswered} still to answer`, order.declined.length > 0 && `${order.declined.length} said no`].filter(Boolean).join(' · ')}
+          </p>
+        )}
+        <p className="mt-1 text-sm text-gray-500">Players check their own shirt on this page, or say they don’t want one. Tap one to fill it in for them.</p>
         {problem('ask')}
         <ul className="mt-3 divide-y border-y">
           {lines.map((l) => (
@@ -246,6 +253,20 @@ export function JerseyOrderEditor({ order: saved, notOnOrder, viewerId, isAdmin,
           ))}
           {lines.length === 0 && <li className="py-6 text-center text-sm text-gray-500">No shirts yet.</li>}
         </ul>
+        {order.declined.length > 0 && (
+          <div className="mt-4">
+            <h3 className="text-sm font-medium text-gray-700">Don’t want a shirt</h3>
+            <ul className="mt-1 divide-y border-y">
+              {order.declined.map((l) => (
+                <li key={l.id} className="flex min-h-12 items-center justify-between gap-3 py-1 text-sm text-gray-600">
+                  <span className="min-w-0 truncate">{l.label}</span>
+                  {!paid && <button type="button" disabled={!!busy} onClick={() => run('back', () => setJerseyOptOut(order.id, l.id, false))} aria-label={`Put ${l.label} back on the order`} className={`shrink-0 ${quiet}`}>Put back</button>}
+                </li>
+              ))}
+            </ul>
+            {problem('back')}
+          </div>
+        )}
         <button type="button" onClick={() => setAdding(true)} className={`mt-3 ${quiet}`}><Plus className="h-4 w-4" /> Add a shirt</button>
       </section>
 

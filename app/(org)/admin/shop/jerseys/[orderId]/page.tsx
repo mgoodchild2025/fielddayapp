@@ -101,6 +101,7 @@ export default async function AdminJerseyOrderPage({ params }: { params: Promise
               </tbody>
             </table>
           </div>
+          {order.declined.length > 0 && <p className="border-t px-4 py-3 text-sm text-gray-600">Don’t want a shirt: {order.declined.map((l) => l.label).join(', ')}</p>}
         </section>
       </div>
     </div>
