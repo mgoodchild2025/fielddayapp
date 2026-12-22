@@ -1,0 +1,506 @@
+'use server'
+
+import { randomUUID } from 'node:crypto'
+import { headers } from 'next/headers'
+import { revalidatePath } from 'next/cache'
+import { z } from 'zod'
+import { assertOrgAdmin } from '@/lib/auth'
+import { canAccess } from '@/lib/features'
+import { createNotifications } from '@/lib/notify'
+import { getCurrentOrg, getOrgTimezone } from '@/lib/tenant'
+import { createServiceRoleClient } from '@/lib/supabase/service'
+import { teamLogoPath } from '@/lib/team-carryover'
+import { webLink } from '@/lib/zod-web-link'
+import {
+  checkOrder, cleanNumber, cleanPrintName, dayInTimezone, defaultPrintName, JERSEY_STATUSES, LOGO_SPOTS, makeQuote,
+  matchSize, MAX_LINES, nextStatuses, offeredTo, pastDeadline, type JerseyProduct, type JerseyStatus,
+} from '@/lib/jersey'
+import { JERSEY_BUCKET, JERSEY_LOGO_MAX, LOGO_CONTENT_TYPE, LOGO_EXT, processLogo, safeFileName } from '@/lib/jersey-logo'
+import { jerseyAccess, loadJerseyOrder, orderAccess, toProduct, UUID, type Db, type OrderRow } from '@/lib/jersey-store'
+import type { Json } from '@/types/database'
+
+type Result = { error: string | null }
+const LOCKED = 'This order has been submitted, so it can’t be changed. Ask your organizer to reopen it.'
+const NOT_MANAGER = 'Only the captain or coach can do that.'
+const FAILED = "Couldn't save that. Try again."
+
+function refresh(teamId: string | null, orderId?: string) {
+  if (teamId) {
+    revalidatePath(`/teams/${teamId}/jerseys`)
+    revalidatePath(`/teams/${teamId}`)
+  }
+  revalidatePath('/admin/shop/jerseys')
+  if (orderId) revalidatePath(`/admin/shop/jerseys/${orderId}`)
+}
+
+// ── Admin: jersey setup ───────────────────────────────────────────────────────
+
+async function jerseyAdmin() {
+  const org = await getCurrentOrg(await headers())
+  // Same people as the rest of Admin → Shop.
+  const auth = await assertOrgAdmin(org, ['org_admin'])
+  if (auth.error) return { error: auth.error }
+  if (!(await canAccess(org.id, 'merchandise_shop'))) return { error: "The shop isn't on your plan." }
+  return { org, db: createServiceRoleClient(), userId: auth.userId! }
+}
+
+const colour = z.object({ name: z.string().trim().min(1).max(30), hex: z.string().regex(/^#[0-9a-f]{6}$/i) })
+const distinct = (names: string[]) => new Set(names.map((n) => n.toLowerCase())).size === names.length
+
+const productSchema = z.object({
+  name: z.string().trim().min(1, 'Give the jersey a name.').max(80),
+  description: z.string().trim().max(1000),
+  sizeChartUrl: webLink,
+  priceCents: z.number().int().min(0).max(100_000),
+  colours: z.array(colour).min(1, 'Add at least one shirt colour.').max(40).refine((l) => distinct(l.map((c) => c.name)), 'Two shirt colours have the same name.'),
+  printColours: z.array(colour).min(1, 'Add at least one print colour.').max(20).refine((l) => distinct(l.map((c) => c.name)), 'Two print colours have the same name.'),
+  sizes: z.array(z.object({ label: z.string().trim().min(1).max(20), extraCents: z.number().int().min(0).max(50_000) }))
+    .min(1, 'Add at least one size.').max(40).refine((l) => distinct(l.map((s) => s.label)), 'Two sizes have the same name.'),
+  logoSpots: z.array(z.enum(LOGO_SPOTS as unknown as [string, ...string[]])).min(1, 'Pick at least one spot for the logo.').refine(distinct),
+  hasFrontNumber: z.boolean(),
+  hasBackName: z.boolean(),
+  hasBackNumber: z.boolean(),
+  minQuantity: z.number().int().min(1).max(500),
+  orderDeadline: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+  leagueIds: z.array(z.string().regex(UUID)).max(200).nullable(),
+  isActive: z.boolean(),
+})
+export type JerseyProductInput = z.input<typeof productSchema>
+
+export async function saveJerseyProduct(productId: string | null, input: JerseyProductInput): Promise<Result> {
+  const a = await jerseyAdmin()
+  if ('error' in a) return { error: a.error! }
+  if (productId !== null && !UUID.test(productId)) return { error: 'Jersey not found.' }
+  const parsed = productSchema.safeParse(input)
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0]
+    return { error: issue && !/^(Invalid|Too)/.test(issue.message) ? issue.message : 'Check the details and try again.' }
+  }
+  const d = parsed.data
+
+  // Only this club's own events.
+  let leagueIds: string[] | null = null
+  if (d.leagueIds) {
+    const { data } = d.leagueIds.length > 0
+      ? await a.db.from('leagues').select('id').eq('organization_id', a.org.id).in('id', d.leagueIds)
+      : { data: [] as { id: string }[] }
+    leagueIds = (data ?? []).map((l) => l.id)
+    if (leagueIds.length === 0) return { error: 'Pick at least one event, or offer it to every event.' }
+  }
+
+  const row = {
+    name: d.name, description: d.description || null, size_chart_url: d.sizeChartUrl || null, price_cents: d.priceCents,
+    colours: d.colours as Json, print_colours: d.printColours as Json, sizes: d.sizes as Json, logo_spots: d.logoSpots,
+    has_front_number: d.hasFrontNumber, has_back_name: d.hasBackName, has_back_number: d.hasBackNumber,
+    min_quantity: d.minQuantity, order_deadline: d.orderDeadline, league_ids: leagueIds, is_active: d.isActive,
+  }
+  const { data, error } = productId
+    ? await a.db.from('jersey_products').update(row).eq('id', productId).eq('organization_id', a.org.id).select('id')
+    : await a.db.from('jersey_products').insert({ ...row, organization_id: a.org.id }).select('id')
+  if (error) return { error: FAILED }
+  if (!data?.length) return { error: 'Jersey not found.' }
+  revalidatePath('/admin/shop/jerseys')
+  return { error: null }
+}
+
+/** Only a jersey nobody has ordered; the rest are turned off instead. */
+export async function deleteJerseyProduct(productId: string): Promise<Result> {
+  const a = await jerseyAdmin()
+  if ('error' in a) return { error: a.error! }
+  if (!UUID.test(productId)) return { error: 'Jersey not found.' }
+  const { data: used } = await a.db.from('team_jersey_orders').select('id').eq('product_id', productId).eq('organization_id', a.org.id).limit(1)
+  if (used?.length) return { error: 'A team has ordered this jersey. Turn it off instead.' }
+  const { error } = await a.db.from('jersey_products').delete().eq('id', productId).eq('organization_id', a.org.id)
+  if (error) return { error: FAILED }
+  revalidatePath('/admin/shop/jerseys')
+  return { error: null }
+}
+
+export async function setJerseyOrderStatus(orderId: string, status: JerseyStatus): Promise<Result> {
+  const a = await jerseyAdmin()
+  if ('error' in a) return { error: a.error! }
+  if (!UUID.test(orderId) || !JERSEY_STATUSES.includes(status)) return { error: 'Order not found.' }
+  const { data: row } = await a.db.from('team_jersey_orders').select('*').eq('id', orderId).eq('organization_id', a.org.id).maybeSingle()
+  if (!row) return { error: 'Order not found.' }
+  const from = row.status as JerseyStatus
+  if (!nextStatuses(from).includes(status)) return { error: 'This order has moved on. Reload the page and try again.' }
+
+  const reopening = status === 'collecting'
+  const { data: moved, error } = await a.db.from('team_jersey_orders')
+    .update(reopening ? { status, quote: null, reopened_at: new Date().toISOString() } : { status })
+    .eq('id', orderId).eq('organization_id', a.org.id).eq('status', from).select('id')
+  if (error) return { error: FAILED }
+  if (!moved?.length) return { error: 'This order has moved on. Reload the page and try again.' }
+
+  if (reopening && row.submitted_by && row.submitted_by !== a.userId && row.team_id) {
+    await createNotifications({
+      organization_id: a.org.id, user_id: row.submitted_by, type: 'jersey_order',
+      title: '👕 Your jersey order is open again',
+      body: `Make your changes to the ${row.team_name} jerseys, then submit the order again.`,
+      data: { href: `/teams/${row.team_id}/jerseys`, link_label: 'Open the order', team_id: row.team_id },
+    })
+  }
+  refresh(row.team_id, orderId)
+  return { error: null }
+}
+
+// ── Captain: the order ────────────────────────────────────────────────────────
+
+const one = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? v[0] ?? null : v ?? null)
+
+/** Name, number and size to start with, from what the players already told us. */
+async function prefill(db: Db, orgId: string, product: JerseyProduct, people: { userId: string; name: string }[]) {
+  const ids = people.map((p) => p.userId)
+  if (ids.length === 0) return []
+  const [{ data: bios }, { data: details }] = await Promise.all([
+    db.from('player_bios').select('user_id, jersey_number').eq('organization_id', orgId).in('user_id', ids),
+    db.from('player_details').select('user_id, t_shirt_size').eq('organization_id', orgId).in('user_id', ids),
+  ])
+  const numberOf = new Map((bios ?? []).map((b) => [b.user_id, b.jersey_number]))
+  const sizeOf = new Map((details ?? []).map((d) => [d.user_id, d.t_shirt_size]))
+  return people.map((p) => ({
+    user_id: p.userId,
+    label: p.name.slice(0, 80),
+    print_name: defaultPrintName(p.name),
+    number: cleanNumber(numberOf.get(p.userId)),
+    size: matchSize(sizeOf.get(p.userId), product.sizes),
+  }))
+}
+
+async function rosterOf(db: Db, orgId: string, teamId: string, roles: string[] | null) {
+  let q = db.from('team_members').select('user_id, role, profile:profiles!team_members_user_id_fkey(full_name)')
+    .eq('team_id', teamId).eq('organization_id', orgId).eq('status', 'active').not('user_id', 'is', null)
+  if (roles) q = q.in('role', roles)
+  const { data } = await q
+  return (data ?? []).flatMap((m) => (m.user_id ? [{ userId: m.user_id, name: one(m.profile)?.full_name?.trim() || 'Player' }] : []))
+}
+
+export async function startJerseyOrder(teamId: string, productId: string): Promise<Result> {
+  const a = await jerseyAccess(teamId)
+  if ('error' in a) return a
+  if (!a.isManager) return { error: NOT_MANAGER }
+  if (!UUID.test(productId)) return { error: 'Jersey not found.' }
+  const [{ data: team }, { data: p }, tz] = await Promise.all([
+    a.db.from('teams').select('id, name, logo_url, league_id, league:leagues!teams_league_id_fkey(name)').eq('id', teamId).eq('organization_id', a.org.id).maybeSingle(),
+    a.db.from('jersey_products').select('*').eq('id', productId).eq('organization_id', a.org.id).maybeSingle(),
+    getOrgTimezone(a.org.id),
+  ])
+  if (!team) return { error: 'Team not found.' }
+  const product = p ? toProduct(p) : null
+  if (!product || !offeredTo(product, team.league_id)) return { error: 'That jersey isn’t available for this team.' }
+  if (pastDeadline(product.orderDeadline, dayInTimezone(tz))) return { error: 'The order deadline for this jersey has passed.' }
+
+  const { data: created, error } = await a.db.from('team_jersey_orders').insert({
+    organization_id: a.org.id, product_id: product.id, team_id: team.id, team_name: team.name,
+    event_name: one(team.league)?.name ?? null,
+    colour: product.colours[0].name, print_colour: product.printColours[0].name, logo_spot: product.logoSpots[0],
+    created_by: a.userId,
+  }).select('*').single()
+  if (error || !created) {
+    return { error: error?.code === '23505' ? 'Your team already has a jersey order. Reload the page to see it.' : FAILED }
+  }
+
+  const lines = await prefill(a.db, a.org.id, product, (await rosterOf(a.db, a.org.id, teamId, ['captain', 'player'])).slice(0, MAX_LINES))
+  if (lines.length > 0) {
+    const { error: linesError } = await a.db.from('team_jersey_lines')
+      .insert(lines.map((l) => ({ ...l, organization_id: a.org.id, order_id: created.id })))
+    if (linesError) {
+      await a.db.from('team_jersey_orders').delete().eq('id', created.id).eq('organization_id', a.org.id)
+      return { error: FAILED }
+    }
+  }
+  // Start with the team's own logo so the first preview already looks right.
+  await copyTeamLogo(a.db, a.org.id, created, team.logo_url).catch(() => null)
+  refresh(teamId)
+  return { error: null }
+}
+
+/** The order, when the caller runs it and it's still open. */
+async function openOrder(orderId: string) {
+  const a = await orderAccess(orderId)
+  if ('error' in a) return a
+  if (!a.isManager) return { error: NOT_MANAGER }
+  if (a.row.status !== 'collecting') return { error: LOCKED }
+  return a
+}
+
+const designSchema = z.object({
+  colour: z.string().max(30),
+  printColour: z.string().max(30),
+  logoSpot: z.enum(LOGO_SPOTS as unknown as [string, ...string[]]),
+  notes: z.string().trim().max(1000),
+}).partial()
+
+export async function updateJerseyDesign(orderId: string, input: z.input<typeof designSchema>): Promise<Result> {
+  const a = await openOrder(orderId)
+  if ('error' in a) return { error: a.error }
+  const parsed = designSchema.safeParse(input)
+  if (!parsed.success) return { error: 'Check the details and try again.' }
+  const { data: p } = await a.db.from('jersey_products').select('*').eq('id', a.row.product_id).eq('organization_id', a.org.id).maybeSingle()
+  if (!p) return { error: 'Jersey not found.' }
+  const product = toProduct(p)
+  const d = parsed.data
+  if (d.colour !== undefined && !product.colours.some((c) => c.name === d.colour)) return { error: 'That shirt colour isn’t offered any more.' }
+  if (d.printColour !== undefined && !product.printColours.some((c) => c.name === d.printColour)) return { error: 'That print colour isn’t offered any more.' }
+  if (d.logoSpot !== undefined && !product.logoSpots.some((s) => s === d.logoSpot)) return { error: 'That logo spot isn’t offered any more.' }
+
+  const write = {
+    ...(d.colour !== undefined && { colour: d.colour }),
+    ...(d.printColour !== undefined && { print_colour: d.printColour }),
+    ...(d.logoSpot !== undefined && { logo_spot: d.logoSpot }),
+    ...(d.notes !== undefined && { notes: d.notes || null }),
+  }
+  if (Object.keys(write).length === 0) return { error: null }
+  const { data, error } = await a.db.from('team_jersey_orders').update(write)
+    .eq('id', orderId).eq('organization_id', a.org.id).eq('status', 'collecting').select('id')
+  if (error) return { error: FAILED }
+  if (!data?.length) return { error: LOCKED }
+  refresh(a.row.team_id, orderId)
+  return { error: null }
+}
+
+async function storeLogo(db: Db, orgId: string, row: OrderRow, bytes: Buffer, fileName: string): Promise<Result> {
+  const logo = await processLogo(bytes)
+  if (!logo) return { error: 'Use a PNG, SVG, JPEG, WebP or PDF file.' }
+  const id = randomUUID()
+  const base = `${orgId}/${row.id}/${id}`
+  const path = `${base}.${LOGO_EXT[logo.type]}`
+  const previewPath = logo.preview ? `${base}-preview.png` : null
+  const bucket = db.storage.from(JERSEY_BUCKET)
+  const { error } = await bucket.upload(path, bytes, { contentType: LOGO_CONTENT_TYPE[logo.type] })
+  if (error) return { error: "Couldn't upload the logo. Try again." }
+  if (previewPath) {
+    const { error: previewError } = await bucket.upload(previewPath, logo.preview!, { contentType: 'image/png' })
+    if (previewError) {
+      await bucket.remove([path])
+      return { error: "Couldn't upload the logo. Try again." }
+    }
+  }
+  const { data, error: saveError } = await db.from('team_jersey_orders').update({
+    logo_path: path, logo_preview_path: previewPath, logo_file_name: safeFileName(fileName), logo_type: logo.type,
+    logo_width: logo.width, logo_height: logo.height, logo_has_background: logo.hasBackground,
+  }).eq('id', row.id).eq('organization_id', orgId).eq('status', 'collecting').select('id')
+  if (saveError || !data?.length) {
+    await bucket.remove([path, ...(previewPath ? [previewPath] : [])])
+    return { error: saveError ? FAILED : LOCKED }
+  }
+  const old = [row.logo_path, row.logo_preview_path].filter((x): x is string => !!x)
+  if (old.length > 0) await bucket.remove(old)
+  return { error: null }
+}
+
+async function copyTeamLogo(db: Db, orgId: string, row: OrderRow, logoUrl: string | null): Promise<Result> {
+  const path = row.team_id ? teamLogoPath(logoUrl, orgId, row.team_id) : null
+  if (!path) return { error: 'Your team doesn’t have a logo yet. Upload one here.' }
+  const { data, error } = await db.storage.from('team-logos').download(path)
+  if (error || !data) return { error: "Couldn't read the team logo. Upload it here instead." }
+  return storeLogo(db, orgId, row, Buffer.from(await data.arrayBuffer()), `${row.team_name} logo.${path.split('.').pop()}`)
+}
+
+export async function uploadJerseyLogo(orderId: string, formData: FormData): Promise<Result> {
+  const a = await openOrder(orderId)
+  if ('error' in a) return { error: a.error }
+  const file = formData.get('file')
+  if (!(file instanceof File) || file.size === 0) return { error: 'Pick a file first.' }
+  if (file.size > JERSEY_LOGO_MAX) return { error: 'That file is over 10 MB. Use a smaller one.' }
+  const r = await storeLogo(a.db, a.org.id, a.row, Buffer.from(await file.arrayBuffer()), file.name)
+  if (!r.error) refresh(a.row.team_id, orderId)
+  return r
+}
+
+export async function copyTeamLogoToJersey(orderId: string): Promise<Result> {
+  const a = await openOrder(orderId)
+  if ('error' in a) return { error: a.error }
+  const { data: team } = a.row.team_id
+    ? await a.db.from('teams').select('logo_url').eq('id', a.row.team_id).eq('organization_id', a.org.id).maybeSingle()
+    : { data: null }
+  const r = await copyTeamLogo(a.db, a.org.id, a.row, team?.logo_url ?? null)
+  if (!r.error) refresh(a.row.team_id, orderId)
+  return r
+}
+
+export async function removeJerseyLogo(orderId: string): Promise<Result> {
+  const a = await openOrder(orderId)
+  if ('error' in a) return { error: a.error }
+  const { data, error } = await a.db.from('team_jersey_orders').update({
+    logo_path: null, logo_preview_path: null, logo_file_name: null, logo_type: null, logo_width: null, logo_height: null, logo_has_background: null,
+  }).eq('id', orderId).eq('organization_id', a.org.id).eq('status', 'collecting').select('id')
+  if (error) return { error: FAILED }
+  if (!data?.length) return { error: LOCKED }
+  const old = [a.row.logo_path, a.row.logo_preview_path].filter((x): x is string => !!x)
+  if (old.length > 0) await a.db.storage.from(JERSEY_BUCKET).remove(old)
+  refresh(a.row.team_id, orderId)
+  return { error: null }
+}
+
+// ── The shirts ────────────────────────────────────────────────────────────────
+
+const lineSchema = z.object({
+  printName: z.string().max(60),
+  number: z.string().max(4),
+  size: z.string().max(20),
+  label: z.string().trim().min(1).max(80).optional(),
+})
+
+/** The captain saves any shirt; a player saves (and so confirms) their own. */
+export async function saveJerseyLine(orderId: string, lineId: string, input: z.input<typeof lineSchema>): Promise<Result> {
+  const a = await orderAccess(orderId)
+  if ('error' in a) return { error: a.error }
+  if (a.row.status !== 'collecting') return { error: LOCKED }
+  const parsed = lineSchema.safeParse(input)
+  if (!parsed.success || !UUID.test(lineId)) return { error: 'Check the details and try again.' }
+  const { data: line } = await a.db.from('team_jersey_lines').select('id, user_id').eq('id', lineId).eq('order_id', orderId).eq('organization_id', a.org.id).maybeSingle()
+  if (!line) return { error: 'That shirt isn’t on the order any more.' }
+  const own = line.user_id === a.userId
+  if (!own && !a.isManager) return { error: 'You can only change your own shirt.' }
+
+  const d = parsed.data
+  const number = cleanNumber(d.number)
+  if (d.number.trim() && !number) return { error: 'Use a number from 0 to 99.' }
+  const { data: p } = await a.db.from('jersey_products').select('sizes').eq('id', a.row.product_id).eq('organization_id', a.org.id).maybeSingle()
+  const sizes = (p?.sizes ?? []) as unknown as JerseyProduct['sizes']
+  if (d.size && !sizes.some((s) => s.label === d.size)) return { error: 'That size isn’t offered any more.' }
+  if (own && !d.size) return { error: 'Pick your size.' }
+
+  const { data, error } = await a.db.from('team_jersey_lines').update({
+    print_name: cleanPrintName(d.printName), number, size: d.size || null,
+    // A spare's name is the captain's note; a player's comes from their account.
+    ...(a.isManager && !line.user_id && d.label !== undefined && { label: d.label }),
+    ...(own && { confirmed_at: new Date().toISOString() }),
+  }).eq('id', lineId).eq('order_id', orderId).eq('organization_id', a.org.id).select('id')
+  if (error) return { error: /locked/.test(error.message) ? LOCKED : FAILED }
+  if (!data?.length) return { error: 'That shirt isn’t on the order any more.' }
+  refresh(a.row.team_id, orderId)
+  return { error: null }
+}
+
+/** Someone on the roster (`userId`), or a spare / someone else (`label`). */
+export async function addJerseyLine(orderId: string, who: { userId: string } | { label: string }): Promise<Result> {
+  const a = await openOrder(orderId)
+  if ('error' in a) return { error: a.error }
+  const { count } = await a.db.from('team_jersey_lines').select('id', { count: 'exact', head: true }).eq('order_id', orderId)
+  if ((count ?? 0) >= MAX_LINES) return { error: `An order can have up to ${MAX_LINES} shirts.` }
+
+  let row
+  if ('userId' in who) {
+    const person = a.row.team_id ? (await rosterOf(a.db, a.org.id, a.row.team_id, null)).find((m) => m.userId === who.userId) : undefined
+    if (!person) return { error: 'That player isn’t on the team any more.' }
+    const { data: p } = await a.db.from('jersey_products').select('*').eq('id', a.row.product_id).eq('organization_id', a.org.id).maybeSingle()
+    if (!p) return { error: 'Jersey not found.' }
+    row = (await prefill(a.db, a.org.id, toProduct(p), [person]))[0]
+  } else {
+    const label = String(who.label ?? '').trim().slice(0, 80)
+    if (!label) return { error: 'Enter a name, or “Spare”.' }
+    row = { label, print_name: null }
+  }
+  const { error } = await a.db.from('team_jersey_lines').insert({ ...row, organization_id: a.org.id, order_id: orderId })
+  if (error) return { error: error.code === '23505' ? 'They’re already on the order.' : /locked/.test(error.message) ? LOCKED : FAILED }
+  refresh(a.row.team_id, orderId)
+  return { error: null }
+}
+
+export async function removeJerseyLine(orderId: string, lineId: string): Promise<Result> {
+  const a = await orderAccess(orderId)
+  if ('error' in a) return { error: a.error }
+  if (!a.isManager) return { error: NOT_MANAGER }
+  if (!UUID.test(lineId)) return { error: 'Check the details and try again.' }
+  // Already gone is fine, even on a submitted order: submitting finishes any
+  // removal still inside its Undo window, and the Undo toast then runs it again.
+  const { data: line } = await a.db.from('team_jersey_lines').select('id').eq('id', lineId).eq('order_id', orderId).eq('organization_id', a.org.id).maybeSingle()
+  if (!line) return { error: null }
+  if (a.row.status !== 'collecting') return { error: LOCKED }
+  const { error } = await a.db.from('team_jersey_lines').delete().eq('id', lineId).eq('order_id', orderId).eq('organization_id', a.org.id)
+  if (error) return { error: FAILED }
+  refresh(a.row.team_id, orderId)
+  return { error: null }
+}
+
+const ASK_EVERY_MS = 20 * 60 * 60 * 1000
+
+/** Ask everyone who hasn't confirmed their shirt; at most about once a day. */
+export async function askJerseyPlayers(orderId: string): Promise<Result & { sent: number }> {
+  const a = await openOrder(orderId)
+  if ('error' in a) return { error: a.error, sent: 0 }
+  const { data: waiting } = await a.db.from('team_jersey_lines').select('user_id')
+    .eq('order_id', orderId).eq('organization_id', a.org.id).not('user_id', 'is', null).is('confirmed_at', null)
+  const ids = (waiting ?? []).map((l) => l.user_id).filter((id): id is string => !!id && id !== a.userId)
+  if (ids.length === 0) return { error: null, sent: 0 }
+
+  // Claim the ask first, so two taps can't send two rounds.
+  const cutoff = new Date(Date.now() - ASK_EVERY_MS).toISOString()
+  const { data: claimed } = await a.db.from('team_jersey_orders').update({ asked_at: new Date().toISOString() })
+    .eq('id', orderId).eq('organization_id', a.org.id).eq('status', 'collecting')
+    .or(`asked_at.is.null,asked_at.lt.${cutoff}`).select('id')
+  if (!claimed?.length) return { error: 'You asked them in the last day. Try again tomorrow.', sent: 0 }
+
+  const { data: me } = await a.db.from('profiles').select('full_name').eq('id', a.userId).maybeSingle()
+  const from = me?.full_name?.split(' ')[0] || 'Your captain'
+  const { error } = await createNotifications(ids.map((user_id) => ({
+    organization_id: a.org.id, user_id, type: 'jersey_details',
+    title: `👕 ${from} is ordering ${a.row.team_name} jerseys`,
+    body: 'Check your name, number and size.',
+    data: { href: `/teams/${a.row.team_id}/jerseys`, link_label: 'Check my shirt', team_id: a.row.team_id },
+  })))
+  if (error) {
+    await a.db.from('team_jersey_orders').update({ asked_at: a.row.asked_at }).eq('id', orderId).eq('organization_id', a.org.id)
+    return { error: "Couldn't send the alerts. Try again.", sent: 0 }
+  }
+  refresh(a.row.team_id, orderId)
+  return { error: null, sent: ids.length }
+}
+
+export async function submitJerseyOrder(orderId: string): Promise<Result> {
+  const a = await openOrder(orderId)
+  if ('error' in a) return { error: a.error }
+  const check = async () => {
+    const o = await loadJerseyOrder(a.db, a.org.id, orderId)
+    if (!o) return null
+    return { o, problems: checkOrder({ ...o, waiveMinimum: a.isAdmin }).problems }
+  }
+  const before = await check()
+  if (!before) return { error: 'Order not found.' }
+  if (before.problems.length > 0) return { error: before.problems[0] }
+  // An order the organizer reopened may still go back in after the deadline.
+  if (!a.isAdmin && !before.o.reopenedAt && pastDeadline(before.o.product.orderDeadline, dayInTimezone(await getOrgTimezone(a.org.id)))) {
+    return { error: 'The order deadline has passed. Ask your organizer.' }
+  }
+
+  // Lock first, then count what's locked: a player's save can land between
+  // the check above and here (the trigger refuses any after this).
+  const { data: locked, error } = await a.db.from('team_jersey_orders')
+    .update({ status: 'submitted', submitted_at: new Date().toISOString(), submitted_by: a.userId, quote: makeQuote(before.o.product, before.o.lines) as unknown as Json })
+    .eq('id', orderId).eq('organization_id', a.org.id).eq('status', 'collecting').select('id')
+  if (error) return { error: FAILED }
+  if (!locked?.length) return { error: LOCKED }
+  const after = await check()
+  if (!after || after.problems.length > 0) {
+    await a.db.from('team_jersey_orders').update({ status: 'collecting', submitted_at: null, submitted_by: null, quote: null })
+      .eq('id', orderId).eq('organization_id', a.org.id).eq('status', 'submitted')
+    refresh(a.row.team_id, orderId)
+    return { error: after?.problems[0] ?? FAILED }
+  }
+  const quote = makeQuote(after.o.product, after.o.lines)
+  await a.db.from('team_jersey_orders').update({ quote: quote as unknown as Json }).eq('id', orderId).eq('organization_id', a.org.id).eq('status', 'submitted')
+
+  const { data: admins } = await a.db.from('org_members').select('user_id').eq('organization_id', a.org.id).eq('role', 'org_admin').eq('status', 'active')
+  const to = (admins ?? []).map((m) => m.user_id).filter((id): id is string => !!id && id !== a.userId)
+  await createNotifications(to.map((user_id) => ({
+    organization_id: a.org.id, user_id, type: 'jersey_order',
+    title: `👕 ${a.row.team_name} submitted a jersey order`,
+    body: `${quote.quantity} ${quote.quantity === 1 ? 'shirt' : 'shirts'} · ${quote.productName}`,
+    data: { href: `/admin/shop/jerseys/${orderId}`, link_label: 'Open the order' },
+  })))
+  refresh(a.row.team_id, orderId)
+  return { error: null }
+}
+
+export async function cancelJerseyOrder(orderId: string): Promise<Result> {
+  const a = await openOrder(orderId)
+  if ('error' in a) return { error: a.error }
+  const { data, error } = await a.db.from('team_jersey_orders').update({ status: 'cancelled' })
+    .eq('id', orderId).eq('organization_id', a.org.id).eq('status', 'collecting').select('id')
+  if (error) return { error: FAILED }
+  if (!data?.length) return { error: LOCKED }
+  refresh(a.row.team_id, orderId)
+  return { error: null }
+}

@@ -1,0 +1,113 @@
+import { headers } from 'next/headers'
+import Link from 'next/link'
+import { Shirt } from 'lucide-react'
+import type { Metadata } from 'next'
+import { requireOrgMember } from '@/lib/auth'
+import { canAccess } from '@/lib/features'
+import { getCurrentOrg, getOrgTimezone } from '@/lib/tenant'
+import { createServiceRoleClient } from '@/lib/supabase/service'
+import { formatDateOnly } from '@/lib/format-time'
+import { formatDollars } from '@/lib/money'
+import { dayInTimezone, pastDeadline, type JerseyQuote, type JerseyStatus } from '@/lib/jersey'
+import { loadJerseyProducts } from '@/lib/jersey-store'
+import { JerseyStatusPill } from '@/components/jerseys/jersey-status'
+import { ShopTabs } from '@/components/merchandise/shop-tabs'
+import { EmptyState } from '@/components/ui/empty-state'
+import { UpgradePrompt } from '@/components/ui/upgrade-prompt'
+
+export const metadata: Metadata = { title: 'Team jerseys' }
+
+export default async function AdminJerseysPage() {
+  const org = await getCurrentOrg(await headers())
+  await requireOrgMember(org, ['org_admin'])
+  if (!(await canAccess(org.id, 'merchandise_shop'))) {
+    return (
+      <div className="max-w-3xl">
+        <h1 className="text-2xl font-bold mb-6">Shop</h1>
+        <UpgradePrompt feature="Merchandise shop" requiredTier="pro" />
+      </div>
+    )
+  }
+  const db = createServiceRoleClient()
+  const [products, { data: orders }, tz] = await Promise.all([
+    loadJerseyProducts(db, org.id),
+    db.from('team_jersey_orders')
+      .select('id, team_name, event_name, status, colour, quote, submitted_at, created_at, product:jersey_products(name), lines:team_jersey_lines(count)')
+      .eq('organization_id', org.id).neq('status', 'cancelled').order('created_at', { ascending: false }).limit(300),
+    getOrgTimezone(org.id),
+  ])
+  const today = dayInTimezone(tz)
+  const day = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { month: 'short', day: 'numeric', timeZone: tz })
+
+  return (
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-gray-900">Shop</h1>
+        <p className="text-sm text-gray-500 mt-1">Set up the jerseys teams can order, and see every team’s order.</p>
+      </div>
+      <ShopTabs activeTab="jerseys" />
+
+      <section aria-labelledby="jersey-orders" className="space-y-3">
+        <h2 id="jersey-orders" className="font-semibold text-gray-900">Team orders</h2>
+        {(orders ?? []).length === 0 ? (
+          <EmptyState icon={Shirt} title="No jersey orders yet" hint={products.some((p) => p.isActive) ? 'Captains start an order from their team page.' : 'Set up a jersey below, then captains can order it from their team page.'} />
+        ) : (
+          <ul className="divide-y rounded-lg border bg-white">
+            {(orders ?? []).map((o) => {
+              const quote = o.quote as unknown as JerseyQuote | null
+              const product = Array.isArray(o.product) ? o.product[0] : o.product
+              const count = quote?.quantity ?? (o.lines as unknown as { count: number }[])[0]?.count ?? 0
+              return (
+                <li key={o.id}>
+                  <Link href={`/admin/shop/jerseys/${o.id}`} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-gray-50">
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium text-gray-900">{o.team_name}</span>
+                      <span className="block text-sm text-gray-500">
+                        {[o.event_name, quote?.productName ?? product?.name, o.colour, `${count} ${count === 1 ? 'shirt' : 'shirts'}`].filter(Boolean).join(' · ')}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-right">
+                      <JerseyStatusPill status={o.status as JerseyStatus} />
+                      <span className="mt-1 block text-xs text-gray-500">{o.submitted_at && o.status !== 'collecting' ? `Submitted ${day(o.submitted_at)}` : `Started ${day(o.created_at)}`}</span>
+                    </span>
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </section>
+
+      <section aria-labelledby="jersey-products" className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="jersey-products" className="font-semibold text-gray-900">Jerseys you offer</h2>
+          <Link href="/admin/shop/jerseys/setup/new" className="press inline-flex min-h-10 items-center rounded-md bg-brand-primary px-4 text-sm font-semibold text-on-brand">Add a jersey</Link>
+        </div>
+        {products.length === 0 ? (
+          <p className="text-sm text-gray-500">None yet. Add the shirt your supplier prints, with its colours, sizes and price.</p>
+        ) : (
+          <ul className="divide-y rounded-lg border bg-white">
+            {products.map((p) => {
+              const closed = pastDeadline(p.orderDeadline, today)
+              return (
+                <li key={p.id}>
+                  <Link href={`/admin/shop/jerseys/setup/${p.id}`} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-gray-50">
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium text-gray-900">{p.name}</span>
+                      <span className="block text-sm text-gray-500">
+                        {[formatDollars(p.priceCents), `${p.colours.length} colours`, `${p.sizes.length} sizes`, p.orderDeadline && `order by ${formatDateOnly(p.orderDeadline)}`].filter(Boolean).join(' · ')}
+                      </span>
+                    </span>
+                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${p.isActive && !closed ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'}`}>
+                      {!p.isActive ? 'Off' : closed ? 'Deadline passed' : 'Open'}
+                    </span>
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </section>
+    </div>
+  )
+}

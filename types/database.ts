@@ -2407,6 +2407,69 @@ export type Database = {
           },
         ]
       }
+      jersey_products: {
+        Row: {
+          colours: Json
+          created_at: string
+          description: string | null
+          has_back_name: boolean
+          has_back_number: boolean
+          has_front_number: boolean
+          id: string
+          is_active: boolean
+          league_ids: string[] | null
+          logo_spots: string[]
+          min_quantity: number
+          name: string
+          order_deadline: string | null
+          organization_id: string
+          price_cents: number
+          print_colours: Json
+          size_chart_url: string | null
+          sizes: Json
+        }
+        Insert: {
+          colours?: Json
+          created_at?: string
+          description?: string | null
+          has_back_name?: boolean
+          has_back_number?: boolean
+          has_front_number?: boolean
+          id?: string
+          is_active?: boolean
+          league_ids?: string[] | null
+          logo_spots?: string[]
+          min_quantity?: number
+          name: string
+          order_deadline?: string | null
+          organization_id: string
+          price_cents: number
+          print_colours?: Json
+          size_chart_url?: string | null
+          sizes?: Json
+        }
+        Update: {
+          colours?: Json
+          created_at?: string
+          description?: string | null
+          has_back_name?: boolean
+          has_back_number?: boolean
+          has_front_number?: boolean
+          id?: string
+          is_active?: boolean
+          league_ids?: string[] | null
+          logo_spots?: string[]
+          min_quantity?: number
+          name?: string
+          order_deadline?: string | null
+          organization_id?: string
+          price_cents?: number
+          print_colours?: Json
+          size_chart_url?: string | null
+          sizes?: Json
+        }
+        Relationships: []
+      }
       kudos: {
         Row: {
           created_at: string
@@ -5970,6 +6033,159 @@ export type Database = {
           },
           {
             foreignKeyName: "team_invitations_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      team_jersey_lines: {
+        Row: {
+          confirmed_at: string | null
+          created_at: string
+          id: string
+          label: string
+          number: string | null
+          order_id: string
+          organization_id: string
+          print_name: string | null
+          size: string | null
+          user_id: string | null
+        }
+        Insert: {
+          confirmed_at?: string | null
+          created_at?: string
+          id?: string
+          label: string
+          number?: string | null
+          order_id: string
+          organization_id: string
+          print_name?: string | null
+          size?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          confirmed_at?: string | null
+          created_at?: string
+          id?: string
+          label?: string
+          number?: string | null
+          order_id?: string
+          organization_id?: string
+          print_name?: string | null
+          size?: string | null
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "team_jersey_lines_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "team_jersey_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "team_jersey_lines_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      team_jersey_orders: {
+        Row: {
+          asked_at: string | null
+          colour: string
+          created_at: string
+          created_by: string | null
+          event_name: string | null
+          id: string
+          logo_file_name: string | null
+          logo_has_background: boolean | null
+          logo_height: number | null
+          logo_path: string | null
+          logo_preview_path: string | null
+          logo_spot: string | null
+          logo_type: string | null
+          logo_width: number | null
+          notes: string | null
+          organization_id: string
+          print_colour: string
+          product_id: string
+          quote: Json | null
+          reopened_at: string | null
+          status: string
+          submitted_at: string | null
+          submitted_by: string | null
+          team_id: string | null
+          team_name: string
+        }
+        Insert: {
+          asked_at?: string | null
+          colour: string
+          created_at?: string
+          created_by?: string | null
+          event_name?: string | null
+          id?: string
+          logo_file_name?: string | null
+          logo_has_background?: boolean | null
+          logo_height?: number | null
+          logo_path?: string | null
+          logo_preview_path?: string | null
+          logo_spot?: string | null
+          logo_type?: string | null
+          logo_width?: number | null
+          notes?: string | null
+          organization_id: string
+          print_colour: string
+          product_id: string
+          quote?: Json | null
+          reopened_at?: string | null
+          status?: string
+          submitted_at?: string | null
+          submitted_by?: string | null
+          team_id?: string | null
+          team_name: string
+        }
+        Update: {
+          asked_at?: string | null
+          colour?: string
+          created_at?: string
+          created_by?: string | null
+          event_name?: string | null
+          id?: string
+          logo_file_name?: string | null
+          logo_has_background?: boolean | null
+          logo_height?: number | null
+          logo_path?: string | null
+          logo_preview_path?: string | null
+          logo_spot?: string | null
+          logo_type?: string | null
+          logo_width?: number | null
+          notes?: string | null
+          organization_id?: string
+          print_colour?: string
+          product_id?: string
+          quote?: Json | null
+          reopened_at?: string | null
+          status?: string
+          submitted_at?: string | null
+          submitted_by?: string | null
+          team_id?: string | null
+          team_name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "team_jersey_orders_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "jersey_products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "team_jersey_orders_team_id_fkey"
             columns: ["team_id"]
             isOneToOne: false
             referencedRelation: "teams"
