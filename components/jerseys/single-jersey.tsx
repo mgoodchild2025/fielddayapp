@@ -5,7 +5,8 @@ import { toast } from 'sonner'
 import { cancelJerseyOrder, orderMyJersey } from '@/actions/jerseys'
 import { draftPrint, JerseyLineFields, type LineDraft } from '@/components/jerseys/jersey-line-fields'
 import { JerseyTotal } from '@/components/jerseys/jersey-payment'
-import { JerseyPreview, type JerseyLook } from '@/components/jerseys/jersey-preview'
+import type { JerseyLook } from '@/components/jerseys/jersey-preview'
+import { JerseyView } from '@/components/jerseys/jersey-view'
 import { useBfcacheReset } from '@/components/ui/use-bfcache-reset'
 import { safeAction } from '@/lib/action-errors'
 import type { JerseyProduct } from '@/lib/jersey'
@@ -78,7 +79,7 @@ export function SingleJersey({ teamId, orderId, product, look, start, rates, pay
       <h2 id="own-jersey" className="font-semibold">{paid ? 'Fix your shirt' : 'Order your shirt'}</h2>
       <p className="mt-1 text-sm text-gray-500">{paid ? 'It’s already paid, so it has to come to the same price.' : 'It’s in the team’s design. You pay for your own.'}</p>
       <div className="mt-3 grid gap-4 sm:grid-cols-2 sm:items-start">
-        <JerseyPreview look={look} name={print.name} number={print.number} />
+        <JerseyView look={look} name={print.name} number={print.number} />
         <div className="space-y-4">
           <JerseyLineFields id="own" product={product} draft={draft} editLabel={false} onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))} />
           {clash && <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{clash} already has number {print.number}. You can still order it.</p>}

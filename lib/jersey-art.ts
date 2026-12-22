@@ -22,6 +22,9 @@ export const SHIRT = {
   folds: 'M118 250 C140 300 134 350 126 396 M282 250 C260 300 266 350 274 396',
 }
 
+/** The preview's lettering, flat and 3D. The printer's own font may differ. */
+export const JERSEY_LETTERING = "'Arial Black', 'Helvetica Neue', 'HelveticaNeue-CondensedBlack', Arial, sans-serif"
+
 const HEX = /^#[0-9a-f]{6}$/i
 export const safeHex = (c: string | undefined, fallback: string) => (c && HEX.test(c) ? c : fallback)
 
