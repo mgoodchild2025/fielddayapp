@@ -8,12 +8,14 @@ import { createServerClient } from '@/lib/supabase/server'
 import { formatDateOnly } from '@/lib/format-time'
 import { formatDollars } from '@/lib/money'
 import { jerseyDue } from '@/lib/jersey-pay'
-import { settleTeamCheckout } from '@/lib/payments/jersey-sessions'
+import { settleTeamCheckouts } from '@/lib/payments/jersey-sessions'
+import { SingleJersey } from '@/components/jerseys/single-jersey'
+import { TeamSingles } from '@/components/jerseys/open-jersey'
 import { JerseyPayment, JerseyTotal } from '@/components/jerseys/jersey-payment'
 import { teamLogoPath } from '@/lib/team-carryover'
-import { countBySize, dayInTimezone, offeredTo, pastDeadline } from '@/lib/jersey'
+import { countBySize, dayInTimezone, offeredTo, pastDeadline, asSingle, singlesOpen } from '@/lib/jersey'
 import { lookOf } from '@/lib/jersey-look'
-import { jerseyAccess, loadJerseyProducts, loadPayContext, loadTeamJerseyOrder } from '@/lib/jersey-store'
+import { jerseyAccess, loadJerseyProducts, loadMySingles, loadPayContext, loadTeamJerseyOrder, loadTeamSingles, prefillJersey, type Db, type JerseyOrder } from '@/lib/jersey-store'
 import { JerseyGallery } from '@/components/jerseys/jersey-gallery'
 import { JerseyOrderEditor } from '@/components/jerseys/jersey-order-editor'
 import { JerseyStart } from '@/components/jerseys/jersey-start'
@@ -26,12 +28,26 @@ import { EmptyState } from '@/components/ui/empty-state'
 
 export const metadata: Metadata = { title: 'Team jerseys' }
 
+function paidText(pay: JerseyOrder['pay'], timeZone: string): string | null {
+  if (!pay.paidAt) return null
+  if (pay.paidCents === 0) return 'Nothing to pay'
+  return [
+    `Paid ${formatDollars(pay.paidCents ?? 0)} on ${new Date(pay.paidAt).toLocaleDateString('en-CA', { month: 'long', day: 'numeric', timeZone })}`,
+    pay.refundedCents > 0 && `${formatDollars(pay.refundedCents)} refunded`,
+  ].filter(Boolean).join(' · ')
+}
+
+async function nameOf(db: Db, userId: string): Promise<string> {
+  const { data } = await db.from('profiles').select('full_name').eq('id', userId).maybeSingle()
+  return data?.full_name?.trim() || 'Player'
+}
+
 /** The team's jersey order. Captains run it; players check their own shirt. */
 export default async function TeamJerseysPage({ params, searchParams }: {
   params: Promise<{ teamId: string }>
-  searchParams: Promise<{ checkout?: string }>
+  searchParams: Promise<{ checkout?: string; order?: string }>
 }) {
-  const [{ teamId }, { checkout }] = await Promise.all([params, searchParams])
+  const [{ teamId }, { checkout, order: checkoutOrder }] = await Promise.all([params, searchParams])
   const org = await getCurrentOrg(await headers())
   const { data: { user } } = await (await createServerClient()).auth.getUser()
   if (!user) return redirectToLogin()
@@ -40,14 +56,16 @@ export default async function TeamJerseysPage({ params, searchParams }: {
 
   // Back from Stripe (or a checkout left open): settle it before showing the
   // order, so a payment shows as paid even if the webhook is late.
-  if (a.isManager) await settleTeamCheckout(a.db, org.id, teamId, checkout === 'cancelled')
+  await settleTeamCheckouts(a.db, org.id, teamId, { userId: user.id, isManager: a.isManager }, checkout === 'cancelled' ? checkoutOrder ?? null : null)
 
-  const [{ data: branding }, { data: team }, order, products, tz] = await Promise.all([
+  const [{ data: branding }, { data: team }, order, products, tz, singles, teamSingles] = await Promise.all([
     a.db.from('org_branding').select('logo_url').eq('organization_id', org.id).maybeSingle(),
     a.db.from('teams').select('id, name, logo_url, league_id').eq('id', teamId).eq('organization_id', org.id).maybeSingle(),
     loadTeamJerseyOrder(a.db, org.id, teamId),
     loadJerseyProducts(a.db, org.id),
     getOrgTimezone(org.id),
+    loadMySingles(a.db, org.id, teamId, user.id),
+    loadTeamSingles(a.db, org.id, teamId),
   ])
   if (!team) notFound()
   const today = dayInTimezone(tz)
@@ -67,6 +85,24 @@ export default async function TeamJerseysPage({ params, searchParams }: {
       return m.user_id && !on.has(m.user_id) ? [{ userId: m.user_id, name: profile?.full_name ?? 'Player' }] : []
     })
   }
+  // A shirt of their own, in the team's design.
+  const live = order ? products.find((p) => p.id === order.product.id) : undefined
+  const canOrderOwn = !!order && !!live && a.isMember && singlesOpen(live, order.status, team.league_id)
+  const draft = singles.find((o) => o.status === 'collecting') ?? null
+  const sent = singles.filter((o) => o.status !== 'collecting')
+  const single = draft?.pay.paidAt ? draft.product : live ? asSingle(live) : null
+  const showForm = !!single && !!order && (!!draft?.pay.paidAt || canOrderOwn)
+  const ownPay = singles.length > 0 || showForm ? await loadPayContext(a.db, org.id, single ?? order?.product ?? singles[0].product) : null
+  let startWith = { printName: '', number: '', size: '', label: '' }
+  if (showForm) {
+    const l = draft?.lines[0] ?? (await prefillJersey(a.db, org.id, single!, [{ userId: user.id, name: await nameOf(a.db, user.id) }]))[0]
+    startWith = { printName: l?.printName ?? '', number: l?.number ?? '', size: l?.size ?? '', label: '' }
+  }
+  const taken: Record<string, string> = {}
+  for (const l of [...(order?.lines ?? []).map((x) => ({ userId: x.userId, name: x.label, number: x.number })), ...teamSingles]) {
+    if (l.number && l.userId !== user.id) taken[l.number] ??= l.name
+  }
+
   const pay = order && a.isManager ? await loadPayContext(a.db, org.id, order.product) : null
   const due = order && pay ? jerseyDue(order.product, order.lines, pay.rates) : null
 
@@ -84,14 +120,11 @@ export default async function TeamJerseysPage({ params, searchParams }: {
             {order && <p className="text-sm text-gray-500">{order.product.name}</p>}
           </div>
 
-          {order && !collecting && pay && due && (
+          {order && !collecting && order.status !== 'open' && pay && due && (
             <JerseyPayment
               orderId={order.id} waiting={order.status === 'checkout'} owedCents={order.pay.dueCents ?? due.totalCents}
               canCard={pay.options.card} instructions={pay.options.instructions}
-              paidText={!order.pay.paidAt ? null : order.pay.paidCents === 0 ? 'Nothing to pay' : [
-                `Paid ${formatDollars(order.pay.paidCents ?? 0)} on ${new Date(order.pay.paidAt).toLocaleDateString('en-CA', { month: 'long', day: 'numeric', timeZone: tz })}`,
-                order.pay.refundedCents > 0 && `${formatDollars(order.pay.refundedCents)} refunded`,
-              ].filter(Boolean).join(' · ')}
+              paidText={paidText(order.pay, tz)}
             />
           )}
 
@@ -115,11 +148,40 @@ export default async function TeamJerseysPage({ params, searchParams }: {
             />
           )}
 
-          {order && collecting && !a.isManager && !mine && !declined && (
+          {sent.map((o) => {
+            const l = o.lines[0]
+            const owed = o.pay.dueCents ?? 0
+            return (
+              <section key={o.id} className="space-y-3" aria-label="Your own shirt">
+                <div className="flex items-center justify-between gap-3 rounded-xl border bg-white px-4 py-3">
+                  <p className="min-w-0 text-sm"><span className="block font-medium text-gray-900">Your own shirt</span><span className="block text-gray-500">{[l?.printName, l?.number, l?.size].filter(Boolean).join(' · ')}</span></p>
+                  <JerseyStatusPill status={o.status} />
+                </div>
+                {ownPay && <JerseyPayment orderId={o.id} waiting={o.status === 'checkout'} owedCents={owed} canCard={ownPay.options.card} instructions={ownPay.options.instructions} paidText={paidText(o.pay, tz)} />}
+              </section>
+            )
+          })}
+          {showForm && ownPay && !singles.some((o) => o.status === 'checkout') && (
+            <SingleJersey
+              key={draft?.id ?? `new-${singles.length}`} teamId={teamId} orderId={draft?.id ?? null} product={single!}
+              look={lookOf(draft?.pay.paidAt ? draft : order!)} start={startWith} rates={ownPay.rates} payBy={ownPay.options}
+              paid={!!draft?.pay.paidAt} taken={taken} folded={!draft && (order!.status !== 'open' || singles.length > 0)}
+            />
+          )}
+
+          {order && a.isManager && (order.status === 'open' || teamSingles.length > 0) && (
+            <TeamSingles orderId={order.id} singles={teamSingles} open={order.status === 'open'} canChangeDesign={order.status === 'open' && teamSingles.length === 0} />
+          )}
+
+          {order && collecting && order.payMode === 'players' && !a.isManager && (
+            <EmptyState icon={Shirt} title="Your captain is choosing the design" hint="You’ll get an alert when you can order your shirt." />
+          )}
+
+          {order && collecting && order.payMode === 'captain' && !a.isManager && !mine && !declined && (
             <EmptyState icon={Shirt} title="You’re not on this order yet" hint="Ask your captain to add you if you’d like a shirt." />
           )}
 
-          {order && !collecting && due && (
+          {order && !collecting && order.status !== 'open' && due && (
             <section className="rounded-xl border bg-white p-4 sm:p-5" aria-labelledby="jersey-order">
               <h2 id="jersey-order" className="font-semibold">Your order</h2>
               <p className="mt-1 text-sm text-gray-600">
@@ -143,7 +205,7 @@ export default async function TeamJerseysPage({ params, searchParams }: {
             </section>
           )}
 
-          {order && !collecting && !a.isManager && !mine && <EmptyState icon={Shirt} title={order.status === 'checkout' ? 'Your captain is paying for the jerseys' : 'Your captain has submitted the jersey order'} />}
+          {order && !collecting && order.status !== 'open' && !a.isManager && !mine && <EmptyState icon={Shirt} title={order.status === 'checkout' ? 'Your captain is paying for the jerseys' : 'Your captain has submitted the jersey order'} />}
 
           {!order && (a.isManager && open.length > 0 ? (
             <>

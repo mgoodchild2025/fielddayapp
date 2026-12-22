@@ -10,7 +10,7 @@ import { getOrgTaxRates } from '@/lib/tax'
 import { getCurrentOrg } from '@/lib/tenant'
 import { createServerClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
-import { withQuote, type JerseyLine, type JerseyLogo, type JerseyProduct, type JerseyQuote, type JerseyStatus, type LogoSpot } from '@/lib/jersey'
+import { asSingle, cleanNumber, defaultPrintName, matchSize, withQuote, type JerseyLine, type JerseyLogo, type JerseyProduct, type JerseyQuote, type JerseyStatus, type LogoSpot } from '@/lib/jersey'
 import type { Database } from '@/types/database'
 
 export type Db = ReturnType<typeof createServiceRoleClient>
@@ -25,6 +25,11 @@ export interface JerseyOrder {
   teamName: string
   eventName: string | null
   status: JerseyStatus
+  /** One player's own shirt, not the team's order. */
+  isSingle: boolean
+  buyerName: string | null
+  /** 'players': the captain sets the design and everyone orders their own. */
+  payMode: 'captain' | 'players'
   colour: string
   printColour: string
   logoSpot: LogoSpot | null
@@ -62,7 +67,7 @@ export function toProduct(r: Tables['jersey_products']['Row']): JerseyProduct {
     sizes: (r.sizes ?? []) as unknown as JerseyProduct['sizes'],
     logoSpots: r.logo_spots as LogoSpot[],
     hasFrontNumber: r.has_front_number, hasBackName: r.has_back_name, hasBackNumber: r.has_back_number,
-    minQuantity: r.min_quantity, orderDeadline: r.order_deadline, leagueIds: r.league_ids, isActive: r.is_active,
+    minQuantity: r.min_quantity, singlePriceCents: r.single_price_cents ?? null, orderDeadline: r.order_deadline, leagueIds: r.league_ids, isActive: r.is_active,
     payInstructions: r.pay_instructions ?? null,
   }
 }
@@ -74,6 +79,7 @@ export function toLine(r: Tables['team_jersey_lines']['Row']): JerseyLine {
 export function toOrder(r: OrderRow, product: JerseyProduct, rows: Tables['team_jersey_lines']['Row'][]): JerseyOrder {
   return {
     id: r.id, teamId: r.team_id, teamName: r.team_name, eventName: r.event_name, status: r.status as JerseyStatus,
+    isSingle: r.is_single, buyerName: r.buyer_name, payMode: r.pay_mode === 'players' ? 'players' : 'captain',
     colour: r.colour, printColour: r.print_colour, logoSpot: r.logo_spot as LogoSpot | null,
     logo: r.logo_path
       ? { fileName: r.logo_file_name, type: r.logo_type, width: r.logo_width, height: r.logo_height, hasBackground: r.logo_has_background, canPreview: !!r.logo_preview_path }
@@ -83,15 +89,18 @@ export function toOrder(r: OrderRow, product: JerseyProduct, rows: Tables['team_
     pay: { dueCents: r.due_cents ?? null, dueTaxCents: r.due_tax_cents ?? 0, paidCents: r.paid_cents ?? null, paidAt: r.paid_at ?? null, refundedCents: r.refunded_cents ?? 0, method: r.pay_method ?? null },
     paidTotalCents: r.paid_at ? (r.quote as unknown as JerseyQuote | null)?.totalCents ?? null : null,
     product: withQuote(product, r.quote as unknown as JerseyQuote | null),
-    lines: rows.filter((l) => !l.declined_at).map(toLine),
-    declined: rows.filter((l) => l.declined_at).map(toLine),
+    // When everyone orders their own, the roster isn't an order (it comes back if the captain changes their mind).
+    lines: r.pay_mode === 'players' ? [] : rows.filter((l) => !l.declined_at).map(toLine),
+    declined: r.pay_mode === 'players' ? [] : rows.filter((l) => l.declined_at).map(toLine),
   }
 }
+
+const termsFor = (row: OrderRow, p: JerseyProduct) => (row.is_single ? asSingle(p) : p)
 
 /** The jersey an order is on: its frozen terms once it has any, else today's setup. */
 export async function loadOrderProduct(db: Db, orgId: string, row: OrderRow): Promise<JerseyProduct | null> {
   const { data } = await db.from('jersey_products').select('*').eq('id', row.product_id).eq('organization_id', orgId).maybeSingle()
-  return data ? withQuote(toProduct(data), row.quote as unknown as JerseyQuote | null) : null
+  return data ? withQuote(termsFor(row, toProduct(data)), row.quote as unknown as JerseyQuote | null) : null
 }
 
 export async function loadJerseyProducts(db: Db, orgId: string): Promise<JerseyProduct[]> {
@@ -105,7 +114,7 @@ async function complete(db: Db, orgId: string, row: OrderRow): Promise<JerseyOrd
     db.from('team_jersey_lines').select('*').eq('order_id', row.id).eq('organization_id', orgId)
       .order('created_at', { ascending: true }).order('label', { ascending: true }),
   ])
-  return product ? toOrder(row, toProduct(product), lines ?? []) : null
+  return product ? toOrder(row, termsFor(row, toProduct(product)), lines ?? []) : null
 }
 
 export async function loadJerseyOrder(db: Db, orgId: string, orderId: string): Promise<JerseyOrder | null> {
@@ -117,8 +126,28 @@ export async function loadJerseyOrder(db: Db, orgId: string, orderId: string): P
 /** The team's live order (at most one isn't cancelled). */
 export async function loadTeamJerseyOrder(db: Db, orgId: string, teamId: string): Promise<JerseyOrder | null> {
   const { data } = await db.from('team_jersey_orders').select('*')
-    .eq('team_id', teamId).eq('organization_id', orgId).neq('status', 'cancelled').maybeSingle()
+    .eq('team_id', teamId).eq('organization_id', orgId).eq('is_single', false).neq('status', 'cancelled').maybeSingle()
   return data ? complete(db, orgId, data) : null
+}
+
+/** A player's own shirts for this team, newest first. */
+export async function loadMySingles(db: Db, orgId: string, teamId: string, userId: string): Promise<JerseyOrder[]> {
+  const { data } = await db.from('team_jersey_orders').select('*').eq('team_id', teamId).eq('organization_id', orgId)
+    .eq('is_single', true).eq('created_by', userId).neq('status', 'cancelled').order('created_at', { ascending: false }).limit(20)
+  return (await Promise.all((data ?? []).map((r) => complete(db, orgId, r)))).filter((o): o is JerseyOrder => !!o)
+}
+
+export interface TeamSingle { id: string; userId: string | null; name: string; status: JerseyStatus; printName: string | null; number: string | null; size: string | null }
+
+/** Shirts players have ordered on their own (sent in, not half-finished): for the captain, and to spot taken numbers. */
+export async function loadTeamSingles(db: Db, orgId: string, teamId: string): Promise<TeamSingle[]> {
+  const { data } = await db.from('team_jersey_orders').select('id, created_by, buyer_name, status, team_jersey_lines(print_name, number, size)')
+    .eq('team_id', teamId).eq('organization_id', orgId).eq('is_single', true)
+    .in('status', ['submitted', 'ordered', 'ready', 'delivered']).order('created_at', { ascending: true }).limit(200)
+  return (data ?? []).map((r) => {
+    const l = r.team_jersey_lines[0]
+    return { id: r.id, userId: r.created_by, name: r.buyer_name ?? 'Player', status: r.status as JerseyStatus, printName: l?.print_name ?? null, number: l?.number ?? null, size: l?.size ?? null }
+  })
 }
 
 /** How this club's orders can be paid: for the screens; the actions work it out again. */
@@ -184,6 +213,34 @@ export async function orderAccess(orderId: string): Promise<(JerseyAccess & { ro
     .from('team_jersey_orders').select('*').eq('id', orderId).eq('organization_id', org.id).maybeSingle()
   const a = await jerseyAccess(row?.team_id ?? null)
   if ('error' in a) return a
-  if (!row || (!a.isMember && !a.isManager)) return { error: 'Order not found.' }
+  if (!row || (!a.isMember && !a.isManager && !(row.is_single && row.created_by === a.userId))) return { error: 'Order not found.' }
+  // A player's own shirt is theirs and the club's, not the captain's.
+  if (row.is_single) {
+    const own = row.created_by === a.userId
+    return own || a.isAdmin ? { ...a, isManager: true, row } : { error: 'Order not found.' }
+  }
   return { ...a, row }
+}
+
+/** Name, number and size to start with, from what the players already told us. */
+export async function prefillRows(db: Db, orgId: string, product: JerseyProduct, people: { userId: string; name: string }[]) {
+  const ids = people.map((p) => p.userId)
+  if (ids.length === 0) return []
+  const [{ data: bios }, { data: details }] = await Promise.all([
+    db.from('player_bios').select('user_id, jersey_number').eq('organization_id', orgId).in('user_id', ids),
+    db.from('player_details').select('user_id, t_shirt_size').eq('organization_id', orgId).in('user_id', ids),
+  ])
+  const numberOf = new Map((bios ?? []).map((b) => [b.user_id, b.jersey_number]))
+  const sizeOf = new Map((details ?? []).map((d) => [d.user_id, d.t_shirt_size]))
+  return people.map((p) => ({
+    user_id: p.userId,
+    label: p.name.slice(0, 80),
+    print_name: defaultPrintName(p.name),
+    number: cleanNumber(numberOf.get(p.userId)),
+    size: matchSize(sizeOf.get(p.userId), product.sizes),
+  }))
+}
+
+export async function prefillJersey(...args: Parameters<typeof prefillRows>) {
+  return (await prefillRows(...args)).map((r) => ({ printName: r.print_name, number: r.number, size: r.size }))
 }

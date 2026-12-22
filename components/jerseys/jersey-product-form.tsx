@@ -20,7 +20,7 @@ const START: Omit<JerseyProduct, 'id'> = {
   printColours: [{ name: 'White', hex: '#ffffff' }, { name: 'Black', hex: '#111111' }],
   sizes: ['XS', 'S', 'M', 'L', 'XL', 'XXL'].map((label) => ({ label, extraCents: 0 })),
   logoSpots: ['centre_chest', 'left_chest'], hasFrontNumber: false, hasBackName: true, hasBackNumber: true,
-  minQuantity: 1, orderDeadline: null, leagueIds: null, isActive: true, payInstructions: null,
+  minQuantity: 1, orderDeadline: null, leagueIds: null, isActive: true, payInstructions: null, singlePriceCents: null,
 }
 const SIZE_SETS: { name: string; labels: string[] }[] = [
   { name: "Women's", labels: ['XS', 'S', 'M', 'L', 'XL', 'XXL'].map((s) => `Women's ${s}`) },
@@ -69,6 +69,7 @@ export function JerseyProductForm({ product, events, used, takesCards, usualInst
   const start = product ?? { ...START, payInstructions: usualInstructions }
   const [p, setP] = useState(start)
   const [price, setPrice] = useState(money(start.priceCents))
+  const [single, setSingle] = useState(start.singlePriceCents === null ? null : money(start.singlePriceCents))
   const [minimum, setMinimum] = useState(String(start.minQuantity))
   const [sizes, setSizes] = useState<SizeRow[]>(start.sizes.map((s) => ({ label: s.label, extra: money(s.extraCents) })))
   const [look, setLook] = useState({ shirt: 0, spot: start.logoSpots[0] ?? 'centre_chest' })
@@ -85,6 +86,8 @@ export function JerseyProductForm({ product, events, used, takesCards, usualInst
     setError(null)
     const priceCents = cents(price)
     if (priceCents === null || !price.trim()) return setError('Enter the price of one shirt, like 35 or 35.50.')
+    const singlePriceCents = single === null ? null : cents(single)
+    if (single !== null && (singlePriceCents === null || !single.trim())) return setError('Enter the price of a shirt ordered on its own, or turn that off.')
     const rows = sizes.filter((s) => s.label.trim())
     const parsed = rows.map((s) => ({ label: s.label.trim(), extraCents: cents(s.extra) }))
     if (parsed.some((s) => s.extraCents === null)) return setError('An extra charge must be an amount, like 3 or 3.50.')
@@ -96,7 +99,7 @@ export function JerseyProductForm({ product, events, used, takesCards, usualInst
       colours: p.colours.filter((c) => c.name.trim()), printColours: p.printColours.filter((c) => c.name.trim()),
       sizes: parsed as { label: string; extraCents: number }[], logoSpots: p.logoSpots,
       hasFrontNumber: p.hasFrontNumber, hasBackName: p.hasBackName, hasBackNumber: p.hasBackNumber,
-      minQuantity, orderDeadline: p.orderDeadline || null, leagueIds: p.leagueIds, isActive: p.isActive, payInstructions: p.payInstructions ?? '',
+      minQuantity, orderDeadline: p.orderDeadline || null, leagueIds: p.leagueIds, isActive: p.isActive, payInstructions: p.payInstructions ?? '', singlePriceCents,
     }))
     setSaving(false)
     if (r.error) return setError(r.error)
@@ -178,9 +181,17 @@ export function JerseyProductForm({ product, events, used, takesCards, usualInst
           </section>
 
           <section className="rounded-lg border bg-white p-4 sm:p-5">
+            <h2 className="text-sm font-medium text-gray-700">Shirts ordered one at a time</h2>
+            <label className={tick}><input type="checkbox" checked={single !== null} onChange={(e) => { setSingle(e.target.checked ? price : null); setDirty(true) }} className="h-4 w-4" /> Players can order and pay for their own</label>
+            {single !== null && (
+              <div className="mt-1 max-w-48"><label htmlFor="jp-single" className={label}>Price of a single shirt ($)</label>
+                <input id="jp-single" inputMode="decimal" value={single} onChange={(e) => { setSingle(e.target.value); setDirty(true) }} className={field} /></div>
+            )}
+            <p className="mb-5 mt-1 text-xs text-gray-500">For a team where only a few want one, or a shirt after the team’s order. The extra charge for a size still applies. The fewest shirts and the deadline don’t.</p>
+
             <h2 className="text-sm font-medium text-gray-700">Paying</h2>
             <p className="mb-3 text-xs text-gray-500">
-              The captain pays for the whole team. {takesCards ? 'They can pay by card in the app.' : 'Cards aren’t set up for your shop, so they pay you directly.'}
+              The captain pays for the team’s order. {takesCards ? 'They can pay by card in the app.' : 'Cards aren’t set up for your shop, so they pay you directly.'}
             </p>
             <label htmlFor="jp-pay" className={label}>How to pay by e-transfer or cash {takesCards && <span className="font-normal text-gray-500">(leave blank for card only)</span>}</label>
             <textarea id="jp-pay" rows={3} value={p.payInstructions ?? ''} onChange={(e) => change({ payInstructions: e.target.value })} maxLength={1000} placeholder="e.g. E-transfer to payments@yourclub.ca with your team name in the message." className={field} />

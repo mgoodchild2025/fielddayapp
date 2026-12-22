@@ -19,11 +19,11 @@ import { createServiceRoleClient } from '@/lib/supabase/service'
 import { teamLogoPath } from '@/lib/team-carryover'
 import { webLink } from '@/lib/zod-web-link'
 import {
-  checkOrder, cleanNumber, cleanPrintName, dayInTimezone, defaultPrintName, JERSEY_STATUSES, LOGO_SPOTS, makeQuote,
-  matchSize, MAX_LINES, nextStatuses, offeredTo, pastDeadline, type JerseyProduct, type JerseyStatus,
+  checkOrder, cleanNumber, cleanPrintName, dayInTimezone, JERSEY_STATUSES, LOGO_SPOTS, makeQuote,
+  MAX_LINES, nextStatuses, offeredTo, orderName, pastDeadline, singlesOpen, type JerseyStatus,
 } from '@/lib/jersey'
 import { JERSEY_BUCKET, JERSEY_LOGO_MAX, LOGO_CONTENT_TYPE, LOGO_EXT, processLogo, safeFileName } from '@/lib/jersey-logo'
-import { jerseyAccess, loadJerseyOrder, loadOrderProduct, loadPayContext, orderAccess, toProduct, UUID, type Db, type JerseyAccess, type OrderRow } from '@/lib/jersey-store'
+import { jerseyAccess, loadJerseyOrder, loadOrderProduct, loadPayContext, orderAccess, prefillRows, toProduct, UUID, type Db, type JerseyAccess, type OrderRow } from '@/lib/jersey-store'
 import type { Json } from '@/types/database'
 
 type Result = { error: string | null }
@@ -72,6 +72,7 @@ const productSchema = z.object({
   leagueIds: z.array(z.string().regex(UUID)).max(200).nullable(),
   isActive: z.boolean(),
   payInstructions: z.string().trim().max(1000),
+  singlePriceCents: z.number().int().min(0).max(100_000).nullable(),
 })
 export type JerseyProductInput = z.input<typeof productSchema>
 
@@ -101,7 +102,7 @@ export async function saveJerseyProduct(productId: string | null, input: JerseyP
     colours: d.colours as Json, print_colours: d.printColours as Json, sizes: d.sizes as Json, logo_spots: d.logoSpots,
     has_front_number: d.hasFrontNumber, has_back_name: d.hasBackName, has_back_number: d.hasBackNumber,
     min_quantity: d.minQuantity, order_deadline: d.orderDeadline, league_ids: leagueIds, is_active: d.isActive,
-    pay_instructions: d.payInstructions || null,
+    pay_instructions: d.payInstructions || null, single_price_cents: d.singlePriceCents,
   }
   const { data, error } = productId
     ? await a.db.from('jersey_products').update(row).eq('id', productId).eq('organization_id', a.org.id).select('id')
@@ -157,7 +158,7 @@ export async function setJerseyOrderStatus(orderId: string, status: JerseyStatus
     await createNotifications({
       organization_id: a.org.id, user_id: row.submitted_by, type: 'jersey_order',
       title: '👕 Your jersey order is open again',
-      body: `Make your changes to the ${row.team_name} jerseys, then submit the order again.`,
+      body: `Make your changes to ${row.is_single ? `your ${row.team_name} jersey` : `the ${row.team_name} jerseys`}, then submit the order again.`,
       data: { href: `/teams/${row.team_id}/jerseys`, link_label: 'Open the order', team_id: row.team_id },
     })
   }
@@ -165,7 +166,8 @@ export async function setJerseyOrderStatus(orderId: string, status: JerseyStatus
   if (status === 'ready' && from === 'ordered' && captain && captain !== a.userId && row.team_id) {
     await createNotifications({
       organization_id: a.org.id, user_id: captain, type: 'jersey_order',
-      title: '👕 Your team’s jerseys are ready', body: `The ${row.team_name} jerseys are ready for pickup.`,
+      title: row.is_single ? '👕 Your jersey is ready' : '👕 Your team’s jerseys are ready',
+      body: row.is_single ? `Your ${row.team_name} jersey is ready for pickup.` : `The ${row.team_name} jerseys are ready for pickup.`,
       data: { href: `/teams/${row.team_id}/jerseys`, link_label: 'Open the order', team_id: row.team_id },
     })
   }
@@ -176,25 +178,6 @@ export async function setJerseyOrderStatus(orderId: string, status: JerseyStatus
 // ── Captain: the order ────────────────────────────────────────────────────────
 
 const one = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? v[0] ?? null : v ?? null)
-
-/** Name, number and size to start with, from what the players already told us. */
-async function prefill(db: Db, orgId: string, product: JerseyProduct, people: { userId: string; name: string }[]) {
-  const ids = people.map((p) => p.userId)
-  if (ids.length === 0) return []
-  const [{ data: bios }, { data: details }] = await Promise.all([
-    db.from('player_bios').select('user_id, jersey_number').eq('organization_id', orgId).in('user_id', ids),
-    db.from('player_details').select('user_id, t_shirt_size').eq('organization_id', orgId).in('user_id', ids),
-  ])
-  const numberOf = new Map((bios ?? []).map((b) => [b.user_id, b.jersey_number]))
-  const sizeOf = new Map((details ?? []).map((d) => [d.user_id, d.t_shirt_size]))
-  return people.map((p) => ({
-    user_id: p.userId,
-    label: p.name.slice(0, 80),
-    print_name: defaultPrintName(p.name),
-    number: cleanNumber(numberOf.get(p.userId)),
-    size: matchSize(sizeOf.get(p.userId), product.sizes),
-  }))
-}
 
 async function rosterOf(db: Db, orgId: string, teamId: string, roles: string[] | null) {
   let q = db.from('team_members').select('user_id, role, profile:profiles!team_members_user_id_fkey(full_name)')
@@ -229,7 +212,7 @@ export async function startJerseyOrder(teamId: string, productId: string): Promi
     return { error: error?.code === '23505' ? 'Your team already has a jersey order. Reload the page to see it.' : FAILED }
   }
 
-  const lines = await prefill(a.db, a.org.id, product, (await rosterOf(a.db, a.org.id, teamId, ['captain', 'player'])).slice(0, MAX_LINES))
+  const lines = await prefillRows(a.db, a.org.id, product, (await rosterOf(a.db, a.org.id, teamId, ['captain', 'player'])).slice(0, MAX_LINES))
   if (lines.length > 0) {
     const { error: linesError } = await a.db.from('team_jersey_lines')
       .insert(lines.map((l) => ({ ...l, organization_id: a.org.id, order_id: created.id })))
@@ -242,6 +225,13 @@ export async function startJerseyOrder(teamId: string, productId: string): Promi
   await copyTeamLogo(a.db, a.org.id, created, team.logo_url).catch(() => null)
   refresh(teamId)
   return { error: null }
+}
+
+/** The TEAM's order, when the caller runs it and it's still open. A single's design is the team's. */
+async function openTeamOrder(orderId: string) {
+  const a = await openOrder(orderId)
+  if ('error' in a) return a
+  return a.row.is_single ? { error: 'This shirt uses the team’s design.' } : a
 }
 
 /** The order, when the caller runs it and it's still open. */
@@ -261,7 +251,7 @@ const designSchema = z.object({
 }).partial()
 
 export async function updateJerseyDesign(orderId: string, input: z.input<typeof designSchema>): Promise<Result> {
-  const a = await openOrder(orderId)
+  const a = await openTeamOrder(orderId)
   if ('error' in a) return { error: a.error }
   const parsed = designSchema.safeParse(input)
   if (!parsed.success) return { error: 'Check the details and try again.' }
@@ -285,6 +275,13 @@ export async function updateJerseyDesign(orderId: string, input: z.input<typeof 
   if (!data?.length) return { error: LOCKED }
   refresh(a.row.team_id, orderId)
   return { error: null }
+}
+
+/** Players' own shirts share the team's logo file: keep it while any order still points at it. */
+async function dropLogoFiles(db: Db, orgId: string, paths: string[]) {
+  if (paths.length === 0) return
+  const { data, error } = await db.from('team_jersey_orders').select('id').eq('organization_id', orgId).in('logo_path', paths).limit(1)
+  if (!error && !data?.length) await db.storage.from(JERSEY_BUCKET).remove(paths)
 }
 
 async function storeLogo(db: Db, orgId: string, row: OrderRow, bytes: Buffer, fileName: string): Promise<Result> {
@@ -313,7 +310,7 @@ async function storeLogo(db: Db, orgId: string, row: OrderRow, bytes: Buffer, fi
     return { error: saveError ? FAILED : LOCKED }
   }
   const old = [row.logo_path, row.logo_preview_path].filter((x): x is string => !!x)
-  if (old.length > 0) await bucket.remove(old)
+  await dropLogoFiles(db, orgId, old)
   return { error: null }
 }
 
@@ -326,7 +323,7 @@ async function copyTeamLogo(db: Db, orgId: string, row: OrderRow, logoUrl: strin
 }
 
 export async function uploadJerseyLogo(orderId: string, formData: FormData): Promise<Result> {
-  const a = await openOrder(orderId)
+  const a = await openTeamOrder(orderId)
   if ('error' in a) return { error: a.error }
   const file = formData.get('file')
   if (!(file instanceof File) || file.size === 0) return { error: 'Pick a file first.' }
@@ -337,7 +334,7 @@ export async function uploadJerseyLogo(orderId: string, formData: FormData): Pro
 }
 
 export async function copyTeamLogoToJersey(orderId: string): Promise<Result> {
-  const a = await openOrder(orderId)
+  const a = await openTeamOrder(orderId)
   if ('error' in a) return { error: a.error }
   const { data: team } = a.row.team_id
     ? await a.db.from('teams').select('logo_url').eq('id', a.row.team_id).eq('organization_id', a.org.id).maybeSingle()
@@ -348,7 +345,7 @@ export async function copyTeamLogoToJersey(orderId: string): Promise<Result> {
 }
 
 export async function removeJerseyLogo(orderId: string): Promise<Result> {
-  const a = await openOrder(orderId)
+  const a = await openTeamOrder(orderId)
   if ('error' in a) return { error: a.error }
   const { data, error } = await a.db.from('team_jersey_orders').update({
     logo_path: null, logo_preview_path: null, logo_file_name: null, logo_type: null, logo_width: null, logo_height: null, logo_has_background: null,
@@ -356,7 +353,7 @@ export async function removeJerseyLogo(orderId: string): Promise<Result> {
   if (error) return { error: FAILED }
   if (!data?.length) return { error: LOCKED }
   const old = [a.row.logo_path, a.row.logo_preview_path].filter((x): x is string => !!x)
-  if (old.length > 0) await a.db.storage.from(JERSEY_BUCKET).remove(old)
+  await dropLogoFiles(a.db, a.org.id, old)
   refresh(a.row.team_id, orderId)
   return { error: null }
 }
@@ -404,7 +401,7 @@ export async function saveJerseyLine(orderId: string, lineId: string, input: z.i
 
 /** Someone on the roster (`userId`), or a spare / someone else (`label`). */
 export async function addJerseyLine(orderId: string, who: { userId: string } | { label: string }): Promise<Result> {
-  const a = await openOrder(orderId)
+  const a = await openTeamOrder(orderId)
   if ('error' in a) return { error: a.error }
   const { count } = await a.db.from('team_jersey_lines').select('id', { count: 'exact', head: true }).eq('order_id', orderId).is('declined_at', null)
   if ((count ?? 0) >= MAX_LINES) return { error: `An order can have up to ${MAX_LINES} shirts.` }
@@ -415,7 +412,7 @@ export async function addJerseyLine(orderId: string, who: { userId: string } | {
     if (!person) return { error: 'That player isn’t on the team any more.' }
     const product = await loadOrderProduct(a.db, a.org.id, a.row)
     if (!product) return { error: 'Jersey not found.' }
-    row = (await prefill(a.db, a.org.id, product, [person]))[0]
+    row = (await prefillRows(a.db, a.org.id, product, [person]))[0]
   } else {
     const label = String(who.label ?? '').trim().slice(0, 80)
     if (!label) return { error: 'Enter a name, or “Spare”.' }
@@ -432,6 +429,7 @@ export async function removeJerseyLine(orderId: string, lineId: string): Promise
   if ('error' in a) return { error: a.error }
   if (!a.isManager) return { error: NOT_MANAGER }
   if (!UUID.test(lineId)) return { error: 'Check the details and try again.' }
+  if (a.row.is_single) return { error: 'Cancel the order instead.' }
   // Already gone is fine, even on a submitted order: submitting finishes any
   // removal still inside its Undo window, and the Undo toast then runs it again.
   const { data: line } = await a.db.from('team_jersey_lines').select('id').eq('id', lineId).eq('order_id', orderId).eq('organization_id', a.org.id).maybeSingle()
@@ -452,6 +450,7 @@ export async function setJerseyOptOut(orderId: string, lineId: string, out: bool
   const a = await orderAccess(orderId)
   if ('error' in a) return { error: a.error }
   if (!UUID.test(lineId) || typeof out !== 'boolean') return { error: 'Check the details and try again.' }
+  if (a.row.is_single) return { error: 'Cancel the order instead.' }
   if (a.row.status !== 'collecting') return { error: LOCKED }
   const { data: line } = await a.db.from('team_jersey_lines').select('id, user_id').eq('id', lineId).eq('order_id', orderId).eq('organization_id', a.org.id).maybeSingle()
   if (!line) return { error: 'That shirt isn’t on the order any more.' }
@@ -471,7 +470,7 @@ const ASK_EVERY_MS = 20 * 60 * 60 * 1000
 
 /** Ask everyone who hasn't confirmed their shirt; at most about once a day. */
 export async function askJerseyPlayers(orderId: string): Promise<Result & { sent: number }> {
-  const a = await openOrder(orderId)
+  const a = await openTeamOrder(orderId)
   if ('error' in a) return { error: a.error, sent: 0 }
   const { data: waiting } = await a.db.from('team_jersey_lines').select('user_id')
     .eq('order_id', orderId).eq('organization_id', a.org.id).not('user_id', 'is', null).is('confirmed_at', null).is('declined_at', null)
@@ -561,7 +560,7 @@ export async function submitJerseyOrder(orderId: string, how: 'card' | 'later'):
     refresh(a.row.team_id, orderId)
     return r
   }
-  await notifyJerseyAdmins(a.db, a.org.id, orderId, `👕 ${a.row.team_name} submitted a jersey order`,
+  await notifyJerseyAdmins(a.db, a.org.id, orderId, `👕 ${orderName(a.row)} submitted a jersey order`,
     `${quote.quantity} ${quote.quantity === 1 ? 'shirt' : 'shirts'} · ${quote.productName}${alreadyPaid || free ? '' : ` · ${formatDollars(due.totalCents)} to pay`}`, a.userId)
   refresh(a.row.team_id, orderId)
   return { error: null }
@@ -611,8 +610,8 @@ async function openCardCheckout(a: Pick<JerseyAccess, 'org' | 'db' | 'userId'>, 
       customer_email: me?.email ?? undefined,
       expires_at: Math.floor(Date.now() / 1000) + JERSEY_SESSION_SECONDS,
       metadata: { paymentType: 'jersey', orgId: a.org.id, jerseyOrderId: orderId },
-      success_url: `${page}?checkout=done`,
-      cancel_url: `${page}?checkout=cancelled`,
+      success_url: `${page}?checkout=done&order=${orderId}`,
+      cancel_url: `${page}?checkout=cancelled&order=${orderId}`,
     })
     fresh = session
     // Only if nobody opened another one meanwhile.
@@ -638,7 +637,7 @@ export async function payJerseyOrder(orderId: string): Promise<Result & { url?: 
   const a = await orderAccess(orderId)
   if ('error' in a) return { error: a.error }
   if (!a.isManager) return { error: NOT_MANAGER }
-  if (['collecting', 'cancelled'].includes(a.row.status)) return { error: 'Submit the order first.' }
+  if (['collecting', 'open', 'cancelled'].includes(a.row.status)) return { error: 'Submit the order first.' }
   const r = await openCardCheckout(a, orderId)
   if (r.error) refresh(a.row.team_id, orderId)
   return r
@@ -679,6 +678,155 @@ export async function leaveJerseyCheckout(orderId: string): Promise<Result> {
   return { error }
 }
 
+// ── Everyone pays for their own ───────────────────────────────────────────────
+
+/** Who pays: the captain for the whole team, or each player for their own shirt. */
+export async function setJerseyPayMode(orderId: string, mode: 'captain' | 'players'): Promise<Result> {
+  const a = await openTeamOrder(orderId)
+  if ('error' in a) return { error: a.error }
+  if (mode !== 'captain' && mode !== 'players') return { error: 'Pick who pays.' }
+  if (a.row.paid_at) return { error: 'This order is already paid.' }
+  if (mode === 'players' && (await loadOrderProduct(a.db, a.org.id, a.row))?.singlePriceCents == null) return { error: 'This jersey can’t be ordered one at a time.' }
+  const { data, error } = await a.db.from('team_jersey_orders').update({ pay_mode: mode })
+    .eq('id', orderId).eq('organization_id', a.org.id).eq('status', 'collecting').is('paid_at', null).select('id')
+  if (error) return { error: FAILED }
+  if (!data?.length) return { error: LOCKED }
+  refresh(a.row.team_id, orderId)
+  return { error: null }
+}
+
+/** The design is done: tell the team they can order. */
+export async function openJerseyToPlayers(orderId: string): Promise<Result> {
+  const a = await openTeamOrder(orderId)
+  if ('error' in a) return { error: a.error }
+  if (a.row.pay_mode !== 'players' || !a.row.team_id) return { error: 'The captain is paying for this order.' }
+  const [product, { data: team }] = await Promise.all([
+    loadOrderProduct(a.db, a.org.id, a.row),
+    a.db.from('teams').select('league_id').eq('id', a.row.team_id).eq('organization_id', a.org.id).maybeSingle(),
+  ])
+  if (!product || !team || !singlesOpen(product, 'open', team.league_id)) return { error: 'This jersey can’t be ordered one at a time any more.' }
+  if (!product.colours.some((c) => c.name === a.row.colour)) return { error: 'Pick a shirt colour.' }
+  if (!product.printColours.some((c) => c.name === a.row.print_colour)) return { error: 'Pick a print colour.' }
+  const { data, error } = await a.db.from('team_jersey_orders').update({ status: 'open' })
+    .eq('id', orderId).eq('organization_id', a.org.id).eq('status', 'collecting').eq('pay_mode', 'players').select('id')
+  if (error) return { error: FAILED }
+  if (!data?.length) return { error: LOCKED }
+  const people = await rosterOf(a.db, a.org.id, a.row.team_id, null)
+  await createNotifications(people.filter((m) => m.userId !== a.userId).map((m) => ({
+    organization_id: a.org.id, user_id: m.userId, type: 'jersey_details',
+    title: `👕 Order your ${a.row.team_name} jersey`,
+    body: `${formatDollars(product.singlePriceCents!)} each. Pick your name, number and size.`,
+    data: { href: `/teams/${a.row.team_id}/jerseys`, link_label: 'Order my shirt', team_id: a.row.team_id },
+  })))
+  refresh(a.row.team_id, orderId)
+  return { error: null }
+}
+
+/** Back to the design, while nobody has ordered in it yet. */
+export async function changeOpenJerseyDesign(orderId: string): Promise<Result> {
+  const a = await orderAccess(orderId)
+  if ('error' in a) return { error: a.error }
+  if (!a.isManager || a.row.is_single) return { error: NOT_MANAGER }
+  if (a.row.status !== 'open' || !a.row.team_id) return { error: null }
+  const { data: taken, error: readError } = await a.db.from('team_jersey_orders').select('id').eq('team_id', a.row.team_id).eq('organization_id', a.org.id)
+    .eq('is_single', true).in('status', ['checkout', 'submitted', 'ordered', 'ready', 'delivered']).limit(1)
+  if (readError) return { error: FAILED }
+  if (taken?.length) return { error: 'Someone has already ordered, so the design has to stay the same.' }
+  const { error } = await a.db.from('team_jersey_orders').update({ status: 'collecting' }).eq('id', orderId).eq('organization_id', a.org.id).eq('status', 'open')
+  if (error) return { error: FAILED }
+  refresh(a.row.team_id, orderId)
+  return { error: null }
+}
+
+const MAX_SINGLES = 5
+
+/**
+ * A player orders their own shirt in the team's design and pays for it.
+ * `orderId` = one they started (backed out of the card page, or the organizer
+ * reopened it); null = a new one. The price and the design come from here.
+ */
+export async function orderMyJersey(teamId: string, orderId: string | null, input: z.input<typeof lineSchema>, how: 'card' | 'later'): Promise<Result & { url?: string }> {
+  const a = await jerseyAccess(teamId)
+  if ('error' in a) return { error: a.error }
+  if (!a.isMember) return { error: 'Only players on this team can order its shirt.' }
+  const parsed = lineSchema.safeParse(input)
+  if (!parsed.success || (orderId !== null && !UUID.test(orderId))) return { error: 'Check the details and try again.' }
+  const number = cleanNumber(parsed.data.number)
+  if (parsed.data.number.trim() && !number) return { error: 'Use a number from 0 to 99.' }
+  if (!parsed.data.size) return { error: 'Pick your size.' }
+  const shirt = { print_name: cleanPrintName(parsed.data.printName), number, size: parsed.data.size, confirmed_at: new Date().toISOString() }
+
+  let own: OrderRow | null = null
+  if (orderId) {
+    const { data } = await a.db.from('team_jersey_orders').select('*').eq('id', orderId).eq('team_id', teamId).eq('organization_id', a.org.id)
+      .eq('is_single', true).eq('created_by', a.userId).maybeSingle()
+    if (!data) return { error: 'Order not found.' }
+    if (data.status !== 'collecting') return { error: LOCKED }
+    own = data
+  }
+  // A paid shirt sent back for a fix keeps the design and price it was bought with.
+  if (!own?.paid_at) {
+    const [{ data: design }, { data: team }, { data: me }] = await Promise.all([
+      a.db.from('team_jersey_orders').select('*').eq('team_id', teamId).eq('organization_id', a.org.id).eq('is_single', false).neq('status', 'cancelled').maybeSingle(),
+      a.db.from('teams').select('league_id').eq('id', teamId).eq('organization_id', a.org.id).maybeSingle(),
+      a.db.from('profiles').select('full_name').eq('id', a.userId).maybeSingle(),
+    ])
+    const { data: p } = design ? await a.db.from('jersey_products').select('*').eq('id', design.product_id).eq('organization_id', a.org.id).maybeSingle() : { data: null }
+    const product = p ? toProduct(p) : null
+    if (!design || !team || !product || !singlesOpen(product, design.status as JerseyStatus, team.league_id)) return { error: 'You can’t order this shirt on your own right now.' }
+    if (!product.colours.some((c) => c.name === design.colour) || !product.printColours.some((c) => c.name === design.print_colour)) return { error: 'The team’s colours aren’t offered any more. Ask your organizer.' }
+    if (!product.sizes.some((s) => s.label === shirt.size)) return { error: 'That size isn’t offered any more.' }
+    const name = me?.full_name?.trim().slice(0, 80) || 'Player'
+    const look = {
+      product_id: design.product_id, team_name: design.team_name, event_name: design.event_name, buyer_name: name,
+      colour: design.colour, print_colour: design.print_colour, logo_spot: design.logo_spot,
+      logo_path: design.logo_path, logo_preview_path: design.logo_preview_path, logo_file_name: design.logo_file_name, logo_type: design.logo_type,
+      logo_width: design.logo_width, logo_height: design.logo_height, logo_has_background: design.logo_has_background,
+    }
+    if (own) {
+      const { data, error } = await a.db.from('team_jersey_orders').update(look).eq('id', own.id).eq('organization_id', a.org.id).eq('status', 'collecting').is('paid_at', null).select('id')
+      if (error) return { error: FAILED }
+      if (!data?.length) return { error: LOCKED }
+    } else {
+      const { count } = await a.db.from('team_jersey_orders').select('id', { count: 'exact', head: true }).eq('team_id', teamId).eq('organization_id', a.org.id)
+        .eq('is_single', true).eq('created_by', a.userId).neq('status', 'cancelled')
+      if ((count ?? 0) >= MAX_SINGLES) return { error: `You’ve ordered ${MAX_SINGLES} already. Ask your organizer if you need more.` }
+      const { data, error } = await a.db.from('team_jersey_orders').insert({ ...look, organization_id: a.org.id, team_id: teamId, is_single: true, created_by: a.userId }).select('*').single()
+      if (error || !data) return { error: error?.code === '23505' ? 'You already have a shirt on the go. Reload the page to see it.' : FAILED }
+      own = data
+      const { error: lineError } = await a.db.from('team_jersey_lines').insert({ ...shirt, organization_id: a.org.id, order_id: own.id, user_id: a.userId, label: name })
+      if (lineError) {
+        await a.db.from('team_jersey_orders').delete().eq('id', own.id).eq('organization_id', a.org.id)
+        return { error: FAILED }
+      }
+      return finishSingle(teamId, own.id, how)
+    }
+  }
+  const { data: saved, error } = await a.db.from('team_jersey_lines').update(shirt).eq('order_id', own!.id).eq('organization_id', a.org.id).select('id')
+  if (error) return { error: /locked/.test(error.message) ? LOCKED : FAILED }
+  if (!saved?.length) return { error: FAILED }
+  return finishSingle(teamId, own!.id, how)
+}
+
+/** Send it in; a refusal leaves it on the page, ready to try again. */
+async function finishSingle(teamId: string, orderId: string, how: 'card' | 'later') {
+  const r = await submitJerseyOrder(orderId, how)
+  if (r.error) refresh(teamId, orderId)
+  return r
+}
+
+/** Admin: these players' shirts have gone to the supplier. */
+export async function markSinglesSent(orderIds: string[]): Promise<Result & { moved: number }> {
+  const a = await jerseyAdmin()
+  if ('error' in a) return { error: a.error!, moved: 0 }
+  if (!Array.isArray(orderIds) || orderIds.length === 0 || orderIds.length > MAX_LINES || !orderIds.every((id) => UUID.test(id))) return { error: 'Pick the shirts first.', moved: 0 }
+  const { data, error } = await a.db.from('team_jersey_orders').update({ status: 'ordered' })
+    .in('id', orderIds).eq('organization_id', a.org.id).eq('is_single', true).eq('status', 'submitted').select('id, team_id')
+  if (error) return { error: FAILED, moved: 0 }
+  for (const teamId of new Set((data ?? []).map((r) => r.team_id))) refresh(teamId)
+  return { error: null, moved: data?.length ?? 0 }
+}
+
 // ── Admin: the money ──────────────────────────────────────────────────────────
 
 const OFFLINE = ['etransfer', 'cash', 'cheque', 'other'] as const
@@ -697,7 +845,7 @@ async function auditMoney(orgId: string, row: OrderRow, metadata: Record<string,
   const actor = await getAuditActor()
   await recordAuditLog({
     orgId, actorUserId: actor.actorUserId, actorLabel: actor.actorLabel, action: AUDIT_ACTIONS.PAYMENT_MANUAL_RECORDED,
-    targetType: 'jersey_order', targetId: row.id, targetLabel: `${row.team_name} jerseys`, metadata: metadata as Record<string, Json>,
+    targetType: 'jersey_order', targetId: row.id, targetLabel: `${orderName(row)} ${row.is_single ? 'jersey' : 'jerseys'}`, metadata: metadata as Record<string, Json>,
   })
 }
 
@@ -728,7 +876,7 @@ export async function markJerseyPaid(orderId: string, method: JerseyOfflineMetho
   if (captain && captain !== a.userId && a.row.team_id) {
     await createNotifications({
       organization_id: a.org.id, user_id: captain, type: 'jersey_order', title: '👕 Jersey payment received',
-      body: `${formatDollars(owed)} for the ${a.row.team_name} jerseys. Thanks!`,
+      body: `${formatDollars(owed)} for ${a.row.is_single ? `your ${a.row.team_name} jersey` : `the ${a.row.team_name} jerseys`}. Thanks!`,
       data: { href: `/teams/${a.row.team_id}/jerseys`, link_label: 'Open the order', team_id: a.row.team_id },
     })
   }

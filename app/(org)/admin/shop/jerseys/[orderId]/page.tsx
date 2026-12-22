@@ -38,8 +38,7 @@ export default async function AdminJerseyOrderPage({ params }: { params: Promise
   const facts: [string, string][] = [
     ['Jersey', product.name], ['Shirt colour', order.colour], ['Print colour', order.printColour],
     ['Logo', order.logo && order.logoSpot ? `${LOGO_SPOT_LABEL[order.logoSpot]} · ${order.logo.fileName}` : 'None'],
-    ['Shirts', formatDollars(due.subtotalCents)],
-    ['Total with tax', formatDollars(owedCents)],
+    ...(order.payMode === 'captain' ? [[order.isSingle ? 'Shirt' : 'Shirts', formatDollars(due.subtotalCents)], ['Total with tax', formatDollars(owedCents)]] as [string, string][] : []),
   ]
 
   return (
@@ -47,23 +46,24 @@ export default async function AdminJerseyOrderPage({ params }: { params: Promise
       <div>
         <BackLink fallbackHref="/admin/shop/jerseys" fallbackLabel="Team jerseys" />
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-bold text-gray-900">{order.teamName}</h1>
+          <h1 className="text-2xl font-bold text-gray-900">{order.isSingle ? order.buyerName ?? 'Player' : order.teamName}</h1>
           <JerseyStatusPill status={order.status} />
         </div>
         <p className="text-sm text-gray-500">
-          {order.eventName}
-          {order.teamId && order.status === 'collecting' && <> · <Link href={`/teams/${order.teamId}/jerseys`} className="text-brand-ink hover:underline">Open the team’s order page</Link></>}
+          {[order.isSingle && `Own shirt for ${order.teamName}`, order.eventName].filter(Boolean).join(' · ')}
+          {order.teamId && !order.isSingle && ['collecting', 'open'].includes(order.status) && <> · <Link href={`/teams/${order.teamId}/jerseys`} className="text-brand-ink hover:underline">Open the team’s order page</Link></>}
         </p>
       </div>
-      <JerseyAdminActions orderId={order.id} status={order.status} shirts={lines.length} unpaid={state === 'unpaid'} keptCents={keptCents} />
-      {order.status === 'collecting' && <p className="text-sm text-gray-600">The team is still filling this in. You can send it to the supplier once the captain submits it.</p>}
-      {order.status === 'checkout' && <p className="text-sm text-gray-600">The captain is paying by card. The order comes in once that’s done, or opens again if they stop.</p>}
-      <JerseyChecks problems={problems} warnings={warnings} />
+      <JerseyAdminActions orderId={order.id} status={order.status} shirts={lines.length} single={order.isSingle} unpaid={state === 'unpaid'} keptCents={keptCents} />
+      {order.status === 'collecting' && <p className="text-sm text-gray-600">{order.isSingle ? 'The player is changing this. It comes back once they send it in again.' : order.payMode === 'players' ? 'The captain is choosing the design. Players then order their own.' : 'The team is still filling this in. You can send it to the supplier once the captain submits it.'}</p>}
+      {order.status === 'open' && <p className="text-sm text-gray-600">Players are ordering and paying for their own shirts. They’re listed under Players’ own shirts.</p>}
+      {order.status === 'checkout' && <p className="text-sm text-gray-600">The {order.isSingle ? 'player' : 'captain'} is paying by card. The order comes in once that’s done, or opens again if they stop.</p>}
+      {order.payMode === 'captain' && <JerseyChecks problems={problems} warnings={warnings} />}
 
       <div className="grid gap-5 lg:grid-cols-[20rem_1fr] lg:items-start">
         <div className="space-y-4">
           <section className="rounded-lg border bg-white p-4"><JerseyGallery look={lookOf(order)} lines={lines} /></section>
-          {(order.status !== 'collecting' || order.pay.paidAt) && (order.status !== 'cancelled' || order.pay.paidAt) && (
+          {((order.status !== 'collecting' && order.status !== 'open') || order.pay.paidAt) && (order.status !== 'cancelled' || order.pay.paidAt) && (
             <JerseyAdminPayment
               orderId={order.id} state={state} owedCents={owedCents} paidCents={order.pay.paidCents ?? 0} refundedCents={order.pay.refundedCents} method={order.pay.method}
               paidOn={order.pay.paidAt ? `on ${new Date(order.pay.paidAt).toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: 'numeric', timeZone })}` : null}
