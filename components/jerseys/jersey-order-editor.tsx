@@ -5,7 +5,7 @@ import { Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   addJerseyLine, askJerseyPlayers, cancelJerseyOrder, copyTeamLogoToJersey, removeJerseyLine, removeJerseyLogo,
-  saveJerseyLine, setJerseyOptOut, submitJerseyOrder, updateJerseyDesign, uploadJerseyLogo,
+  saveJerseyLine, openJerseyToPlayers, setJerseyOptOut, setJerseyPayMode, submitJerseyOrder, updateJerseyDesign, uploadJerseyLogo,
 } from '@/actions/jerseys'
 import { JerseyGallery } from '@/components/jerseys/jersey-gallery'
 import { draftPrint, JerseyLineFields, type LineDraft } from '@/components/jerseys/jersey-line-fields'
@@ -188,8 +188,29 @@ export function JerseyOrderEditor({ order: saved, notOnOrder, viewerId, isAdmin,
 
   const problem = (where: string) => error?.where === where && <p role="alert" className="mt-2 text-sm text-red-600">{error.text}</p>
 
+  const each = product.singlePriceCents
+  const byPlayers = order.payMode === 'players'
+  async function openUp() {
+    if (!(await confirmAction({ title: 'Let the team order?', message: 'Everyone on the team gets an alert. The design can’t change once someone has ordered.', confirmLabel: 'Let them order' }))) return
+    if (await run('open', () => openJerseyToPlayers(order.id))) toast.success('Your team can order now')
+  }
+
   return (
     <div className="space-y-4">
+      {each !== null && !paid && (
+        <section className={card} aria-labelledby="jersey-who-pays">
+          <h2 id="jersey-who-pays" className="font-semibold">Who pays?</h2>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            {([['captain', 'I pay for everyone', `${formatDollars(product.priceCents)} a shirt, one payment`], ['players', 'Everyone pays for their own', `${formatDollars(each)} a shirt, only those who want one`]] as const).map(([mode, title, hint]) => (
+              <button key={mode} type="button" aria-pressed={order.payMode === mode} disabled={!!busy} onClick={() => { if (order.payMode !== mode) void run('mode', () => setJerseyPayMode(order.id, mode)) }}
+                className={`press min-h-14 rounded-md border px-3 py-2 text-left text-sm disabled:opacity-60 ${order.payMode === mode ? 'border-brand-primary ring-1 ring-brand-primary' : 'bg-white hover:bg-gray-50'}`}>
+                <span className="block font-medium text-gray-900">{order.payMode === mode && '✓ '}{title}</span><span className="block text-gray-500">{hint}</span>
+              </button>
+            ))}
+          </div>
+          {problem('mode')}
+        </section>
+      )}
       <section className={card} aria-labelledby="jersey-design">
         <h2 id="jersey-design" className="font-semibold">Design</h2>
         <div className="mt-3 grid gap-5 sm:grid-cols-2">
@@ -222,7 +243,18 @@ export function JerseyOrderEditor({ order: saved, notOnOrder, viewerId, isAdmin,
         </div>
       </section>
 
-      <section className={card} aria-labelledby="jersey-shirts">
+      {byPlayers && (
+        <section className={card} aria-labelledby="jersey-open">
+          <h2 id="jersey-open" className="font-semibold">Let your team order</h2>
+          <p className="mt-1 text-sm text-gray-500">Each player picks their own name, number and size, and pays for their own shirt. You can order yours too.</p>
+          {closed && <p className="mt-2 text-sm text-gray-500">The team order deadline doesn’t apply to shirts ordered this way.</p>}
+          <button type="button" onClick={openUp} disabled={!!busy} className="press mt-3 min-h-11 w-full rounded-md bg-brand-primary px-4 text-sm font-semibold text-on-brand disabled:opacity-60">{busy === 'open' ? 'Opening…' : 'Let my team order'}</button>
+          {problem('open')}
+          <button type="button" onClick={cancel} disabled={!!busy} className="press mt-2 min-h-10 w-full text-sm font-medium text-red-600 disabled:opacity-60">Cancel this order</button>
+        </section>
+      )}
+
+      {!byPlayers && <><section className={card} aria-labelledby="jersey-shirts">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="jersey-shirts" className="font-semibold">Shirts <span className="ml-1 text-sm font-normal text-gray-500">{lines.length}</span></h2>
           {waiting > 0 && <button type="button" disabled={busy === 'ask'} onClick={ask} className={quiet}>{busy === 'ask' ? 'Asking…' : `${order.askedAt ? 'Remind' : 'Ask'} ${waiting} to confirm`}</button>}
@@ -303,6 +335,7 @@ export function JerseyOrderEditor({ order: saved, notOnOrder, viewerId, isAdmin,
         {!paid && <button type="button" onClick={cancel} disabled={!!busy} className="press mt-2 min-h-10 w-full text-sm font-medium text-red-600 hover:underline">Cancel this order</button>}
         {problem('cancel')}
       </section>
+      </>}
 
       <Overlay open={!!editingLine} onClose={() => setEditing(null)} variant="sheet" labelledBy="jersey-line-title"
         panelClassName="w-full sm:max-w-md bg-white rounded-t-2xl sm:rounded-2xl shadow-xl max-h-[92dvh] overflow-y-auto">

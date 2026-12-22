@@ -9,6 +9,7 @@ import type Stripe from 'stripe'
 import { createNotifications } from '@/lib/notify'
 import { orgStripe } from '@/lib/payments/shop-sessions'
 import { decideShopSession } from '@/lib/payments/shop-session-rules'
+import { orderName } from '@/lib/jersey'
 import type { createServiceRoleClient } from '@/lib/supabase/service'
 import { formatDollars } from '@/lib/money'
 
@@ -36,13 +37,13 @@ export async function recordJerseyPaid(db: Db, orgId: string, orderId: string, s
   // A few tries: the order can change (an admin moving it on) between the read and the write.
   for (let attempt = 0; attempt < 3; attempt++) {
     const { data: row, error: readError } = await db.from('team_jersey_orders')
-      .select('team_name, status, paid_at, stripe_payment_intent_id, stripe_session_id, submitted_by').eq('id', orderId).eq('organization_id', orgId).maybeSingle()
+      .select('team_name, is_single, buyer_name, status, paid_at, stripe_payment_intent_id, stripe_session_id, submitted_by').eq('id', orderId).eq('organization_id', orgId).maybeSingle()
     if (readError) throw new Error(readError.message)
     if (!row) return
     if (row.paid_at) {
       if (row.stripe_payment_intent_id === intent && row.stripe_session_id === session.id) return // already recorded
       console.error(`[jerseys] order ${orderId} was already paid; session ${session.id} paid it again`)
-      await notifyJerseyAdmins(db, orgId, orderId, `⚠️ ${row.team_name} paid for their jerseys twice`, `Refund the extra ${formatDollars(amount)} card payment in Stripe.`)
+      await notifyJerseyAdmins(db, orgId, orderId, `⚠️ ${orderName(row)} paid for their ${row.is_single ? 'jersey' : 'jerseys'} twice`, `Refund the extra ${formatDollars(amount)} card payment in Stripe.`)
       return
     }
     const now = new Date().toISOString()
@@ -52,7 +53,7 @@ export async function recordJerseyPaid(db: Db, orgId: string, orderId: string, s
     }).eq('id', orderId).eq('organization_id', orgId).eq('status', row.status).is('paid_at', null).select('id')
     if (error) throw new Error(error.message)
     if (done?.length) {
-      await notifyJerseyAdmins(db, orgId, orderId, `👕 ${row.team_name} paid for their jerseys`, `${formatDollars(amount)} by card. The order is ready to send to the supplier.`, row.submitted_by)
+      await notifyJerseyAdmins(db, orgId, orderId, `👕 ${orderName(row)} paid for their ${row.is_single ? 'jersey' : 'jerseys'}`, `${formatDollars(amount)} by card. The order is ready to send to the supplier.`, row.submitted_by)
       return
     }
   }
@@ -93,18 +94,21 @@ export async function settleJerseyCheckout(
 }
 
 /**
- * The captain opened the team's page with a checkout still unsettled.
- * `cancelled` = they came back through Stripe's back link. Never throws: with
- * Stripe unreachable the page shows the order still waiting, and the cron settles it.
+ * Someone opened the team's page with a checkout of theirs still unsettled:
+ * the team's order (for whoever runs it) or their own shirt. `cancelledId` =
+ * the order whose card page they backed out of. Never throws: with Stripe
+ * unreachable the page shows the order still waiting, and the cron settles it.
  */
-export async function settleTeamCheckout(db: Db, orgId: string, teamId: string, cancelled: boolean): Promise<void> {
+export async function settleTeamCheckouts(db: Db, orgId: string, teamId: string, who: { userId: string; isManager: boolean }, cancelledId: string | null): Promise<void> {
   try {
-    const { data: row } = await db.from('team_jersey_orders').select('id, stripe_session_id')
+    const { data } = await db.from('team_jersey_orders').select('id, stripe_session_id, is_single, created_by')
       .eq('team_id', teamId).eq('organization_id', orgId).neq('status', 'cancelled')
-      .not('stripe_session_id', 'is', null).is('paid_at', null).maybeSingle()
-    if (!row?.stripe_session_id) return
+      .not('stripe_session_id', 'is', null).is('paid_at', null)
+    const rows = (data ?? []).filter((r) => (r.is_single ? r.created_by === who.userId : who.isManager))
+    if (rows.length === 0) return
     const stripe = await stripeForOrg(db, orgId)
-    if (stripe) await settleJerseyCheckout(db, orgId, row.id, row.stripe_session_id, stripe, cancelled)
+    if (!stripe) return
+    for (const r of rows) await settleJerseyCheckout(db, orgId, r.id, r.stripe_session_id!, stripe, r.id === cancelledId)
   } catch (e) {
     console.error('[jerseys] could not settle the checkout:', e)
   }

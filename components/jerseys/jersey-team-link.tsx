@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { Shirt } from 'lucide-react'
-import { dayInTimezone, offeredTo, pastDeadline } from '@/lib/jersey'
+import { dayInTimezone, offeredTo, pastDeadline, singlesOpen } from '@/lib/jersey'
+import { formatDollars } from '@/lib/money'
 import { canAccess } from '@/lib/features'
 import { loadJerseyProducts, loadTeamJerseyOrder, type Db } from '@/lib/jersey-store'
 
@@ -20,7 +21,21 @@ export async function JerseyTeamLink({ db, orgId, teamId, leagueId, userId, isMa
   const mine = order?.lines.find((l) => l.userId === userId)
   let text: string | null = null
   let urgent = false
-  if (order?.status === 'collecting') {
+  const own = order && order.product.singlePriceCents !== null
+    ? (await db.from('team_jersey_orders').select('status, paid_at').eq('team_id', teamId).eq('organization_id', orgId)
+        .eq('is_single', true).eq('created_by', userId).neq('status', 'cancelled').order('created_at', { ascending: false }).limit(1)).data?.[0]
+    : undefined
+  if (own?.status === 'collecting' || own?.status === 'checkout') {
+    text = own.paid_at ? 'Your shirt is open for changes' : 'Finish ordering your shirt'
+    urgent = true
+  } else if (own && !mine) {
+    text = !own.paid_at ? 'Your shirt isn’t paid yet' : own.status === 'ready' ? 'Your shirt is ready for pickup' : own.status === 'delivered' ? 'Handed out' : 'Your shirt is ordered'
+    urgent = !own.paid_at || own.status === 'ready'
+  } else if (order?.status === 'open') {
+    if (singlesOpen(order.product, 'open', leagueId)) { text = `Order your shirt: ${formatDollars(order.product.singlePriceCents!)}`; urgent = true }
+  } else if (order?.status === 'collecting' && order.payMode === 'players') {
+    if (isManager) { text = 'Finish the design so your team can order'; urgent = true }
+  } else if (order?.status === 'collecting') {
     if (mine && !mine.confirmed) { text = 'Check your shirt, or say no'; urgent = true }
     else if (isManager) {
       const waiting = order.lines.filter((l) => l.userId && !l.confirmed).length
@@ -29,6 +44,8 @@ export async function JerseyTeamLink({ db, orgId, teamId, leagueId, userId, isMa
     else if (order.declined.some((l) => l.userId === userId)) text = 'You’re not getting a shirt'
   } else if (order?.status === 'checkout') {
     if (isManager) { text = 'Finish paying to send the order'; urgent = true } else if (mine) text = 'Your shirt is confirmed'
+  } else if (order && !isManager && !mine) {
+    if (singlesOpen(order.product, order.status, leagueId)) text = 'Order your own shirt'
   } else if (order) {
     if (isManager && !order.pay.paidAt) { text = 'Submitted, not paid yet'; urgent = true }
     else if (isManager || mine) text = order.status === 'ready' ? 'Ready for pickup' : order.status === 'delivered' ? 'Handed out' : 'Order submitted'

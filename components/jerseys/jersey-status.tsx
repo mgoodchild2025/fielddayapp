@@ -3,6 +3,7 @@ import { JERSEY_STATUS_LABEL, type JerseyStatus } from '@/lib/jersey'
 
 const TONE: Record<JerseyStatus, string> = {
   collecting: 'bg-yellow-100 text-yellow-800',
+  open: 'bg-green-100 text-green-700',
   checkout: 'bg-yellow-100 text-yellow-800',
   submitted: 'bg-blue-100 text-blue-700',
   ordered: 'bg-purple-100 text-purple-700',

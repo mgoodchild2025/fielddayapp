@@ -1,12 +1,9 @@
-import { ImageResponse } from 'next/og'
 import { zipSync } from 'fflate'
-import { DESIGN_H, DESIGN_W, JerseyDesignImage } from '@/components/jerseys/jersey-design-image'
 import { toCsvBytes } from '@/lib/export/csv-helpers'
-import { countBySize, LOGO_SPOT_LABEL } from '@/lib/jersey'
-import { safeHex } from '@/lib/jersey-art'
+import { countBySize } from '@/lib/jersey'
 import { JERSEY_BUCKET, LOGO_EXT, safeFileName, type LogoType } from '@/lib/jersey-logo'
 import { loadJerseyOrder, orderAccess } from '@/lib/jersey-store'
-import { ogFonts } from '@/lib/og-fonts'
+import { designPicture } from '@/lib/jersey-picture'
 
 export const runtime = 'nodejs'
 
@@ -40,37 +37,13 @@ export async function GET(_req: Request, { params }: { params: Promise<{ orderId
   }))
   const sizes = countBySize(product.sizes, lines)
 
-  // A real shirt from the order, the longest name: if that fits, they all do.
-  const sample = [...lines].sort((x, y) => (y.printName?.length ?? 0) - (x.printName?.length ?? 0) || (y.number?.length ?? 0) - (x.number?.length ?? 0))[0]
-  const picture = new ImageResponse(
-    <JerseyDesignImage
-      title={`${order.teamName} · ${product.name}`}
-      subtitle={[a.org.name, order.eventName, `${lines.length} ${lines.length === 1 ? 'shirt' : 'shirts'}`].filter(Boolean).join(' · ')}
-      facts={[
-        `Shirt: ${order.colour}`, `Print: ${order.printColour}`,
-        order.logo && order.logoSpot ? `Logo: ${LOGO_SPOT_LABEL[order.logoSpot].toLowerCase()}` : 'No logo',
-        'Lettering is for position only',
-      ]}
-      shirtHex={safeHex(product.colours.find((c) => c.name === order.colour)?.hex, '#e5e7eb')}
-      printHex={safeHex(product.printColours.find((c) => c.name === order.printColour)?.hex, '#111111')}
-      logoSpot={order.logoSpot}
-      logoSrc={preview ? `data:image/png;base64,${Buffer.from(preview).toString('base64')}` : null}
-      logoUndrawn={!!order.logo && !preview}
-      frontNumber={product.hasFrontNumber}
-      name={product.hasBackName ? sample?.printName ?? null : null}
-      number={numbers ? sample?.number ?? null : null}
-      backNumber={product.hasBackNumber}
-    />,
-    { width: DESIGN_W, height: DESIGN_H, fonts: await ogFonts() },
-  )
-
   const zip = zipSync({
     'shirts.csv': toCsvBytes(shirts, ['Player', 'Size', 'Shirt colour', 'Print colour']),
     'sizes.csv': toCsvBytes([...sizes.map((s) => ({ Size: s.size, Shirts: s.count })), { Size: 'Total', Shirts: lines.length }]),
-    'design.png': new Uint8Array(await picture.arrayBuffer()),
+    'design.png': await designPicture(a.org.name, order, lines, preview),
     ...(original && { [`logo.${LOGO_EXT[a.row.logo_type as LogoType] ?? 'bin'}`]: original }),
   })
-  const fileName = safeFileName(`${order.teamName} jerseys.zip`)
+  const fileName = safeFileName(order.isSingle ? `${order.buyerName ?? 'Player'} ${order.teamName} jersey.zip` : `${order.teamName} jerseys.zip`)
   return new Response(zip as unknown as BodyInit, {
     headers: {
       'Content-Type': 'application/zip',

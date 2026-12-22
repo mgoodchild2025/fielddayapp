@@ -172,11 +172,11 @@ export async function GET(req: NextRequest) {
   } else if (type === 'jerseys') {
     // One row per payment and one per refund, each on its own date, as the report counts them.
     const { data } = await db.from('team_jersey_orders')
-      .select('team_name, event_name, status, pay_method, paid_cents, due_tax_cents, paid_at, refunded_cents, refunded_at')
+      .select('team_name, buyer_name, event_name, status, pay_method, paid_cents, due_tax_cents, paid_at, refunded_cents, refunded_at')
       .eq('organization_id', org.id).not('paid_at', 'is', null)
-    columns = ['date', 'team', 'event', 'type', 'amount', 'tax_included', 'method', 'order_status']
+    columns = ['date', 'team', 'player', 'event', 'type', 'amount', 'tax_included', 'method', 'order_status']
     rows = (data ?? []).flatMap((r) => {
-      const base = { team: r.team_name, event: r.event_name ?? '' }
+      const base = { team: r.team_name, player: r.buyer_name ?? '', event: r.event_name ?? '' }
       const rest = { method: r.pay_method ?? '', order_status: r.status }
       return [
         ...(inDateRange(r.paid_at) ? [{ date: r.paid_at!.slice(0, 10), ...base, type: 'payment', amount: dollars(r.paid_cents), tax_included: dollars(r.due_tax_cents), ...rest }] : []),

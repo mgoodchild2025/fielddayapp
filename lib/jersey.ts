@@ -26,6 +26,8 @@ export interface JerseyProduct {
   hasBackName: boolean
   hasBackNumber: boolean
   minQuantity: number
+  /** A shirt a player orders on their own; null = not offered. */
+  singlePriceCents: number | null
   orderDeadline: string | null
   leagueIds: string[] | null
   isActive: boolean
@@ -33,10 +35,11 @@ export interface JerseyProduct {
   payInstructions: string | null
 }
 
-export type JerseyStatus = 'collecting' | 'checkout' | 'submitted' | 'ordered' | 'ready' | 'delivered' | 'cancelled'
-export const JERSEY_STATUSES: readonly JerseyStatus[] = ['collecting', 'checkout', 'submitted', 'ordered', 'ready', 'delivered', 'cancelled']
+export type JerseyStatus = 'collecting' | 'open' | 'checkout' | 'submitted' | 'ordered' | 'ready' | 'delivered' | 'cancelled'
+export const JERSEY_STATUSES: readonly JerseyStatus[] = ['collecting', 'open', 'checkout', 'submitted', 'ordered', 'ready', 'delivered', 'cancelled']
 export const JERSEY_STATUS_LABEL: Record<JerseyStatus, string> = {
   collecting: 'Collecting details',
+  open: 'Open to players',
   checkout: 'Paying by card',
   submitted: 'Submitted',
   ordered: 'Sent to supplier',
@@ -257,10 +260,26 @@ export function withQuote(p: JerseyProduct, q: JerseyQuote | null): JerseyProduc
   }
 }
 
+/** The terms of a shirt ordered alone: its own price, no minimum, no team deadline. */
+export function asSingle(p: JerseyProduct): JerseyProduct {
+  return { ...p, priceCents: p.singlePriceCents ?? p.priceCents, minQuantity: 1, orderDeadline: null }
+}
+
+/** Once the team's design is set, a player may order one shirt in it. */
+export function singlesOpen(p: Pick<JerseyProduct, 'singlePriceCents' | 'leagueIds' | 'isActive'>, teamOrderStatus: JerseyStatus, leagueId: string | null): boolean {
+  return p.singlePriceCents !== null && offeredTo(p, leagueId) && ['open', 'submitted', 'ordered', 'ready', 'delivered'].includes(teamOrderStatus)
+}
+
+/** Whose order it is, for lists and alerts. */
+export function orderName(r: { is_single: boolean; buyer_name: string | null; team_name: string }): string {
+  return r.is_single ? `${r.buyer_name ?? 'A player'} (${r.team_name})` : r.team_name
+}
+
 /** Where an admin may move an order next (reopening = back to collecting). */
 export function nextStatuses(status: JerseyStatus): JerseyStatus[] {
   switch (status) {
     case 'collecting': return ['cancelled']
+    case 'open': return ['collecting', 'cancelled']
     case 'checkout': return ['collecting', 'cancelled']
     case 'submitted': return ['ordered', 'collecting', 'cancelled']
     case 'ordered': return ['ready', 'submitted']

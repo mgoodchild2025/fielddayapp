@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   checkOrder, cleanNumber, cleanPrintName, countBySize, dayInTimezone, defaultPrintName, logoWarnings,
   makeQuote, matchSize, offeredTo, orderTotalCents, pastDeadline, withQuote,
-  type JerseyLine, type JerseyLogo, type JerseyProduct,
-} from './jersey'
+  type JerseyLine, type JerseyLogo, type JerseyProduct, asSingle, singlesOpen, orderName } from './jersey'
 
 const product: JerseyProduct = {
   id: 'p', name: 'Tee', description: null, sizeChartUrl: null, priceCents: 3000,
@@ -11,7 +10,7 @@ const product: JerseyProduct = {
   printColours: [{ name: 'White', hex: '#ffffff' }, { name: 'Black', hex: '#111111' }],
   sizes: [{ label: 'S', extraCents: 0 }, { label: 'M', extraCents: 0 }, { label: 'XXL', extraCents: 300 }],
   logoSpots: ['left_chest', 'centre_chest'], hasFrontNumber: false, hasBackName: true, hasBackNumber: true,
-  minQuantity: 2, orderDeadline: null, leagueIds: null, isActive: true, payInstructions: null,
+  minQuantity: 2, orderDeadline: null, leagueIds: null, isActive: true, payInstructions: null, singlePriceCents: null,
 }
 const line = (o: Partial<JerseyLine>): JerseyLine => ({ id: 'x', userId: 'u', label: 'Sam Lee', printName: 'LEE', number: '7', size: 'M', confirmed: true, ...o })
 const logo: JerseyLogo = { fileName: 'l.png', type: 'png', width: 2000, height: 1800, hasBackground: false, canPreview: true }
@@ -117,5 +116,23 @@ describe('quote', () => {
     const q = makeQuote(product, [line({}), line({ size: 'XXL' })])
     expect(q.totalCents).toBe(6300)
     expect(withQuote({ ...product, priceCents: 9900, name: 'New' }, q)).toMatchObject({ priceCents: 3000, name: 'Tee' })
+  })
+})
+
+describe('shirts ordered one at a time', () => {
+  const offered = { ...product, isActive: true, leagueIds: null, priceCents: 3000, singlePriceCents: 4500, minQuantity: 8, orderDeadline: '2026-01-01' }
+  it('has its own price, and no minimum or team deadline', () => {
+    expect(asSingle(offered)).toMatchObject({ priceCents: 4500, minQuantity: 1, orderDeadline: null })
+  })
+  it('opens only once the design is set, and only where singles are offered', () => {
+    for (const s of ['open', 'submitted', 'ordered', 'ready', 'delivered'] as const) expect(singlesOpen(offered, s, null)).toBe(true)
+    for (const s of ['collecting', 'checkout', 'cancelled'] as const) expect(singlesOpen(offered, s, null)).toBe(false)
+    expect(singlesOpen({ ...offered, singlePriceCents: null }, 'open', null)).toBe(false)
+    expect(singlesOpen({ ...offered, isActive: false }, 'open', null)).toBe(false)
+    expect(singlesOpen({ ...offered, leagueIds: ['a'] }, 'open', 'b')).toBe(false)
+  })
+  it('names the player', () => {
+    expect(orderName({ is_single: true, buyer_name: 'Jo Park', team_name: 'Nets' })).toBe('Jo Park (Nets)')
+    expect(orderName({ is_single: false, buyer_name: null, team_name: 'Nets' })).toBe('Nets')
   })
 })

@@ -9,20 +9,23 @@ import { formatDollars } from '@/lib/money'
 import { safeAction } from '@/lib/action-errors'
 import { JERSEY_STATUS_LABEL, nextStatuses, type JerseyStatus } from '@/lib/jersey'
 
-const ORDER: JerseyStatus[] = ['collecting', 'checkout', 'submitted', 'ordered', 'ready', 'delivered']
+const ORDER: JerseyStatus[] = ['collecting', 'open', 'checkout', 'submitted', 'ordered', 'ready', 'delivered']
 
 /** Move an order along, back a step, reopen or cancel it; and the supplier's package. */
-export function JerseyAdminActions({ orderId, status, shirts, unpaid, keptCents }: {
+export function JerseyAdminActions({ orderId, status, shirts, single, unpaid, keptCents }: {
   orderId: string; status: JerseyStatus; shirts: number; unpaid: boolean
+  /** A player's own shirt. */
+  single: boolean
   /** Paid and not refunded. */
   keptCents: number
 }) {
   const [busy, setBusy] = useState(false)
+  const who = single ? 'player' : 'captain'
 
   async function move(to: JerseyStatus) {
-    if (to === 'collecting' && !(await confirmAction({ title: 'Reopen this order?', message: `The captain gets an alert, can change it, and has to submit it again.${keptCents > 0 ? ' It’s paid, so the total has to stay the same.' : ''}`, confirmLabel: 'Reopen' }))) return
-    if (to === 'cancelled' && !(await confirmAction({ title: 'Cancel this order?', message: `${keptCents > 0 ? `They’ve paid ${formatDollars(keptCents)}. Cancelling doesn’t refund it: record any refund first. ` : ''}This can’t be undone. The team would have to start a new one.`, confirmLabel: 'Cancel the order', cancelLabel: 'Keep it', destructive: true }))) return
-    if (to === 'ordered' && status === 'submitted' && unpaid && !(await confirmAction({ title: 'Send it before it’s paid?', message: 'The captain hasn’t paid for this order yet.', confirmLabel: 'Mark it sent' }))) return
+    if (to === 'collecting' && !(await confirmAction({ title: 'Reopen this order?', message: status === 'open' ? 'Players can’t order until the captain opens it to them again. Shirts already ordered keep the design they were ordered in.' : `The ${who} gets an alert, can change it, and has to submit it again.${keptCents > 0 ? ' It’s paid, so the total has to stay the same.' : ''}`, confirmLabel: 'Reopen' }))) return
+    if (to === 'cancelled' && !(await confirmAction({ title: 'Cancel this order?', message: `${keptCents > 0 ? `They’ve paid ${formatDollars(keptCents)}. Cancelling doesn’t refund it: record any refund first. ` : ''}This can’t be undone. ${status === 'open' ? 'Players can’t order any more. Shirts already ordered stay.' : single ? 'They’d have to order again.' : 'The team would have to start a new one.'}`, confirmLabel: 'Cancel the order', cancelLabel: 'Keep it', destructive: true }))) return
+    if (to === 'ordered' && status === 'submitted' && unpaid && !(await confirmAction({ title: 'Send it before it’s paid?', message: `The ${who} hasn’t paid for this order yet.`, confirmLabel: 'Mark it sent' }))) return
     setBusy(true)
     const r = await safeAction(setJerseyOrderStatus(orderId, to))
     setBusy(false)
