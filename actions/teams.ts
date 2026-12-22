@@ -8,7 +8,7 @@ import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getCurrentOrg } from '@/lib/tenant'
 import { sendEmail, buildJoinRequestEmail, buildJoinApprovedEmail, buildJoinDeclinedEmail, buildCaptainAssignedEmail, buildRosterReminderEmail, buildCalendarCtaHtml } from '@/lib/email'
 import { calendarSubscribeUrls, ensureCalendarToken } from '@/lib/calendar-feed'
-import { convertToWebP } from '@/lib/image-utils'
+import { prepareImage, UNREADABLE_IMAGE } from '@/lib/image-utils'
 import { createNotifications } from '@/lib/notify'
 import { escapeHtml } from '@/lib/html-escape'
 import { carryOverTeam } from '@/lib/team-carryover'
@@ -1143,21 +1143,9 @@ export async function uploadTeamLogo(teamId: string, formData: FormData) {
   }
 
   const bytes = await file.arrayBuffer()
-  let converted: Awaited<ReturnType<typeof convertToWebP>> = null
-  try {
-    converted = await convertToWebP(bytes, file.type, { maxWidth: 800, maxHeight: 800 })
-  } catch (err) {
-    console.error('[uploadTeamLogo] convertToWebP failed, falling back to original:', err)
-  }
-  // An SVG can carry script — only ever store it rasterised.
-  if (!converted && file.type === 'image/svg+xml') {
-    return { url: null, error: 'Could not process that SVG — please upload a PNG or JPEG.' }
-  }
-  const uploadBytes = converted?.buffer ?? Buffer.from(bytes)
-  const uploadType = converted?.contentType ?? file.type
-  // Extension from the vetted MIME type, never the client's filename.
-  const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' }
-  const ext = converted ? 'webp' : (EXT[file.type] ?? 'png')
+  const image = await prepareImage(bytes, file.type, { maxWidth: 800, maxHeight: 800 })
+  if (!image) return { url: null, error: UNREADABLE_IMAGE }
+  const { uploadBytes, uploadType, ext } = image
   const path = `${org.id}/${teamId}/logo.${ext}`
 
   // Delete any existing team logo files before uploading (extension may differ)

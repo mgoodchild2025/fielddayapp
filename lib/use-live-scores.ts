@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { createBroadcastSocket } from '@/lib/realtime-broadcast'
+import { createBoardVerifier, type BoardData, type KeyReply } from '@/lib/live-board'
 
 // ── Live scoreboard feed ──────────────────────────────────────────────────────
 // One Realtime subscription per event (channel `scoreboard:<leagueId>`), shared
@@ -16,22 +17,11 @@ import { createBroadcastSocket } from '@/lib/realtime-broadcast'
 // supabase-js: this hook is on the event page, the TV display and the admin
 // bracket, and supabase-js cost those pages ~52KB gz of first-load JS. The
 // scoreboard app still SENDS with supabase-js; the protocol is the same.
+//
+// The channel is public, so anyone can send on it: a board is shown only when
+// lib/live-board can tell it came from someone who may score that game.
 
-export type LiveBoard = {
-  gameId: string
-  court: string | null
-  mode: 'free' | 'sets'
-  teamA: { name: string; color: string | null }
-  teamB: { name: string; color: string | null }
-  a: number
-  b: number
-  setsWonA: number
-  setsWonB: number
-  setNumber: number
-  final: boolean
-  ts: number
-  receivedAt: number
-}
+export type LiveBoard = BoardData & { receivedAt: number }
 
 export const STALE_MS = 75_000
 
@@ -82,6 +72,11 @@ function getSocket() {
   }))
 }
 
+async function fetchKey(): Promise<KeyReply | null> {
+  const res = await fetch('/api/live-score-key', { cache: 'no-store' })
+  return res.ok ? ((await res.json()) as KeyReply) : null
+}
+
 function acquire(leagueId: string): Entry {
   const existing = registry.get(leagueId)
   if (existing) return existing
@@ -94,12 +89,14 @@ function acquire(leagueId: string): Entry {
     pruner: null as unknown as ReturnType<typeof setInterval>,
   }
 
+  const verifier = createBoardVerifier(leagueId, fetchKey)
   entry.unsubscribe = getSocket().subscribe(`scoreboard:${leagueId}`, (event, payload) => {
     if (event !== 'score') return
-    const p = payload as Omit<LiveBoard, 'receivedAt'>
-    if (!p?.gameId) return
-    entry.boards = mergeBoard(entry.boards, { ...p, receivedAt: Date.now() })
-    entry.listeners.forEach((l) => l(entry.boards))
+    void verifier.read(payload).then((board) => {
+      if (!board || registry.get(leagueId) !== entry) return
+      entry.boards = mergeBoard(entry.boards, { ...board, receivedAt: Date.now() })
+      entry.listeners.forEach((l) => l(entry.boards))
+    })
   })
 
   entry.pruner = setInterval(() => {

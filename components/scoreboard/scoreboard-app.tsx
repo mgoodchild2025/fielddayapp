@@ -5,6 +5,8 @@ import { SCOREBOARD_APP_STORE_URL, isIphone } from '@/lib/scoreboard-app-store'
 import { AppStoreBadge } from '@/components/ui/app-store-badge'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/client'
+import { createBoardSigner } from '@/lib/live-board'
+import { getLiveGrant } from '@/actions/live-grant'
 import { submitScore, adminSetScore } from '@/actions/scores'
 import { recordBracketScore } from '@/actions/brackets'
 import { logScoreboardInstall, logScoreboardLaunch } from '@/actions/scoreboard-metrics'
@@ -339,18 +341,24 @@ export function ScoreboardApp({ attached = null }: { attached?: AttachedGame | n
   // The authorized scorer's board publishes its state on the event's Realtime
   // channel — ephemeral broadcast, no tables. TVs with a "Live Scores" zone on
   // this event render whatever boards are actively broadcasting.
+  // Every board is signed (lib/live-board): screens ignore anything else.
   const broadcastChannel = useRef<RealtimeChannel | null>(null)
+  const signer = useRef<ReturnType<typeof createBoardSigner> | null>(null)
+  const attachedKind = attached?.kind
+  const attachedId = attached?.gameId
   useEffect(() => {
-    if (!attached?.canSave || !attached.leagueId) return
+    if (!attached?.canSave || !attached.leagueId || !attachedKind || !attachedId) return
+    signer.current = createBoardSigner((key) => getLiveGrant({ kind: attachedKind, id: attachedId, key }))
     const supabase = createClient()
     const channel = supabase.channel(`scoreboard:${attached.leagueId}`)
     channel.subscribe()
     broadcastChannel.current = channel
     return () => {
       broadcastChannel.current = null
+      signer.current = null
       supabase.removeChannel(channel)
     }
-  }, [attached?.canSave, attached?.leagueId])
+  }, [attached?.canSave, attached?.leagueId, attachedKind, attachedId])
 
   const { a, b, sets, over } = useMemo(() => derive(game.events), [game.events])
   const setsWonA = sets.filter((s) => s.home > s.away).length
@@ -416,28 +424,24 @@ export function ScoreboardApp({ attached = null }: { attached?: AttachedGame | n
   // go quiet, so closing the scoreboard takes it off the wall by itself.
   useEffect(() => {
     if (!attached?.canSave) return
-    const send = () => {
-      broadcastChannel.current?.send({
-        type: 'broadcast',
-        event: 'score',
-        payload: {
-          gameId: attached.gameId,
-          court: attached.court,
-          mode: game.config.mode,
-          teamA: { name: game.teamA.name, color: game.teamA.color },
-          teamB: { name: game.teamB.name, color: game.teamB.color },
-          a,
-          b,
-          setsWonA,
-          setsWonB,
-          setNumber: sets.length + 1,
-          final: over,
-          ts: Date.now(),
-        },
+    const send = async () => {
+      const payload = await signer.current?.sign({
+        gameId: attached.gameId,
+        court: attached.court,
+        mode: game.config.mode,
+        teamA: { name: game.teamA.name, color: game.teamA.color },
+        teamB: { name: game.teamB.name, color: game.teamB.color },
+        a,
+        b,
+        setsWonA,
+        setsWonB,
+        setNumber: sets.length + 1,
+        final: over,
       })
+      if (payload) void broadcastChannel.current?.send({ type: 'broadcast', event: 'score', payload })
     }
-    send()
-    const heartbeat = setInterval(send, 15000)
+    void send()
+    const heartbeat = setInterval(() => void send(), 15000)
     return () => clearInterval(heartbeat)
   }, [attached, a, b, setsWonA, setsWonB, sets.length, over, game.config.mode, game.teamA, game.teamB])
 

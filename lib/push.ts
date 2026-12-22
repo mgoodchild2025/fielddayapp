@@ -1,6 +1,6 @@
 import webpush from 'web-push'
 import { createServiceRoleClient } from '@/lib/supabase/service'
-import { buildPushPayload, shouldDropSubscription, type NotificationRow } from '@/lib/push-payload'
+import { buildPushPayload, isPushService, shouldDropSubscription, type NotificationRow } from '@/lib/push-payload'
 
 /**
  * Web Push delivery. Fan-out runs after every notifications insert
@@ -43,7 +43,7 @@ export function parseSubscription(input: unknown): PushSubscriptionInput | null 
   const endpoint = typeof s.endpoint === 'string' ? s.endpoint : ''
   const p256dh = typeof s.keys?.p256dh === 'string' ? s.keys.p256dh : ''
   const auth = typeof s.keys?.auth === 'string' ? s.keys.auth : ''
-  if (!endpoint.startsWith('https://') || endpoint.length > 2000) return null
+  if (endpoint.length > 2000 || !isPushService(endpoint)) return null
   if (!p256dh || p256dh.length > 300 || !auth || auth.length > 100) return null
   return { endpoint, keys: { p256dh, auth } }
 }
@@ -126,6 +126,7 @@ export async function fanOutPush(rows: NotificationRow[]): Promise<void> {
         .filter((s) => s.user_id === row.user_id && s.organization_id === row.organization_id)
         .map(async (s) => {
           try {
+            if (!isPushService(s.endpoint)) throw new Error('not a push service')
             await webpush.sendNotification(
               { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
               payload,

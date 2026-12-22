@@ -1,7 +1,7 @@
 import webpush from 'web-push'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { pushConfigured } from '@/lib/push'
-import { shouldDropSubscription } from '@/lib/push-payload'
+import { isPushService, shouldDropSubscription } from '@/lib/push-payload'
 
 /**
  * Notify-mode delivery for Door Alert. Same VAPID keys as the player alerts
@@ -42,6 +42,7 @@ export async function sendDoorPush(target: Target, payload: DoorPushPayload): Pr
     const failed: string[] = []
     await Promise.all(subs.map(async (s) => {
       try {
+        if (!isPushService(s.endpoint)) throw new Error('not a push service')
         await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, body, options)
         ok.push(s.id)
       } catch (err) {
