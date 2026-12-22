@@ -9,7 +9,7 @@ import { AdminSessionsManager } from '@/components/sessions/admin-sessions-manag
 import { DropinWalkupPayment } from '@/components/sessions/dropin-walkup-payment'
 import { CopyLinkButton } from '@/components/sessions/copy-link-button'
 import type { Metadata } from 'next'
-import { requireOrgMember } from '@/lib/auth'
+import { requireEventAdmin } from '@/lib/auth'
 
 export const metadata: Metadata = { title: 'Sessions' }
 
@@ -17,7 +17,7 @@ export default async function AdminSessionsPage({ params }: { params: Promise<{ 
   const { id } = await params
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: id })
   const db = createServiceRoleClient()
 
   const [{ data: league }, { data: sessions }, { data: branding }, { data: paySettings }, scope] = await Promise.all([

@@ -2,7 +2,7 @@ import { headers } from 'next/headers'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { getCurrentOrg } from '@/lib/tenant'
-import { requireOrgMember } from '@/lib/auth'
+import { requireEventAdmin } from '@/lib/auth'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { RegistrationQrPoster } from '@/components/sessions/registration-qr-poster'
 import type { Metadata } from 'next'
@@ -22,7 +22,7 @@ export default async function SessionsQrPage({
   const { session } = await searchParams
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: id })
 
   const db = createServiceRoleClient()
 

@@ -83,7 +83,7 @@ export async function updateBranding(input: z.input<typeof brandingSchema>) {
     .eq('user_id', user.id).eq('status', 'active')
     .single()
 
-  if (!member || !['org_admin', 'league_admin'].includes(member.role)) {
+  if (member?.role !== 'org_admin') {
     return { data: null, error: 'Unauthorized' }
   }
 
@@ -245,7 +245,7 @@ export async function refreshDnsStatus(orgId: string): Promise<{ records: Railwa
     .eq('user_id', user.id).eq('status', 'active')
     .single()
 
-  if (!member || !['org_admin', 'league_admin'].includes(member.role)) {
+  if (member?.role !== 'org_admin') {
     return { records: null, error: 'Unauthorized' }
   }
 
@@ -339,7 +339,7 @@ export async function updateCheckinSound(
     .eq('user_id', user.id).eq('status', 'active')
     .single()
 
-  if (!member || !['org_admin', 'league_admin'].includes(member.role)) {
+  if (member?.role !== 'org_admin') {
     return { error: 'Unauthorized' }
   }
 
@@ -360,7 +360,7 @@ export async function uploadOrgLogo(formData: FormData): Promise<{ url: string |
   const org = await getCurrentOrg(headersList)
 
   // Branding is admin-owned: without this anyone could replace an org's logo.
-  const auth = await assertOrgAdmin(org)
+  const auth = await assertOrgAdmin(org, ['org_admin'])
   if (auth.error) return { url: null, error: auth.error }
 
   const file = formData.get('logo') as File | null

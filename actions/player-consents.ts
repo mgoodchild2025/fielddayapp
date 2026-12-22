@@ -9,6 +9,7 @@ import { recordConsents } from '@/lib/consents'
 import { verifyUnsubscribeToken } from '@/lib/unsubscribe'
 import { assertOrgAdmin } from '@/lib/auth'
 import { cached } from '@/lib/org-cache'
+import { organizesAll } from '@/lib/event-access'
 
 // Types moved to lib/consents.ts; re-exported here so existing imports hold.
 export type { ConsentType, ConsentRow } from '@/lib/consents'
@@ -41,6 +42,8 @@ async function assertSelfOrOrgAdmin(orgId: string, userId: string): Promise<void
   if (user.id === userId) return
   const auth = await assertOrgAdmin(org)
   if (auth.error) throw new Error('Unauthorized')
+  // A league admin: only people in events they organize.
+  if (auth.role !== 'org_admin' && !(await organizesAll(org.id, user.id, [userId]))) throw new Error('Unauthorized')
 }
 
 /**

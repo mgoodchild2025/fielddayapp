@@ -13,6 +13,7 @@ import { redirectToLogin } from '@/lib/auth'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Users } from 'lucide-react'
 import type { Metadata } from 'next'
+import { isEventAdmin } from '@/lib/event-access'
 
 export const metadata: Metadata = { title: 'Card binder' }
 
@@ -38,7 +39,7 @@ export default async function TeamCardsPage({ params }: { params: Promise<{ team
     db.from('org_members').select('role').eq('organization_id', org.id).eq('user_id', user.id).maybeSingle(),
   ])
   if (!team) notFound()
-  const isOrgAdmin = ['org_admin', 'league_admin'].includes(orgMember?.role ?? '')
+  const isOrgAdmin = ['org_admin', 'league_admin'].includes(orgMember?.role ?? '') && await isEventAdmin(org, { team: teamId })
   if (!myMembership && !isOrgAdmin) notFound()
 
   const { data: members } = await db

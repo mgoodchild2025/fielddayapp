@@ -4,14 +4,14 @@ import { revalidatePath } from 'next/cache'
 import { headers } from 'next/headers'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getCurrentOrg } from '@/lib/tenant'
-import { requireOrgMember } from '@/lib/auth'
+import { requireEventAdmin } from '@/lib/auth'
 
 export async function createPool(leagueId: string, name: string) {
   if (!name.trim()) return { error: 'Name required' }
 
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: leagueId })
 
   const db = createServiceRoleClient()
 
@@ -46,7 +46,7 @@ export async function renamePool(poolId: string, leagueId: string, name: string)
 
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: leagueId, pool: poolId })
 
   const db = createServiceRoleClient()
 
@@ -66,7 +66,7 @@ export async function renamePool(poolId: string, leagueId: string, name: string)
 export async function deletePool(poolId: string, leagueId: string) {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: leagueId, pool: poolId })
 
   const db = createServiceRoleClient()
 
@@ -104,7 +104,7 @@ export async function setTeamPool(
 ) {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: leagueId, team: teamId, pool: poolId })
 
   const db = createServiceRoleClient()
 
@@ -138,7 +138,7 @@ export async function reorderTeamInPool(
 ): Promise<{ error: string | null }> {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: leagueId, team: orderedTeamIds })
 
   const db = createServiceRoleClient()
   await Promise.all(
@@ -162,7 +162,7 @@ export async function seedPoolsFromStandings(
 
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: leagueId, team: pools.flatMap((p) => p.teamIds) })
 
   const db = createServiceRoleClient()
 
@@ -224,7 +224,7 @@ export async function generatePoolSchedule(input: {
 }) {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: input.leagueId, pool: input.poolId })
 
   const db = createServiceRoleClient()
 

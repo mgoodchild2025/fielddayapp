@@ -30,12 +30,15 @@ type MessageClass = 'transactional' | 'commercial'
 const CHANNEL_WORDS: Record<string, string> = { email: 'by email', sms: 'by text', both: 'by email and text' }
 
 export function ComposeMessageForm({
+  everyone = true,
   leagues,
   teams = [],
   players = [],
   canSms = false,
   timeZone = 'America/Toronto',
 }: {
+  /** Org admins may write to all members; league admins start from an event. */
+  everyone?: boolean
   leagues: League[]
   teams?: Team[]
   players?: Player[]
@@ -44,7 +47,7 @@ export function ComposeMessageForm({
   timeZone?: string
 }) {
   const [isPending, startTransition] = useTransition()
-  const [audienceType, setAudienceType] = useState<AudienceType>('org')
+  const [audienceType, setAudienceType] = useState<AudienceType>(everyone ? 'org' : 'league')
   const [channel, setChannel] = useState<Channel>('email')
   const [messageClass, setMessageClass] = useState<MessageClass>('transactional')
   const [teamLeagueFilter, setTeamLeagueFilter] = useState('')
@@ -106,7 +109,7 @@ export function ComposeMessageForm({
         const when = String(fd.get('scheduled_for') ?? '').trim()
         setResult({ success: true, scheduledFor: when || undefined })
         ;form.reset()
-        setAudienceType('org')
+        setAudienceType(everyone ? 'org' : 'league')
         setChannel('email')
         setMessageClass('transactional')
         setTeamLeagueFilter('')
@@ -128,7 +131,7 @@ export function ComposeMessageForm({
             onChange={(e) => setAudienceType(e.target.value as AudienceType)}
             className="w-full border rounded-md px-3 py-2 text-sm"
           >
-            <option value="org">All Members</option>
+            {everyone && <option value="org">All Members</option>}
             <option value="league">Specific League</option>
             <option value="team">Specific Team</option>
             <option value="players">Individual Player(s)</option>

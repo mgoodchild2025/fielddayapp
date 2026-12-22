@@ -26,6 +26,7 @@ import type { OrgContext } from '@/lib/tenant'
 import type { Metadata } from 'next'
 import { loadCaptainPastTeams } from '@/lib/team-carryover'
 import { isFreePlayer } from '@/lib/free-play'
+import { isEventAdmin } from '@/lib/event-access'
 
 export const metadata: Metadata = { title: 'Register' }
 
@@ -209,7 +210,7 @@ export default async function RegisterLeaguePage({
 
   const { data: orgMemberCheck } = await db
     .from('org_members').select('role').eq('organization_id', org.id).eq('user_id', user.id).maybeSingle()
-  const isOrgAdminCheck = ['org_admin', 'league_admin'].includes(orgMemberCheck?.role ?? '')
+  const isOrgAdminCheck = ['org_admin', 'league_admin'].includes(orgMemberCheck?.role ?? '') && await isEventAdmin(org, { league: league.id })
 
   // Team join policy only governs team events (leagues/tournaments). Drop-in /
   // pickup events use the event join policy below — never team_join_policy.

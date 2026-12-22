@@ -15,7 +15,7 @@ export async function uploadOrgPhoto(
 ): Promise<{ id: string | null; url: string | null; error: string | null }> {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireOrgMember(org, ['org_admin'])
 
   const file = formData.get('photo') as File | null
   if (!file || file.size === 0) return { id: null, url: null, error: 'No file provided' }
@@ -78,7 +78,7 @@ export async function updatePhotoCaption(
 ): Promise<{ error: string | null }> {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireOrgMember(org, ['org_admin'])
 
   const db = createServiceRoleClient()
 
@@ -101,7 +101,7 @@ export async function updatePhotoCaption(
 export async function deleteOrgPhoto(photoId: string): Promise<{ error: string | null }> {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireOrgMember(org, ['org_admin'])
 
   const db = createServiceRoleClient()
 
@@ -153,7 +153,7 @@ export async function reorderOrgPhotos(
 
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireOrgMember(org, ['org_admin'])
 
   const db = createServiceRoleClient()
 
@@ -184,7 +184,7 @@ export async function togglePhotoFeatured(
 ): Promise<{ error: string | null }> {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireOrgMember(org, ['org_admin'])
 
   const db = createServiceRoleClient()
 
@@ -210,7 +210,7 @@ export async function rotateOrgPhoto(
 ): Promise<{ url: string | null; error: string | null }> {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireOrgMember(org, ['org_admin'])
 
   const db = createServiceRoleClient()
 

@@ -9,6 +9,7 @@ import { getCurrentOrg } from '@/lib/tenant'
 import { parseLocalToUtc } from '@/lib/format-time'
 import { recordAuditLog } from '@/lib/audit'
 import { deliverAnnouncement } from '@/lib/announcement-delivery'
+import { isEventAdmin, assertEventAdmin, NOT_YOUR_EVENT, organizesAll } from '@/lib/event-access'
 
 const sendSchema = z.object({
   title: z.string().min(1, 'Subject required'),
@@ -84,6 +85,16 @@ export async function sendAnnouncement(input: FormData) {
 
   if (!member || !['org_admin', 'league_admin'].includes(member.role)) {
     return { error: 'Unauthorized' }
+  }
+
+  // A league admin writes to their own events, those events' teams, and players in them.
+  if (member.role !== 'org_admin') {
+    const { audience_type: to, league_id, team_id, user_ids } = parsed.data
+    const access = to === 'league' || to === 'event_interest' ? await assertEventAdmin(org, { league: league_id })
+      : to === 'team' ? await assertEventAdmin(org, { team: team_id })
+      : to === 'players' && await organizesAll(org.id, user.id, user_ids ?? []) ? { error: undefined }
+      : { error: 'You can only message people in events you’re an organizer of.' }
+    if (access.error) return { error: access.error }
   }
 
   // The datetime-local value ("YYYY-MM-DDTHH:MM") is wall-clock time in the org's
@@ -185,6 +196,12 @@ export async function deleteAnnouncement(id: string) {
     .in('role', ['org_admin', 'league_admin'])
     .maybeSingle()
   if (!member) return { error: 'Admin access required' }
+  if (member.role !== 'org_admin') {
+    // Their own message, or one to an event they organize.
+    const { data: own } = await db.from('announcements').select('id')
+      .eq('id', id).eq('organization_id', org.id).eq('sent_by', user.id).maybeSingle()
+    if (!own && !(await isEventAdmin(org, { announcement: id }))) return { error: NOT_YOUR_EVENT }
+  }
 
   const { error } = await db
     .from('announcements')

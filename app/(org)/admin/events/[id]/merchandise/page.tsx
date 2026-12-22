@@ -1,6 +1,6 @@
 import { headers } from 'next/headers'
 import { getCurrentOrg } from '@/lib/tenant'
-import { requireOrgMember } from '@/lib/auth'
+import { requireEventAdmin } from '@/lib/auth'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getMerchandiseItems } from '@/actions/merchandise'
 import { LeagueMerchToggle } from '@/components/merchandise/league-merch-toggle'
@@ -16,7 +16,8 @@ export default async function EventMerchandisePage({
   const { id: leagueId } = await params
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  const { member } = await requireEventAdmin(org, { league: leagueId })
+  const runsShop = member.role === 'org_admin'
 
   const db = createServiceRoleClient()
 
@@ -48,10 +49,14 @@ export default async function EventMerchandisePage({
           <p className="text-sm text-gray-500 mt-0.5">
             Toggle which merchandise items players can add during registration for this event.
             You can optionally set a per-event price override for each enabled item.
-            Manage your item library in{' '}
-            <a href="/admin/shop?tab=items" className="underline hover:opacity-75">
-              Shop → Items
-            </a>.
+            {runsShop && (
+              <>
+                Manage your item library in{' '}
+                <a href="/admin/shop?tab=items" className="underline hover:opacity-75">
+                  Shop → Items
+                </a>.
+              </>
+            )}
           </p>
         </div>
         <LeagueMerchToggle
@@ -63,6 +68,7 @@ export default async function EventMerchandisePage({
       </section>
 
       {/* Orders link */}
+      {runsShop && (
       <section className="rounded-lg border border-gray-100 bg-gray-50 px-4 py-3 flex items-center justify-between gap-4">
         <p className="text-sm text-gray-600">
           View merchandise orders for this event in Shop → Orders.
@@ -74,6 +80,7 @@ export default async function EventMerchandisePage({
           View orders ↗
         </a>
       </section>
+      )}
     </div>
   )
 }

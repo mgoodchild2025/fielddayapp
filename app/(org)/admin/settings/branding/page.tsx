@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: 'Branding' }
 export default async function AdminBrandingPage() {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireOrgMember(org, ['org_admin'])
   const service = createServiceRoleClient()
 
 

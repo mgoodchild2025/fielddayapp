@@ -5,6 +5,7 @@ import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getCurrentOrg, type OrgContext } from '@/lib/tenant'
 import { impersonationGrantsAdmin } from '@/lib/impersonation'
 import { getMfaStatus } from '@/lib/mfa'
+import { assertEventAdmin, type EventRefs } from '@/lib/event-access'
 
 export type OrgRole = 'org_admin' | 'league_admin' | 'captain' | 'player'
 
@@ -47,6 +48,17 @@ export async function requireOrgMember(org: OrgContext, allowedRoles?: OrgRole[]
   }
 
   return { user, member: member as { id: string; role: OrgRole } }
+}
+
+/**
+ * For pages and actions about ONE event: org admins, and league admins on the
+ * events they organize (lib/event-access.ts). A league admin on someone else's
+ * event goes to their own list. Actions that return errors use assertEventAdmin.
+ */
+export async function requireEventAdmin(org: OrgContext, refs: EventRefs) {
+  const who = await requireOrgMember(org, ['org_admin', 'league_admin'])
+  if (who.member.role !== 'org_admin' && (await assertEventAdmin(org, refs)).error) redirect('/admin/events')
+  return who
 }
 
 /**
@@ -195,6 +207,7 @@ export async function requireCurrentOrgAdmin(
     const { data: league } = await createServiceRoleClient()
       .from('leagues').select('id').eq('id', opts.leagueId).eq('organization_id', org.id).maybeSingle()
     if (!league) throw new Error('Unauthorized')
+    if (auth.role !== 'org_admin' && (await assertEventAdmin(org, { league: opts.leagueId })).error) throw new Error('Unauthorized')
   }
   return org
 }

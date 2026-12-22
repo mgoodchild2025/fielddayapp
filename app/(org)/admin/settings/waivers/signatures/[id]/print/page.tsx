@@ -5,7 +5,7 @@ import { createServiceRoleClient } from '@/lib/supabase/service'
 import { PrintControls } from '@/components/print/print-controls'
 import { sanitizeRichText } from '@/lib/sanitize-html'
 import type { Metadata } from 'next'
-import { requireOrgMember } from '@/lib/auth'
+import { requireEventAdmin } from '@/lib/auth'
 
 export const metadata: Metadata = { title: 'Waiver signature (print)' }
 
@@ -21,7 +21,7 @@ export default async function WaiverSignaturePrintPage({
   const { id } = await params
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { waiverSignature: id })
   const db = createServiceRoleClient()
 
 

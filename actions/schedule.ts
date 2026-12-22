@@ -15,6 +15,7 @@ import { recordAuditLog, getAuditActor } from '@/lib/audit'
 import { isLeagueFrozen } from '@/lib/billing'
 import { createNotifications } from '@/lib/notify'
 import { escapeHtml } from '@/lib/html-escape'
+import { assertEventAdmin } from '@/lib/event-access'
 
 // ── Notification helpers ────────────────────────────────────────────────────
 
@@ -122,6 +123,8 @@ export async function addGame(input: z.infer<typeof addGameSchema>) {
     .single()
 
   if (!addGameAdmin) return { data: null, error: 'Admin access required' }
+  const access = await assertEventAdmin(org, { league: parsed.data.leagueId, team: [parsed.data.homeTeamId, parsed.data.awayTeamId] })
+  if (access.error !== undefined) return { data: null, error: access.error }
 
   const { data, error } = await db
     .from('games')
@@ -201,6 +204,8 @@ export async function generateRoundRobinSchedule(input: {
     .single()
 
   if (!generateAdmin) return { error: 'Admin access required', count: 0 }
+  const access = await assertEventAdmin(org, { league: input.leagueId })
+  if (access.error !== undefined) return { error: access.error, count: 0 }
 
 
   const { data: realTeams } = await db
@@ -305,6 +310,8 @@ export async function updateGame(input: z.infer<typeof updateGameSchema>) {
     .single()
 
   if (!adminMember) return { error: 'Admin access required' }
+  const access = await assertEventAdmin(org, { league: parsed.data.leagueId, game: parsed.data.gameId, team: [parsed.data.homeTeamId, parsed.data.awayTeamId] })
+  if (access.error !== undefined) return { error: access.error }
 
   // When assigning a real team, clear the label for that slot
   const homeLabel = parsed.data.homeTeamId ? null : (parsed.data.homeTeamLabel ?? null)
@@ -353,6 +360,8 @@ export async function deleteGame(gameId: string, leagueId: string) {
     .single()
 
   if (!adminMember) return { error: 'Admin access required' }
+  const access = await assertEventAdmin(org, { league: leagueId, game: gameId })
+  if (access.error !== undefined) return { error: access.error }
 
   const { error } = await db
     .from('games')
@@ -388,6 +397,8 @@ export async function deleteGames(gameIds: string[], leagueId: string) {
     .single()
 
   if (!adminMember) return { error: 'Admin access required' }
+  const access = await assertEventAdmin(org, { league: leagueId, game: gameIds })
+  if (access.error !== undefined) return { error: access.error }
 
   const { error } = await db
     .from('games')
@@ -427,6 +438,8 @@ export async function assignSlotToTeam(input: {
     .in('role', ['org_admin', 'league_admin'])
     .single()
   if (!adminMember) return { error: 'Admin access required', count: 0 }
+  const access = await assertEventAdmin(org, { league: input.leagueId })
+  if (access.error !== undefined) return { error: access.error, count: 0 }
 
   // Only this event's own teams can fill its slots.
   const teamIds = [...new Set(input.assignments.map((a) => a.teamId))]
@@ -492,6 +505,8 @@ export async function insertBreak(input: {
     .in('role', ['org_admin', 'league_admin'])
     .single()
   if (!adminMember) return { error: 'Admin access required', count: 0 }
+  const access = await assertEventAdmin(org, { league: input.leagueId })
+  if (access.error !== undefined) return { error: access.error, count: 0 }
 
   // Fetch all games at-or-after the break point
 
@@ -556,6 +571,8 @@ export async function delayRemainingGames(input: {
     .in('role', ['org_admin', 'league_admin'])
     .single()
   if (!adminMember) return { error: 'Admin access required', count: 0 }
+  const access = await assertEventAdmin(org, { league: input.leagueId })
+  if (access.error !== undefined) return { error: access.error, count: 0 }
 
   // Start of today in the org's timezone → UTC bound
 
@@ -655,6 +672,8 @@ async function getGameForStatusChange(gameId: string) {
     .in('role', ['org_admin', 'league_admin'])
     .single()
   if (!adminMember) return { org: null, db: null, game: null, error: 'Admin access required' as string }
+  const access = await assertEventAdmin(org, { game: gameId })
+  if (access.error !== undefined) return { org: null, db: null, game: null, error: access.error }
 
 
   const { data: game, error: gameError } = await db
@@ -906,6 +925,8 @@ export async function setSchedulePublished(leagueId: string, published: boolean)
     .single()
 
   if (!adminMember) return { error: 'Admin access required' }
+  const access = await assertEventAdmin(org, { league: leagueId })
+  if (access.error !== undefined) return { error: access.error }
 
 
   const { error } = await db
@@ -940,6 +961,8 @@ export async function clearAllGames(leagueId: string) {
     .single()
 
   if (!adminMember) return { error: 'Admin access required' }
+  const access = await assertEventAdmin(org, { league: leagueId })
+  if (access.error !== undefined) return { error: access.error }
 
   const { error } = await db
     .from('games')
@@ -988,6 +1011,8 @@ export async function generateWeeklyLeagueSchedule(input: {
     .in('role', ['org_admin', 'league_admin'])
     .single()
   if (!adminMember) return { error: 'Admin access required', count: 0 }
+  const access = await assertEventAdmin(org, { league: input.leagueId })
+  if (access.error !== undefined) return { error: access.error, count: 0 }
 
   // Fetch org timezone + league sport in parallel
 
@@ -1099,6 +1124,8 @@ export async function generatePickupSchedule(input: {
     .in('role', ['org_admin', 'league_admin'])
     .single()
   if (!adminMember) return { error: 'Admin access required', count: 0 }
+  const access = await assertEventAdmin(org, { league: input.leagueId })
+  if (access.error !== undefined) return { error: access.error, count: 0 }
 
 
   const [{ data: branding }, { data: puLeagueRow }] = await Promise.all([
@@ -1173,6 +1200,8 @@ export async function importGamesFromCsv(leagueId: string, rows: CsvGameRow[]) {
     .single()
 
   if (!importAdmin) return { error: 'Admin access required', count: 0 }
+  const access = await assertEventAdmin(org, { league: leagueId })
+  if (access.error !== undefined) return { error: access.error, count: 0 }
 
   // Get org timezone for correct UTC conversion
 

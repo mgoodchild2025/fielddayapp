@@ -10,6 +10,7 @@ import { canAccess } from '@/lib/features'
 import { createEnrollment } from '@/lib/payment-plans'
 import { checkoutRateLimiter, getClientIp } from '@/lib/rate-limit'
 import { safeRelativePath } from '@/lib/safe-redirect'
+import { isEventAdmin } from '@/lib/event-access'
 
 const playerSchema = z.object({
   leagueId: z.string().uuid(),
@@ -73,7 +74,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Team does not belong to this event' }, { status: 400 })
     }
 
-    // Who may pay a team fee: an org/league admin, or a manager of that team —
+    // Who may pay a team fee: an admin of the event, or a manager of that team —
     // the same rule the team page uses to decide whether to show the panel.
     const [{ data: teamAdmin }, { data: teamMembership }] = await Promise.all([
       db.from('org_members').select('role')
@@ -82,7 +83,8 @@ export async function POST(request: NextRequest) {
       db.from('team_members').select('role')
         .eq('team_id', teamId).eq('user_id', user.id).eq('status', 'active').maybeSingle(),
     ])
-    if (!teamAdmin && !['captain', 'coach'].includes(teamMembership?.role ?? '')) {
+    const paysAsAdmin = !!teamAdmin && await isEventAdmin({ id: orgId }, { team: teamId })
+    if (!paysAsAdmin && !['captain', 'coach'].includes(teamMembership?.role ?? '')) {
       return NextResponse.json({ error: 'Not authorized to pay for this team' }, { status: 403 })
     }
 

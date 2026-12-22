@@ -1,6 +1,6 @@
 import { headers } from 'next/headers'
 import { notFound } from 'next/navigation'
-import { requireOrgMember } from '@/lib/auth'
+import { requireEventAdmin } from '@/lib/auth'
 import { getCurrentOrg } from '@/lib/tenant'
 import { createServerClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
@@ -34,7 +34,7 @@ export default async function SchedulePrintPage({
   const org = await getCurrentOrg(headersList)
   // Redirect a non-admin before any guarded loader runs: the admin layout renders
   // in parallel with this page, so its redirect alone doesn't stop the loaders throwing.
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: id })
   const scope = await getAdminScope(org.id)
   if (!scope.isOrgAdmin) notFound()
 

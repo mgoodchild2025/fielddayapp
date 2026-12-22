@@ -5,7 +5,7 @@ import { headers } from 'next/headers'
 import { createServerClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getCurrentOrg } from '@/lib/tenant'
-import { assertOrgAdmin } from '@/lib/auth'
+import { assertEventAdmin } from '@/lib/event-access'
 
 export interface TeamMemberCheckinStatus {
   userId: string
@@ -31,7 +31,7 @@ export async function getTeamCheckinStatus(
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { data: null, error: 'Unauthorized' }
   // Game-day check-in is staff work (admin check-in page only).
-  if ((await assertOrgAdmin(org)).error) return { data: null, error: 'Unauthorized' }
+  if ((await assertEventAdmin(org, { league: leagueId, team: teamId })).error) return { data: null, error: 'Unauthorized' }
 
   const db = createServiceRoleClient()
 
@@ -112,7 +112,7 @@ export async function toggleTeamMemberCheckin(
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { error: 'Unauthorized' }
   // Game-day check-in is staff work (admin check-in page only).
-  if ((await assertOrgAdmin(org)).error) return { error: 'Unauthorized' }
+  if ((await assertEventAdmin(org, { league: leagueId, registration: registrationId })).error) return { error: 'Unauthorized' }
 
   const db = createServiceRoleClient()
 

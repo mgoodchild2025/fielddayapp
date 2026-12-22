@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: 'Discount codes' }
 export default async function AdminDiscountsPage() {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireOrgMember(org, ['org_admin'])
   const timeZone = await getOrgTimezone(org.id)
 
   if (!await canAccess(org.id, 'discount_codes')) {

@@ -5,6 +5,7 @@ import { createServerClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { checkoutRateLimiter, getClientIp } from '@/lib/rate-limit'
 import { getOrgTaxRates, stripeTaxRateIds } from '@/lib/tax'
+import { isEventAdmin } from '@/lib/event-access'
 
 const schema = z.object({
   orgId: z.string().uuid(),
@@ -35,11 +36,11 @@ export async function POST(request: NextRequest) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const db = createServiceRoleClient() as any
 
-  // Only org/league admins can take a walk-up payment.
+  // Only the event's admins can take a walk-up payment.
   const { data: member } = await db
     .from('org_members').select('role')
     .eq('organization_id', orgId).eq('user_id', user.id).maybeSingle()
-  if (!member || !['org_admin', 'league_admin'].includes(member.role)) {
+  if (!member || !(await isEventAdmin({ id: orgId }, { league: leagueId, session: sessionId }))) {
     return NextResponse.json({ error: 'Not authorized' }, { status: 403 })
   }
 

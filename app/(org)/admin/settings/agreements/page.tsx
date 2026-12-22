@@ -22,7 +22,7 @@ export default async function AgreementsSettingsPage() {
   const org = await getCurrentOrg(headersList)
   // Redirect a non-admin before any guarded loader runs: the admin layout renders
   // in parallel with this page, so its redirect alone doesn't stop the loaders throwing.
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireOrgMember(org, ['org_admin'])
   // Dates print in the ORG's timezone (the server renders in UTC).
   const timeZone = await getOrgTimezone(org.id)
 

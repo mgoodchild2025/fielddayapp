@@ -1,7 +1,7 @@
 import { headers } from 'next/headers'
 import { orderPoolStandingsByPlace } from '@/lib/pool-places'
 import { getCurrentOrg } from '@/lib/tenant'
-import { requireOrgMember } from '@/lib/auth'
+import { requireEventAdmin } from '@/lib/auth'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getAdminScope } from '@/lib/admin-scope'
 import { canAccess } from '@/lib/features'
@@ -22,7 +22,7 @@ export default async function AdminBracketPage({ params }: { params: Promise<{ i
   const { id: leagueId } = await params
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: leagueId })
 
   const db = createServiceRoleClient()
   const scope = await getAdminScope(org.id)

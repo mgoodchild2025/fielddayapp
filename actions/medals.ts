@@ -4,9 +4,10 @@ import { revalidatePath } from 'next/cache'
 import { headers } from 'next/headers'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getCurrentOrg } from '@/lib/tenant'
-import { requireOrgMember } from '@/lib/auth'
+import { requireOrgMember, requireEventAdmin } from '@/lib/auth'
 import { deriveLeagueMedals, medalGlyph, type MedalTierLite, type MedalMatchLite } from '@/lib/medals'
 import { createNotifications } from '@/lib/notify'
+import { type EventRefs } from '@/lib/event-access'
 
 // ── The Trophy Case: awarding ─────────────────────────────────────────────────
 // Medals are awarded and FROZEN: recipients snapshot the team roster at award
@@ -14,10 +15,11 @@ import { createNotifications } from '@/lib/notify'
 // deletion. awardLeagueMedals is idempotent — it replaces the league's medals —
 // and runs automatically when an event is marked completed (actions/events.ts).
 
-async function getOrgAndRequireAdmin() {
+async function getOrgAndRequireAdmin(refs: EventRefs | 'club') {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  if (refs === 'club') await requireOrgMember(org, ['org_admin'])
+  else await requireEventAdmin(org, refs)
   return org
 }
 
@@ -91,7 +93,7 @@ async function loadTiersForLeague(db: Db, orgId: string, leagueId: string): Prom
 export async function awardLeagueMedals(
   leagueId: string
 ): Promise<{ error: string | null; awarded: number }> {
-  const org = await getOrgAndRequireAdmin()
+  const org = await getOrgAndRequireAdmin({ league: leagueId })
   const db = createServiceRoleClient()
   return awardLeagueMedalsInternal(db, org.id, leagueId)
 }
@@ -196,7 +198,7 @@ export async function awardLeagueMedalsInternal(
 
 /** Removes one medal (disputes, hand corrections). */
 export async function revokeMedal(medalId: string, leagueId: string): Promise<{ error: string | null }> {
-  const org = await getOrgAndRequireAdmin()
+  const org = await getOrgAndRequireAdmin({ league: leagueId, medal: medalId })
   const db = createServiceRoleClient()
   const { error } = await db.from('medals').delete().eq('id', medalId).eq('organization_id', org.id)
   if (error) return { error: error.message }
@@ -209,7 +211,7 @@ export async function revokeMedal(medalId: string, leagueId: string): Promise<{ 
  * long-tenured champions wake up to full trophy cases. Safe to re-run.
  */
 export async function backfillOrgMedals(): Promise<{ error: string | null; events: number; awarded: number }> {
-  const org = await getOrgAndRequireAdmin()
+  const org = await getOrgAndRequireAdmin('club')
   const db = createServiceRoleClient()
 
   const { data: leagues } = await db

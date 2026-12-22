@@ -37,6 +37,7 @@ import { CalendarDays, BarChart3 } from 'lucide-react'
 import { redirectToLogin } from '@/lib/auth'
 import { BackLink } from '@/components/ui/back-link'
 import type { Metadata } from 'next'
+import { isEventAdmin } from '@/lib/event-access'
 
 export async function generateMetadata({ params }: { params: Promise<{ teamId: string }> }): Promise<Metadata> {
   const { teamId } = await params
@@ -231,7 +232,7 @@ export default async function TeamDetailPage({
     }
   }
 
-  const isOrgAdmin = ['org_admin', 'league_admin'].includes(orgMember?.role ?? '')
+  const isOrgAdmin = ['org_admin', 'league_admin'].includes(orgMember?.role ?? '') && await isEventAdmin(org, { team: teamId })
   // Must be a team member OR an org admin
   if (!myMembership && !isOrgAdmin) notFound()
 

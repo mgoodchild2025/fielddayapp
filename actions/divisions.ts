@@ -4,14 +4,14 @@ import { revalidatePath } from 'next/cache'
 import { headers } from 'next/headers'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getCurrentOrg } from '@/lib/tenant'
-import { requireOrgMember } from '@/lib/auth'
+import { requireEventAdmin } from '@/lib/auth'
 
 export async function createDivision(leagueId: string, name: string) {
   if (!name.trim()) return { error: 'Name required' }
 
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: leagueId })
 
   const db = createServiceRoleClient()
   // The event must be this org's (else a division gets attached to someone
@@ -46,7 +46,7 @@ export async function createDivision(leagueId: string, name: string) {
 export async function deleteDivision(divisionId: string, leagueId: string) {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: leagueId, division: divisionId })
 
   const db = createServiceRoleClient()
 
@@ -76,7 +76,7 @@ export async function setTeamDivision(
 ) {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: leagueId, team: teamId, division: divisionId })
 
   const db = createServiceRoleClient()
   if (divisionId) {

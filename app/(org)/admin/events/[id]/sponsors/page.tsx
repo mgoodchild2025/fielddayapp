@@ -1,6 +1,6 @@
 import { headers } from 'next/headers'
 import { getCurrentOrg } from '@/lib/tenant'
-import { requireOrgMember } from '@/lib/auth'
+import { requireEventAdmin } from '@/lib/auth'
 import { getEventSponsorPageData } from '@/actions/event-sponsors'
 import { EventSponsorManager } from '@/components/sponsors/event-sponsor-manager'
 import type { Metadata } from 'next'
@@ -15,7 +15,7 @@ export default async function EventSponsorsPage({
   const { id: leagueId } = await params
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: leagueId })
 
   const data = await getEventSponsorPageData(leagueId)
 

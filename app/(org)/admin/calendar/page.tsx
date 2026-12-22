@@ -17,7 +17,7 @@ export default async function AdminCalendarPage({
 
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org)
+  await requireOrgMember(org, ['org_admin'])
 
   const db = createServiceRoleClient()
 

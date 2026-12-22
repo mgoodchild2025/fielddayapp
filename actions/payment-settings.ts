@@ -75,7 +75,7 @@ export async function saveShopPaymentSettings(input: {
 
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireOrgMember(org, ['org_admin'])
 
   const db = createServiceRoleClient()
 

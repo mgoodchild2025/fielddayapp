@@ -8,7 +8,7 @@ import { z } from 'zod'
 import { createServerClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getCurrentOrg } from '@/lib/tenant'
-import { requireOrgMember } from '@/lib/auth'
+import { requireEventAdmin } from '@/lib/auth'
 import { requireScoringRole } from '@/lib/score-permissions'
 import { recordAuditLog } from '@/lib/audit'
 import { sendBracketResultAlerts } from '@/lib/game-result-alerts'
@@ -35,13 +35,14 @@ import {
 import { getLeagueConfirmedResults } from '@/lib/league-results'
 import { foldSeedingStandings, seedingSortSettings, type SeedingScope } from '@/lib/seeding-standings'
 import { orderByPoolPlace, separateFirstRoundPools, rankPlaceGroup } from '@/lib/pool-places'
+import { type EventRefs } from '@/lib/event-access'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-async function getOrgAndRequireAdmin() {
+async function getOrgAndRequireAdmin(refs: EventRefs) {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, refs)
   return org
 }
 
@@ -86,7 +87,7 @@ export async function createBracket(input: z.infer<typeof createBracketSchema>) 
   const parsed = createBracketSchema.safeParse(input)
   if (!parsed.success) return { error: 'Invalid input', bracketId: null }
 
-  const org = await getOrgAndRequireAdmin()
+  const org = await getOrgAndRequireAdmin({ league: parsed.data.leagueId, division: parsed.data.divisionId })
   const db = createServiceRoleClient()
   const d = parsed.data
 
@@ -134,7 +135,7 @@ export async function createBracket(input: z.infer<typeof createBracketSchema>) 
 // Safe to call multiple times — deletes and rebuilds the match rows each time.
 
 export async function scaffoldBracket(bracketId: string, leagueId: string) {
-  const org = await getOrgAndRequireAdmin()
+  const org = await getOrgAndRequireAdmin({ league: leagueId, bracket: bracketId })
   const db = createServiceRoleClient()
 
 
@@ -255,7 +256,7 @@ export async function scaffoldBracket(bracketId: string, leagueId: string) {
 // Preserves any scheduled_at / court / notes set on scaffold matches.
 
 export async function seedBracket(bracketId: string, leagueId: string, seedOverrides?: Record<number, string>) {
-  const org = await getOrgAndRequireAdmin()
+  const org = await getOrgAndRequireAdmin({ league: leagueId, bracket: bracketId })
   const db = createServiceRoleClient()
 
 
@@ -667,7 +668,7 @@ async function wireMatchReferences(
 // ── publishBracket ────────────────────────────────────────────────────────────
 
 export async function publishBracket(bracketId: string, leagueId: string) {
-  const org = await getOrgAndRequireAdmin()
+  const org = await getOrgAndRequireAdmin({ league: leagueId, bracket: bracketId })
   const db = createServiceRoleClient()
 
 
@@ -691,7 +692,7 @@ export async function publishBracket(bracketId: string, leagueId: string) {
  * (scaffold if still unseeded, otherwise seeding). Seeding/matches are kept.
  */
 export async function unpublishBracket(bracketId: string, leagueId: string) {
-  const org = await getOrgAndRequireAdmin()
+  const org = await getOrgAndRequireAdmin({ league: leagueId, bracket: bracketId })
   const db = createServiceRoleClient()
 
   // Revert to 'scaffold' when no match has a real team yet, else 'seeding'.
@@ -721,7 +722,7 @@ export async function unpublishBracket(bracketId: string, leagueId: string) {
 // ── deleteBracket ─────────────────────────────────────────────────────────────
 
 export async function deleteBracket(bracketId: string, leagueId: string) {
-  const org = await getOrgAndRequireAdmin()
+  const org = await getOrgAndRequireAdmin({ league: leagueId, bracket: bracketId })
   const db = createServiceRoleClient()
 
   // Clear routes other brackets point at these matches (self-FKs, no ON DELETE)
@@ -841,7 +842,7 @@ export async function recordBracketScore(input: z.infer<typeof bracketScoreSchem
 export async function updateMatchSchedule(input: {
   matchId: string; leagueId: string; scheduledAt?: string; court?: string; notes?: string
 }) {
-  const org = await getOrgAndRequireAdmin()
+  const org = await getOrgAndRequireAdmin({ league: input.leagueId, match: input.matchId })
   const db = createServiceRoleClient()
 
 
@@ -878,7 +879,7 @@ export async function updateMatchRouting(input: {
   loserToMatchId: string | null
   loserToSlot: 1 | 2 | null
 }) {
-  const org = await getOrgAndRequireAdmin()
+  const org = await getOrgAndRequireAdmin({ league: input.leagueId, match: [input.matchId, input.winnerToMatchId, input.loserToMatchId] })
   const db = createServiceRoleClient()
 
   const targetIds = [input.winnerToMatchId, input.loserToMatchId].filter(Boolean) as string[]
@@ -958,7 +959,7 @@ export async function delayRemainingBracketMatches(input: {
   if (!input.leagueId || !input.minutes || input.minutes === 0) {
     return { error: 'Invalid input', count: 0 }
   }
-  const org = await getOrgAndRequireAdmin()
+  const org = await getOrgAndRequireAdmin({ league: input.leagueId })
   const db = createServiceRoleClient()
 
   // Org timezone → start of today UTC bound
@@ -1044,7 +1045,7 @@ export async function overrideBracketSlot(input: {
   slot: 1 | 2
   teamId: string | null
 }) {
-  const org = await getOrgAndRequireAdmin()
+  const org = await getOrgAndRequireAdmin({ league: input.leagueId, bracket: input.bracketId, match: input.matchId, team: input.teamId })
   const db = createServiceRoleClient()
 
 
@@ -1105,7 +1106,7 @@ export async function swapBracketTeams(input: {
   slotA: { matchId: string; slot: 1 | 2 }
   slotB: { matchId: string; slot: 1 | 2 }
 }) {
-  const org = await getOrgAndRequireAdmin()
+  const org = await getOrgAndRequireAdmin({ league: input.leagueId, bracket: input.bracketId, match: [input.slotA.matchId, input.slotB.matchId] })
   const db = createServiceRoleClient()
 
   const matchIds = [input.slotA.matchId, input.slotB.matchId]
@@ -1172,7 +1173,7 @@ export async function swapBracketTeams(input: {
 // score (admin must clear scores first).
 
 export async function clearBracketSeeding(bracketId: string, leagueId: string) {
-  const org = await getOrgAndRequireAdmin()
+  const org = await getOrgAndRequireAdmin({ league: leagueId, bracket: bracketId })
   const db = createServiceRoleClient()
 
 
@@ -1246,7 +1247,7 @@ export async function advanceBestLoser(bracketId: string, leagueId: string): Pro
   advanced?: { teamId: string; teamName: string }
   candidates?: BestLoserCandidate[]
 }> {
-  const org = await getOrgAndRequireAdmin()
+  const org = await getOrgAndRequireAdmin({ league: leagueId, bracket: bracketId })
   const db = createServiceRoleClient()
 
   // Load bracket + all matches
@@ -1453,7 +1454,7 @@ export async function addBracketMatch(input: {
   leagueId: string
   roundNumber: number
 }): Promise<{ error: string | null; matchId: string | null }> {
-  const org = await getOrgAndRequireAdmin()
+  const org = await getOrgAndRequireAdmin({ league: input.leagueId, bracket: input.bracketId })
   const db = createServiceRoleClient()
 
   const bracket = await loadOwnBracket(db, org.id, input.bracketId)
@@ -1496,7 +1497,7 @@ export async function deleteBracketMatch(input: {
   bracketId: string
   leagueId: string
 }): Promise<{ error: string | null }> {
-  const org = await getOrgAndRequireAdmin()
+  const org = await getOrgAndRequireAdmin({ league: input.leagueId, bracket: input.bracketId, match: input.matchId })
   const db = createServiceRoleClient()
 
   const { data: match } = await db
@@ -1533,7 +1534,7 @@ export async function addBracketRound(input: {
   matchCount: number
   name?: string
 }): Promise<{ error: string | null; roundNumber: number | null }> {
-  const org = await getOrgAndRequireAdmin()
+  const org = await getOrgAndRequireAdmin({ league: input.leagueId, bracket: input.bracketId })
   const db = createServiceRoleClient()
 
   const bracket = await loadOwnBracket(db, org.id, input.bracketId)
@@ -1611,7 +1612,7 @@ export async function deleteBracketRound(input: {
   leagueId: string
   roundNumber: number
 }): Promise<{ error: string | null }> {
-  const org = await getOrgAndRequireAdmin()
+  const org = await getOrgAndRequireAdmin({ league: input.leagueId, bracket: input.bracketId })
   const db = createServiceRoleClient()
 
   const bracket = await loadOwnBracket(db, org.id, input.bracketId)
@@ -1651,7 +1652,7 @@ export async function renameBracketRound(input: {
   roundNumber: number
   name: string
 }): Promise<{ error: string | null }> {
-  const org = await getOrgAndRequireAdmin()
+  const org = await getOrgAndRequireAdmin({ league: input.leagueId, bracket: input.bracketId })
   const db = createServiceRoleClient()
 
   const bracket = await loadOwnBracket(db, org.id, input.bracketId)
@@ -1682,7 +1683,7 @@ export async function toggleMatchBye(input: {
   leagueId: string
   isBye: boolean
 }): Promise<{ error: string | null }> {
-  const org = await getOrgAndRequireAdmin()
+  const org = await getOrgAndRequireAdmin({ league: input.leagueId, bracket: input.bracketId, match: input.matchId })
   const db = createServiceRoleClient()
 
   const { data: match } = await db
@@ -1761,7 +1762,7 @@ export async function declareMatchWinner(input: {
   leagueId: string
   winnerTeamId: string
 }): Promise<{ error: string | null }> {
-  const org = await getOrgAndRequireAdmin()
+  const org = await getOrgAndRequireAdmin({ league: input.leagueId, bracket: input.bracketId, match: input.matchId, team: input.winnerTeamId })
   const db = createServiceRoleClient()
 
   const { data: match } = await db
@@ -1808,7 +1809,7 @@ export async function clearBracketMatchResult(input: {
   bracketId: string
   leagueId: string
 }): Promise<{ error: string | null }> {
-  const org = await getOrgAndRequireAdmin()
+  const org = await getOrgAndRequireAdmin({ league: input.leagueId, bracket: input.bracketId, match: input.matchId })
   const db = createServiceRoleClient()
 
   const { data: match } = await db
@@ -1872,7 +1873,7 @@ export async function setMatchMedal(input: {
   leagueId: string
   medal: 'gold' | 'bronze' | null
 }): Promise<{ error: string | null }> {
-  const org = await getOrgAndRequireAdmin()
+  const org = await getOrgAndRequireAdmin({ league: input.leagueId, bracket: input.bracketId, match: input.matchId })
   const db = createServiceRoleClient()
 
   const { data: match } = await db

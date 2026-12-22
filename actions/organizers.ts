@@ -8,6 +8,7 @@ import { createServiceRoleClient } from '@/lib/supabase/service'
 import { sendEmail, buildOrganizerInviteEmail } from '@/lib/email'
 import { z } from 'zod'
 import { createNotifications } from '@/lib/notify'
+import { isEventAdmin } from '@/lib/event-access'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -94,7 +95,7 @@ export async function getLeagueOrganizers(leagueId: string): Promise<LeagueOrgan
     .eq('status', 'active')
     .single()
 
-  if (!member || !['org_admin', 'league_admin'].includes(member.role)) {
+  if (!member || !(await isEventAdmin(org, { league: leagueId }))) {
     return { organizers: [], availableAdmins: [] }
   }
 
@@ -666,7 +667,7 @@ export async function updateOrganizerContactVisibility(organizerId: string, show
     .eq('status', 'active')
     .single()
 
-  if (!member || !['org_admin', 'league_admin'].includes(member.role)) {
+  if (!member || !(await isEventAdmin(org, { organizer: organizerId }))) {
     return { error: 'Only admins can change contact visibility' }
   }
 

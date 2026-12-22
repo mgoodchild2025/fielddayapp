@@ -168,7 +168,7 @@ export async function getPendingReacceptance(orgId: string): Promise<PendingReac
 
 /** Org admins: their own org's accepted agreements. */
 export async function getOrgAcceptances(orgId: string): Promise<TenantAcceptance[]> {
-  await requireCurrentOrgAdmin({ orgId })
+  await requireCurrentOrgAdmin({ orgId }, ['org_admin'])
   return loadOrgAcceptances(orgId)
 }
 

@@ -52,7 +52,7 @@ type OrgSmsReminderRow = {
 }
 
 export async function getNotificationSettings(): Promise<NotificationSettings> {
-  await requireCurrentOrgAdmin()
+  await requireCurrentOrgAdmin({}, ['org_admin'])
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
   const db = createServiceRoleClient()

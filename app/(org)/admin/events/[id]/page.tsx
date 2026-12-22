@@ -1,6 +1,6 @@
 import { formatDateOnly } from '@/lib/format-time'
 import { headers } from 'next/headers'
-import { requireOrgMember } from '@/lib/auth'
+import { requireEventAdmin } from '@/lib/auth'
 import { notFound } from 'next/navigation'
 import { getCurrentOrg, getOrgTimezone } from '@/lib/tenant'
 import { createServerClient } from '@/lib/supabase/server'
@@ -54,7 +54,7 @@ export default async function EventOverviewPage({ params }: { params: Promise<{ 
   // page, so its redirect alone doesn't stop the guarded loaders below throwing
   // "Unauthorized" for a signed-out visitor, a non-admin, or another org's event.
   const [, { data: eventInOrg }] = await Promise.all([
-    requireOrgMember(org, ['org_admin', 'league_admin']),
+    requireEventAdmin(org, { league: id }),
     db.from('leagues').select('id').eq('id', id).eq('organization_id', org.id).maybeSingle(),
   ])
   if (!eventInOrg) notFound()

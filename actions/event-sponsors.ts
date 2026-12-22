@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getCurrentOrg } from '@/lib/tenant'
-import { requireOrgMember } from '@/lib/auth'
+import { requireEventAdmin } from '@/lib/auth'
 import { convertToWebP } from '@/lib/image-utils'
 import { webLink } from '@/lib/zod-web-link'
 
@@ -109,7 +109,7 @@ export async function getEventSponsorPageData(leagueId: string): Promise<{
 }> {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: leagueId })
   const db = createServiceRoleClient()
 
 
@@ -173,7 +173,7 @@ async function nextOrder(db: ReturnType<typeof createServiceRoleClient>, leagueI
 export async function setShowOrgSponsors(leagueId: string, value: boolean): Promise<{ error: string | null }> {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: leagueId })
   const db = createServiceRoleClient()
 
   const { error } = await db.from('leagues').update({ show_org_sponsors: value }).eq('id', leagueId).eq('organization_id', org.id)
@@ -185,7 +185,7 @@ export async function setShowOrgSponsors(leagueId: string, value: boolean): Prom
 export async function linkOrgSponsor(leagueId: string, sponsorId: string): Promise<{ error: string | null }> {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: leagueId })
   const db = createServiceRoleClient()
   const display_order = await nextOrder(db, leagueId, org.id)
 
@@ -206,7 +206,7 @@ const eventOnlySchema = z.object({
 export async function addEventOnlySponsor(formData: FormData): Promise<{ error: string | null }> {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: formData.get('leagueId') as string | null })
 
   const parsed = eventOnlySchema.safeParse({
     leagueId: formData.get('leagueId'),
@@ -257,7 +257,7 @@ export async function addEventOnlySponsor(formData: FormData): Promise<{ error: 
 export async function removeEventSponsor(id: string, leagueId: string): Promise<{ error: string | null }> {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: leagueId, sponsor: id })
   const db = createServiceRoleClient()
 
   const { error } = await db.from('event_sponsors').delete().eq('id', id).eq('organization_id', org.id)
@@ -271,7 +271,7 @@ export async function removeEventSponsor(id: string, leagueId: string): Promise<
 export async function uploadEventSponsorAd(id: string, leagueId: string, formData: FormData): Promise<{ error: string | null }> {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: leagueId, sponsor: id })
 
   const file = formData.get('ad') as File | null
   if (!file || file.size === 0) return { error: 'No file' }
@@ -300,7 +300,7 @@ export async function uploadEventSponsorAd(id: string, leagueId: string, formDat
 export async function removeEventSponsorAd(id: string, leagueId: string): Promise<{ error: string | null }> {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: leagueId, sponsor: id })
   const db = createServiceRoleClient()
 
   const { error } = await db.from('event_sponsors').update({ ad_image_url: null }).eq('id', id).eq('organization_id', org.id)

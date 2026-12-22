@@ -4,7 +4,7 @@ import { getCurrentOrg } from '@/lib/tenant'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { PickupInvitesManager } from '@/components/events/pickup-invites-manager'
 import type { Metadata } from 'next'
-import { requireOrgMember } from '@/lib/auth'
+import { requireEventAdmin } from '@/lib/auth'
 
 export const metadata: Metadata = { title: 'Invites' }
 
@@ -12,7 +12,7 @@ export default async function AdminInvitesPage({ params }: { params: Promise<{ i
   const { id } = await params
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: id })
   const db = createServiceRoleClient()
 
   const [{ data: league }, { data: invites }] = await Promise.all([

@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { createServerClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getCurrentOrg } from '@/lib/tenant'
-import { requireOrgMember } from '@/lib/auth'
+import { requireEventAdmin } from '@/lib/auth'
 import { parseLocalToUtc } from '@/lib/format-time'
 
 const sessionFieldsSchema = z.object({
@@ -63,7 +63,7 @@ export async function createSession(
 ) {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: leagueId })
 
   const parsed = sessionFieldsSchema.safeParse(input)
   if (!parsed.success) return { error: 'Invalid input' }
@@ -123,7 +123,7 @@ export async function updateSession(
 ) {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: leagueId, session: sessionId })
 
   const parsed = sessionFieldsSchema.safeParse(input)
   if (!parsed.success) return { error: 'Invalid input' }
@@ -168,7 +168,7 @@ export async function updateSession(
 export async function cancelSession(sessionId: string, leagueId: string) {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: leagueId, session: sessionId })
 
   const db = createServiceRoleClient()
 
@@ -189,7 +189,7 @@ export async function cancelSession(sessionId: string, leagueId: string) {
 export async function reopenSession(sessionId: string, leagueId: string) {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: leagueId, session: sessionId })
 
   const db = createServiceRoleClient()
 
@@ -210,7 +210,7 @@ export async function reopenSession(sessionId: string, leagueId: string) {
 export async function deleteSession(sessionId: string, leagueId: string) {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: leagueId, session: sessionId })
 
   const db = createServiceRoleClient()
 

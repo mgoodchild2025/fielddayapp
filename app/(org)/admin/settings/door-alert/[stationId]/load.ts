@@ -11,7 +11,7 @@ import { doorBrand } from '@/lib/door/brand'
 export async function loadPrintableStation(stationId: string) {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  const auth = await assertOrgAdmin(org)
+  const auth = await assertOrgAdmin(org, ['org_admin'])
   if (auth.error || !(await canAccess(org.id, 'door_alert')) || !z.string().uuid().safeParse(stationId).success) notFound()
   const { data: station } = await createServiceRoleClient().from('door_stations')
     .select('id, name, public_token, join_token, join_code').eq('id', stationId).eq('organization_id', org.id).maybeSingle()

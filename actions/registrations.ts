@@ -9,7 +9,6 @@ import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getCurrentOrg } from '@/lib/tenant'
 import { trustedOrigin } from '@/lib/trusted-origin'
 import { registrationBasePriceCents } from '@/lib/registration-price'
-import { assertOrgAdmin } from '@/lib/auth'
 import { sendRegistrationConfirmation, sendRegistrationAdminNotification, type RegistrationPaymentMethod } from './emails'
 import { acceptDropInInvite, acceptPickupInvite } from '@/lib/pickup-invites'
 import { consentRequestMeta, type ConsentRow } from './player-consents'
@@ -21,6 +20,7 @@ import { isPlayerRegistrationBlocked } from '@/lib/billing'
 import { toE164 } from '@/lib/twilio'
 import { createRateLimiter } from '@/lib/rate-limit'
 import { getOrgTaxRates, ratesForScope, computeTax } from '@/lib/tax'
+import { assertEventAdmin } from '@/lib/event-access'
 
 // Public guest endpoints are unauthenticated writes — rate-limit by IP.
 const guestRegLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 8 })
@@ -297,6 +297,8 @@ export async function moveRegistrationToSession(input: z.infer<typeof moveRegist
     .from('org_members').select('role')
     .eq('organization_id', org.id).eq('user_id', user.id).eq('status', 'active').single()
   if (!caller || !['org_admin', 'league_admin'].includes(caller.role)) return { error: 'Unauthorized' }
+  const access = await assertEventAdmin(org, { league: parsed.data.leagueId, registration: parsed.data.registrationId, session: parsed.data.sessionId })
+  if (access.error !== undefined) return { error: access.error }
 
 
   const { data: reg } = await db
@@ -358,7 +360,7 @@ export async function removeRegistration(registrationId: string, leagueId: strin
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
   // Admin-only: this deletes another player's registration with the service role.
-  const auth = await assertOrgAdmin(org)
+  const auth = await assertEventAdmin(org, { league: leagueId, registration: registrationId })
   if (auth.error) return { error: auth.error }
 
   const { createServiceRoleClient } = await import('@/lib/supabase/service')
@@ -535,7 +537,7 @@ export async function activateRegistration(registrationId: string) {
 
   // Only the player finishing their own registration, or an org/league admin.
   if ((reg as { user_id: string | null }).user_id !== caller.id) {
-    const auth = await assertOrgAdmin(org)
+    const auth = await assertEventAdmin(org, { registration: registrationId })
     if (auth.error) return { data: null, error: 'Registration not found' }
   } else if (!(await mayActivateWithoutAdmin(db2, org.id, reg))) {
     // A player may not activate a registration that still needs paying online —
@@ -737,6 +739,8 @@ export async function adminAddRegistrant(input: z.infer<typeof adminAddRegistran
     .from('org_members').select('role')
     .eq('organization_id', org.id).eq('user_id', user.id).eq('status', 'active').single()
   if (!caller || !['org_admin', 'league_admin'].includes(caller.role)) return { error: 'Unauthorized' }
+  const access = await assertEventAdmin(org, { league: parsed.data.leagueId })
+  if (access.error !== undefined) return { error: access.error }
   // League admins can add registrants, but recording money is org-admin only
   // (see assertPaymentAdmin) — their form doesn't offer the payment fields.
   if (parsed.data.amountCents > 0 && caller.role !== 'org_admin') {

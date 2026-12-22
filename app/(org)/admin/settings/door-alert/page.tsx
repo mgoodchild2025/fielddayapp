@@ -15,7 +15,7 @@ const SCREEN_FRESH_MS = 2 * 60_000
 export default async function DoorAlertSettingsPage() {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireOrgMember(org, ['org_admin'])
 
   if (!(await canAccess(org.id, 'door_alert'))) {
     return (

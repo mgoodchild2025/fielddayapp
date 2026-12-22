@@ -3,9 +3,9 @@
 import { headers } from 'next/headers'
 import { revalidatePath } from 'next/cache'
 import { getCurrentOrg } from '@/lib/tenant'
-import { createServerClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { requireCurrentOrgAdmin } from '@/lib/auth'
+import { assertEventAdmin } from '@/lib/event-access'
 
 export type AdminDocument = {
   id: string
@@ -27,23 +27,10 @@ const DOC_TYPES: Record<string, string> = {
 const DOC_MAX_SIZE = 20 * 1024 * 1024
 const DOC_CATEGORIES = ['permit', 'insurance', 'contract', 'other'] as const
 
-async function requireOrgAdminCtx(orgId: string): Promise<{ userId: string } | { error: string }> {
-  const supabase = await createServerClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return { error: 'Not signed in' }
-  const db = createServiceRoleClient()
-  const { data: member } = await db
-    .from('org_members').select('role')
-    .eq('organization_id', orgId).eq('user_id', user.id).eq('status', 'active').single()
-  if (!member || !['org_admin', 'league_admin'].includes(member.role)) {
-    return { error: 'Unauthorized' }
-  }
-  return { userId: user.id }
-}
-
 /** Documents for one event (leagueId) or the org level (leagueId null). */
 export async function listAdminDocuments(orgId: string, leagueId: string | null): Promise<AdminDocument[]> {
-  await requireCurrentOrgAdmin({ orgId, leagueId: leagueId ?? undefined })
+  // An event's papers are its organizers' too; the club's own are org admins only.
+  await requireCurrentOrgAdmin({ orgId, leagueId: leagueId ?? undefined }, leagueId ? undefined : ['org_admin'])
   const db = createServiceRoleClient()
   let query = db
     .from('admin_documents')
@@ -67,8 +54,8 @@ export async function listAdminDocuments(orgId: string, leagueId: string | null)
 export async function uploadAdminDocument(formData: FormData): Promise<{ error: string | null }> {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  const auth = await requireOrgAdminCtx(org.id)
-  if ('error' in auth) return { error: auth.error }
+  const auth = await assertEventAdmin(org, { league: formData.get('leagueId') as string | null })
+  if (auth.error !== undefined) return { error: auth.error }
 
   const file = formData.get('file') as File | null
   const name = ((formData.get('name') as string | null) ?? '').trim()
@@ -122,8 +109,8 @@ export async function uploadAdminDocument(formData: FormData): Promise<{ error: 
 export async function getAdminDocumentUrl(documentId: string): Promise<{ url: string | null; error: string | null }> {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  const auth = await requireOrgAdminCtx(org.id)
-  if ('error' in auth) return { url: null, error: auth.error }
+  const auth = await assertEventAdmin(org, { adminDocument: documentId })
+  if (auth.error !== undefined) return { url: null, error: auth.error }
 
   const db = createServiceRoleClient()
   const { data: row } = await db
@@ -144,8 +131,8 @@ export async function getAdminDocumentUrl(documentId: string): Promise<{ url: st
 export async function deleteAdminDocument(documentId: string): Promise<{ error: string | null }> {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  const auth = await requireOrgAdminCtx(org.id)
-  if ('error' in auth) return { error: auth.error }
+  const auth = await assertEventAdmin(org, { adminDocument: documentId })
+  if (auth.error !== undefined) return { error: auth.error }
 
   const db = createServiceRoleClient()
   const { data: row } = await db

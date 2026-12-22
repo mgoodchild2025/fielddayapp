@@ -18,7 +18,7 @@ export const dynamic = 'force-dynamic'
 export default async function AdminDataPage() {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireOrgMember(org, ['org_admin'])
   const supabase = await createServerClient()
   const db = createServiceRoleClient()
 

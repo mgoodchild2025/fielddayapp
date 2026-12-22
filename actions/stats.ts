@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { createServerClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getCurrentOrg } from '@/lib/tenant'
+import { isEventAdmin, assertEventAdmin } from '@/lib/event-access'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -160,7 +161,9 @@ export async function submitGameStats(
       .single(),
   ])
 
-  if (!adminMember && !captainship && !organizer) {
+  // A league admin only for games of events they organize.
+  const asAdmin = !!adminMember && await isEventAdmin(org, { league: parsed.data.leagueId, game: parsed.data.gameId, team: parsed.data.teamId })
+  if (!asAdmin && !captainship && !organizer) {
     return { error: 'Only admins, organizers, or team captains can submit stats' }
   }
 
@@ -323,6 +326,8 @@ export async function updateStatsPublic(
     .single()
 
   if (!adminMember) return { error: 'Admin access required' }
+  const access = await assertEventAdmin(org, { league: leagueId })
+  if (access.error !== undefined) return { error: access.error }
 
 
   const { error } = await supabase
