@@ -1,8 +1,6 @@
 import { useId } from 'react'
-import { BACK_NAME, BACK_NUMBER, frontNumber, LOGO_BOX, nameSize, safeHex, SHIRT, SHIRT_H, SHIRT_W, shirtInk } from '@/lib/jersey-art'
+import { BACK_NAME, BACK_NUMBER, frontNumber, JERSEY_LETTERING, LOGO_BOX, nameSize, safeHex, SHIRT, SHIRT_H, SHIRT_W, shirtInk } from '@/lib/jersey-art'
 import type { LogoSpot } from '@/lib/jersey'
-
-const LETTERING = "'Arial Black', 'Helvetica Neue', 'HelveticaNeue-CondensedBlack', Arial, sans-serif"
 
 export interface JerseyLook {
   shirtHex: string
@@ -50,7 +48,7 @@ export function JerseySide({ side, look, name, number, className }: {
       <path d={SHIRT.hems} fill="none" stroke={ink.line} strokeOpacity={ink.lineOpacity} strokeWidth={2} strokeDasharray="4 3" />
       <g clipPath={`url(#${clip})`}>
         <path d={SHIRT.folds} fill="none" stroke="#000" strokeOpacity={0.05} strokeWidth={7} strokeLinecap="round" />
-        <g fill={print} fontFamily={LETTERING} fontWeight={900} textAnchor="middle">
+        <g fill={print} fontFamily={JERSEY_LETTERING} fontWeight={900} textAnchor="middle">
           {side === 'front' && box && look.logoUrl && (
             <image
               href={look.logoUrl}

@@ -4,7 +4,8 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { saveJerseyLine, setJerseyOptOut } from '@/actions/jerseys'
 import { draftPrint, JerseyLineFields, type LineDraft } from '@/components/jerseys/jersey-line-fields'
-import { JerseyPreview, type JerseyLook } from '@/components/jerseys/jersey-preview'
+import type { JerseyLook } from '@/components/jerseys/jersey-preview'
+import { JerseyView } from '@/components/jerseys/jersey-view'
 import { safeAction } from '@/lib/action-errors'
 import type { JerseyLine, JerseyProduct } from '@/lib/jersey'
 
@@ -80,7 +81,7 @@ export function MyJersey({ orderId, line, product, look, open, canDecline }: {
         {line.confirmed && <span className="text-sm font-medium text-green-700">✓ Confirmed</span>}
       </div>
       <div className="mt-3 grid gap-4 sm:grid-cols-2 sm:items-center">
-        <JerseyPreview look={look} name={shown.name} number={shown.number} />
+        <JerseyView look={look} name={shown.name} number={shown.number} />
         {open ? (
           <form onSubmit={save} className="space-y-4">
             <JerseyLineFields id="mine" product={product} draft={draft} editLabel={false} onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))} />

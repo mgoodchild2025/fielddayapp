@@ -9,7 +9,7 @@ import {
 } from '@/actions/jerseys'
 import { JerseyGallery } from '@/components/jerseys/jersey-gallery'
 import { draftPrint, JerseyLineFields, type LineDraft } from '@/components/jerseys/jersey-line-fields'
-import { JerseyPreview } from '@/components/jerseys/jersey-preview'
+import { JerseyView } from '@/components/jerseys/jersey-view'
 import { JerseyChecks } from '@/components/jerseys/jersey-status'
 import { confirmAction } from '@/components/ui/confirm-dialog'
 import { Overlay, useRetained } from '@/components/ui/overlay'
@@ -66,7 +66,7 @@ function LineSheet({ order, line, onClose }: { order: JerseyOrder; line: JerseyL
         <button type="button" onClick={onClose} aria-label="Close" className="press -mr-2 inline-flex min-h-10 min-w-10 items-center justify-center rounded-full text-gray-500 hover:text-gray-700"><X className="h-5 w-5" /></button>
       </div>
       <div className="space-y-4 px-5 py-4">
-        <JerseyPreview look={lookOf(order)} name={print.name} number={print.number} className="mx-auto max-w-xs" />
+        <JerseyView look={lookOf(order)} name={print.name} number={print.number} className="mx-auto max-w-xs" />
         <JerseyLineFields id="line" product={order.product} draft={draft} editLabel={!line.userId} onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))} />
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
         <button type="submit" disabled={saving} className="press min-h-11 w-full rounded-md bg-brand-primary px-4 text-sm font-semibold text-on-brand disabled:opacity-60">{saving ? 'Saving…' : 'Save shirt'}</button>
