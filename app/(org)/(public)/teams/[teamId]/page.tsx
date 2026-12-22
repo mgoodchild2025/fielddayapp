@@ -8,6 +8,7 @@ import { MedalCase } from '@/components/medals/medal-case'
 import { TeamPageNav } from '@/components/teams/team-page-nav'
 import { getTeamMedals, getMedalCountsForUsers } from '@/lib/medal-queries'
 import { BioNameButton } from '@/components/bios/bio-name-button'
+import { JerseyTeamLink } from '@/components/jerseys/jersey-team-link'
 import { TeamCardsProgress } from '@/components/bios/team-cards-progress'
 import { cardGaps, describeGaps } from '@/lib/player-card-gaps'
 import type { BioCardData } from '@/components/bios/player-bio-card'
@@ -493,6 +494,8 @@ export default async function TeamDetailPage({
             host={headersList.get('host') ?? ''}
           />
         )}
+
+        <JerseyTeamLink db={db} orgId={org.id} teamId={team.id} leagueId={leagueId || null} userId={user.id} isManager={isManager} timezone={timezone} />
 
         <TeamCardsProgress
           teamId={team.id}

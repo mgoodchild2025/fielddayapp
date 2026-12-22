@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest'
+import {
+  checkOrder, cleanNumber, cleanPrintName, countBySize, dayInTimezone, defaultPrintName, logoWarnings,
+  makeQuote, matchSize, offeredTo, orderTotalCents, pastDeadline, withQuote,
+  type JerseyLine, type JerseyLogo, type JerseyProduct,
+} from './jersey'
+
+const product: JerseyProduct = {
+  id: 'p', name: 'Tee', description: null, sizeChartUrl: null, priceCents: 3000,
+  colours: [{ name: 'Navy', hex: '#0b1f4b' }, { name: 'White', hex: '#ffffff' }],
+  printColours: [{ name: 'White', hex: '#ffffff' }, { name: 'Black', hex: '#111111' }],
+  sizes: [{ label: 'S', extraCents: 0 }, { label: 'M', extraCents: 0 }, { label: 'XXL', extraCents: 300 }],
+  logoSpots: ['left_chest', 'centre_chest'], hasFrontNumber: false, hasBackName: true, hasBackNumber: true,
+  minQuantity: 2, orderDeadline: null, leagueIds: null, isActive: true,
+}
+const line = (o: Partial<JerseyLine>): JerseyLine => ({ id: 'x', userId: 'u', label: 'Sam Lee', printName: 'LEE', number: '7', size: 'M', confirmed: true, ...o })
+const logo: JerseyLogo = { fileName: 'l.png', type: 'png', width: 2000, height: 1800, hasBackground: false, canPreview: true }
+const check = (lines: JerseyLine[], o: Partial<Parameters<typeof checkOrder>[0]> = {}) =>
+  checkOrder({ product, lines, logo, logoSpot: 'centre_chest', colour: 'Navy', printColour: 'White', ...o })
+
+describe('names and numbers', () => {
+  it('starts with the surname, in capitals', () => {
+    expect(defaultPrintName('Sam Lee')).toBe('LEE')
+    expect(defaultPrintName('Anna Van Dyk')).toBe('VAN DYK')
+    expect(defaultPrintName('Pelé')).toBe('PELÉ')
+    expect(defaultPrintName('  ')).toBeNull()
+  })
+  it('keeps printable characters only and fits the shirt', () => {
+    expect(cleanPrintName('O’Brien-Smith')).toBe("O'BRIEN-SMITH")
+    expect(cleanPrintName('<b>🏐 Ace</b>')).toBe('B ACEB')
+    expect(cleanPrintName('Abcdefghijklmnopqrs')).toHaveLength(14)
+    expect(cleanPrintName('🏐')).toBeNull()
+  })
+  it('keeps leading zeros and refuses anything past 99', () => {
+    expect(cleanNumber('07')).toBe('07')
+    expect(cleanNumber(' #12 ')).toBe('12')
+    expect(cleanNumber('100')).toBeNull()
+    expect(cleanNumber('MVP')).toBeNull()
+  })
+})
+
+describe('sizes', () => {
+  it('matches the same label but never guesses a cut', () => {
+    expect(matchSize('XXL', [{ label: '2XL', extraCents: 0 }])).toBe('2XL')
+    expect(matchSize('M', product.sizes)).toBe('M')
+    expect(matchSize('M', [{ label: "Men's M", extraCents: 0 }])).toBeNull()
+    expect(matchSize(null, product.sizes)).toBeNull()
+  })
+  it('counts and prices them in order', () => {
+    const lines = [line({ size: 'XXL' }), line({ size: 'S' }), line({ size: 'XXL' }), line({ size: null })]
+    expect(countBySize(product.sizes, lines)).toEqual([{ size: 'S', count: 1 }, { size: 'XXL', count: 2 }, { size: 'No size', count: 1 }])
+    expect(orderTotalCents(product, lines.slice(0, 3))).toBe(9600)
+  })
+})
+
+describe('when and where it is offered', () => {
+  it('counts the deadline day itself', () => {
+    expect(pastDeadline('2026-12-22', '2026-12-22')).toBe(false)
+    expect(pastDeadline('2026-12-22', '2026-12-23')).toBe(true)
+    expect(pastDeadline(null, '2026-12-23')).toBe(false)
+  })
+  it("uses the club's day, not UTC's", () => {
+    expect(dayInTimezone('America/Toronto', new Date('2026-12-23T03:00:00Z'))).toBe('2026-12-22')
+  })
+  it('is offered to every event unless some are picked', () => {
+    expect(offeredTo(product, 'a')).toBe(true)
+    expect(offeredTo({ ...product, leagueIds: ['b'] }, 'a')).toBe(false)
+    expect(offeredTo({ ...product, isActive: false }, 'a')).toBe(false)
+  })
+})
+
+describe('checkOrder', () => {
+  it('passes a complete order', () => {
+    expect(check([line({}), line({ number: '8' })])).toEqual({ problems: [], warnings: [] })
+  })
+  it('stops on a missing or withdrawn size and the minimum', () => {
+    const { problems } = check([line({ size: 'XS' })])
+    expect(problems).toEqual(['This jersey needs at least 2 shirts. You have 1.', 'Pick a size for Sam Lee.'])
+  })
+  it('lets an admin waive the minimum', () => {
+    const r = check([line({})], { waiveMinimum: true })
+    expect(r.problems).toEqual([])
+    expect(r.warnings).toHaveLength(1)
+  })
+  it('only warns about duplicate numbers; 7 and 07 are different', () => {
+    expect(check([line({}), line({ label: 'Jo' })]).warnings).toEqual(['Sam Lee and Jo have the same number (7).'])
+    expect(check([line({}), line({ label: 'Jo' })]).problems).toEqual([])
+    expect(check([line({}), line({ number: '07' })]).warnings).toEqual([])
+  })
+  it('warns when players have not confirmed, but not about spares', () => {
+    expect(check([line({ confirmed: false }), line({ userId: null, number: '9', confirmed: false })]).warnings).toEqual(["Sam Lee hasn't confirmed yet."])
+  })
+  it('warns when the print disappears into the shirt', () => {
+    expect(check([line({}), line({ number: '8' })], { colour: 'White' }).warnings).toEqual(['White print is hard to read on a White shirt.'])
+  })
+})
+
+describe('logoWarnings', () => {
+  it('needs more pixels for a bigger print, none for a vector', () => {
+    const small = { ...logo, width: 800, height: 700 }
+    expect(logoWarnings(small, 'left_chest')).toEqual([])
+    expect(logoWarnings(small, 'centre_chest')[0]).toMatch(/800×700.*1500/)
+    expect(logoWarnings({ ...small, type: 'svg' }, 'centre_chest')).toEqual([])
+  })
+  it('flags a solid background', () => {
+    expect(logoWarnings({ ...logo, hasBackground: true }, 'left_chest')).toHaveLength(1)
+  })
+})
+
+describe('quote', () => {
+  it('keeps the terms the order went in with', () => {
+    const q = makeQuote(product, [line({}), line({ size: 'XXL' })])
+    expect(q.totalCents).toBe(6300)
+    expect(withQuote({ ...product, priceCents: 9900, name: 'New' }, q)).toMatchObject({ priceCents: 3000, name: 'Tee' })
+  })
+})

@@ -11,7 +11,7 @@ export const ORG_ONLY_PREFIXES = [
   '/admin', '/dashboard', '/my-events', '/my-teams', '/profile', '/shop',
   '/reconsent', '/reaccept', '/share', '/events', '/teams', '/players', '/champions', '/gallery',
   '/games', '/schedule', '/standings', '/checkin', '/goodbye', '/invite',
-  '/join', '/organizer-invite', '/score', '/scorekeeper-invite', '/scorekeeping', '/sub-invite', '/unsubscribe', '/wrapped', '/register/', '/door', '/api/door',
+  '/join', '/organizer-invite', '/score', '/scorekeeper-invite', '/scorekeeping', '/sub-invite', '/unsubscribe', '/wrapped', '/register/', '/door', '/api/door', '/api/jerseys',
 ] as const
 
 /** Pages under app/(org) that work without a club (sign-in and friends). */
