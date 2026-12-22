@@ -29,7 +29,7 @@ export async function upsertWaiver(input: z.infer<typeof upsertWaiverSchema>) {
 
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  const auth = await assertOrgAdmin(org, ['org_admin', 'league_admin'])
+  const auth = await assertOrgAdmin(org, ['org_admin'])
   if (auth.error) return { data: null, error: auth.error }
   const db = createServiceRoleClient()
 
@@ -105,7 +105,7 @@ export async function upsertWaiver(input: z.infer<typeof upsertWaiverSchema>) {
 export async function setWaiverActive(waiverId: string, active: boolean) {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  const auth = await assertOrgAdmin(org, ['org_admin', 'league_admin'])
+  const auth = await assertOrgAdmin(org, ['org_admin'])
   if (auth.error) return { error: auth.error }
   const db = createServiceRoleClient()
 

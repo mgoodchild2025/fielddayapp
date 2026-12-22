@@ -13,7 +13,7 @@ export const metadata = { title: 'Go Live — Fieldday' }
 export default async function LivePage() {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireOrgMember(org, ['org_admin'])
 
   const allowed = await canAccess(org.id, 'social_integration')
 

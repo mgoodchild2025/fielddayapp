@@ -11,6 +11,7 @@ import { requireCurrentOrgAdmin } from '@/lib/auth'
 import { escapeHtml } from '@/lib/html-escape'
 import { z } from 'zod'
 import { planVariantSave, validateVariantInput, optionAxes, cleanColourImages, type VariantInput, type ExistingVariant } from '@/lib/merch-options'
+import { assertEventAdmin } from '@/lib/event-access'
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -356,7 +357,7 @@ export async function uploadMerchandiseImage(
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
   const role = await getCallerRole(org.id)
-  if (!role || !['org_admin', 'league_admin'].includes(role)) {
+  if (role !== 'org_admin') {
     return { error: 'Unauthorized', url: null }
   }
 
@@ -410,7 +411,7 @@ export async function uploadMerchandiseGalleryImage(
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
   const role = await getCallerRole(org.id)
-  if (!role || !['org_admin', 'league_admin'].includes(role)) {
+  if (role !== 'org_admin') {
     return { error: 'Unauthorized', url: null }
   }
 
@@ -470,7 +471,7 @@ export async function removeMerchandiseGalleryImage(
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
   const role = await getCallerRole(org.id)
-  if (!role || !['org_admin', 'league_admin'].includes(role)) {
+  if (role !== 'org_admin') {
     return { error: 'Unauthorized' }
   }
 
@@ -513,7 +514,7 @@ export async function upsertMerchandiseItem(data: {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
   const role = await getCallerRole(org.id)
-  if (!role || !['org_admin', 'league_admin'].includes(role)) {
+  if (role !== 'org_admin') {
     return { error: 'Unauthorized', id: null }
   }
 
@@ -562,7 +563,7 @@ export async function deleteMerchandiseItem(itemId: string): Promise<{ error: st
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
   const role = await getCallerRole(org.id)
-  if (!role || !['org_admin', 'league_admin'].includes(role)) {
+  if (role !== 'org_admin') {
     return { error: 'Unauthorized' }
   }
 
@@ -602,7 +603,7 @@ export async function upsertMerchandiseVariants(
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
   const role = await getCallerRole(org.id)
-  if (!role || !['org_admin', 'league_admin'].includes(role)) {
+  if (role !== 'org_admin') {
     return { error: 'Unauthorized' }
   }
 
@@ -671,6 +672,8 @@ export async function toggleLeagueMerchandise(
   if (!role || !['org_admin', 'league_admin'].includes(role)) {
     return { error: 'Unauthorized' }
   }
+  const access = await assertEventAdmin(org, { league: leagueId })
+  if (access.error !== undefined) return { error: access.error }
 
   const db = createServiceRoleClient()
 
@@ -716,6 +719,8 @@ export async function updateLeagueMerchandisePrice(
   if (!role || !['org_admin', 'league_admin'].includes(role)) {
     return { error: 'Unauthorized' }
   }
+  const access = await assertEventAdmin(org, { league: leagueId })
+  if (access.error !== undefined) return { error: access.error }
 
   const db = createServiceRoleClient()
 
@@ -757,6 +762,8 @@ export async function markMerchandiseOrderPaid(
   if (!role || !['org_admin', 'league_admin'].includes(role)) {
     return { error: 'Unauthorized' }
   }
+  const access = await assertEventAdmin(org, { merchOrder: orderId })
+  if (access.error !== undefined) return { error: access.error }
 
   const supabase = await createServerClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -832,6 +839,8 @@ export async function fulfillMerchandiseOrder(orderId: string): Promise<{ error:
   if (!role || !['org_admin', 'league_admin'].includes(role)) {
     return { error: 'Unauthorized' }
   }
+  const access = await assertEventAdmin(org, { merchOrder: orderId })
+  if (access.error !== undefined) return { error: access.error }
 
   const db = createServiceRoleClient()
 
@@ -853,6 +862,8 @@ export async function fulfillAllMerchandiseOrders(leagueId: string): Promise<{ e
   if (!role || !['org_admin', 'league_admin'].includes(role)) {
     return { error: 'Unauthorized', count: 0 }
   }
+  const access = await assertEventAdmin(org, { league: leagueId })
+  if (access.error !== undefined) return { error: access.error, count: 0 }
 
   const db = createServiceRoleClient()
 
@@ -874,6 +885,8 @@ export async function cancelMerchandiseOrders(registrationId: string): Promise<{
   const org = await getCurrentOrg(headersList)
   const role = await getCallerRole(org.id)
   if (!role || !['org_admin', 'league_admin'].includes(role)) return { error: 'Unauthorized' }
+  const access = await assertEventAdmin(org, { registration: registrationId })
+  if (access.error !== undefined) return { error: access.error }
 
   const db = createServiceRoleClient()
 
@@ -1053,7 +1066,7 @@ export async function getShopItems(orgId: string): Promise<ShopItem[]> {
 
 /** Fetch all standalone shop orders (league_id IS NULL) for an org. */
 export async function getShopOrders(orgId: string): Promise<MerchOrder[]> {
-  await requireCurrentOrgAdmin({ orgId })
+  await requireCurrentOrgAdmin({ orgId }, ['org_admin'])
   const db = createServiceRoleClient()
 
 
@@ -1124,7 +1137,7 @@ export async function getShopOrders(orgId: string): Promise<MerchOrder[]> {
 
 /** Fetch ALL merchandise orders for an org across shop + all events, with league name. */
 export async function getAllMerchandiseOrders(orgId: string): Promise<MerchOrder[]> {
-  await requireCurrentOrgAdmin({ orgId })
+  await requireCurrentOrgAdmin({ orgId }, ['org_admin'])
   const db = createServiceRoleClient()
 
 
@@ -1207,7 +1220,7 @@ export async function fulfillAllOrgOrders(orgId: string): Promise<{ error: strin
   const org = await getCurrentOrg(headersList)
   const role = await getCallerRole(org.id)
   if (orgId !== org.id) return { error: 'Unauthorized', count: 0 } // another org's orders
-  if (!role || !['org_admin', 'league_admin'].includes(role)) {
+  if (role !== 'org_admin') {
     return { error: 'Unauthorized', count: 0 }
   }
 
@@ -1438,7 +1451,7 @@ export async function fulfillAllShopOrders(orgId: string): Promise<{ error: stri
   const org = await getCurrentOrg(headersList)
   const role = await getCallerRole(org.id)
   if (orgId !== org.id) return { error: 'Unauthorized', count: 0 } // another org's orders
-  if (!role || !['org_admin', 'league_admin'].includes(role)) {
+  if (role !== 'org_admin') {
     return { error: 'Unauthorized', count: 0 }
   }
 
@@ -1461,7 +1474,7 @@ export async function setItemShopEnabled(itemId: string, shopEnabled: boolean): 
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
   const role = await getCallerRole(org.id)
-  if (!role || !['org_admin', 'league_admin'].includes(role)) {
+  if (role !== 'org_admin') {
     return { error: 'Unauthorized' }
   }
 

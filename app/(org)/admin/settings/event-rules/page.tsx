@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: 'Event rules' }
 export default async function EventRulesPage() {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireOrgMember(org, ['org_admin'])
 
   if (!await canAccess(org.id, 'event_rules_templates')) {
     return (

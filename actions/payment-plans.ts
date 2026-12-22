@@ -5,7 +5,8 @@ import { headers } from 'next/headers'
 import { revalidatePath } from 'next/cache'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getCurrentOrg } from '@/lib/tenant'
-import { assertOrgAdmin, assertPaymentAdmin } from '@/lib/auth'
+import { assertPaymentAdmin } from '@/lib/auth'
+import { assertEventAdmin } from '@/lib/event-access'
 
 const planSchema = z.object({
   league_id: z.string().uuid(),
@@ -22,7 +23,7 @@ export async function upsertPaymentPlan(input: z.infer<typeof planSchema>) {
 
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  const auth = await assertOrgAdmin(org)
+  const auth = await assertEventAdmin(org, { league: parsed.data.league_id })
   if (auth.error) return { error: auth.error }
   const supabase = createServiceRoleClient()
 
@@ -49,7 +50,7 @@ export async function upsertPaymentPlan(input: z.infer<typeof planSchema>) {
 export async function deletePaymentPlan(leagueId: string) {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  const auth = await assertOrgAdmin(org)
+  const auth = await assertEventAdmin(org, { league: leagueId })
   if (auth.error) return { error: auth.error }
   const supabase = createServiceRoleClient()
 

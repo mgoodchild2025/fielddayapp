@@ -3,12 +3,12 @@
 import { revalidatePath } from 'next/cache'
 import { headers } from 'next/headers'
 import { getCurrentOrg } from '@/lib/tenant'
-import { createServerClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import {
   detectSocialPlatform, youTubeId, instagramShortcode, tiktokVideoIdFromUrl, fetchTikTokOEmbed,
   type SocialPlatform,
 } from '@/lib/social-embed'
+import { assertEventAdmin } from '@/lib/event-access'
 
 export type CuratedSocialPost = {
   id: string
@@ -18,18 +18,6 @@ export type CuratedSocialPost = {
   embedUrl: string | null
   thumbnailUrl: string | null
   caption: string | null
-}
-
-async function requireSocialAdmin(orgId: string): Promise<string | null> {
-  const supabase = await createServerClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return null
-  const db = createServiceRoleClient()
-  const { data: member } = await db
-    .from('org_members').select('role')
-    .eq('organization_id', orgId).eq('user_id', user.id).eq('status', 'active').single()
-  if (!member || !['org_admin', 'league_admin'].includes(member.role)) return null
-  return user.id
 }
 
 /** Approved curated posts pinned to one event, newest first. */
@@ -54,7 +42,7 @@ export async function getCuratedSocialPosts(leagueId: string): Promise<CuratedSo
 export async function addCuratedSocialPost(leagueId: string, url: string): Promise<{ error: string | null }> {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  const adminId = await requireSocialAdmin(org.id)
+  const adminId = (await assertEventAdmin(org, { league: leagueId })).userId
   if (!adminId) return { error: 'Unauthorized' }
 
   const clean = url.trim()
@@ -121,7 +109,7 @@ export async function addCuratedSocialPost(leagueId: string, url: string): Promi
 export async function removeCuratedSocialPost(id: string, leagueId: string): Promise<{ error: string | null }> {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  const adminId = await requireSocialAdmin(org.id)
+  const adminId = (await assertEventAdmin(org, { league: leagueId, socialPost: id })).userId
   if (!adminId) return { error: 'Unauthorized' }
 
   const db = createServiceRoleClient()

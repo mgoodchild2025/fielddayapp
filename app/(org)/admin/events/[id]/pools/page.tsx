@@ -8,7 +8,7 @@ import { AdminPoolsManager } from '@/components/pools/admin-pools-manager'
 import { sortStandings, isVolleyballSport, accumulateGameResult, emptyTeamStat, type TeamStatTotals, type PtsMethod, type VolleyballMode, countsForStandings } from '@/lib/standings'
 import { getLeagueConfirmedResults } from '@/lib/league-results'
 import type { Metadata } from 'next'
-import { requireOrgMember } from '@/lib/auth'
+import { requireEventAdmin } from '@/lib/auth'
 
 export const metadata: Metadata = { title: 'Pools' }
 
@@ -16,7 +16,7 @@ export default async function AdminPoolsPage({ params }: { params: Promise<{ id:
   const { id } = await params
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: id })
 
   if (!await canAccess(org.id, 'pools_divisions')) {
     return (

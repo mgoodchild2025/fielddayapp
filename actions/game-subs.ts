@@ -8,6 +8,7 @@ import { getCurrentOrg } from '@/lib/tenant'
 import { formatGameTime } from '@/lib/format-time'
 import { sendEmail, buildGameSubInviteEmail } from '@/lib/email'
 import { createNotifications } from '@/lib/notify'
+import { isEventAdmin } from '@/lib/event-access'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -78,7 +79,7 @@ export async function inviteGameSub(
   ])
 
   const isCaptain  = teamMember && ['captain', 'coach'].includes(teamMember.role)
-  const isOrgAdmin = orgMember  && ['org_admin', 'league_admin'].includes(orgMember.role)
+  const isOrgAdmin = !!orgMember && await isEventAdmin(org, { team: teamId, game: gameId })
   if (!isCaptain && !isOrgAdmin) return { error: 'Not authorized' }
 
   const normalizedEmail = email.toLowerCase().trim()
@@ -479,7 +480,7 @@ export async function removeGameSub(
   ])
 
   const isCaptain  = tm && ['captain', 'coach'].includes(tm.role)
-  const isOrgAdmin = om && ['org_admin', 'league_admin'].includes(om.role)
+  const isOrgAdmin = !!om && await isEventAdmin(org, { gameSub: gameSubId })
   if (!isCaptain && !isOrgAdmin) return { error: 'Not authorized' }
 
   // Remove the game_subs row

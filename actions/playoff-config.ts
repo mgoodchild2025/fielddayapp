@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { headers } from 'next/headers'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getCurrentOrg } from '@/lib/tenant'
-import { requireOrgMember } from '@/lib/auth'
+import { requireEventAdmin } from '@/lib/auth'
 import {
   generateSingleEliminationSpec,
   generateDoubleEliminationSpec,
@@ -19,13 +19,14 @@ import {
 import { wireLeagueTierInflows, sourceLoserCount, clearInboundRoutes } from '@/lib/tier-inflows'
 import { isLosersOnlyTier } from '@/lib/playoff-templates'
 import { EMPTY_ROSTER, type PlayoffRoster } from '@/lib/playoff-roster'
+import { type EventRefs } from '@/lib/event-access'
 
 // ── Auth helper ───────────────────────────────────────────────────────────────
 
-async function getOrgAndRequireAdmin() {
+async function getOrgAndRequireAdmin(refs: EventRefs) {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, refs)
   return org
 }
 
@@ -245,7 +246,7 @@ function rosterColumns(roster: PlayoffRoster) {
 
 /** Reads the roster for a league. Missing config or columns → empty roster. */
 export async function getPlayoffRoster(leagueId: string): Promise<PlayoffRoster> {
-  const org = await getOrgAndRequireAdmin()
+  const org = await getOrgAndRequireAdmin({ league: leagueId })
   const db = createServiceRoleClient()
 
   const { data } = await db
@@ -272,7 +273,7 @@ export async function savePlayoffRoster(input: {
   leagueId: string
   roster: PlayoffRoster
 }): Promise<{ error: string | null }> {
-  const org = await getOrgAndRequireAdmin()
+  const org = await getOrgAndRequireAdmin({ league: input.leagueId })
   const db = createServiceRoleClient()
 
   const { data: config } = await db
@@ -327,7 +328,7 @@ export async function savePlayoffConfig(input: {
    */
   roster?: PlayoffRoster
 }): Promise<{ error: string | null; configId: string | null }> {
-  const org = await getOrgAndRequireAdmin()
+  const org = await getOrgAndRequireAdmin({ league: input.leagueId })
   const db = createServiceRoleClient()
 
   // Never trust the shape: a TypeScript parameter type is not checked at runtime.
@@ -415,6 +416,9 @@ export async function savePlayoffConfig(input: {
     .select('id, bracket_id')
     .eq('config_id', configId)
 
+  // Only this event's own tiers can be edited by id.
+  const ownIds = new Set((existingTiers ?? []).map((t) => t.id))
+  if (input.tiers.some((t) => t.id && !ownIds.has(t.id))) return { error: 'This playoff setup has changed. Refresh the page and try again.', configId: null }
   const incomingIds = new Set(input.tiers.filter((t) => t.id).map((t) => t.id!))
   for (const et of existingTiers ?? []) {
     if (!incomingIds.has(et.id)) {
@@ -525,7 +529,7 @@ async function insertCustomBracket(
 export async function generateAllTierBrackets(
   leagueId: string
 ): Promise<{ error: string | null; generated: number; skipped: number }> {
-  const org = await getOrgAndRequireAdmin()
+  const org = await getOrgAndRequireAdmin({ league: leagueId })
   const db = createServiceRoleClient()
 
   // Load config + tiers as two separate queries (avoids PostgREST schema-cache
@@ -781,7 +785,7 @@ export async function reseedTierBracket(
 // (those are managed individually via deleteBracket).
 
 export async function deletePlayoffConfig(leagueId: string): Promise<{ error?: string }> {
-  const org = await getOrgAndRequireAdmin()
+  const org = await getOrgAndRequireAdmin({ league: leagueId })
   const db = createServiceRoleClient()
 
 

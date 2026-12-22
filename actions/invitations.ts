@@ -10,6 +10,7 @@ import { z } from 'zod'
 import { sendEmail, buildTeamInviteEmail } from '@/lib/email'
 import { isLeagueFrozen } from '@/lib/billing'
 import { createNotifications } from '@/lib/notify'
+import { isEventAdmin } from '@/lib/event-access'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -121,7 +122,7 @@ export async function sendTeamInvite(input: z.infer<typeof sendInviteSchema>) {
   ])
 
   const isTeamManager = teamMember && ['captain', 'coach'].includes(teamMember.role)
-  const isOrgAdmin = orgMember && ['org_admin', 'league_admin'].includes(orgMember.role)
+  const isOrgAdmin = !!orgMember && await isEventAdmin(org, { team: parsed.data.teamId })
   if (!isTeamManager && !isOrgAdmin) return { error: 'Not authorized' }
 
   const email = parsed.data.email.toLowerCase()
@@ -415,7 +416,7 @@ export async function resendTeamInvite(inviteId: string) {
   ])
 
   const isTeamManager = teamMember && ['captain', 'coach'].includes(teamMember.role)
-  const isOrgAdmin = orgMember && ['org_admin', 'league_admin'].includes(orgMember.role)
+  const isOrgAdmin = !!orgMember && await isEventAdmin(org, { team: invite.team_id })
   if (!isTeamManager && !isOrgAdmin) return { error: 'Not authorized' }
 
   // Extend expiry if expired (30 days from now)
@@ -509,7 +510,7 @@ export async function cancelTeamInvitation(inviteId: string) {
   ])
 
   const isTeamManager = teamMember && ['captain', 'coach'].includes(teamMember.role)
-  const isOrgAdmin = orgMember && ['org_admin', 'league_admin'].includes(orgMember.role)
+  const isOrgAdmin = !!orgMember && await isEventAdmin(org, { team: invite.team_id })
   if (!isTeamManager && !isOrgAdmin) return { error: 'Not authorized' }
 
   await anyDb.from('team_invitations').delete().eq('id', inviteId)

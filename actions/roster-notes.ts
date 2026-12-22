@@ -8,6 +8,7 @@ import { createServiceRoleClient } from '@/lib/supabase/service'
 import { sendTeamInvite } from '@/actions/invitations'
 import { likePattern, maskEmail, pickPastPlayers, type PastPlayer } from '@/lib/past-players'
 import { z } from 'zod'
+import { isEventAdmin } from '@/lib/event-access'
 
 export type RosterNote = {
   id: string
@@ -71,7 +72,7 @@ async function assertCanManage(teamId: string) {
   if (!team) return { error: 'Team not found', org: null, user: null, isAdmin: false }
 
   // Is org admin / league admin?
-  if (orgMember && ['org_admin', 'league_admin'].includes(orgMember.role)) {
+  if (orgMember && await isEventAdmin(org, { team: teamId })) {
     return { error: null, org, user, isAdmin: true }
   }
 

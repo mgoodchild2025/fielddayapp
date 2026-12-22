@@ -17,7 +17,7 @@ import { getTeamPaymentInfo } from '@/lib/team-payments'
 import type { InstallmentRow } from '@/components/payments/installment-schedule'
 import type { Metadata } from 'next'
 import { formatDollars } from '@/lib/money'
-import { requireOrgMember } from '@/lib/auth'
+import { requireEventAdmin } from '@/lib/auth'
 
 export const metadata: Metadata = { title: 'Registrations' }
 
@@ -39,7 +39,7 @@ export default async function RegistrationsPage({ params, searchParams }: {
   const filter: RegistrationFilter = (['pending', 'unpaid', 'nowaiver'] as const).includes(sp.filter as never) ? sp.filter as RegistrationFilter : 'all'
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: id })
   const db = createServiceRoleClient()
   const scope = await getAdminScope(org.id)
   const isOrgAdmin = scope.isOrgAdmin

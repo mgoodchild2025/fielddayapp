@@ -19,6 +19,7 @@ import { SubmitButton } from '@/components/ui/submit-button'
 import type { Metadata } from 'next'
 import { formatDollars } from '@/lib/money'
 import { FreePlayCard } from '@/components/admin/free-play-card'
+import { organizesAll } from '@/lib/event-access'
 
 export const metadata: Metadata = { title: 'Player' }
 
@@ -64,7 +65,9 @@ export default async function PlayerManagementPage({
   const org = await getCurrentOrg(headersList)
   // Redirect a non-admin before any guarded loader runs: the admin layout renders
   // in parallel with this page, so its redirect alone doesn't stop the loaders throwing.
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  const { user, member } = await requireOrgMember(org, ['org_admin', 'league_admin'])
+  // A league admin sees the people in events they organize.
+  if (member.role !== 'org_admin' && !(await organizesAll(org.id, user.id, [userId]))) notFound()
   // Dates print in the ORG's timezone (the server renders in UTC).
   const timeZone = await getOrgTimezone(org.id)
   const { data: freePlayRow } = await createServiceRoleClient()
@@ -136,8 +139,13 @@ export default async function PlayerManagementPage({
   if (!profile || !orgMember) notFound()
 
   const playerDetails = playerDetailsRes.data
-  const registrations = registrationsRes.data ?? []
-  const teamMemberships = teamMembershipsRes.data ?? []
+  const mine = (leagueId: string | null | undefined) => isOrgAdmin || (!!leagueId && !!scope.assignedLeagueIds?.includes(leagueId))
+  const registrations = (registrationsRes.data ?? []).filter((r) => mine(r.league_id))
+  const teamMemberships = (teamMembershipsRes.data ?? []).filter((tm) => {
+    const team = Array.isArray(tm.team) ? tm.team[0] : tm.team
+    const league = Array.isArray(team?.league) ? team.league[0] : team?.league
+    return mine(league?.id)
+  })
   const allLeagues = leaguesRes.data ?? []
   const allTeams = teamsRes.data ?? []
 

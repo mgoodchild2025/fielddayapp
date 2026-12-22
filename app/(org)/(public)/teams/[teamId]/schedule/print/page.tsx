@@ -7,6 +7,7 @@ import { PrintControls } from '@/components/print/print-controls'
 import { FullScheduleSheet } from '@/components/print/full-schedule-sheet'
 import { redirectToLogin } from '@/lib/auth'
 import type { Metadata } from 'next'
+import { isEventAdmin } from '@/lib/event-access'
 
 export const metadata: Metadata = { title: 'Team schedule' }
 
@@ -53,7 +54,7 @@ export default async function TeamSchedulePrintPage({
 
   if (!team) notFound()
 
-  const isOrgAdmin = ['org_admin', 'league_admin'].includes(orgMember?.role ?? '')
+  const isOrgAdmin = ['org_admin', 'league_admin'].includes(orgMember?.role ?? '') && await isEventAdmin(org, { team: teamId })
   if (!myMembership && !isOrgAdmin) notFound()
 
   const timezone = branding?.timezone ?? 'America/Toronto'

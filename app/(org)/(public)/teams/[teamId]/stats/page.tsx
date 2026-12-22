@@ -19,6 +19,7 @@ import { formatGameTime } from '@/lib/format-time'
 import { sortStandings, isVolleyballSport, computePts, accumulateGameResult, emptyTeamStat, computeStreaks, hasStandingPosition, type TeamStatTotals, type PtsMethod, type VolleyballMode, countsForStandings } from '@/lib/standings'
 import { fetchLeaguePlayoffGames } from '@/lib/playoff-games'
 import type { Metadata } from 'next'
+import { isEventAdmin } from '@/lib/event-access'
 
 export const metadata: Metadata = { title: 'Team stats' }
 
@@ -59,7 +60,7 @@ export default async function TeamStatsPage({
       db.from('org_members').select('role')
         .eq('organization_id', org.id).eq('user_id', user.id).maybeSingle(),
     ])
-    canSeeRoster = !!myMembership || ['org_admin', 'league_admin'].includes((orgMember?.role as string) ?? '')
+    canSeeRoster = !!myMembership || (['org_admin', 'league_admin'].includes((orgMember?.role as string) ?? '') && await isEventAdmin(org, { team: teamId }))
   }
 
   const league = Array.isArray(team.league) ? (team.league as any[])[0] : team.league as any

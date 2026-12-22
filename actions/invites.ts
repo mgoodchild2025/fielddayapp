@@ -3,28 +3,15 @@
 import { headers } from 'next/headers'
 import { revalidatePath } from 'next/cache'
 import { createServiceRoleClient } from '@/lib/supabase/service'
-import { createServerClient } from '@/lib/supabase/server'
 import { getCurrentOrg } from '@/lib/tenant'
 import { sendEmail, buildPickupInviteEmail } from '@/lib/email'
 import { trustedOrigin } from '@/lib/trusted-origin'
+import { assertEventAdmin, type EventRefs } from '@/lib/event-access'
 
-async function requireOrgAdmin() {
-  const headersList = await headers()
-  const org = await getCurrentOrg(headersList)
-  const supabase = await createServerClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return { error: 'Unauthorized', org, db: createServiceRoleClient() }
-  const db = createServiceRoleClient()
-  const { data: member } = await db
-    .from('org_members')
-    .select('role')
-    .eq('organization_id', org.id)
-    .eq('user_id', user.id).eq('status', 'active')
-    .single()
-  if (!member || !['org_admin', 'league_admin'].includes(member.role)) {
-    return { error: 'Forbidden', org, db }
-  }
-  return { error: null, org, db }
+async function requireInviteAdmin(refs: EventRefs) {
+  const org = await getCurrentOrg(await headers())
+  const { error } = await assertEventAdmin(org, refs)
+  return { error: error ?? null, org, db: createServiceRoleClient() }
 }
 
 export async function invitePlayerToPickup(
@@ -32,7 +19,7 @@ export async function invitePlayerToPickup(
   email: string,
   inviteType: 'season' | 'drop_in' = 'season',
 ) {
-  const { error, org, db } = await requireOrgAdmin()
+  const { error, org, db } = await requireInviteAdmin({ league: leagueId })
   if (error) return { error }
 
   const normalizedEmail = email.trim().toLowerCase()
@@ -98,7 +85,7 @@ export async function invitePlayerToPickup(
 }
 
 export async function revokePickupInvite(inviteId: string, leagueId: string) {
-  const { error, org, db } = await requireOrgAdmin()
+  const { error, org, db } = await requireInviteAdmin({ league: leagueId, pickupInvite: inviteId })
   if (error) return { error }
 
 
@@ -115,7 +102,7 @@ export async function revokePickupInvite(inviteId: string, leagueId: string) {
 }
 
 export async function getPickupInvites(leagueId: string) {
-  const { error, org, db } = await requireOrgAdmin()
+  const { error, org, db } = await requireInviteAdmin({ league: leagueId })
   if (error) return { data: null, error }
 
 

@@ -9,7 +9,7 @@ import { roundDisplayName } from '@/lib/bracket'
 import { PrintControls } from '@/components/print/print-controls'
 import { BracketSheet, type BracketMatch } from '@/components/print/bracket-sheet'
 import { GameScoreSheet } from '@/components/print/game-score-sheet'
-import { requireOrgMember } from '@/lib/auth'
+import { requireEventAdmin } from '@/lib/auth'
 import { trustedOrigin } from '@/lib/trusted-origin'
 import { scoreScanPath } from '@/lib/score-scan'
 import { tierColor, stageColor, slotHint, type FeedSource } from '@/lib/bracket-print'
@@ -31,7 +31,7 @@ export default async function BracketPrintPage({
 
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: id })
   const scope = await getAdminScope(org.id)
   if (!scope.isOrgAdmin) notFound()
 

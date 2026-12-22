@@ -72,6 +72,7 @@ import { rsvpTargetId } from '@/lib/rsvp-target'
 import type { Metadata } from 'next'
 import { formatDollars } from '@/lib/money'
 import { safeHttpUrl } from '@/lib/safe-url'
+import { isEventAdmin } from '@/lib/event-access'
 
 // The tab title and a shared link's preview name the event, not just the org.
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -1055,7 +1056,7 @@ export default async function EventDetailPage({
   // Also check org admin status for visibility bypass
 
   const { data: orgMember } = await orgMemberP
-  const isOrgAdmin = ['org_admin', 'league_admin'].includes(orgMember?.role ?? '')
+  const isOrgAdmin = ['org_admin', 'league_admin'].includes(orgMember?.role ?? '') && await isEventAdmin(org, { league: league.id })
 
   // ── Team join policy: can this user self-register? ────────────────────────
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

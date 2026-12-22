@@ -11,6 +11,7 @@ import { assetBelongsToOrg, assetIsInFolder, eventFolderFor } from '@/lib/cloudi
 import { sendSms } from '@/lib/twilio'
 import { createNotifications } from '@/lib/notify'
 import { requireCurrentOrgAdmin } from '@/lib/auth'
+import { assertEventAdmin } from '@/lib/event-access'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -192,7 +193,7 @@ export async function setMediaAutoApprove(leagueId: string, on: boolean): Promis
   if (!z.string().uuid().safeParse(leagueId).success || typeof on !== 'boolean') return { error: 'Invalid request.' }
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  const adminId = await requireMediaAdmin(org.id)
+  const adminId = (await assertEventAdmin(org, { league: leagueId })).userId
   if (!adminId) return { error: 'Unauthorized' }
 
   const db = createServiceRoleClient()
@@ -279,22 +280,10 @@ async function notifyAdminsOfPendingMedia(
   )
 }
 
-async function requireMediaAdmin(orgId: string) {
-  const supabase = await createServerClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return null
-  const db = createServiceRoleClient()
-  const { data: member } = await db
-    .from('org_members').select('role')
-    .eq('organization_id', orgId).eq('user_id', user.id).eq('status', 'active').single()
-  if (!member || !['org_admin', 'league_admin'].includes(member.role)) return null
-  return user.id
-}
-
 export async function moderateEventMedia(id: string, action: 'approve' | 'hide'): Promise<{ error: string | null }> {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  const adminId = await requireMediaAdmin(org.id)
+  const adminId = (await assertEventAdmin(org, { media: id })).userId
   if (!adminId) return { error: 'Unauthorized' }
 
   const db = createServiceRoleClient()
@@ -315,7 +304,7 @@ export async function moderateEventMedia(id: string, action: 'approve' | 'hide')
 export async function deleteEventMedia(id: string): Promise<{ error: string | null }> {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  const adminId = await requireMediaAdmin(org.id)
+  const adminId = (await assertEventAdmin(org, { media: id })).userId
   if (!adminId) return { error: 'Unauthorized' }
 
   const db = createServiceRoleClient()

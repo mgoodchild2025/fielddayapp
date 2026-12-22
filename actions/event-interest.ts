@@ -10,6 +10,7 @@ import { requireCurrentOrgAdmin } from '@/lib/auth'
 import { createRateLimiter } from '@/lib/rate-limit'
 import { sendEmailBatch, buildEventRegistrationOpenEmail } from '@/lib/email'
 import { interestUnsubscribeUrl, verifyInterestUnsubToken } from '@/lib/unsubscribe'
+import { assertEventAdmin, type EventRefs } from '@/lib/event-access'
 
 // Cap public notify-me submissions per IP (mirrors guestRegLimiter).
 const interestLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 8 })
@@ -168,26 +169,18 @@ export async function notifyInterestList(leagueId: string, orgId: string): Promi
 
 // ── Admin management of the notify-me list ───────────────────────────────────
 
-/** Assert the caller is an org/league admin; returns the org id or an error. */
-async function assertInterestAdmin(): Promise<{ orgId: string } | { error: string }> {
-  const h = await headers()
-  const org = await getCurrentOrg(h)
-  const supabase = await createServerClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return { error: 'Unauthorized' }
-  const db = createServiceRoleClient()
-  const { data: m } = await db
-    .from('org_members').select('role')
-    .eq('organization_id', org.id).eq('user_id', user.id).eq('status', 'active').maybeSingle()
-  if (!m || !['org_admin', 'league_admin'].includes(m.role)) return { error: 'Unauthorized' }
-  return { orgId: org.id }
+/** The event's admins only; returns the org id or an error. */
+async function assertInterestAdmin(refs: EventRefs): Promise<{ orgId: string } | { error: string }> {
+  const org = await getCurrentOrg(await headers())
+  const auth = await assertEventAdmin(org, refs)
+  return auth.error !== undefined ? { error: auth.error } : { orgId: org.id }
 }
 
 /** Admin: manually add someone to an event's notify-me list. */
 export async function adminAddInterest(
   leagueId: string, email: string, name?: string,
 ): Promise<{ error: string | null }> {
-  const auth = await assertInterestAdmin()
+  const auth = await assertInterestAdmin({ league: leagueId })
   if ('error' in auth) return { error: auth.error }
 
   const e = email.trim().toLowerCase()
@@ -227,7 +220,7 @@ export async function adminAddInterest(
 export async function adminRemoveInterest(
   interestId: string, leagueId: string,
 ): Promise<{ error: string | null }> {
-  const auth = await assertInterestAdmin()
+  const auth = await assertInterestAdmin({ league: leagueId, interest: interestId })
   if ('error' in auth) return { error: auth.error }
   const db = createServiceRoleClient()
 
@@ -241,7 +234,7 @@ export async function adminRemoveInterest(
 export async function adminSetInterestUnsubscribed(
   interestId: string, leagueId: string, unsubscribed: boolean,
 ): Promise<{ error: string | null }> {
-  const auth = await assertInterestAdmin()
+  const auth = await assertInterestAdmin({ league: leagueId, interest: interestId })
   if ('error' in auth) return { error: auth.error }
   const db = createServiceRoleClient()
 

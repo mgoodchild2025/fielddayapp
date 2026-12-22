@@ -6,13 +6,13 @@ import { z } from 'zod'
 import { createServerClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getCurrentOrg } from '@/lib/tenant'
-import { assertOrgAdmin } from '@/lib/auth'
 import { sendEmail, buildJoinRequestEmail, buildJoinApprovedEmail, buildJoinDeclinedEmail, buildCaptainAssignedEmail, buildRosterReminderEmail, buildCalendarCtaHtml } from '@/lib/email'
 import { calendarSubscribeUrls, ensureCalendarToken } from '@/lib/calendar-feed'
 import { convertToWebP } from '@/lib/image-utils'
 import { createNotifications } from '@/lib/notify'
 import { escapeHtml } from '@/lib/html-escape'
 import { carryOverTeam } from '@/lib/team-carryover'
+import { isEventAdmin, assertEventAdmin } from '@/lib/event-access'
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -205,7 +205,7 @@ export async function adminCreateTeam(input: z.infer<typeof adminCreateTeamSchem
   const org = await getCurrentOrg(headersList)
   // Admins only. This used to rely on a database policy alone, and took the
   // event and the captain on trust.
-  const auth = await assertOrgAdmin(org)
+  const auth = await assertEventAdmin(org, { league: parsed.data.leagueId })
   if (auth.error) return { data: null, error: auth.error }
 
   const db = createServiceRoleClient()
@@ -327,6 +327,8 @@ export async function adminSetCaptain(memberId: string, teamId: string, leagueId
   if (!orgMember || !['org_admin', 'league_admin'].includes(orgMember.role)) {
     return { error: 'Forbidden' }
   }
+  const access = await assertEventAdmin(org, { league: leagueId, team: teamId, teamMember: memberId })
+  if (access.error !== undefined) return { error: access.error }
 
   // Demote any existing captains on this team to player
   await db
@@ -538,6 +540,8 @@ export async function deleteTeam(teamId: string, leagueId: string) {
     .eq('organization_id', org.id).eq('user_id', user.id).eq('status', 'active')
     .in('role', ['org_admin', 'league_admin']).single()
   if (!member) return { error: 'Admin access required' }
+  const access = await assertEventAdmin(org, { league: leagueId, team: teamId })
+  if (access.error !== undefined) return { error: access.error }
 
   // Null out team references in bracket_matches (preserves bracket structure)
 
@@ -723,7 +727,7 @@ export async function approveJoinRequest(requestId: string) {
 
   const canApprove =
     ['captain', 'coach'].includes(callerMember?.role ?? '') ||
-    ['org_admin', 'league_admin'].includes(orgMember?.role ?? '')
+    (!!orgMember && await isEventAdmin(org, { team: req.team_id }))
 
   if (!canApprove) return { error: 'Unauthorized' }
 
@@ -923,7 +927,7 @@ export async function sendTeamMessage(input: z.infer<typeof sendTeamMessageSchem
     .single()
 
   const isCaptain = callerMembership?.role === 'captain'
-  const isAdmin = ['org_admin', 'league_admin'].includes(orgMembership?.role ?? '')
+  const isAdmin = !!orgMembership && await isEventAdmin(org, { team: parsed.data.teamId })
   if (!isCaptain && !isAdmin) return { error: 'Only captains can message their team' }
 
   // Get team + org names
@@ -1124,7 +1128,7 @@ export async function uploadTeamLogo(teamId: string, formData: FormData) {
   const org = await getCurrentOrg(headersList)
   // Admins only (the only caller is the admin edit-team form) — this had no
   // check at all, so anyone could replace or delete any team's logo.
-  const auth = await assertOrgAdmin(org)
+  const auth = await assertEventAdmin(org, { team: teamId })
   if (auth.error) return { url: null, error: auth.error }
   const db = createServiceRoleClient()
   const { data: ownTeam } = await db.from('teams').select('id').eq('id', teamId).eq('organization_id', org.id).maybeSingle()
@@ -1195,7 +1199,7 @@ async function requireCaptainOrCoach(teamId: string) {
   ])
 
   const isTeamManager = teamMember && ['captain', 'coach'].includes(teamMember.role)
-  const isOrgAdmin = orgMember && ['org_admin', 'league_admin'].includes(orgMember.role)
+  const isOrgAdmin = !!orgMember && await isEventAdmin(org, { team: teamId })
   if (!isTeamManager && !isOrgAdmin) {
     return { error: 'Not authorized' as const, user: null as never, org: null as never, db: null as never }
   }
@@ -1289,7 +1293,7 @@ export async function sendRosterReminder(
   ])
 
   const isTeamManager = teamMember && ['captain', 'coach'].includes(teamMember.role)
-  const isOrgAdmin = orgMember && ['org_admin', 'league_admin'].includes(orgMember.role)
+  const isOrgAdmin = !!orgMember && await isEventAdmin(org, { team: teamId })
   if (!isTeamManager && !isOrgAdmin) return { error: 'Not authorized' }
 
   // Get the target member

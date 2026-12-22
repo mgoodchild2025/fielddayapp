@@ -6,20 +6,26 @@ import { ComposeMessageForm } from './compose-form'
 import { DeleteAnnouncementButton } from './delete-button'
 import type { Metadata } from 'next'
 import { requireOrgMember } from '@/lib/auth'
+import { getAdminScope } from '@/lib/admin-scope'
+import { peopleInMyEvents } from '@/lib/event-access'
 
 export const metadata: Metadata = { title: 'Messages' }
 
 export default async function AdminMessagesPage() {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  const { user, member } = await requireOrgMember(org, ['org_admin', 'league_admin'])
+  // A league admin writes to, and sees messages for, the events they organize.
+  const everyone = member.role === 'org_admin'
+  const [scope, people] = everyone ? [null, null] : await Promise.all([getAdminScope(org.id), peopleInMyEvents(org.id, user.id)])
+  const inScope = (leagueId: string | null) => everyone || (!!leagueId && !!scope?.assignedLeagueIds?.includes(leagueId))
   const timeZone = await getOrgTimezone(org.id)
   const db = createServiceRoleClient()
   const canSms = await canAccess(org.id, 'sms_notifications')
 
   // Load leagues, teams, and players for audience selection
 
-  const [{ data: leagues }, { data: teamsRaw }, { data: membersRaw }] = await Promise.all([
+  const [{ data: allLeagues }, { data: teamsRaw }, { data: membersRaw }] = await Promise.all([
 
     db
       .from('leagues')
@@ -43,8 +49,9 @@ export default async function AdminMessagesPage() {
       .not('user_id', 'is', null),
   ])
 
+  const leagues = (allLeagues ?? []).filter((l) => inScope(l.id))
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const teams = ((teamsRaw ?? []) as any[]).map((t) => {
+  const teams = ((teamsRaw ?? []) as any[]).filter((t) => inScope(t.league_id)).map((t) => {
     const league = Array.isArray(t.league) ? t.league[0] : t.league
     return {
       id: t.id as string,
@@ -58,7 +65,7 @@ export default async function AdminMessagesPage() {
   const playerMap = new Map<string, { userId: string; name: string; email: string }>()
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   for (const m of (membersRaw ?? []) as any[]) {
-    if (!m.user_id || playerMap.has(m.user_id)) continue
+    if (!m.user_id || playerMap.has(m.user_id) || (people && !people.has(m.user_id))) continue
     const p = Array.isArray(m.profile) ? m.profile[0] : m.profile
     playerMap.set(m.user_id, {
       userId: m.user_id,
@@ -83,7 +90,7 @@ export default async function AdminMessagesPage() {
 
   // Load recent announcements
 
-  const { data: announcements } = await db
+  let announcementsQuery = db
     .from('announcements')
     .select(`
       id, title, body, audience_type, created_at, sent_at, recipient_user_ids,
@@ -92,6 +99,16 @@ export default async function AdminMessagesPage() {
       sender:profiles!announcements_sent_by_fkey(full_name)
     `)
     .eq('organization_id', org.id)
+  if (!everyone) {
+    // Theirs, or sent to one of their events or its teams.
+    const ids = scope?.assignedLeagueIds ?? []
+    announcementsQuery = announcementsQuery.or([
+      `sent_by.eq.${user.id}`,
+      ...(ids.length ? [`league_id.in.(${ids.join(',')})`] : []),
+      ...(teams.length ? [`team_id.in.(${teams.map((t) => t.id).join(',')})`] : []),
+    ].join(','))
+  }
+  const { data: announcements } = await announcementsQuery
     .order('created_at', { ascending: false })
     .limit(50) as { data: AnnouncementRow[] | null }
 
@@ -117,14 +134,16 @@ export default async function AdminMessagesPage() {
       <div className="mb-6">
         <h1 className="text-2xl font-bold">Messages & Announcements</h1>
         <p className="text-sm text-gray-500 mt-1">
-          Send announcements to your entire org, a specific league or team, or individual players.
+          {everyone
+            ? 'Send announcements to your entire org, a specific league or team, or individual players.'
+            : 'Send announcements to the events you organize, their teams, or players in them.'}
         </p>
       </div>
 
       {/* Compose */}
       <div className="bg-white rounded-lg border p-6 mb-8">
         <h2 className="text-base font-semibold mb-4">Compose Announcement</h2>
-        <ComposeMessageForm leagues={leagues ?? []} teams={teams} players={players} canSms={canSms} timeZone={timeZone} />
+        <ComposeMessageForm everyone={everyone} leagues={leagues} teams={teams} players={players} canSms={canSms} timeZone={timeZone} />
       </div>
 
       {/* History */}

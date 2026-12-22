@@ -2,7 +2,7 @@ import { headers } from 'next/headers'
 import { notFound } from 'next/navigation'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getCurrentOrg } from '@/lib/tenant'
-import { requireOrgMember } from '@/lib/auth'
+import { requireEventAdmin } from '@/lib/auth'
 import { getDisplayConfig, getDisplayScreens } from '@/actions/display'
 import { getActiveLiveStreams } from '@/actions/live'
 import { defaultConfig } from '@/lib/display-types'
@@ -19,7 +19,7 @@ export default async function DisplayAdminPage({
   const { id } = await params
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: id })
 
   const db = createServiceRoleClient()
   const [{ data: league }, { data: branding }] = await Promise.all([

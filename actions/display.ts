@@ -4,7 +4,7 @@ import { isBirthdayOn, localDateIn } from '@/lib/birthday'
 import { headers } from 'next/headers'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getCurrentOrg } from '@/lib/tenant'
-import { requireOrgMember } from '@/lib/auth'
+import { requireEventAdmin } from '@/lib/auth'
 import { revalidatePath } from 'next/cache'
 import type {
   DisplayConfig, DisplayData, DisplayGame, DisplayStanding, DisplayBracketMatch, ZoneConfig, DisplayTeamCard, DisplayMatchup,
@@ -51,7 +51,7 @@ export async function saveDisplayConfig(
   try {
     const headersList = await headers()
     const org = await getCurrentOrg(headersList)
-    await requireOrgMember(org, ['org_admin', 'league_admin'])
+    await requireEventAdmin(org, { league: leagueId })
 
     const db = createServiceRoleClient()
 
@@ -81,7 +81,7 @@ export async function deleteDisplayScreen(
   try {
     const headersList = await headers()
     const org = await getCurrentOrg(headersList)
-    await requireOrgMember(org, ['org_admin', 'league_admin'])
+    await requireEventAdmin(org, { league: leagueId })
 
     const db = createServiceRoleClient()
 

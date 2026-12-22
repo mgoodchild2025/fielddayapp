@@ -7,6 +7,7 @@ import { SignaturesFilterBar } from './signatures-filter-bar'
 import { SignaturesTable } from './signatures-table'
 import type { Metadata } from 'next'
 import { requireOrgMember } from '@/lib/auth'
+import { getAdminScope } from '@/lib/admin-scope'
 
 export const metadata: Metadata = { title: 'Waiver signatures' }
 
@@ -34,7 +35,9 @@ export default async function WaiverSignaturesPage({ searchParams }: Props) {
   // Covers all cases: registered players, guests, standalone signings via shareable link.
   // league_name (stored column) is used as fallback when the league has been deleted.
 
-  const { data: rawSigs } = await db
+  // A league admin sees the signatures from events they organize.
+  const scope = await getAdminScope(org.id)
+  let sigQuery = db
     .from('waiver_signatures')
     .select(`
       id, signed_at, signature_name, ip_address, guardian_relationship,
@@ -45,6 +48,8 @@ export default async function WaiverSignaturesPage({ searchParams }: Props) {
     `)
     .eq('organization_id', org.id)
     .order('signed_at', { ascending: false })
+  if (!scope.isOrgAdmin) sigQuery = sigQuery.in('league_id', scope.assignedLeagueIds?.length ? scope.assignedLeagueIds : ['00000000-0000-0000-0000-000000000000'])
+  const { data: rawSigs } = await sigQuery
 
   type NormalisedRow = {
     id: string
@@ -138,9 +143,9 @@ export default async function WaiverSignaturesPage({ searchParams }: Props) {
   return (
     <div className="max-w-5xl">
       <div className="mb-6">
-        <Link href="/admin/settings/waivers" className="text-sm text-gray-400 hover:text-gray-600">
-          ← Waivers
-        </Link>
+        {scope.isOrgAdmin && <Link href="/admin/settings/waivers" className="text-sm text-gray-400 hover:text-gray-600">
+            ← Waivers
+          </Link>}
         <h1 className="text-2xl font-bold mt-1">Signed Waivers</h1>
         <p className="text-sm text-gray-500 mt-1">
           {allRows.length} signature{allRows.length !== 1 ? 's' : ''} on record

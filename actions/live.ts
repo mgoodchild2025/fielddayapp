@@ -5,7 +5,7 @@ import { headers } from 'next/headers'
 import { z } from 'zod'
 import { getCurrentOrg } from '@/lib/tenant'
 import { createServiceRoleClient } from '@/lib/supabase/service'
-import { requireOrgMember } from '@/lib/auth'
+import { requireEventAdmin } from '@/lib/auth'
 import { canAccess } from '@/lib/features'
 import { webLink } from '@/lib/zod-web-link'
 
@@ -88,7 +88,7 @@ export async function goLive(input: z.input<typeof goLiveSchema>): Promise<{ err
 
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: parsed.data.leagueId })
   if (!await canAccess(org.id, 'social_integration')) {
     return { error: 'Live streaming is available on the Pro plan and above.' }
   }
@@ -140,7 +140,7 @@ export async function goLive(input: z.input<typeof goLiveSchema>): Promise<{ err
 export async function endLiveStream(id: string): Promise<{ error: string | null }> {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { stream: id })
 
   const db = createServiceRoleClient()
 

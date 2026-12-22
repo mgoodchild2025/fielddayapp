@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: 'Waivers' }
 export default async function AdminWaiversPage() {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireOrgMember(org, ['org_admin'])
   const db = createServiceRoleClient()
 
 

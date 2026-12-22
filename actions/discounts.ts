@@ -40,7 +40,7 @@ export async function createDiscount(input: z.infer<typeof discountSchema>) {
 
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  const auth = await assertOrgAdmin(org)
+  const auth = await assertOrgAdmin(org, ['org_admin'])
   if (auth.error) return { error: auth.error }
   const supabase = createServiceRoleClient()
 
@@ -71,7 +71,7 @@ export async function createDiscount(input: z.infer<typeof discountSchema>) {
 export async function updateDiscount(id: string, input: Partial<z.infer<typeof discountSchema>> & { active?: boolean }) {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  const auth = await assertOrgAdmin(org)
+  const auth = await assertOrgAdmin(org, ['org_admin'])
   if (auth.error) return { error: auth.error }
   const supabase = createServiceRoleClient()
 
@@ -99,7 +99,7 @@ export async function updateDiscount(id: string, input: Partial<z.infer<typeof d
 export async function deleteDiscount(id: string) {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  const auth = await assertOrgAdmin(org)
+  const auth = await assertOrgAdmin(org, ['org_admin'])
   if (auth.error) return { error: auth.error }
   const supabase = createServiceRoleClient()
 
@@ -191,7 +191,7 @@ export async function getDiscountUses(discountId: string): Promise<{ uses: Disco
   if (!z.string().uuid().safeParse(discountId).success) return { uses: [], error: 'Invalid input' }
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  const auth = await assertOrgAdmin(org)
+  const auth = await assertOrgAdmin(org, ['org_admin'])
   if (auth.error) return { uses: [], error: auth.error }
 
   const db = createServiceRoleClient()

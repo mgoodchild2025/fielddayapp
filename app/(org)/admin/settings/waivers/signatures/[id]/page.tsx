@@ -6,7 +6,7 @@ import { getCurrentOrg } from '@/lib/tenant'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { sanitizeRichText } from '@/lib/sanitize-html'
 import type { Metadata } from 'next'
-import { requireOrgMember } from '@/lib/auth'
+import { requireEventAdmin } from '@/lib/auth'
 
 export const metadata: Metadata = { title: 'Waiver signature' }
 
@@ -18,7 +18,7 @@ export default async function WaiverSignaturePage({ params }: { params: Promise<
   const { id } = await params
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { waiverSignature: id })
   const db = createServiceRoleClient()
 
 

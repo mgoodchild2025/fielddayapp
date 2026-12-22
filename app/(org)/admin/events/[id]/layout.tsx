@@ -2,7 +2,7 @@ import { headers } from 'next/headers'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { getCurrentOrg } from '@/lib/tenant'
-import { requireOrgMember } from '@/lib/auth'
+import { requireEventAdmin } from '@/lib/auth'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { EventAdminTabs } from '@/components/layout/event-admin-tabs'
 import { getEnforcementState } from '@/lib/billing'
@@ -20,7 +20,7 @@ export default async function EventAdminLayout({
   const { id } = await params
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  const { member } = await requireEventAdmin(org, { league: id })
   const supabase = createServiceRoleClient()
 
 
@@ -35,7 +35,7 @@ export default async function EventAdminLayout({
 
   // Check enforcement state to show frozen/grace banner
   const enforcement = await getEnforcementState(org.id)
-  const hasFinances = await canAccess(org.id, 'financial_tools')
+  const hasFinances = member.role === 'org_admin' && await canAccess(org.id, 'financial_tools')
   const isFrozen = enforcement.frozenLeagueIds.includes(id)
   // During grace, show warning on leagues that would be frozen once grace expires
   const isAtRiskDuringGrace = !isFrozen && enforcement.inGracePeriod && enforcement.atRiskLeagueIds.includes(id)

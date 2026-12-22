@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: 'Check-in settings' }
 export default async function AdminCheckinPage() {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireOrgMember(org, ['org_admin'])
   const db = createServiceRoleClient()
 
 

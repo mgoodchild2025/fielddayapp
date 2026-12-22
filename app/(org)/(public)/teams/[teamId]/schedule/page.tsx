@@ -12,6 +12,7 @@ import { MyGamesClient } from '../../../schedule/_client'
 import type { GameSub } from '@/actions/game-subs'
 import { redirectToLogin } from '@/lib/auth'
 import type { Metadata } from 'next'
+import { isEventAdmin } from '@/lib/event-access'
 
 export const metadata: Metadata = { title: 'Team schedule' }
 
@@ -62,7 +63,7 @@ export default async function TeamSchedulePage({
   )
 
   // Must be a member of this team or an org/league admin
-  const isOrgAdmin = ['org_admin', 'league_admin'].includes(orgMember?.role ?? '')
+  const isOrgAdmin = ['org_admin', 'league_admin'].includes(orgMember?.role ?? '') && await isEventAdmin(org, { team: teamId })
   if (!myTeamIds.has(teamId) && !isOrgAdmin) notFound()
 
   const timezone = branding?.timezone ?? 'America/Toronto'

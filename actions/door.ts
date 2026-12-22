@@ -21,9 +21,9 @@ const PATH = '/admin/settings/door-alert'
 
 type Result<T = object> = ({ error?: undefined } & T) | { error: string }
 
-async function guard(): Promise<{ orgId: string; userId: string } | { error: string }> {
+async function guard(roles: ('org_admin' | 'league_admin')[] = ['org_admin']): Promise<{ orgId: string; userId: string } | { error: string }> {
   const org = await getCurrentOrg(await headers())
-  const auth = await assertOrgAdmin(org)
+  const auth = await assertOrgAdmin(org, roles)
   if (auth.error !== undefined) return { error: auth.error }
   if (!(await canAccess(org.id, 'door_alert'))) return { error: 'Door Alert isn’t included in your plan.' }
   return { orgId: org.id, userId: auth.userId }
@@ -166,7 +166,7 @@ const DEVICE_KINDS = ['iPhone', 'iPad', 'Android phone', 'Android tablet', 'phon
  * The token is returned once, like a normal pairing; the browser keeps it.
  */
 export async function pairMyDeviceForDoor(stationId: string, deviceKind: string): Promise<Result<{ displayToken: string; displayId: string; label: string }>> {
-  const g = await guard()
+  const g = await guard(['org_admin', 'league_admin'])
   if ('error' in g) return g
   if (!z.string().uuid().safeParse(stationId).success) return { error: 'Door not found.' }
   const db = createServiceRoleClient()

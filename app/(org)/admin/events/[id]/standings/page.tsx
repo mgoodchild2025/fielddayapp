@@ -2,7 +2,7 @@ import { headers } from 'next/headers'
 import { notFound } from 'next/navigation'
 import { getCurrentOrg } from '@/lib/tenant'
 import { createServiceRoleClient } from '@/lib/supabase/service'
-import { requireOrgMember } from '@/lib/auth'
+import { requireEventAdmin } from '@/lib/auth'
 import {
   computePts, sortStandings, VOLLEYBALL_SPORTS,
   accumulateGameResult, emptyTeamStat,
@@ -142,7 +142,7 @@ export default async function AdminStandingsPage({
   const { id } = await params
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org)
+  await requireEventAdmin(org, { league: id })
 
   const db = createServiceRoleClient()
 

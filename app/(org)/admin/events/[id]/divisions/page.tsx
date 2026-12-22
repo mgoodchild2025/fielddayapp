@@ -4,7 +4,7 @@ import { getCurrentOrg } from '@/lib/tenant'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { AdminDivisionsManager } from '@/components/divisions/admin-divisions-manager'
 import type { Metadata } from 'next'
-import { requireOrgMember } from '@/lib/auth'
+import { requireEventAdmin } from '@/lib/auth'
 
 export const metadata: Metadata = { title: 'Divisions' }
 
@@ -12,7 +12,7 @@ export default async function AdminDivisionsPage({ params }: { params: Promise<{
   const { id } = await params
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: id })
   const db = createServiceRoleClient()
 
   const [{ data: league }, { data: divisions }, { data: teams }] = await Promise.all([

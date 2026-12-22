@@ -3,13 +3,13 @@
 import { headers } from 'next/headers'
 import { getCurrentOrg } from '@/lib/tenant'
 import { createServiceRoleClient } from '@/lib/supabase/service'
-import { assertOrgAdmin } from '@/lib/auth'
 import { sendWaiverSigningRequest } from './emails'
+import { assertEventAdmin } from '@/lib/event-access'
 
 export async function sendWaiverReminders(leagueId: string): Promise<{ sent: number; error: string | null }> {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  const auth = await assertOrgAdmin(org)
+  const auth = await assertEventAdmin(org, { league: leagueId })
   if (auth.error) return { sent: 0, error: auth.error }
   const db = createServiceRoleClient()
 

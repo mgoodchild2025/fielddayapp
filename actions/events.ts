@@ -10,7 +10,7 @@ import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getCurrentOrg } from '@/lib/tenant'
 import { getLimit, getActiveLeagueCount } from '@/lib/features'
 import { isLeagueFrozen, invalidateBillingCache } from '@/lib/billing'
-import { assertOrgAdmin, requireOrgMember } from '@/lib/auth'
+import { assertOrgAdmin, requireEventAdmin } from '@/lib/auth'
 import { convertToWebP } from '@/lib/image-utils'
 import { optionalPhone } from '@/lib/validation'
 import { recordAuditLog, AUDIT_ACTIONS } from '@/lib/audit'
@@ -18,6 +18,7 @@ import { purgeLeagueData } from '@/lib/purge-league'
 import { notifyInterestList } from '@/actions/event-interest'
 import { parseLocalToUtc } from '@/lib/format-time'
 import type { Database } from '@/types/database'
+import { assertEventAdmin } from '@/lib/event-access'
 
 /** The org's configured timezone (falls back to America/Toronto). */
 async function getOrgTimezone(
@@ -229,7 +230,7 @@ function leagueWriteError(error: { code?: string; message: string }): string {
 export async function updateLeagueStatus(leagueId: string, status: LeagueStatus) {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  const auth = await assertOrgAdmin(org)
+  const auth = await assertEventAdmin(org, { league: leagueId })
   if (auth.error) return { data: null, error: auth.error }
 
   // Block activating a frozen league (over plan cap, grace expired)
@@ -409,7 +410,7 @@ export async function updateLeague(
 ) {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  const auth = await assertOrgAdmin(org)
+  const auth = await assertEventAdmin(org, { league: leagueId })
   if (auth.error) return { error: auth.error }
 
   // Normalize payment method config: empty array → null (= legacy fallback),
@@ -479,7 +480,7 @@ export async function uploadEventLogo(
 ): Promise<{ url: string | null; error: string | null }> {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: leagueId })
 
   const file = formData.get('logo') as File | null
   if (!file || file.size === 0) return { url: null, error: 'No file provided' }
@@ -529,7 +530,7 @@ export async function removeEventLogo(
 ): Promise<{ error: string | null }> {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: leagueId })
 
   const db = createServiceRoleClient()
 
@@ -557,7 +558,7 @@ export async function uploadLeaguePdf(
 ): Promise<{ url: string | null; error: string | null }> {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: leagueId })
 
   const file = formData.get('pdf') as File | null
   if (!file || file.size === 0) return { url: null, error: 'No file provided' }
@@ -592,7 +593,7 @@ export async function removeLeaguePdf(
 ): Promise<{ error: string | null }> {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireEventAdmin(org, { league: leagueId })
 
   const db = createServiceRoleClient()
   const path = `${org.id}/leagues/${leagueId}/${docType}.pdf`

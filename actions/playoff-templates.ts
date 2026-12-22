@@ -88,7 +88,7 @@ export async function savePlayoffTemplate(input: {
 export async function deletePlayoffTemplate(id: string): Promise<{ error: string | null }> {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  const auth = await assertOrgAdmin(org)
+  const auth = await assertOrgAdmin(org, ['org_admin'])
   if (auth.error) return { error: auth.error }
 
   const db = createServiceRoleClient()

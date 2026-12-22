@@ -19,7 +19,7 @@ const planColors: Record<string, string> = {
 export default async function AdminSettingsPage() {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireOrgMember(org, ['org_admin'])
   const supabase = await createServerClient()
   const db = createServiceRoleClient()
 

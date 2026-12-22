@@ -5,6 +5,7 @@ import { headers } from 'next/headers'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { createServerClient } from '@/lib/supabase/server'
 import { getCurrentOrg } from '@/lib/tenant'
+import { assertEventAdmin, type EventRefs } from '@/lib/event-access'
 
 /**
  * Staff gate for the check-in desk actions.
@@ -13,25 +14,10 @@ import { getCurrentOrg } from '@/lib/tenant'
  * enough: without an org-admin check any authenticated player could check a
  * stranger in — or undo it — in an organization they have nothing to do with.
  */
-async function requireCheckInStaff(): Promise<{ orgId: string; userId: string } | { error: string }> {
-  const headersList = await headers()
-  const org = await getCurrentOrg(headersList)
-  const supabase = await createServerClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return { error: 'Unauthorized' }
-
-  const db = createServiceRoleClient()
-  const { data: member } = await db
-    .from('org_members')
-    .select('role')
-    .eq('organization_id', org.id)
-    .eq('user_id', user.id)
-    .eq('status', 'active')
-    .in('role', ['org_admin', 'league_admin'])
-    .maybeSingle()
-
-  if (!member) return { error: 'Admin access required' }
-  return { orgId: org.id, userId: user.id }
+async function requireCheckInStaff(refs: EventRefs): Promise<{ orgId: string; userId: string } | { error: string }> {
+  const org = await getCurrentOrg(await headers())
+  const auth = await assertEventAdmin(org, refs)
+  return auth.error !== undefined ? { error: auth.error } : { orgId: org.id, userId: auth.userId }
 }
 
 export type CheckInResult =
@@ -149,7 +135,7 @@ export async function checkInWalkIn(
   sessionId: string,
   leagueId: string,
 ): Promise<{ error: string | null; playerName: string | null }> {
-  const staff = await requireCheckInStaff()
+  const staff = await requireCheckInStaff({ league: leagueId, registration: registrationId, session: sessionId })
   if ('error' in staff) return { error: staff.error, playerName: null }
 
   const db = createServiceRoleClient()
@@ -203,7 +189,7 @@ export async function manualSessionCheckIn(
   sessionRegistrationId: string,
   leagueId: string,
 ): Promise<{ error: string | null }> {
-  const staff = await requireCheckInStaff()
+  const staff = await requireCheckInStaff({ league: leagueId, sessionRegistration: sessionRegistrationId })
   if ('error' in staff) return { error: staff.error }
 
   const db = createServiceRoleClient()
@@ -225,7 +211,7 @@ export async function undoSessionCheckIn(
   sessionRegistrationId: string,
   leagueId: string,
 ): Promise<{ error: string | null }> {
-  const staff = await requireCheckInStaff()
+  const staff = await requireCheckInStaff({ league: leagueId, sessionRegistration: sessionRegistrationId })
   if ('error' in staff) return { error: staff.error }
 
   const db = createServiceRoleClient()
@@ -415,7 +401,7 @@ export async function checkInSelfForSession(sessionId: string): Promise<SelfChec
 // Admin resets an event-level check-in (correction)
 export async function undoCheckIn(registrationId: string, leagueId: string) {
   // Staff only — any signed-in member could undo anyone's check-in before.
-  const staff = await requireCheckInStaff()
+  const staff = await requireCheckInStaff({ league: leagueId, registration: registrationId })
   if ('error' in staff) return { error: staff.error }
 
   const db = createServiceRoleClient()

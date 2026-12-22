@@ -25,7 +25,7 @@ async function requireFinanceAdmin(orgId: string): Promise<{ userId: string } | 
     .eq('user_id', user.id)
     .eq('status', 'active')
     .single()
-  if (!member || !['org_admin', 'league_admin'].includes(member.role)) {
+  if (member?.role !== 'org_admin') {
     return { error: 'Unauthorized' }
   }
   return { userId: user.id }

@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { createServerClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getCurrentOrg } from '@/lib/tenant'
+import { isEventAdmin } from '@/lib/event-access'
 
 export interface SportPosition {
   id: string
@@ -91,7 +92,7 @@ export async function addOrgPosition(input: z.infer<typeof addOrgPositionSchema>
   const { data: member } = await db.from('org_members').select('role')
     .eq('organization_id', org.id).eq('user_id', user.id).eq('status', 'active').single()
 
-  if (!member || !['org_admin', 'league_admin'].includes(member.role)) {
+  if (member?.role !== 'org_admin') {
     return { error: 'Not authorized' }
   }
 
@@ -151,7 +152,7 @@ export async function removeOrgPosition(positionId: string) {
   const { data: member } = await db.from('org_members').select('role')
     .eq('organization_id', org.id).eq('user_id', user.id).eq('status', 'active').single()
 
-  if (!member || !['org_admin', 'league_admin'].includes(member.role)) {
+  if (member?.role !== 'org_admin') {
     return { error: 'Not authorized' }
   }
 
@@ -178,7 +179,7 @@ export async function resetOrgPositions(sport: string) {
   const { data: member } = await db.from('org_members').select('role')
     .eq('organization_id', org.id).eq('user_id', user.id).eq('status', 'active').single()
 
-  if (!member || !['org_admin', 'league_admin'].includes(member.role)) {
+  if (member?.role !== 'org_admin') {
     return { error: 'Not authorized' }
   }
 
@@ -226,7 +227,7 @@ export async function setTeamMemberPosition(input: z.infer<typeof setTeamMemberP
   ])
 
   const isTeamManager = teamMember && ['captain', 'coach'].includes(teamMember.role)
-  const isOrgAdmin = orgMember && ['org_admin', 'league_admin'].includes(orgMember.role)
+  const isOrgAdmin = !!orgMember && await isEventAdmin(org, { team: parsed.data.teamId })
   if (!isTeamManager && !isOrgAdmin) return { error: 'Not authorized' }
 
 

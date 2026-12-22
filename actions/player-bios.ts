@@ -172,7 +172,7 @@ export async function setMyCardShown(show: boolean): Promise<{ error: string | n
 export async function setBioHidden(userId: string, hidden: boolean): Promise<{ error: string | null }> {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireOrgMember(org, ['org_admin'])
   const db = createServiceRoleClient()
   const { error } = await db.from('player_bios')
     .update({ hidden_by_admin: hidden, updated_at: new Date().toISOString() })

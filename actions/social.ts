@@ -31,7 +31,7 @@ export type SyncedItem = {
 }
 
 export async function getYouTubeConnection(orgId: string): Promise<SocialConnection | null> {
-  await requireCurrentOrgAdmin({ orgId })
+  await requireCurrentOrgAdmin({ orgId }, ['org_admin'])
   const db = createServiceRoleClient()
 
   const { data } = await db
@@ -47,7 +47,7 @@ export async function getYouTubeConnection(orgId: string): Promise<SocialConnect
 export async function connectYouTube(input: string): Promise<{ error: string | null }> {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireOrgMember(org, ['org_admin'])
   if (!await canAccess(org.id, 'social_integration')) {
     return { error: 'Social integration is available on the Pro plan and above.' }
   }
@@ -80,7 +80,7 @@ export async function connectYouTube(input: string): Promise<{ error: string | n
 export async function disconnectYouTube(): Promise<{ error: string | null }> {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireOrgMember(org, ['org_admin'])
   const db = createServiceRoleClient()
 
   await db.from('social_connections').delete().eq('organization_id', org.id).eq('platform', 'youtube')
@@ -90,7 +90,7 @@ export async function disconnectYouTube(): Promise<{ error: string | null }> {
 
 /** Admin: list synced items (the moderation queue) for an org. */
 export async function listSyncedItems(orgId: string): Promise<SyncedItem[]> {
-  await requireCurrentOrgAdmin({ orgId })
+  await requireCurrentOrgAdmin({ orgId }, ['org_admin'])
   const db = createServiceRoleClient()
 
   const { data } = await db
@@ -106,7 +106,7 @@ export async function listSyncedItems(orgId: string): Promise<SyncedItem[]> {
 export async function setItemApproval(itemId: string, approved: boolean): Promise<{ error: string | null }> {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireOrgMember(org, ['org_admin'])
   const db = createServiceRoleClient()
 
   const { error } = await db

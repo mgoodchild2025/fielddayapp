@@ -28,7 +28,7 @@ export default async function AdminPositionsPage() {
   const org = await getCurrentOrg(headersList)
   // Redirect a non-admin before any guarded loader runs: the admin layout renders
   // in parallel with this page, so its redirect alone doesn't stop the loaders throwing.
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireOrgMember(org, ['org_admin'])
 
   if (!await canAccess(org.id, 'custom_positions')) {
     return (

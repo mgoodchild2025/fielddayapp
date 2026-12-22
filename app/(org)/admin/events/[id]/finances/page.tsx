@@ -27,7 +27,7 @@ export default async function EventFinancesPage({ params }: { params: Promise<{ 
   const org = await getCurrentOrg(headersList)
   // Redirect a non-admin before any guarded loader runs: the admin layout renders
   // in parallel with this page, so its redirect alone doesn't stop the loaders throwing.
-  await requireOrgMember(org, ['org_admin', 'league_admin'])
+  await requireOrgMember(org, ['org_admin'])
 
   if (!(await canAccess(org.id, 'financial_tools'))) {
     return <UpgradePrompt feature="Financial tools" requiredTier="pro" />

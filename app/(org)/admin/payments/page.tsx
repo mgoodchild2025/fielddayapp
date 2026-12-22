@@ -117,7 +117,7 @@ export default async function AdminPaymentsPage({ searchParams }: { searchParams
         .eq('organization_id', org.id).eq('payment_type', 'team').eq('discount_code_id', codeId)
       for (const p of codeTeamPays ?? []) {
         const l = Array.isArray(p.league) ? p.league[0] : p.league
-        if (l) perTeamLeagues.set(l.id, l as TeamLedgerRow['league'])
+        if (l && (scope.isOrgAdmin || scope.assignedLeagueIds?.includes(l.id))) perTeamLeagues.set(l.id, l as TeamLedgerRow['league'])
       }
     }
     if (perTeamLeagues.size > 0) {
