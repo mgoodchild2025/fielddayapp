@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const { data: member } = await db
     .from('org_members').select('role')
-    .eq('organization_id', org.id).eq('user_id', user.id).single()
+    .eq('organization_id', org.id).eq('user_id', user.id).eq('status', 'active').maybeSingle()
   if (!member || member.role !== 'org_admin') {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }

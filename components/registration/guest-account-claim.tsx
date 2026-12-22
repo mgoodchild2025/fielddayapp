@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Eye, EyeOff } from 'lucide-react'
 import { claimGuestRegistration } from '@/actions/registrations'
 
@@ -13,7 +12,6 @@ interface Props {
 /** Optional upgrade on the guest success page: set a password to turn the guest
  *  registration into a real account (frictionless now, claimable later). */
 export function GuestAccountClaim({ registrationId, guestEmail }: Props) {
-  const router = useRouter()
   const [open, setOpen] = useState(false)
   const [password, setPassword] = useState('')
   const [show, setShow] = useState(false)
@@ -30,7 +28,7 @@ export function GuestAccountClaim({ registrationId, guestEmail }: Props) {
       return
     }
     // The account is created unconfirmed: the player proves the email is
-    // theirs from their inbox, then signs in (same as a normal sign-up).
+    // theirs from their inbox, which signs them in (same as a normal sign-up).
     setSentTo(result.email)
     setBusy(false)
   }
@@ -40,11 +38,8 @@ export function GuestAccountClaim({ registrationId, guestEmail }: Props) {
       <div role="status" className="fd-fade-in rounded-xl border bg-white p-5 text-left">
         <p className="font-semibold text-gray-900">Check your email</p>
         <p className="text-sm text-gray-600 mt-1">
-          We sent a link to <strong>{sentTo}</strong>. Tap it to confirm your account, then sign in with the password you just chose.
+          We sent a link to <strong>{sentTo}</strong>. Tap it to confirm your account and sign in.
         </p>
-        <button type="button" onClick={() => router.push('/login')} className="press mt-3 min-h-10 px-4 rounded-md text-sm font-semibold bg-brand-primary text-on-brand">
-          Go to sign in
-        </button>
       </div>
     )
   }

@@ -15,7 +15,7 @@ export const ORG_ONLY_PREFIXES = [
 ] as const
 
 /** Pages under app/(org) that work without a club (sign-in and friends). */
-export const ORG_OPTIONAL_PATHS = ['/login', '/register', '/reset-password', '/choose-org'] as const
+export const ORG_OPTIONAL_PATHS = ['/login', '/register', '/reset-password', '/confirm-email', '/choose-org'] as const
 
 export function isOrgOnlyPath(pathname: string): boolean {
   return ORG_ONLY_PREFIXES.some((prefix) =>
