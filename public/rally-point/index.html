@@ -5413,21 +5413,24 @@ const footworkOn = (pl) => (pl.jumpY || 0) < 0.02 && !(pl.jumpT0 >= 0) && !pl.fl
 const apprStep = (pl) => pl.appr && pl.anim.type === 'approachRun' && pl.appr.t1 - now < APP_PEN ? pl.appr : null;
 const APP_FEET = { pen: [APP_PEN, APP_CLOSE + 0.02], close: [0.29, 0.08], slide: [0.28, 0.05] }; // time before take-off each swings from, to
 const _fwfA = new V3(), _fwfB = new V3(), _fwfH = new V3(), _fwfK = new V3(), _fwfT = new V3(), _fwfN = new V3(), _fwfP = new V3(), _fwfu = new V3(), _fwfv = new V3(), _fwfq = new THREE.Quaternion(), _fwfq2 = new THREE.Quaternion(), _fwfq3 = new THREE.Quaternion(), _fwfUp = new V3(0, 1, 0);
-const setWorldQuat = (b, q) => { b.parent.getWorldQuaternion(_fwfq3).invert(); b.quaternion.copy(_fwfq3.multiply(q)); b.updateMatrixWorld(true); };
+// (read straight from the matrices, which are fresh here: three's getWorld… works the whole chain of parents out again each time)
+const _fwm = new THREE.Matrix4();
+const wPos = (b, v) => v.setFromMatrixPosition(b.matrixWorld), wQuat = (b, q) => q.setFromRotationMatrix(_fwm.extractRotation(b.matrixWorld));
+const setWorldQuat = (b, q, deep = true) => { wQuat(b.parent, _fwfq3).invert(); b.quaternion.copy(_fwfq3.multiply(q)); if (deep) b.updateMatrixWorld(true); else b.updateWorldMatrix(false, false); };
 // the ankle to T: thigh and shin swing in the plane the knee already bends in; the foot keeps its own angle (fq: its world turn)
 function legIK(r, s, T, fq) {
   const th = r.bones['thigh_' + s], ca = r.bones['calf_' + s], ft = r.bones['foot_' + s];
-  const H = th.getWorldPosition(_fwfH), K = ca.getWorldPosition(_fwfK), A = ft.getWorldPosition(_fwfA), l1 = H.distanceTo(K), l2 = K.distanceTo(A);
+  const H = wPos(th, _fwfH), K = wPos(ca, _fwfK), A = wPos(ft, _fwfA), l1 = H.distanceTo(K), l2 = K.distanceTo(A);
   const D = _fwfu.copy(T).sub(H); let d = D.length(); if (d < 1e-4) return; D.divideScalar(d); { const L = (l1 + l2) * 0.995, so = 0.035; if (d > L - so) d = L - so * Math.exp(-(d - L + so) / so); d = Math.max(d, Math.abs(l1 - l2) + 0.05); } // eases into full stretch: a hard stop snapped the knee
   // which way the knee points: as in the pose, measured about the pose's own hip-to-ankle line and carried round to the new
   // one (measured against the new line, a leg reaching through from behind bent its knee backwards), always a little forward
   const S = _fwfT.copy(A).sub(H).normalize(), pole = _fwfv.copy(K).sub(H); pole.addScaledVector(S, -pole.dot(S)); pole.x += r.fwdX * 0.07; pole.z += r.fwdZ * 0.07; pole.addScaledVector(S, -pole.dot(S)).applyQuaternion(_fwfq.setFromUnitVectors(S, D)); pole.addScaledVector(D, -pole.dot(D)).normalize();
   const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
   const K2 = _fwfN.copy(H).addScaledVector(D, a).addScaledVector(pole, h), A2 = _fwfP.copy(H).addScaledVector(D, d);
-  th.getWorldQuaternion(_fwfq); ca.getWorldQuaternion(_fwfq2);
+  wQuat(th, _fwfq); wQuat(ca, _fwfq2);
   const q1 = new THREE.Quaternion().setFromUnitVectors(_fwfT.copy(K).sub(H).normalize(), _fwfB.copy(K2).sub(H).normalize());
   const q2 = new THREE.Quaternion().setFromUnitVectors(_fwfT.copy(A).sub(K).normalize(), _fwfB.copy(A2).sub(K2).normalize());
-  setWorldQuat(th, q1.multiply(_fwfq)); setWorldQuat(ca, q2.multiply(_fwfq2)); setWorldQuat(ft, fq);
+  setWorldQuat(th, q1.multiply(_fwfq), false); setWorldQuat(ca, q2.multiply(_fwfq2), false); setWorldQuat(ft, fq, false);
 }
 const _fwheel = new V3(), _fwank = new V3(), _fwtgt = new V3(), _fwoff = new V3(), _fwyq = new THREE.Quaternion(), _fwwq = new THREE.Quaternion(), _fwsq = new THREE.Quaternion(), _fwlat = new V3();
 function footwork(pl, m, r, dt) {
@@ -5440,8 +5443,8 @@ function footwork(pl, m, r, dt) {
   // the hips turn toward the run, the chest stays where it was
   const hy = G.hy * (1 - 0.7 * clamp(pl.cur?.lwL ?? 0, 0, 1));
   if (Math.abs(hy) > 0.01) {
-    const pb = r.bones.pelvis, sb = r.bones.spine_01; _fwyq.setFromAxisAngle(_fwfUp, hy); sb.getWorldQuaternion(_fwsq); pb.getWorldQuaternion(_fwwq);
-    setWorldQuat(pb, _fwwq.premultiply(_fwyq)); setWorldQuat(sb, _fwsq);
+    const pb = r.bones.pelvis, sb = r.bones.spine_01; _fwyq.setFromAxisAngle(_fwfUp, hy); wQuat(sb, _fwsq); wQuat(pb, _fwwq);
+    setWorldQuat(pb, _fwwq.premultiply(_fwyq), false); setWorldQuat(sb, _fwsq, false); pb.updateMatrixWorld(true);
   }
   const fyaw = yaw + hy, fx = Math.sin(fyaw), fz = Math.cos(fyaw); r.fwdX = fx; r.fwdZ = fz;
   const P = m.g.position, sides = ['l', 'r'], first = !G.feet; if (first) G.feet = [{ sw: false }, { sw: false }];
@@ -5500,13 +5503,13 @@ function footwork(pl, m, r, dt) {
     }
     F.y = up;
     // the shoe's turn: its own pitch from the pose, its heading held while it's planted
-    const ft = r.bones['foot_' + sides[i]], A = ft.getWorldPosition(_fwank), hd = clamp(angleDiff(F.yaw, fyaw), -0.7, 0.7) * W;
-    const fq = ft.getWorldQuaternion(new THREE.Quaternion()).premultiply(_fwyq.setFromAxisAngle(_fwfUp, hd));
+    const ft = r.bones['foot_' + sides[i]], A = wPos(ft, _fwank), hd = clamp(angleDiff(F.yaw, fyaw), -0.7, 0.7) * W;
+    const fq = wQuat(ft, new THREE.Quaternion()).premultiply(_fwyq.setFromAxisAngle(_fwfUp, hd));
     _fwoff.copy(A).sub(q.toe).applyQuaternion(_fwyq); // ankle from the ball of the foot
     const keep = up > 0.001 ? up : 0;
     _fwtgt.set(lerp(q.toe.x, F.x, W) + _fwoff.x, q.toe.y + (keep - q.lo) * W + _fwoff.y, lerp(q.toe.z, F.z, W) + _fwoff.z);
     // a trailing foot that can't stay flat comes up onto its toes: the heel lifts until the leg reaches
-    const H = r.bones['thigh_' + sides[i]].getWorldPosition(_fwheel), L = r.legLen * 0.965;
+    const H = wPos(r.bones['thigh_' + sides[i]], _fwheel), L = r.legLen * 0.965;
     const back = -((_fwtgt.x - H.x) * fx + (_fwtgt.z - H.z) * fz), amax = 1.15 * smooth01((back + 0.02) / 0.2); // only a foot behind the hip does this
     if (amax > 0.01 && _fwtgt.distanceTo(H) > L) { // (found by halving, so the heel comes up smoothly, never in notches)
       const bx = _fwtgt.x - _fwoff.x, by = _fwtgt.y - _fwoff.y, bz = _fwtgt.z - _fwoff.z, ox = _fwoff.x, oy = _fwoff.y, oz = _fwoff.z; _fwlat.set(Math.cos(fyaw + hd), 0, -Math.sin(fyaw + hd));
@@ -11604,7 +11607,9 @@ function pose(pl, dt, team) {
         const dig = act.inSpeed > 13;
         pl.passSide = act.P ? passSide(pl, act.P) : 0; pl.digNext = dig ? now : -9; // (remembered for the 'pass' anim: by then lastAction is the pass itself)
         lungeNear = passStance(T, dig ? 1 : 0, 0, pl.passSide, m.rig?.tpl.L === 'l' ? 1 : -1);
-        platformArms(T, dig ? 0.95 : 0.85);
+        const high = act.type === 'free' && act.P ? smooth01((act.P.y - 1.4) / 0.5) : 0; // a free ball met up at the face: stand up to it (from the low base the arms couldn't get there)
+        pl.freeHigh = high; if (high) { lungeNear = null; Object.assign(T, { kneeL: lerp(T.kneeL, 0.3, high), kneeR: lerp(T.kneeR, 0.28, high), hipL: lerp(T.hipL, -0.2, high), hipR: lerp(T.hipR, -0.15, high), lean: lerp(T.lean, 0.08, high), roll: 0 }); }
+        platformArms(T, dig ? 0.95 : lerp(0.85, 2.0, high));
         if (dig) { // DIG (fitted to libero footage): low already, but the arms stay ready — hands apart out in front, elbows
           // bent — and join into the platform only at the last moment (a dig is a reaction; a serve receive forms it early)
           const j = smooth01((DIG.join - (act.tc - now)) / DIG.joinT);
@@ -11650,11 +11655,11 @@ function pose(pl, dt, team) {
         // a free ball (fitted to match footage: a libero taking one): a soft ball has to be pushed, so the arms keep rising
         // after contact, joined and straight, to above the head while the legs straighten and the passer comes up onto
         // the toes; then the arms come down
-        const up = ease(k / FREE_FOLLOW[1]), down = smooth01((k - FREE_FOLLOW[1] - 0.04) / 0.18), ext = ease((k - 0.02) / 0.26);
+        const up = ease(k / FREE_FOLLOW[1]), down = smooth01((k - FREE_FOLLOW[1] - 0.04) / 0.18), hi = pl.freeHigh || 0, ext = Math.max(0.75 * hi, ease((k - 0.02) / 0.26)); // (taken up at the face they're standing already)
         lungeNear = null;
         Object.assign(T, { kneeL: lerp(T.kneeL, 0.12, ext), kneeR: lerp(T.kneeR, 0.1, ext), hipL: lerp(T.hipL, -0.05, ext), hipR: lerp(T.hipR, 0, ext),
           hipLz: lerp(T.hipLz, -0.08, ext), hipRz: lerp(T.hipRz, 0.08, ext), lean: lerp(T.lean, 0.02, ext), roll: 0, headX: lerp(0.12, -0.35, up), ankleL: 0.35 * ext * (1 - down), ankleR: 0.35 * ext * (1 - down) });
-        platformArms(T, lerp(lerp(0.88, FREE_FOLLOW[0], up), 0.5, down));
+        platformArms(T, lerp(lerp(lerp(0.88, 2.0, hi), FREE_FOLLOW[0], up), 0.5, down));
         rate = 22;
       }
     } break;
@@ -12114,7 +12119,9 @@ function pose(pl, dt, team) {
   if (landing) ll = Math.min(ll, 0.15);
   if (deepLand) { ll = lerp(ll, 0.95, pl.landMove); ls = Math.max(ls, 0.9 * pl.landMove); } // technique legs and torso for the absorb (the jumpLand clip is a light hop)
   if (apprClipW(pl, an) > 0) { const k = 1 - pl.apprW; la *= 1 - (pl.apprArmW || 0); ls *= k; ll *= k; } // APPR_CLIP: the clip has the body (the arms until just before take-off)
-  T.lwA = la; T.lwS = ls; T.lwL = ll;
+  // (these shares were tuned while the blend was laid on twice, by applyRig running again for the head and the reaches; now
+  // that it isn't (clipPose), the arms and torso get the same share in one go. The legs are the footwork's)
+  T.lwA = 1 - (1 - la) * (1 - la); T.lwS = 1 - (1 - ls) * (1 - ls); T.lwL = ll;
   // ---- clip targets (base layer)
   const CT = pl.clipT || (pl.clipT = {});
   for (const n of ['idle', 'walk', 'jog', 'sprint', 'crouch', 'crouchFwd', 'jumpLand', 'yes', 'no', 'foldArms']) CT[n] = 0;
