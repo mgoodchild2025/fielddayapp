@@ -5106,6 +5106,7 @@ function lookAtBall(pl, m, r, c, full) {
 const SPIKE_BOW = { shL: -2.7, shLz: -0.75, elL: -2.05, shR: -2.6, shRz: 0.05, elR: -0.15, twist: -1.0, spine: -0.26, lean: -0.08, headX: -0.5, bodyYaw: -0.42, kneeL: 1.45, kneeR: 1.2, hipL: 0.22, hipR: 0.1 }; // legs bent back behind (a bow through the whole body)
 const SPIKE_WHIP = { shL: -2.74, shLz: -0.08, elL: -0.03, shR: -1.1, shRz: 0.35, elR: -1.3, twist: 0.5, spine: 0.06, lean: 0.12, headX: -0.45, bodyYaw: 0.1, kneeL: 0.12, kneeR: 0.22, hipL: -0.5, hipR: -0.35 }; // legs snap through straight and forward as the arm strikes
 const SPIKE_FOLLOW = { shL: -0.3, shLz: 0.8, elL: -0.2, shR: -0.35, shRz: 0.1, elR: -1.35, twist: 1.0, spine: 0.36, lean: 0.5, headX: 0.35, bodyYaw: 0.45, kneeL: 0.55, kneeR: 0.4, hipL: -0.3, hipR: -0.2 };
+const SPIKE_FALL = { shL: -0.5, shLz: 0.22, elL: -0.5, shR: -0.6, shRz: 0.34, elR: -0.75, twist: 0.4, spine: 0.2, lean: 0.34, headX: 0.05, bodyYaw: 0.16, kneeL: 0.3, kneeR: 0.2, hipL: -0.36, hipR: -0.28 }; // after the follow-through: the shoulders come back round, the arms open for balance, the legs reach for the floor
 const GUIDE_REACH = 0.7; // the guide arm in the air: reached for this far from the shoulder along the line to the ball — past the palm, so the arm goes straight
 const SPIKE_AT = [0.3, 1.1, 0.2]; // where the ball is met, from the pelvis: forward, up, toward the hitting side — about 0.5 m over and 0.2 m in front of the hitting shoulder at contact (the spike's reach in animateActor)
 function lerpPose(T, A, B, u) { for (const k in B) T[k] = lerp(A[k] ?? B[k], B[k], u); }
@@ -5310,7 +5311,8 @@ const _gp = new V3();
 function groundFeet(pl, dt) {
   const r = pl.mesh.rig, shoes = r.shoes;
   if (!shoes || !shoes.length) return;
-  const grounded = (pl.jumpY || 0) < 0.02 && pl.anim.type !== 'dive';
+  const grounded = (pl.jumpY || 0) < 0.02 && (pl.anim.type !== 'dive' || now - pl.anim.t0 > DIVE_END);
+  if (grounded && pl.diveFix != null) { pl.gfix = pl.diveFix / pl.mesh.g.scale.y; pl.diveFix = null; } // up off the floor: carry on from the height groundDive left them at
   let fix = 0;
   r.inner.position.y -= r.gfix || 0; // (measure from the pose alone: applyRig added the last lift)
   if (grounded) {
@@ -5360,7 +5362,8 @@ function slideContacts(r) {
 }
 function groundDive(pl, m, r, c, full) {
   const k = now - pl.anim.t0;
-  if (k > DIVE_END + 0.05) return;
+  if (pl.jumpT0 >= 0 || (pl.jumpY || 0) > 0.02) { pl.diveFix = null; return; } // already jumping again: nothing holds them to the floor
+  if (k > DIVE_END) return;
   const base = pl.gBaseY ?? m.g.position.y;
   if (k < 0.72) {
     if (k < 0.16) { pl.diveFix = null; return; }
@@ -5370,34 +5373,30 @@ function groundDive(pl, m, r, c, full) {
     m.g.position.y = base + pl.diveFix;
     return;
   }
-  const f = new V3(Math.sin(pl.yaw), 0, Math.cos(pl.yaw));
-  const L = r.tpl.L, R = r.tpl.R;
-  // [channel, joint key, bone, child bone, target forward angle, sign of the joint against that angle]
-  let aims = [];
-  const arm = (ch, s) => [[ch, 'sh' + ch, 'upperarm_' + s, 'lowerarm_' + s, 0, -1]];
-  const kneel = (ch, s) => [[ch, 'hip' + ch, 'thigh_' + s, 'calf_' + s, 0, -1], [ch, 'knee' + ch, 'calf_' + s, 'foot_' + s, -Math.PI / 2 + 0.12, -1],
-    [ch, 'ankle' + ch, s === 'l' ? 0 : 1, 'shoe', -Math.PI / 2 - 0.05, ANKLE_SGN]]; // the shoe laid flat behind, so the knee can reach the floor
-  if (k >= 0.82 && k < 1.04) { const u = smooth01((k - 0.82) / 0.12); aims = [...arm('L', L), ...arm('R', R)].map((a) => [...a, u]); } // arms straighten onto the floor over a moment
-  else if (k >= 1.04 && k < 1.36) {
-    const uL = smooth01((k - 1.04) / 0.1), uR = smooth01((k - 1.1) / 0.1);
-    aims = [...arm('L', L), ...arm('R', R), ...kneel('L', L).map((a) => [...a, uL]), ...kneel('R', R).map((a) => [...a, uR])];
-  } else if (k >= 1.36 && k < 1.7) {
-    aims = [...kneel('R', R), ['L', 'hipL', 'thigh_' + L, 'calf_' + L, 1.48, -1], ['L', 'kneeL', 'calf_' + L, 'foot_' + L, 0.08, -1],
-      ['L', 'ankleL', L === 'l' ? 0 : 1, 'shoe', Math.PI / 2, ANKLE_SGN]]; // front thigh level, shin upright, foot flat
-  }
-  for (let it = 0; it < 3 && aims.length; it++) {
+  const f = new V3(Math.sin(pl.yaw), 0, Math.cos(pl.yaw)), g = getUpAt(Math.min(k, DIVE_END));
+  const le = getUpLead(pl), tr = le === 'L' ? 'R' : 'L', S = { L: r.tpl.L, R: r.tpl.R };
+  // turn each limb onto its curve (the models' own rest angles differ from the plain numbers), fading out as they stand
+  const wB = smooth01((k - 0.78) / 0.16), wL = wB * (1 - smooth01((k - 1.74) / 0.2)), wA = wB * (1 - smooth01((k - 1.22) / 0.2));
+  // [joint key, bone, child bone, target forward angle, sign of the joint against that angle, weight]
+  const leg = (ch, th, sh, ft) => [['hip' + ch, 'thigh_' + S[ch], 'calf_' + S[ch], th, -1, wL], ['knee' + ch, 'calf_' + S[ch], 'foot_' + S[ch], sh, -1, wL], ['ankle' + ch, S[ch] === 'l' ? 0 : 1, 'shoe', ft, ANKLE_SGN, wL]];
+  const aims = [...leg(le, g.thLe, g.shLe, g.ftLe), ...leg(tr, g.thTr, g.shTr, g.ftTr)];
+  for (const ch of ['L', 'R']) aims.push(['sh' + ch, 'upperarm_' + S[ch], 'lowerarm_' + S[ch], g.arm, -1, wA]);
+  for (let it = 0; it < 3 && k >= 0.78 && wL > 0.01; it++) {
     applyRig(m, c, false, full); m.g.updateMatrixWorld(true);
-    for (const [, key, a, b, tgt, sgn, w = 1] of aims) {
-      const d = angleDiff(tgt, b === 'shoe' ? shoeAngle(r, a, f) : limbAngle(r, a, b, f));
-      c[key] += sgn * d * 0.75 * w;
-    }
-    if (k < 1.36) { const lk = 0.5 * (k < 1.04 ? smooth01((k - 0.82) / 0.12) : 1); c.elL += (-0.06 - c.elL) * lk; c.elR += (-0.06 - c.elR) * lk; } // locked arms on the floor
+    for (const [key, a, b, tgt, sgn, w] of aims) if (w > 0.01) c[key] += sgn * angleDiff(tgt, b === 'shoe' ? shoeAngle(r, a, f) : limbAngle(r, a, b, f)) * 0.75 * w;
   }
   applyRig(m, c, false, full);
-  m.g.position.y = base; m.g.updateMatrixWorld(true);
-  const fix = -diveContacts(r);
-  pl.diveFix = pl.diveFix == null ? fix : pl.diveFix + clamp((fix - pl.diveFix) * 0.6, -0.05, 0.025); // rising off the chest takes a moment
-  m.g.position.y = base + clamp(pl.diveFix, -0.6, 0.6);
+  m.g.position.set(pl.pos.x, base, pl.pos.z); m.g.updateMatrixWorld(true);
+  // the hips' own path: rocked back over the knees early, then up over the lead foot. Left to the pitch alone the body
+  // swings up about its toes like a hinge and the planted hands and feet skate
+  const hip = r.bones.pelvis.getWorldPosition(_jb).sub(pl.pos), a = hip.x * f.x + hip.z * f.z, at = pl.pos.x * f.x + pl.pos.z * f.z;
+  if (k < 0.78 || !pl.upFrom || pl.upFrom.t0 !== pl.anim.t0) pl.upFrom = { t0: pl.anim.t0, a, at, adv: pl.dive ? getUpAdv(pl) : 0.25 };
+  const U = pl.upFrom, want = U.a + (U.adv - U.a) * g.W - GET_UP_ROCK * (U.adv / GET_UP_ADV) * g.R - (at - U.at);
+  const off = (want - a) * (1 - smooth01((k - 1.72) / 0.26));
+  m.g.position.addScaledVector(f, off); m.g.updateMatrixWorld(true);
+  const fix = clamp(-diveContacts(r), -0.6, 0.6), rt = 1 - Math.exp(-40 * Math.min(0.05, pl.diveDt || 1 / 60));
+  pl.diveFix = pl.diveFix == null ? fix : pl.diveFix + (fix - pl.diveFix) * rt;
+  m.g.position.y = base + pl.diveFix;
 }
 const HEAD_MAX = 12, _hw1 = new THREE.Quaternion(), _hw2 = new THREE.Quaternion(), _hw3 = new THREE.Quaternion(); // how fast the head can turn in the world (rad/s): animateActor's last step
 function animateActor(pl, dt) {
@@ -5481,7 +5480,7 @@ function animateActor(pl, dt) {
     }
   }
   if (HEAD_ON_BALL.has(pl.anim.type) && r.bones.Head && !(pl.fakeUntil && now < pl.fakeUntil) && state !== 'break') lookAtBall(pl, m, r, c, full); // (not a decoy's fake, not a dead ball)
-  if (pl.anim.type === 'dive' && r.shoes) groundDive(pl, m, r, c, full);
+  if (pl.anim.type === 'dive' && r.shoes) { pl.diveDt = dt; groundDive(pl, m, r, c, full); }
   if ((pl.handPose === 'platform' && pl.platformOn) || ((pl.handPose === 'setHands' || pl.handPose === 'setAbsorb') && !pl.setC)) { // (a set with a planned contact: setReach places each palm itself)
     // close the gap: a platform has the hands together; a setter's hands sit either side of the ball
     // Measured ACROSS the body (along the line between the shoulders), not as a plain distance: a distance can't tell
@@ -7235,6 +7234,29 @@ function clipFor(winner, reason, landPos) {
     style: key.type === 'pancake' ? 'pancake' : key.type === 'save' ? 'save' : key.type === 'spike' || key.type === 'block' ? ['net', 'net', 'orbit', 'reverse'][Math.floor(Math.random() * 4)] : 'orbit',
     landCam: new V3(lp.x + side * 4.2, 0.9, lp.z + (lp.z > 0 ? -3.9 : 3.9)), landPos: lp, frames: null };
 }
+// The recording is 30 (60 near a touch) frames a second and replays run it at a fifth of the speed, so straight lines
+// between frames showed as small changes of direction. smoothFrame blends the four frames round t with a cubic instead
+// (Hermite, tangents from the neighbours, uneven spacing allowed): the same poses, joined by curves.
+const _sf = { w: [0, 0, 0, 0], f: [null, null, null, null] };
+function smoothFrame(frames, t) {
+  let lo = 0, hi = frames.length - 1;
+  if (hi < 1 || t <= frames[0][0] || t >= frames[hi][0]) return null;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (frames[mid][0] <= t) lo = mid; else hi = mid; }
+  const Z = frames[Math.max(0, lo - 1)], A = frames[lo], B = frames[hi], C = frames[Math.min(frames.length - 1, hi + 1)];
+  const h = B[0] - A[0]; if (h < 1e-5 || Z.length !== A.length || B.length !== A.length || C.length !== A.length || h > 0.12) return null;
+  const u = (t - A[0]) / h, u2 = u * u, u3 = u2 * u, ha = (u3 - 2 * u2 + u) * h / Math.max(1e-5, B[0] - Z[0]), hb = (u3 - u2) * h / Math.max(1e-5, C[0] - A[0]);
+  const w = _sf.w; w[0] = -ha; w[1] = 2 * u3 - 3 * u2 + 1 - hb; w[2] = 3 * u2 - 2 * u3 + ha; w[3] = hb;
+  _sf.f[0] = Z; _sf.f[1] = A; _sf.f[2] = B; _sf.f[3] = C; return _sf;
+}
+const mix4 = (S, i) => S.w[0] * S.f[0][i] + S.w[1] * S.f[1][i] + S.w[2] * S.f[2][i] + S.w[3] * S.f[3][i];
+function mixQuat(S, i, out) { // four quaternions, each turned to the same side as the second, blended and normalised
+  let x = 0, y = 0, z = 0, w = 0; const A = S.f[1];
+  for (let k = 0; k < 4; k++) {
+    const F = S.f[k], g = F[i] * A[i] + F[i + 1] * A[i + 1] + F[i + 2] * A[i + 2] + F[i + 3] * A[i + 3] < 0 ? -S.w[k] : S.w[k];
+    x += g * F[i]; y += g * F[i + 1]; z += g * F[i + 2]; w += g * F[i + 3];
+  }
+  return out.set(x, y, z, w).normalize();
+}
 function sampleFrame(frames, t) {
   let lo = 0, hi = frames.length - 1;
   if (t <= frames[0][0]) return [frames[0], frames[0], 0];
@@ -7254,7 +7276,7 @@ function applyFrame(frames, t, contacts) {
       if (c.off.length() > 1.4) c.off.setLength(1.4);
     }
   }
-  const [A, B, u] = sampleFrame(frames, t);
+  const [A, B, u] = sampleFrame(frames, t), S = smoothFrame(frames, t);
   ballMesh.position.set(lerp(A[1], B[1], u), lerp(A[2], B[2], u), lerp(A[3], B[3], u));
   ballMesh.quaternion.copy(_qa.fromArray(A, 4).slerp(_qb.fromArray(B, 4), u));
   if (contacts) contacts.forEach((c, i) => {
@@ -7268,6 +7290,15 @@ function applyFrame(frames, t, contacts) {
   allActors().forEach((a, k) => {
     const o = 8 + k * AF; if (o + AF > A.length) return;
     const r = a.mesh.rig; if (!r) return;
+    if (S && Math.abs(B[o] - A[o]) + Math.abs(B[o + 2] - A[o + 2]) < 0.8 && Math.abs(A[o] - S.f[0][o]) + Math.abs(A[o + 2] - S.f[0][o + 2]) < 0.8 && Math.abs(S.f[3][o] - B[o]) + Math.abs(S.f[3][o + 2] - B[o + 2]) < 0.8) { // (someone moved in one go, a sub coming on, isn't curved through)
+      REC_BONES.forEach((n, i) => { const b = r.bones[n]; if (b) mixQuat(S, o + 9 + i * 4, b.quaternion); });
+      r.inner.position.y = mix4(S, o + 5);
+      r.bones.pelvis.position.set(mix4(S, o + 6), mix4(S, o + 7), mix4(S, o + 8));
+      a.mesh.g.position.set(mix4(S, o), mix4(S, o + 1), mix4(S, o + 2));
+      const y0 = A[o + 4]; let yaw = y0; for (const j of [0, 2, 3]) yaw += S.w[j] * angleDiff(S.f[j][o + 4], y0);
+      a.mesh.g.rotation.set(mix4(S, o + 3), yaw, 0, 'YXZ');
+      return;
+    }
     REC_BONES.forEach((n, i) => { const b = r.bones[n]; if (b) b.quaternion.copy(_qa.fromArray(A, o + 9 + i * 4).slerp(_qb.fromArray(B, o + 9 + i * 4), u)); });
     r.inner.position.y = lerp(A[o + 5], B[o + 5], u);
     r.bones.pelvis.position.set(lerp(A[o + 6], B[o + 6], u), lerp(A[o + 7], B[o + 7], u), lerp(A[o + 8], B[o + 8], u));
@@ -7324,7 +7355,8 @@ function updateReplay(rdt) {
   if (c.refShot && replay.pt >= c.refFrom) speed = 0.75; // the call and the reaction play close to real time
   lineMark.visible = c.kind === 'line' && dk >= 0;
   if (lineMark.visible) lineMark.userData.pulse(dk);
-  replay.pt += rdt * speed; replay.spd = speed; // (riverTick's splashes run at the replay's speed)
+  speed = replay.spd = replay.spd == null ? speed : replay.spd + (speed - replay.spd) * (1 - Math.exp(-9 * rdt)); // eased from one speed to the next, not stepped
+  replay.pt += rdt * speed; // (riverTick's splashes run at the replay's speed)
   gradePass.uniforms.uBars.value = lerp(gradePass.uniforms.uBars.value, 0.1, 1 - Math.exp(-8 * rdt));
   if (!replay.outStung && (c.t1 - replay.pt) / Math.max(0.05, speed) < STINGER_LEAD) { replay.outStung = true; stinger(); }
   if (replay.pt >= c.t1) { endReplay(); return; }
@@ -10984,8 +11016,8 @@ function updatePlayers(dt) {
     if (pl.dive) {
       const k = now - pl.dive.t0;
       if (k < 0.3) desired.copy(pl.dive.dir).multiplyScalar(pl.dive.speed);
-      else if (k < 1.36) desired.set(0, 0, 0);                                  // slide to a stop, push up, hands and knees: nothing planted slides
-      else if (k < DIVE_END - 0.1) desired.copy(pl.dive.dir).multiplyScalar(0.55); // the front foot steps through and the body rises over it
+      else if (k < 1.0) desired.set(0, 0, 0); // slide to a stop
+      else if (k < DIVE_END - 0.1) desired.copy(pl.dive.dir).multiplyScalar((pl.upFrom && pl.upFrom.t0 === pl.anim.t0 ? pl.upFrom.adv : 0.25) / 0.74); // GET_UP: coming up over the lead foot
       else pl.dive = null;
       if (pl.dive) { pl.vel.lerp(desired, k < 0.3 ? 0.5 : 1 - Math.exp(-6 * dt)); pl.pos.addScaledVector(pl.vel, dt);
         if (RIVER && !NET.on && k > 0.2 && rvOut(pl.pos) > 0.12) { pl.dive = null; pl.swim = { t0: now }; setAnim(pl, 'idle'); } // (into the river)
@@ -11152,13 +11184,54 @@ const DIVE_END = 2.0;
 // straight down, then drawn back a little as the chest slides in; elbows `el` (bending them LIFTS the hands here: the palms
 // then hover over the floor); the feet come back down from legsDown [start, length]
 const DIVE_CATCH = { reach: 0.12, sh: [0.58, 0.44], el: [-0.12, -0.25], legsDown: [0.5, 0.24] };
+// GET_UP: from the chest to standing as ONE movement. It used to be four poses (push-up, hands and knees, lunge, stand), each
+// eased to a stop before the next: the body rose, sank, froze for 0.15 s, then swung up about its toes. Now every part
+// runs on its own curve through these keys, overlapping: the hands draw in and push while the lead knee is already
+// coming through, its foot plants as the hands leave the floor, and the back leg drives off its toes. Angles are in the
+// WORLD, in radians forward of straight down (a limb behind the body is negative); P is the body's pitch; W how much of
+// the hips' way back over the feet is done, R how far they rock back over the trailing knee (GET_UP_ROCK) before coming up. `Le` is the lead leg, `Tr` the trailing one (players differ: getUpLead).
+const GET_UP = {
+  t:    [0.78,  0.90,  1.02,  1.15,  1.28,  1.42,  1.56,  1.72,  1.88,  2.0],
+  P:    [1.42,  1.39,  1.35,  1.28,  1.14,  0.94,  0.68,  0.34,  0.08,  0],
+  arm:  [0.44,  0.02,  0.02,  0.22,  0.40,  0.42,  0.40,  0.37,  0.36,  0.38],
+  el:   [-0.25, -0.85, -0.50, -0.14, -0.12, -0.36, -0.60, -0.72, -0.76, -0.78],
+  thLe: [-1.42, -1.20, -0.62,  0.24,  0.98,  1.40,  1.22,  0.80,  0.46,  0.40],
+  shLe: [-1.80, -1.95, -2.05, -1.90, -1.20, -0.22, -0.10, -0.14, -0.16, -0.17],
+  ftLe: [0.15, -0.10, -0.60, -0.60,  1.00,  1.52,  1.57,  1.57,  1.57,  1.57],
+  thTr: [-1.42, -1.20, -0.82, -0.42, -0.14, -0.10, -0.30, -0.36,  0.18,  0.36],
+  shTr: [-1.80, -1.90, -1.94, -1.94, -1.92, -1.84, -1.56, -1.26, -0.62, -0.19],
+  ftTr: [0.15,  0.12,  0.10,  0.10,  0.12,  0.22,  0.52,  0.80,  1.35,  1.57],
+  out:  [0.05,  0.20,  0.60,  0.88,  0.80,  0.26,  0.10,  0.08,  0.07,  0.06],
+  hd:   [-0.85, -0.82, -0.78, -0.72, -0.62, -0.48, -0.32, -0.18, -0.10, -0.08],
+  W:    [0,     0.04,  0.14,  0.27,  0.40,  0.54,  0.68,  0.84,  0.97,  1.0],
+  R:    [0,     0.08,  0.30,  0.62,  0.90,  1.00,  0.84,  0.40,  0.06,  0],
+};
+const GET_UP_ADV = 0.75, GET_UP_ROCK = 0.3; // how far the player travels while getting up, onto the lead foot (the body lies ahead of the toes)
+const _gu = { k: -1 };
+function getUpAt(k) { // every channel at time k: a cubic through the keys, so nothing stops at one
+  if (_gu.k === k) return _gu;
+  const t = GET_UP.t, n = t.length; let i = 0; while (i < n - 2 && k > t[i + 1]) i++;
+  const h = t[i + 1] - t[i], u = clamp((k - t[i]) / h, 0, 1), u2 = u * u, u3 = u2 * u;
+  const h0 = 2 * u3 - 3 * u2 + 1, h1 = (u3 - 2 * u2 + u) * h, h2 = 3 * u2 - 2 * u3, h3 = (u3 - u2) * h;
+  for (const c in GET_UP) { if (c === 't') continue; const v = GET_UP[c], m = (j) => (j <= 0 || j >= n - 1 ? 0 : (v[j + 1] - v[j - 1]) / (t[j + 1] - t[j - 1])); _gu[c] = h0 * v[i] + h1 * m(i) + h2 * v[i + 1] + h3 * m(i + 1); }
+  _gu.k = k; return _gu;
+}
+const getUpLead = (pl) => ((pl.idx * 5 + pl.team.idx) % 3 ? 'L' : 'R'); // which leg comes through: two in three the left
+// the ground the get-up covers, shortened when that would carry them into the net, a bench or off the river's deck
+function getUpAdv(pl) {
+  for (const d of [GET_UP_ADV, 0.5, 0.25]) {
+    const x = pl.pos.x + pl.dive.dir.x * d, z = pl.pos.z + pl.dive.dir.z * d;
+    if (Math.abs(z) < 0.55 || z * pl.pos.z < 0) continue;
+    if (RIVER && rvOut({ x, z }) > -0.1) continue;
+    if (LOW_BOXES.some((b) => x > b[0] - 0.3 && x < b[3] + 0.3 && z > b[2] - 0.3 && z < b[5] + 0.3)) continue;
+    return d;
+  }
+  return 0.25;
+}
 function divePitch(k) {
   if (k < 0.28) { const e = ease(k / 0.28); return [1.42 * e, 0.16 * e]; }
   if (k < 0.78) return [1.42, lerp(0.16, 0.13, (k - 0.28) / 0.5)];
-  if (k < 1.04) return [lerp(1.42, 1.28, smooth01((k - 0.78) / 0.26)), 0.13];   // push up into a plank
-  if (k < 1.36) return [lerp(1.28, 1.36, smooth01((k - 1.04) / 0.22)), 0.1];     // hands and knees: back flat
-  if (k < 1.7) return [lerp(1.36, 0.35, smooth01((k - 1.36) / 0.3)), 0.05];     // up into a lunge
-  if (k < DIVE_END) return [lerp(0.35, 0, smooth01((k - 1.7) / (DIVE_END - 1.7))), 0];
+  if (k < DIVE_END) return [getUpAt(k).P, 0.13 * (1 - smooth01((k - 0.78) / 0.5))];
   return [0, 0];
 }
 const legHeight = (h, k) => HIP_DROP + L_THIGH * Math.cos(h) + L_SHIN * Math.cos(h + k) + FOOT;
@@ -11437,6 +11510,8 @@ function pose(pl, dt, team) {
       // the body; the torso rotates through and the guide arm pulls down
       const v = k < 0.17 ? 1 - Math.pow(1 - k / 0.17, 2) : 1;
       lerpPose(T, SPIKE_WHIP, SPIKE_FOLLOW, v);
+      const fl = smooth01((k - 0.13) / 0.36); // then unwinds on the way down: held to the landing, the hitter fell like a statue
+      if (fl > 0) for (const c in SPIKE_FALL) T[c] = lerp(T[c], SPIKE_FALL[c], fl);
       rate = k < 0.17 ? 140 : 55;
     } break;
     case 'block': if (k < 0.9) {
@@ -11541,32 +11616,16 @@ function pose(pl, dt, team) {
           Object.assign(T, { shL: lerp(T.shL, sh, u), shR: lerp(T.shR, sh, u), shLz: lerp(T.shLz, -0.32, u), shRz: lerp(T.shRz, 0.32, u), elL: lerp(T.elL, el, u), elR: lerp(T.elR, el, u), headX: lerp(T.headX, -0.85, u) });
         }
         if (k >= 0.78) {
-          // getting up, posed against the floor: with the body tilted forward by P, a limb set to -P hangs straight down
-          const P = divePitch(k)[0];
-          if (k < 1.04) {
-            // push up: hands under the shoulders, arms extend, the body rises into a plank on hands and toes
-            const u = smooth01((k - 0.78) / 0.26);
-            Object.assign(T, { lean: -0.05, spine: -0.18 * u, shL: -P - 0.15 * (1 - u), shR: -P - 0.15 * (1 - u), shLz: -0.25, shRz: 0.25,
-              elL: lerp(-1.5, -0.1, u), elR: lerp(-1.5, -0.1, u), hipL: -0.2 * u, hipR: -0.2 * u, kneeL: lerp(0.35, 0.9, u), kneeR: lerp(0.45, 0.95, u), headX: -0.75 }); // a knees-down push-up, not a plank on the toes
-          } else if (k < 1.36) {
-            // one knee then the other comes under the hips: thighs down, shins flat on the court, arms straight down
-            const uL = smooth01((k - 1.04) / 0.12), uR = smooth01((k - 1.1) / 0.13);
-            Object.assign(T, { lean: -0.05, spine: -0.1, shL: -P, shR: -P, shLz: -0.22, shRz: 0.22, elL: -0.1, elR: -0.1,
-              hipL: lerp(0, -P, uL), hipR: lerp(0, -P, uR), kneeL: lerp(0.1, 1.55, uL), kneeR: lerp(0.12, 1.55, uR), headX: -0.6 });
-          } else if (k < 1.7) {
-            // up into a lunge: front foot steps through, back knee stays down, a hand pushes on the front knee
-            const u = smooth01((k - 1.36) / 0.3);
-            Object.assign(T, { lean: 0.05, spine: 0.05, shL: -(P + 0.35), shLz: 0.12, elL: -0.5, shR: -(P * 0.6 + 0.2), shRz: 0.15, elR: -0.65,
-              hipL: -(P + 1.2 * u), kneeL: lerp(1.55, 1.5, u), hipR: -P, kneeR: 1.55, headX: lerp(-0.5, -0.15, u) });
-          } else {
-            // push off the front leg and stand into the ready position
-            const u = smooth01((k - 1.7) / (DIVE_END - 1.7));
-            Object.assign(T, { lean: lerp(0.15, 0.22, u), spine: 0.05, shL: lerp(-0.85, -0.6, u), elL: lerp(-0.5, -0.8, u), shR: -0.6, elR: -0.75,
-              hipL: lerp(-1.55, -0.45, u), kneeL: lerp(1.5, 0.6, u), hipR: lerp(-0.35, -0.4, u), kneeR: lerp(1.55, 0.55, u), headX: -0.1 });
-          }
+          // getting up (GET_UP): world angles into joints — with the body tilted forward by P, a limb set to -P hangs straight down
+          const g = getUpAt(k), le = getUpLead(pl), tr = le === 'L' ? 'R' : 'L', o = (c) => (c === 'L' ? -1 : 1);
+          Object.assign(T, { lean: lerp(-0.08, 0.12, smooth01((k - 1.3) / 0.5)), spine: -0.05, shL: -g.P - g.arm, shR: -g.P - g.arm, shLz: -0.24, shRz: 0.24, elL: g.el, elR: g.el, headX: g.hd });
+          T['hip' + le] = -g.P - g.thLe; T['knee' + le] = g.thLe - g.shLe; T['hip' + le + 'z'] = o(le) * g.out;
+          T['hip' + tr] = -g.P - g.thTr; T['knee' + tr] = g.thTr - g.shTr; T['hip' + tr + 'z'] = o(tr) * 0.06;
+          const hk = smooth01((k - 1.3) / 0.25) * (1 - smooth01((k - 1.7) / 0.25)); // the lead hand pushes on the front knee, the other swings
+          T['sh' + le] -= 0.3 * hk; T['sh' + tr] += 0.35 * hk; T['sh' + le + 'z'] *= 1 - 0.5 * hk;
         }
         pyOverride = L_THIGH + L_SHIN + HIP_DROP + FOOT; // the pitch and the floor contacts place the body; legs don't lift it
-        rate = k < 0.78 ? 16 : 34; // each stage of the get-up is short: the limbs have to arrive, not trail behind
+        rate = lerp(16, 34, smooth01((k - 0.72) / 0.12)); // close behind the curves
       } else {
         Object.assign(T, { lean: 1.25 * w, shL: -1.6, shR: -1.6, shLz: 0.3, shRz: -0.3, elL: 0, elR: 0, hipL: 0.35 * w - 0.4 * (1 - w), hipR: 0.2 * w, kneeL: 0.4, kneeR: 0.7 });
         pyOverride = 1.0 - 0.55 * w; rate = 16;
@@ -11780,7 +11839,7 @@ function pose(pl, dt, team) {
   if (live) {
     hand = { pass: 'platform', set: k < 0.04 ? 'setAbsorb' : k < 0.24 ? 'setRelease' : 'relaxed', approachRun: 'relaxed', spikeAir: k < 0.1 && spikeIn(pl) > 0.22 ? 'relaxed' : spikeIn(pl) < 0.1 ? 'spikeHit' : 'spikeCock',
       swing: k < 0.035 ? 'spikeHit' : k < 0.12 ? 'spikeSnap' : 'follow', tip: 'setRelease', roll: k < 0.05 ? 'spikeHit' : 'setRelease', block: 'block', serveReady: 'holdBall', serveToss: 'serveToss', jumpToss: 'serveToss',
-      serve: k < 0.06 ? 'spikeHit' : 'follow', floatHit: 'floatHit', dive: (k > (pl.dive?.tH ?? 0.78) + 0.04 && k < 1.4) || (pl.dive?.pancake && k > 0.1) ? 'palmsDown' : !pl.dive?.pancake && k < 0.78 ? 'platform' : 'flat', celebrate: pl.cel === 'clap' ? 'flat' : 'fist', huddle: 'flat', dejected: 'relaxed', whistle: 'whistle',
+      serve: k < 0.06 ? 'spikeHit' : 'follow', floatHit: 'floatHit', dive: (k > (pl.dive?.tH ?? 0.78) + 0.04 && k < 1.3) || (pl.dive?.pancake && k > 0.1) ? 'palmsDown' : !pl.dive?.pancake && k < 0.78 ? 'platform' : 'flat', celebrate: pl.cel === 'clap' ? 'flat' : 'fist', huddle: 'flat', dejected: 'relaxed', whistle: 'whistle',
       sigInL: 'flat', sigInR: 'flat', sigOut: 'flat', sigTouch: 'flat', sigNet: 'flat', sigSub: 'fist', flagTouch: 'flat', flagAnt: 'flat', signalL: 'flat', signalR: 'flat', beckonL: 'flat', beckonR: 'flat', flagUp: 'flat', flagDown: 'flat' }[an.type] || hand;
   }
   if (pl.greetHand) hand = pl.greetHand.kind === 'bump' ? 'fist' : 'flat';
@@ -26924,6 +26983,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // WHATS_NEW lists only what players would care about: new venues, modes and leagues, new things to unlock or earn,
 // achievements, and real changes to how the game plays. NOT design polish, scenery detail, sound tweaks or small fixes.
 const WHATS_NEW = [
+  [119, '2026-12-23', 'Players move more smoothly: they get up from a dive in one motion, and slow-motion replays flow instead of stepping.'],
   [118, '2026-12-21', 'Your medals now have your name engraved on the back. Take one out in the Locker room (Trophies) and tap Turn it over.'],
   [117, '2026-12-21', 'Won a title at KABOOM? The real KABOOM Volleyball Champions trophy now stands in your locker. Tap it, or any medal, to take it out for a closer look (Locker room → Trophies).'],
   [116, '2026-12-12', 'Ember Isle at night: tiki torches, lanterns and bonfires, with the islanders watching from the sand. Pick Night under Match → Venue → Ember Isle (it opens with 3 wins on the sand or a club medal).'],
