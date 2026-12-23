@@ -4812,6 +4812,15 @@ function disposeMesh(mesh) {
     if (o.material) { if (!shared || o.material.map?.image?.tagName === 'CANVAS') o.material.map?.dispose(); o.material.dispose(); }
   });
 }
+// The clips' own pose this frame. applyRig blends technique onto it and is called again for every reach and head turn: it
+// must start from the clip each time, or the blend was laid on twice and the body's height flickered as it stood.
+function clipPose(r, save) {
+  if (save && !r.clipB) r.clipB = Object.values(r.bones).filter((b) => b && b.quaternion).map((b) => ({ b, q: new THREE.Quaternion() }));
+  if (!r.clipB) return;
+  const p = r.bones.pelvis.position;
+  if (save) { for (const x of r.clipB) x.q.copy(x.b.quaternion); (r.clipP || (r.clipP = new THREE.Vector3())).copy(p); }
+  else { for (const x of r.clipB) x.b.quaternion.copy(x.q); p.copy(r.clipP); }
+}
 const _e = new THREE.Euler();
 const qe = (x, y, z) => new THREE.Quaternion().setFromEuler(_e.set(x, y, z));
 function applyRig(m, c, air, full = true) {
@@ -4836,7 +4845,9 @@ function applyRig(m, c, air, full = true) {
   const wb = (n) => n === 'pelvis' ? wS * 0.6 : n.startsWith('spine') ? wS : (n === 'neck_01' || n === 'Head') ? Math.max(wS, 0.7)
     : /^(clavicle|upperarm|lowerarm)/.test(n) ? wA : /^(thigh|calf|foot)/.test(n) ? wL : 0;
   const qc = {};
+  const cp = !full && m.rig.clipB ? m.rig.clipQ || (m.rig.clipQ = new Map(m.rig.clipB.map((x) => [x.b, x.q]))) : null;
   for (const n of RIG_ORDER) {
+    if (cp && bones[n]) { const q0 = cp.get(bones[n]); if (q0) bones[n].quaternion.copy(q0); }
     const pq = qc[tpl.parent[n]] || tpl.armQc;
     if (G[n]) {
       const q = G[n].multiply(tpl.A[n]).multiply(tpl.restQc[n]);
@@ -4846,13 +4857,13 @@ function applyRig(m, c, air, full = true) {
     } else qc[n] = pq.clone().multiply(tpl.restLocal[n]);
   }
   // technique legs set their own hip height; the clips carry theirs in the pelvis track
+  if (cp) bones.pelvis.position.copy(m.rig.clipP);
   if (tpl.pelvisRest) bones.pelvis.position.lerp(tpl.pelvisRest, wL);
   inner.position.y = (c.py - (L_THIGH + L_SHIN + HIP_DROP + FOOT)) * tpl.legScale * wL + (m.rig.gfix || 0); // + the feet-on-the-floor lift (groundFeet): a re-pose after it (head turn, a reach) used to drop it for that frame — the body bobbed a centimetre or two
 }
 // ---------------------------------------------------------------- animation: captured clips underneath, volleyball technique on top
 let CLIPS = { M: null, F: null };
 const ONE_SHOT = new Set(['jumpLand', 'yes']);
-const LOOP_SPEED = { walk: 1.4, jog: 3.6, sprint: 6.0, crouchFwd: 1.2 };
 function buildClips(data) {
   const out = {};
   for (const [name, c] of Object.entries(data.clips)) {
@@ -5310,10 +5321,19 @@ const SET_CATCH = 0.16, SET_OPEN = [0.95, 0.26, 0.06], SET_REL = [1.3, 0.25], SE
 const _gp = new V3();
 function groundFeet(pl, dt) {
   const r = pl.mesh.rig, shoes = r.shoes;
+  if (r.legLen == null) { // once: the leg's length, the ankle's height over the sole, and which side the left foot is on
+    pl.mesh.g.updateMatrixWorld(true); const w = (n) => r.bones[n].getWorldPosition(new V3());
+    if (!r.bones.thigh_l || !shoes || shoes.length < 2) r.legLen = 0;
+    else {
+      r.legLen = w('thigh_l').distanceTo(w('calf_l')) + w('calf_l').distanceTo(w('foot_l'));
+      r.ankleH = Math.abs(shoes[0].userData.pts[1].y - shoes[0].worldToLocal(w('foot_l')).y) * pl.mesh.g.scale.y + Math.abs(w('pelvis').y - w('thigh_l').y);
+      const y = pl.mesh.g.rotation.y, d = w('thigh_l').sub(w('thigh_r')); r.latSgn = d.x * Math.cos(y) - d.z * Math.sin(y) < 0 ? 1 : -1;
+    }
+  }
   if (!shoes || !shoes.length) return;
   const grounded = (pl.jumpY || 0) < 0.02 && (pl.anim.type !== 'dive' || now - pl.anim.t0 > DIVE_END);
-  if (grounded && pl.diveFix != null) { pl.gfix = pl.diveFix / pl.mesh.g.scale.y; pl.diveFix = null; } // up off the floor: carry on from the height groundDive left them at
-  let fix = 0;
+  if (grounded && pl.diveFix != null) { pl.gfix = pl.gfix0 = pl.diveFix / pl.mesh.g.scale.y; pl.diveFix = null; } // up off the floor: carry on from the height groundDive left them at
+  let fix = 0, gw = 0, go = 0;
   r.inner.position.y -= r.gfix || 0; // (measure from the pose alone: applyRig added the last lift)
   if (grounded) {
     r.inner.updateMatrixWorld(true);
@@ -5321,8 +5341,209 @@ function groundFeet(pl, dt) {
     for (const sh of shoes) for (const p of sh.userData.pts) { _gp.copy(p).applyMatrix4(sh.matrixWorld); if (_gp.y < lo) lo = _gp.y; }
     fix = clamp(-(lo - pl.mesh.g.position.y) / pl.mesh.g.scale.y, pl.anim.type === 'sit' ? -0.8 : -0.1, 0.25); // sitting: down to the chair
   }
-  pl.gfix = pl.gfix == null ? fix : pl.gfix + (fix - pl.gfix) * (1 - Math.exp(-(grounded ? 30 : 8) * dt));
+  const G = pl.gait;
+  if (grounded && G && G.w > 0.001 && footworkOn(pl)) { // moving: the hips ride at a steady height with a small bob, and the legs reach the floor from there (footwork)
+    r.inner.updateMatrixWorld(true);
+    const s = pl.mesh.g.scale.y, py = r.bones.pelvis.getWorldPosition(_gp).y - pl.mesh.g.position.y, H = r.legLen + r.ankleH;
+    const low = state === 'rally' && pl.team?.idx >= 0 ? 0.05 + 0.05 * Math.min(1, Math.abs(G.th) / 1.2) : 0.015;
+    const want = H * (0.972 - 0.011 * Math.min(6, G.sp)) - low * s - G.drop + (0.012 + 0.004 * G.sp) * s * Math.cos(4 * Math.PI * (G.ph - G.d / 2) + (G.sp > 2 ? Math.PI : 0) * Math.min(1, Math.max(0, G.sp - 1.6)));
+    gw = G.w * (1 - 0.8 * clamp(pl.cur?.lwL ?? 0, 0, 1)); go = clamp((want - py) / s, -0.35, 0.35);
+  }
+  pl.gfix0 = pl.gfix0 == null ? fix : pl.gfix0 + (fix - pl.gfix0) * (1 - Math.exp(-(grounded ? 30 : 8) * dt));
+  pl.gfix = lerp(pl.gfix0, go, gw);
   r.gfix = pl.gfix; r.inner.position.y += pl.gfix;
+}
+// FOOTWORK. Feet used to slide: the walk, jog and sprint clips ran at their own speeds (their feet cover 1.0, 5.5 and
+// 8.8 m/s) out of step with each other and with the ground, and moving sideways or backwards was a leg swing that never
+// gripped the floor. Now one gait clock (pl.gait) drives the clips together, and each foot is planned: it plants on a
+// spot, stays there while the body passes over it, then swings to where it will next be needed — any direction, any
+// speed. Standing still, a foot moves only by taking a step. The knees are solved to reach (legIK); arms and torso
+// stay as posed. Running sideways the hips turn part of the way toward the run while the chest keeps facing the play.
+const GAIT = {
+  f: [[0.3, 0.8], [1.4, 1.0], [2.4, 1.3], [3.6, 1.52], [5, 1.75], [6.5, 1.98]],   // strides a second at each speed
+  d: [[0.3, 0.66], [1.4, 0.6], [2.4, 0.45], [3.6, 0.35], [5, 0.28], [6.5, 0.24]],  // the share of it each foot is on the floor
+  lift: [[0.3, 0.05], [1.4, 0.09], [3.6, 0.16], [6.5, 0.24]],
+  step: 0.24, off: 0.13, turn: 0.5, hip: 0.62, hipMax: 0.8,
+};
+const GAIT_CLIP = { walk: null, jog: [0.04, 0.21, 0.54, 0.71], sprint: [0.05, 0.21, 0.55, 0.71], crouchFwd: null }; // when each foot is down in the clip: left from, to, right from, to
+const gaitLut = (L, x) => { let i = 0; while (i < L.length - 2 && x > L[i + 1][0]) i++; return lerp(L[i][1], L[i + 1][1], clamp((x - L[i][0]) / (L[i + 1][0] - L[i][0]), 0, 1)); };
+const footArc = (v) => { const q = 4 * v * (1 - v); return q * q * (1.5 - 0.5 * q); }; // up and down with no kick at either end
+const fract = (x) => x - Math.floor(x);
+function gaitClipTime(G, n) {
+  const d = Math.min(0.45, G.d), p = fract(G.rev ? G.d - G.ph : G.ph), k = GAIT_CLIP[n];
+  if (!k) return Math.min(0.9999, p);
+  // the same moments of the stride, joined by a smooth rising curve (corners in it jolted the legs four times a stride)
+  const X = [0, d, 0.5, 0.5 + d, 1], Y = [k[0], k[1], k[2], k[3], 1 + k[0]], sl = [0, 1, 2, 3].map((i) => (Y[i + 1] - Y[i]) / (X[i + 1] - X[i])), m = (i) => { const a = sl[(i + 3) % 4], b = sl[i % 4]; return 2 * a * b / (a + b); };
+  let i = 0; while (i < 3 && p > X[i + 1]) i++;
+  const h = X[i + 1] - X[i], u = (p - X[i]) / h, u2 = u * u, u3 = u2 * u;
+  return Math.min(0.9999, fract((2 * u3 - 3 * u2 + 1) * Y[i] + (u3 - 2 * u2 + u) * h * m(i) + (3 * u2 - 2 * u3) * Y[i + 1] + (u3 - u2) * h * m(i + 1)));
+}
+function gaitStep(pl, dt) {
+  const G = pl.gait || (pl.gait = { ph: Math.random(), sp: 0, vx: 0, vz: 0, th: 0, hy: 0, w: 0, W: 0, drop: 0, d: 0.6, f: 1, rev: false, mv: false, feet: null, x: pl.pos.x, z: pl.pos.z });
+  if (dt <= 0) return;
+  let vx = (pl.pos.x - G.x) / dt, vz = (pl.pos.z - G.z) / dt; G.x = pl.pos.x; G.z = pl.pos.z;
+  if (Math.hypot(vx, vz) > 14) { vx = vz = G.vx = G.vz = 0; G.feet = null; } // moved in one go: start afresh
+  const k = 1 - Math.exp(-28 * dt); G.vx += (vx - G.vx) * k; G.vz += (vz - G.vz) * k;
+  { const ka = 1 - Math.exp(-14 * dt); G.ax = (G.ax || 0) + ((vx - G.vx) * 28 - (G.ax || 0)) * ka; G.az = (G.az || 0) + ((vz - G.vz) * 28 - (G.az || 0)) * ka; } // speeding up or braking
+  const sp = G.sp = Math.hypot(G.vx, G.vz), was = G.mv;
+  G.mv = sp > (was ? 0.3 : 0.45);
+  G.f = G.mv ? Math.max(gaitLut(GAIT.f, sp), G.f - 1.6 * dt) : gaitLut(GAIT.f, sp); // (braking, the steps stay quick)
+  G.d = gaitLut(GAIT.d, sp);
+  if (G.mv) {
+    const a = angleDiff(Math.atan2(G.vx, G.vz), pl.yaw + (pl.cur?.bodyYaw || 0)); G.rev = G.rev ? sp < 4 && Math.abs(a) > 1.6 : (!was || sp < 1.2) && Math.max(sp, Math.hypot(pl.vel.x, pl.vel.z), pl.wantV || 0) < 3.6 && Math.abs(a) > 2.1; // (nobody backpedals into a run: the hips turn)
+    G.th = G.rev ? a - Math.sign(a) * Math.PI : a;
+    if (!was && G.feet) { // setting off: the foot further behind goes first
+      const b = G.feet.map((F) => F.x * G.vx + F.z * G.vz); G.ph = fract((b[0] < b[1] ? 0 : 0.5) + G.d);
+    } else {
+      let f = G.f; const ap = pl.appr, left = ap && pl.anim.type === 'approachRun' ? ap.t1 - now - APP_PEN : 0;
+      if (left > 0.02) { // on the run-up the stride is timed so the hitting side's foot leaves the floor as the long last step begins
+        const e = fract(G.d + (pl.mesh.rig.tpl.L === 'r' ? 0.5 : 0) - G.ph - f * left + 0.5) - 0.5; f *= clamp(1 + e / (left * f), 0.65, 1.45); }
+      G.ph = fract(G.ph + f * dt);
+    }
+  }
+  const hw = G.mv ? smooth01((sp - 0.4) / 1.2) : 0;
+  G.w += (hw - G.w) * (1 - Math.exp(-12 * dt));
+  const hv = clamp((clamp(G.th * GAIT.hip, -1, 1) * lerp(GAIT.hipMax, 1.25, smooth01((sp - 3) / 2)) * hw - G.hy) * 10, -5.5, 5.5); // the hips swing round, they don't flick
+  G.hv = (G.hv || 0) + (hv - (G.hv || 0)) * (1 - Math.exp(-20 * dt)); G.hy += G.hv * dt;
+}
+const footworkOn = (pl) => (pl.jumpY || 0) < 0.02 && !(pl.jumpT0 >= 0) && !pl.floatHop && !pl.swim && !(pl.vault > 0.02) && !(pl.hopY > 0.02)
+  && !(pl.anim.type === 'dive' && now - pl.anim.t0 < DIVE_END) && pl.anim.type !== 'sit';
+// the run-up's last two steps are planned from the take-off spot: the hitting side's foot swings through long and plants
+// just short of it, the other pushes off, then closes up beside it, and both stay planted until they leave the floor
+const apprStep = (pl) => pl.appr && pl.anim.type === 'approachRun' && pl.appr.t1 - now < APP_PEN ? pl.appr : null;
+const APP_FEET = { pen: [APP_PEN, APP_CLOSE + 0.02], close: [0.29, 0.08], slide: [0.28, 0.05] }; // time before take-off each swings from, to
+const _fwfA = new V3(), _fwfB = new V3(), _fwfH = new V3(), _fwfK = new V3(), _fwfT = new V3(), _fwfN = new V3(), _fwfP = new V3(), _fwfu = new V3(), _fwfv = new V3(), _fwfq = new THREE.Quaternion(), _fwfq2 = new THREE.Quaternion(), _fwfq3 = new THREE.Quaternion(), _fwfUp = new V3(0, 1, 0);
+const setWorldQuat = (b, q) => { b.parent.getWorldQuaternion(_fwfq3).invert(); b.quaternion.copy(_fwfq3.multiply(q)); b.updateMatrixWorld(true); };
+// the ankle to T: thigh and shin swing in the plane the knee already bends in; the foot keeps its own angle (fq: its world turn)
+function legIK(r, s, T, fq) {
+  const th = r.bones['thigh_' + s], ca = r.bones['calf_' + s], ft = r.bones['foot_' + s];
+  const H = th.getWorldPosition(_fwfH), K = ca.getWorldPosition(_fwfK), A = ft.getWorldPosition(_fwfA), l1 = H.distanceTo(K), l2 = K.distanceTo(A);
+  const D = _fwfu.copy(T).sub(H); let d = D.length(); if (d < 1e-4) return; D.divideScalar(d); { const L = (l1 + l2) * 0.995, so = 0.035; if (d > L - so) d = L - so * Math.exp(-(d - L + so) / so); d = Math.max(d, Math.abs(l1 - l2) + 0.05); } // eases into full stretch: a hard stop snapped the knee
+  // which way the knee points: as in the pose, measured about the pose's own hip-to-ankle line and carried round to the new
+  // one (measured against the new line, a leg reaching through from behind bent its knee backwards), always a little forward
+  const S = _fwfT.copy(A).sub(H).normalize(), pole = _fwfv.copy(K).sub(H); pole.addScaledVector(S, -pole.dot(S)); pole.x += r.fwdX * 0.07; pole.z += r.fwdZ * 0.07; pole.addScaledVector(S, -pole.dot(S)).applyQuaternion(_fwfq.setFromUnitVectors(S, D)); pole.addScaledVector(D, -pole.dot(D)).normalize();
+  const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+  const K2 = _fwfN.copy(H).addScaledVector(D, a).addScaledVector(pole, h), A2 = _fwfP.copy(H).addScaledVector(D, d);
+  th.getWorldQuaternion(_fwfq); ca.getWorldQuaternion(_fwfq2);
+  const q1 = new THREE.Quaternion().setFromUnitVectors(_fwfT.copy(K).sub(H).normalize(), _fwfB.copy(K2).sub(H).normalize());
+  const q2 = new THREE.Quaternion().setFromUnitVectors(_fwfT.copy(A).sub(K).normalize(), _fwfB.copy(A2).sub(K2).normalize());
+  setWorldQuat(th, q1.multiply(_fwfq)); setWorldQuat(ca, q2.multiply(_fwfq2)); setWorldQuat(ft, fq);
+}
+const _fwheel = new V3(), _fwank = new V3(), _fwtgt = new V3(), _fwoff = new V3(), _fwyq = new THREE.Quaternion(), _fwwq = new THREE.Quaternion(), _fwsq = new THREE.Quaternion(), _fwlat = new V3();
+function footwork(pl, m, r, dt) {
+  const G = pl.gait; if (!G || !r.shoes || r.shoes.length < 2 || !r.legLen) return;
+  const on = footworkOn(pl);
+  G.W = !on ? 0 : pl.landT != null && now - pl.landT < 0.06 ? 1 : Math.min(1, G.W + dt / 0.1); // (coming down from a jump the feet grip where they land)
+  if (!on) { G.feet = null; return; }
+  const yaw = m.g.rotation.y, fy = m.g.position.y, sc = m.g.scale.y, W = smooth01(G.W);
+  m.g.updateMatrixWorld(true);
+  // the hips turn toward the run, the chest stays where it was
+  const hy = G.hy * (1 - 0.7 * clamp(pl.cur?.lwL ?? 0, 0, 1));
+  if (Math.abs(hy) > 0.01) {
+    const pb = r.bones.pelvis, sb = r.bones.spine_01; _fwyq.setFromAxisAngle(_fwfUp, hy); sb.getWorldQuaternion(_fwsq); pb.getWorldQuaternion(_fwwq);
+    setWorldQuat(pb, _fwwq.premultiply(_fwyq)); setWorldQuat(sb, _fwsq);
+  }
+  const fyaw = yaw + hy, fx = Math.sin(fyaw), fz = Math.cos(fyaw); r.fwdX = fx; r.fwdZ = fz;
+  const P = m.g.position, sides = ['l', 'r'], first = !G.feet; if (first) G.feet = [{ sw: false }, { sw: false }];
+  const pose = [];
+  for (let i = 0; i < 2; i++) { // where the pose alone would put each foot
+    const pts = r.shoes[i].userData.pts, mw = r.shoes[i].matrixWorld;
+    const toe = pts[1].clone().add(pts[2]).multiplyScalar(0.5).applyMatrix4(mw), tip = pts[3].clone().applyMatrix4(mw), heel = pts[0].clone().applyMatrix4(mw);
+    pose.push({ toe, lo: Math.min(toe.y, tip.y, heel.y) - fy });
+    const F = G.feet[i]; if (first) { F.x = toe.x; F.z = toe.z; F.yaw = fyaw; F.y = Math.max(0, pose[i].lo); F.s = 1; }
+  }
+  const T = 1 / G.f, half = G.d * T * lerp(0.46, 0.33, smooth01((G.sp - 1) / 3)); // how far ahead it lands: a runner's foot comes down nearer the body than it leaves
+  const ap = apprStep(pl), sp0 = Math.max(G.sp, 0.01), left = ap ? Math.max(0, ap.t1 - now) : 0;
+  const tx = ap ? ap.to ? ap.to.x : P.x + G.vx * left * 0.7 : 0, tz = ap ? ap.to ? ap.to.z : P.z + G.vz * left * 0.7 : 0; // where they take off
+  if (ap && ap.dx == null) { const d = Math.hypot(tx - P.x, tz - P.z); ap.dx = d > 0.05 ? (tx - P.x) / d : G.vx / sp0; ap.dz = d > 0.05 ? (tz - P.z) / d : G.vz / sp0; }
+  for (let i = 0; i < 2; i++) {
+    const F = G.feet[i], O = G.feet[1 - i], q = pose[i], o = i ? 1 : -1; // (the left foot is at −x of a player facing +z? see lat)
+    const lx = Math.cos(fyaw) * r.latSgn * o, lz = -Math.sin(fyaw) * r.latSgn * o;
+    let up = 0;
+    if (ap) {
+      const pen = sides[i] === r.tpl.L, win = APP_FEET[pen ? 'pen' : ap.slide ? 'slide' : 'close'], fwd = (pen ? -0.02 : 0.1) * sc, w = 0.16 * sc;
+      if (F.sw !== 'plant' && F.sw !== 'last' && left < win[0] && left > win[1]) { F.sw = 'last'; F.x0 = F.x; F.z0 = F.z; F.y0 = F.y || 0; F.yaw0 = F.yaw; F.u0 = left; }
+      if (F.sw === 'last') {
+        const v = clamp((F.u0 - left) / Math.max(0.03, F.u0 - win[1]), 0, 1), e = v * v * (3 - 2 * v);
+        const go = (tx - P.x) * ap.dx + (tz - P.z) * ap.dz + fwd, most = (left - Math.min(left, win[1])) * G.sp * 0.9 + (pen ? 0.44 : 0.24) * sc, bk = Math.max(0, go - most); // no further ahead than the leg reaches when it lands
+        F.x = lerp(F.x0, tx + ap.dx * (fwd - bk) + lx * w, e); F.z = lerp(F.z0, tz + ap.dz * (fwd - bk) + lz * w, e); F.yaw = F.yaw0 + angleDiff(fyaw, F.yaw0) * e;
+        up = footArc(v) * (pen ? 0.13 : 0.1) * sc + F.y0 * (1 - smooth01(v * 1.6)); if (v >= 1) F.sw = 'plant';
+      } else if (F.sw === 'run' || F.sw === 'down') { // still in the air as the last step begins: down to push off
+        if (F.sw === 'run') { F.sw = 'down'; F.x0 = F.x; F.z0 = F.z; F.y0 = F.y || 0; F.yaw0 = F.yaw; F.u0 = left; F.ux = P.x + G.vx * 0.13 + lx * w; F.uz = P.z + G.vz * 0.13 + lz * w; }
+        const v = clamp((F.u0 - left) / 0.12, 0, 1), e = v * (2 - v); F.x = lerp(F.x0, F.ux, e); F.z = lerp(F.z0, F.uz, e); F.yaw = F.yaw0 + angleDiff(fyaw, F.yaw0) * e; up = F.y0 * (1 - smooth01(v)); if (v >= 1) F.sw = false;
+      }
+    } else if (G.mv) {
+      const st = fract(G.ph - i * 0.5), wide = GAIT.off * sc * (1 - 0.35 * smooth01((G.sp - 2) / 3));
+      const al = Math.hypot(G.ax || 0, G.az || 0), br = al > 4 ? -Math.min(0.24, (al - 4) * 0.012) * sc / al : 0; // braking, the foot reaches ahead to push back; setting off, it lands behind
+      const land = (tl) => [P.x + lx * wide + fx * 0.06 + G.vx * (tl + half) + (G.ax || 0) * br, P.z + lz * wide + fz * 0.06 + G.vz * (tl + half) + (G.az || 0) * br];
+      if (st < G.d) {
+        if (F.sw) { F.sw = false; F.yaw = fyaw; }
+        const past = (P.x - F.x) * G.vx + (P.z - F.z) * G.vz, far = Math.hypot(P.x - F.x, P.z - F.z);
+        if (far > 0.75 * sc) { const [ax, az] = land(-st * T); const k = 1 - Math.exp(-14 * dt); F.x += (ax - F.x) * k; F.z += (az - F.z) * k; } // left too far behind (a sudden change of direction): let it come along
+      } else {
+        const u = (st - G.d) / (1 - G.d);
+        if (F.sw !== 'run') { F.sw = 'run'; F.x0 = F.x; F.z0 = F.z; F.y0 = F.y || 0; F.u0 = Math.min(u, 0.9); F.yaw0 = F.yaw; }
+        const v = clamp((u - F.u0) / (1 - F.u0), 0, 1), e = v * v * (3 - 2 * v) + 0.8 * v * v * (v - 1), [ax, az] = land((1 - st) * T);
+        F.x = lerp(F.x0, ax, e); F.z = lerp(F.z0, az, e); F.yaw = F.yaw0 + angleDiff(fyaw, F.yaw0) * e;
+        const h = gaitLut(GAIT.lift, G.sp) * sc; up = footArc(Math.pow(v, lerp(0.9, 0.62, smooth01((G.sp - 1.5) / 3)))) * h + F.y0 * (1 - smooth01(v * 1.6));
+      }
+    } else {
+      if (F.sw) {
+        if (F.sw !== 'step') { F.sw = 'step'; F.x0 = F.x; F.z0 = F.z; F.y0 = F.y || 0; F.yaw0 = F.yaw; F.s = F.s0 = 0.2; } // stopping mid-stride: bring it down beside the other
+        F.s = Math.min(1, F.s + dt / GAIT.step); const s0 = F.s0 || 0, w = (F.s - s0) / (1 - s0), e = s0 ? w * (2 - w) : smooth01(F.s);
+        F.x = lerp(F.x0, q.toe.x, e); F.z = lerp(F.z0, q.toe.z, e); F.yaw = F.yaw0 + angleDiff(fyaw, F.yaw0) * e; up = footArc(F.s) * clamp(Math.hypot(q.toe.x - F.x0, q.toe.z - F.z0) * 0.25 + 0.02, 0.03, 0.08) + (F.y0 || 0) * (1 - e);
+        if (F.s >= 1) F.sw = false;
+      } else {
+        const err = Math.hypot(q.toe.x - F.x, q.toe.z - F.z), tw = Math.abs(angleDiff(fyaw, F.yaw)), oe = Math.hypot(pose[1 - i].toe.x - O.x, pose[1 - i].toe.z - O.z);
+        if ((!O.sw || O.s > 0.55 && err > 0.25) && err >= oe * 0.98 && (err > GAIT.off || tw > GAIT.turn) || err > 0.5) { F.sw = 'step'; F.s = F.s0 = 0; F.x0 = F.x; F.z0 = F.z; F.y0 = F.y || 0; F.yaw0 = F.yaw; }
+      }
+    }
+    F.y = up;
+    // the shoe's turn: its own pitch from the pose, its heading held while it's planted
+    const ft = r.bones['foot_' + sides[i]], A = ft.getWorldPosition(_fwank), hd = clamp(angleDiff(F.yaw, fyaw), -0.7, 0.7) * W;
+    const fq = ft.getWorldQuaternion(new THREE.Quaternion()).premultiply(_fwyq.setFromAxisAngle(_fwfUp, hd));
+    _fwoff.copy(A).sub(q.toe).applyQuaternion(_fwyq); // ankle from the ball of the foot
+    const keep = up > 0.001 ? up : 0;
+    _fwtgt.set(lerp(q.toe.x, F.x, W) + _fwoff.x, q.toe.y + (keep - q.lo) * W + _fwoff.y, lerp(q.toe.z, F.z, W) + _fwoff.z);
+    // a trailing foot that can't stay flat comes up onto its toes: the heel lifts until the leg reaches
+    const H = r.bones['thigh_' + sides[i]].getWorldPosition(_fwheel), L = r.legLen * 0.965;
+    const back = -((_fwtgt.x - H.x) * fx + (_fwtgt.z - H.z) * fz), amax = 1.15 * smooth01((back + 0.02) / 0.2); // only a foot behind the hip does this
+    if (amax > 0.01 && _fwtgt.distanceTo(H) > L) { // (found by halving, so the heel comes up smoothly, never in notches)
+      const bx = _fwtgt.x - _fwoff.x, by = _fwtgt.y - _fwoff.y, bz = _fwtgt.z - _fwoff.z, ox = _fwoff.x, oy = _fwoff.y, oz = _fwoff.z; _fwlat.set(Math.cos(fyaw + hd), 0, -Math.sin(fyaw + hd));
+      const reach = (a) => { _fwoff.set(ox, oy, oz).applyQuaternion(_fwyq.setFromAxisAngle(_fwlat, a)); return _fwtgt.set(bx + _fwoff.x, by + _fwoff.y, bz + _fwoff.z).distanceTo(H); };
+      if (reach(amax) < L) { let a0 = 0, a1 = amax; for (let k = 0; k < 9; k++) { const a = (a0 + a1) / 2; if (reach(a) > L) a0 = a; else a1 = a; } reach(a1); }
+      fq.premultiply(_fwyq);
+    }
+    legIK(r, sides[i], _fwtgt, fq);
+  }
+}
+// HANDOVER: where one movement gives way to another a joint could jump in a frame (a clip changing direction, the
+// footwork taking over at a landing). When a joint's motion breaks from the frame before, it carries on as it was going
+// and eases into the new motion over about a tenth of a second. Smooth motion passes through untouched; the arms are
+// left alone around a touch, where they are aimed at the ball.
+const HANDO = { legs: ['pelvis', 'spine_01', 'thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r'], arms: ['spine_02', 'spine_03', 'upperarm_l', 'lowerarm_l', 'upperarm_r', 'lowerarm_r'], tau: 0.065 };
+HANDO.all = [...HANDO.legs, ...HANDO.arms]; HANDO.touch = { pass: 1, set: 1, jumpSet: 1, bumpset: 1, overhead: 1 };
+const _ho1 = new THREE.Quaternion(), _ho2 = new THREE.Quaternion(), _ho3 = new THREE.Quaternion(), _hoI = new THREE.Quaternion();
+const qAng = (q) => 2 * Math.acos(Math.min(1, Math.abs(q.w)));
+function handover(pl, r, dt, key, bones, trig, jump, aim) {
+  if (dt <= 0) return;
+  const H = pl[key] || (pl[key] = { t: -9, b: {} }), fresh = now - H.t > 0.12 || now < H.t, scale = dt * 60; H.t = now;
+  const k = 1 - Math.exp(-dt / HANDO.tau);
+  for (const n in H.b) H.b[n].seen = false;
+  for (const n of bones) {
+    const b = r.bones[n]; if (!b) continue;
+    const arm = HANDO.arms.includes(n), free = !aim || !arm, q = b.quaternion, B = H.b[n] || (H.b[n] = { q: new THREE.Quaternion(), st: new THREE.Quaternion(), d: new THREE.Quaternion(), o: new THREE.Quaternion(), on: false, was: false });
+    B.seen = true;
+    if (fresh || !B.was) { B.q.copy(q); B.d.copy(q); B.st.identity(); B.on = false; B.was = true; continue; }
+    _ho1.copy(B.q).invert().multiply(q); // this frame's step
+    if (free && (trig || qAng(_ho2.copy(B.st).invert().multiply(_ho1)) > (arm ? 0.35 : jump) * scale)) { // where it would have gone, measured from where it now is
+      _ho3.copy(B.d); if (qAng(B.st) < 0.4) _ho3.multiply(B.st); B.o.copy(q).invert().multiply(_ho3); if (B.o.w < 0) B.o.set(-B.o.x, -B.o.y, -B.o.z, -B.o.w); B.on = true; _ho1.copy(B.st);
+    } else if (B.on) { B.o.slerp(_hoI, free ? k : 1 - Math.exp(-dt / 0.03)); if (qAng(B.o) < 0.004) B.on = false; }
+    B.st.copy(_ho1); B.q.copy(q);
+    if (B.on) q.multiply(B.o);
+    B.d.copy(q);
+  }
+  for (const n in H.b) if (!H.b[n].seen) H.b[n].was = false;
 }
 // Getting up off the floor: hands, knees and toes are what touch the court. Lower (or raise) the body so the lowest of
 // them rests on the floor, and while pushing up straighten the elbows until the palms are actually on it.
@@ -5403,22 +5624,23 @@ function animateActor(pl, dt) {
   const m = pl.mesh, r = m.rig;
   if (!r || !pl.cur) return;
   const A = r.anim;
+  clipPose(r, false); // back to what the mixer last wrote: it skips bones whose clip value hasn't changed
   if (A) {
     const CT = pl.clipT || { idle: 1 };
     let sum = 0;
     const k = 1 - Math.exp(-9 * dt);
     for (const n in A.w) { A.w[n] += ((CT[n] || 0) - A.w[n]) * k; sum += A.w[n]; }
     if (pl.trig) { const a = A.acts[pl.trig]; if (a) { a.reset(); a.play(); } pl.trig = null; }
-    const sp = Math.hypot(pl.vel.x, pl.vel.z);
+    gaitStep(pl, dt);
     for (const n in A.w) {
       A.acts[n].setEffectiveWeight(sum > 0.001 ? A.w[n] / sum : n === 'idle' ? 1 : 0);
-      if (LOOP_SPEED[n]) A.acts[n].timeScale = clamp(sp / LOOP_SPEED[n], 0.65, 1.5);
+      if (GAIT_CLIP[n]) { A.acts[n].timeScale = 0; A.acts[n].time = gaitClipTime(pl.gait, n) * A.acts[n].getClip().duration; }
     }
     if (A.acts.approach) { // APPR_CLIP: played by the time left to take-off, at its own weight at once (the usual easing left it half in until the penultimate)
       A.acts.approach.timeScale = 0; A.acts.approach.time = pl.apprT || 0;
       if (pl.apprW > 0) { for (const n in A.w) if (n !== 'approach') A.w[n] *= 1 - pl.apprW; A.w.approach = pl.apprW; let s = 0; for (const n in A.w) s += A.w[n]; for (const n in A.w) A.acts[n].setEffectiveWeight(s > 0.001 ? A.w[n] / s : 0); }
     }
-    A.mixer.update(dt);
+    A.mixer.update(dt); clipPose(r, true);
   }
   const full = !A, c = pl.cur;
   applyRig(m, c, pl.jumpY > 0.02, full);
@@ -5525,6 +5747,14 @@ function animateActor(pl, dt) {
   // the set's hands are placed after the fingers are shaped (they move the palm); setReach turns the wrists itself
   if (pl.team.idx >= 0 && !pl.dive) setReach(pl, m, r, c, full);
   if (pl.team.idx >= 0 && !pl.dive) platformReach(pl, m, r, c, full);
+  if (pl.team?.idx >= 0) {
+    const G = pl.gait, on = footworkOn(pl), a = pl.team.active, k = now - pl.anim.t0;
+    // the arms are left exactly as aimed around a touch: just before it, and just after one played with both hands or a block
+    const aim = (a && a.player === pl && !a.done && Math.abs(a.tc - now) < 0.17) || (HANDO.touch[pl.anim.type] && k < 0.12) || (pl === server && state === 'serve' && serveSeq?.toss);
+    handover(pl, r, dt, 'ho', HANDO.all, !!G && G.rev !== pl._rev, 9, aim); if (G) pl._rev = G.rev; // on the pose, before the feet are placed
+    footwork(pl, m, r, dt);
+    handover(pl, r, dt, 'ho2', HANDO.legs, on !== pl._fwOn, 9); pl._fwOn = on; // the feet let go of the floor (a jump, a dive) or take it again
+  } else footwork(pl, m, r, dt);
   if (r.tail) swingTail(m, dt);
   if (r.bottle && r.bottle.visible) aimBottle(pl, m, r);
   if (r.towel && r.towel.visible) { if (pl.anim?.type === 'tout' || pl.benchWipe?.mode === 'wipe') hangTowel(pl, r); else if (r.towel.userData.rest) { r.towel.position.copy(r.towel.userData.rest.p); r.towel.quaternion.copy(r.towel.userData.rest.q); r.towel.userData.rest = null; } }
@@ -10987,7 +11217,7 @@ function updatePlayers(dt) {
     }
     if (state === 'serve' && pl === server && serveSeq && serveSeq.type === 'jump' && pl.jumpT0 < 0 && now >= serveSeq.a0) {
       // jump serve: three-step approach to the line
-      if (!serveSeq.from) { serveSeq.from = pl.pos.clone(); pl.appr = { t0: serveSeq.a0, t1: serveSeq.a1 }; setAnim(pl, 'approachRun'); }
+      if (!serveSeq.from) { serveSeq.from = pl.pos.clone(); pl.appr = { t0: serveSeq.a0, t1: serveSeq.a1, to: serveSeq.take }; setAnim(pl, 'approachRun'); }
       const u = clamp((now - serveSeq.a0) / (serveSeq.a1 - serveSeq.a0), 0, 1), np = serveSeq.from.clone().lerp(serveSeq.take, approachF(u, serveSeq.a1 - serveSeq.a0));
       pl.vel.copy(np).sub(pl.pos).divideScalar(Math.max(dt, 1e-4)); pl.pos.copy(np);
       pose(pl, dt, team);
@@ -11025,7 +11255,7 @@ function updatePlayers(dt) {
     }
     const ac = team.active, ap = ac && ac.player === pl && !ac.done && ac.appr;
     if (ap && pl.jumpT0 < 0 && now >= ap.t0 && now < ap.t1 + 0.12) { // the run-up is automatic; during it the stick only aims the spike
-      if (!ap.from) { ap.from = pl.pos.clone(); pl.appr = { t0: ap.t0, t1: ap.t1, slide: ap.slide, back: ap.back }; setAnim(pl, 'approachRun'); }
+      if (!ap.from) { ap.from = pl.pos.clone(); pl.appr = { t0: ap.t0, t1: ap.t1, slide: ap.slide, back: ap.back, to: ap.take }; setAnim(pl, 'approachRun'); }
       const u = clamp((now - ap.t0) / (ap.t1 - ap.t0), 0, 1), f = approachF(u, ap.t1 - ap.t0, ap.back);
       const np = ap.bend ? ap.from.clone().lerp(ap.bend, f).lerp(ap.bend.clone().lerp(ap.take, f), f) : ap.from.clone().lerp(ap.take, f); // a slide curves in
       pl.vel.copy(np).sub(pl.pos).divideScalar(Math.max(dt, 1e-4));
@@ -11069,6 +11299,7 @@ function updatePlayers(dt) {
         // a real approach, not a sprint: on a fast set there's less run-up, so the decoy takes off further from the net
         const run = dc.take.clone().sub(dc.from), most = 5.0 * Math.max(0.25, dc.t1 - now); // average; the run speeds up into take-off
         if (!dc.quick && run.length() > most) dc.take = dc.from.clone().add(run.setLength(most));
+        pl.appr.to = dc.take;
         // a 31 from the middle of the court is rounded: out to the left first, then in to the net, open to the setter
         const s = team.side;
         if (dc.k31 && (dc.from.x - dc.take.x) * s > 0.6 && (dc.from.z - dc.take.z) * s > 0.8)
@@ -11085,6 +11316,7 @@ function updatePlayers(dt) {
     }
     const chasing = team.active && team.active.player === pl && !team.active.done;
     const acc = (pl.jumpT0 >= 0 ? (chasing ? 8 : 1.5) : chasing ? (human ? 34 : 48) : desired.lengthSq() < pl.vel.lengthSq() ? 30 : human ? 30 : 22) * (1 - (1 - STAM.accel) * tir);
+    pl.wantV = desired.length(); // (footwork: a run turns the hips from its first step, a short move back is a backpedal)
     const dv = desired.sub(pl.vel), maxDv = acc * dt;
     if (dv.length() > maxDv) dv.setLength(maxDv);
     pl.vel.add(dv);
@@ -11858,8 +12090,8 @@ function pose(pl, dt, team) {
   T.prot = hand === 'platform' ? 0.2 : 0; // shoulders roll forward to make the platform
   // ---- which body parts follow technique, and which follow the captured clips
   const forward = fwd > 0.3 * sp;
-  let la = 0, ls = 0, ll = clamp((sA * 1.25 + (fwd < -0.3 ? 0.85 : 0)) * Math.min(1, sp / 1.0), 0, 1);
-  if (state === 'rally' && act && !act.done) { la = 0.85; ls = 0.55; ll = Math.max(ll, sp < 2 ? 0.75 : ll); }
+  let la = 0, ls = 0, ll = 0; // (sideways and backwards too the legs are the clips', carried by footwork)
+  if (state === 'rally' && act && !act.done) { la = 0.85; ls = 0.55; ll = 0.75 * (1 - smooth01((sp - 0.5) / 1.0)); }
   if (state === 'serve' && pl !== server && team.idx >= 0 && !(blockMine)) { la = 1; ls = 0.7; ll = Math.max(ll, sp < 1.5 ? 0.8 : ll); } // the serve-time stances
   if (prep) { la = 1; ls = 1; ll = 0.9; }
   if (blockMine && pl.jumpT0 < 0 && !live) { la = 1; ls = 0.8; ll = Math.max(ll, sp < 1.5 ? 0.85 : 0.4); }
@@ -11889,7 +12121,7 @@ function pose(pl, dt, team) {
   if (sp < 1.4) { const u = sp / 1.4; CT.idle = 1 - u; CT.walk = u; }
   else if (sp < 3.6) { const u = (sp - 1.4) / 2.2; CT.walk = 1 - u; CT.jog = u; }
   else { const u = Math.min(1, (sp - 3.6) / 2.6); CT.jog = 1 - u; CT.sprint = u; }
-  if (state === 'rally' && act && !act.done && !forward) { CT.crouch = CT.idle; CT.idle = 0; CT.crouchFwd = CT.walk; CT.walk = 0; }
+  if (state === 'rally' && act && !act.done && !forward) { CT.crouch = CT.idle; CT.idle = 0; }
   if (landing) { const w = 1 - smooth01((now - pl.landT) / 0.5); for (const n in CT) CT[n] *= 1 - w; CT.jumpLand = w; }
   if (pl.landT != null && pl._landSeen !== pl.landT) { pl._landSeen = pl.landT; if (an.type !== 'dive') pl.trig = 'jumpLand'; }
   if (an.type === 'dejected' && k < 1.8 && !demo) { for (const n in CT) CT[n] *= 0.2; CT.no = 0.8; }
