@@ -2639,6 +2639,7 @@ const BALLS = [
   { id: 'ice', label: 'Ice', print: 'ICE COLD' },
   { id: 'rainbow', label: 'Rainbow', print: 'ALL COURTS' },
   { id: 'club', label: 'Club colours', print: 'CLUB MATCH' },
+  { id: 'tri', label: 'Tricolour', print: 'TRI 18' },
 ]; // all but the classic are unlocked: UNLOCKS['ball-<id>']
 // the newer balls' colours, per point on the sphere: (x, y, z, longitude, latitude, which panel colour, strip, face, distance
 // to a seam) → [rgb, seam distance or null to keep the panels' seams]
@@ -2660,6 +2661,67 @@ const BALL_KINDS = {
   club: (x, y, z, lon, lat, A) => { const h = (typeof clubOf === 'function' && clubOf()?.home) || null; const hx = (s) => { const n = parseInt(String(s || '#ffffff').slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
     return [A ? hx(h?.j || '#e8e8e8') : hx(h ? (h.s === '#15171c' ? h.t : h.s) : '#2a5bd7'), null]; },
 };
+// the Tricolour's panels, fitted to photos of a modern 18-panel ball: six S-shaped bands (two red, two white, two navy), each
+// running corner to corner across one face of a cube and meeting two others in a swirl, and twelve blocks, three round each of
+// the other four corners. Touching panels never share a colour. Every seam is one of four curves turned about the ball:
+// B (a swirl corner) → v3 → v4 → v5 along a band, and A (a block corner) → v4. TRI = v3, v4 on the face, then each curve's bulge.
+// Returns the panel's colour (0 red, 1 white, 2 navy) at a point, and where it is along / across its band (for the print).
+const TRI = [-0.638, 1.223, 0.209, 0.175, -0.049, -0.075, -0.244, -0.115, 0.123, 0.095, 0.096, 0.154];
+function triPanels() {
+  const nm = (v) => { const l = Math.hypot(...v); return v.map((a) => a / l); };
+  const about = (p) => [-p[2], -p[0], p[1]]; // a third of a turn about B (-1, 1, 1)
+  const half = (p) => [-p[0], -p[1], p[2]]; // half a turn about the band's middle
+  const curve = (p, q, a, b) => { p = nm(p); q = nm(q); const n = nm([p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]]), L = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]), out = [];
+    for (let i = 0; i <= 12; i++) { const t = i / 12, h = (a * t * (1 - t) * (1 - t) + b * t * t * (1 - t)) * 4 * L; out.push(nm([0, 1, 2].map((k) => p[k] * (1 - t) + q[k] * t + n[k] * h))); } return out; };
+  const m = TRI, v3 = nm([m[0], m[1], 1]), v4 = nm([m[2], m[3], 1]);
+  const e1 = curve([-1, 1, 1], v3, m[4], m[5]), e2 = curve(v3, v4, m[6], m[7]), e3 = curve(v4, half(about(v3)), m[8], m[9]), e4 = curve([1, 1, 1], v4, m[10], m[11]);
+  const side = [...e1, ...e2, ...e3, ...e1.map((p) => half(about(p))).reverse()];
+  // the band as a mask on its face (looked up per pixel: testing the outline half a million times is slow)
+  const N = 768, R = 1.8, cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d', { willReadFrequently: true });
+  g.beginPath(); for (const p of [...side, ...side.map(half)]) g.lineTo((p[0] / p[2] / R + 1) * N / 2, (p[1] / p[2] / R + 1) * N / 2); g.fill();
+  const mask = g.getImageData(0, 0, N, N).data, inBand = (x, y) => { const i = ((x / R + 1) * N / 2) | 0, j = ((y / R + 1) * N / 2) | 0; return i >= 0 && j >= 0 && i < N && j < N && mask[(j * N + i) * 4 + 3] > 127; };
+  // round a block corner A: the seam to v4 as (distance, angle), and its two copies a third of a turn on
+  const s6 = 1 / Math.sqrt(6), s2 = Math.SQRT1_2, pol = e4.slice(1).map((p) => { const x = (2 * p[2] - p[0] - p[1]) * s6, y = (p[0] - p[1]) * s2; return [Math.hypot(x, y), Math.atan2(y, x)]; });
+  const out = { c: 0, s: 0, t: 9 }, T3 = Math.PI * 2 / 3;
+  return (p0, p1, p2) => {
+    for (let c = 2; c >= 0; c--) { // the band on each of the three nearest faces
+      const z = c === 2 ? p2 : c === 1 ? p1 : p0, x = c === 2 ? p0 : c === 1 ? p2 : p1, y = c === 2 ? p1 : c === 1 ? p0 : p2, az = Math.abs(z); if (az < 0.3) continue;
+      const u = x / az, v = (z < 0 ? -y : y) / az; if (inBand(u, v)) { out.c = c; out.s = (u - v) * s2; out.t = (u + v) * s2; return out; }
+    }
+    let q0 = p0, q1 = p1, q2 = p2; const sg = [p0 + p1 + p2, p0 - p1 - p2, p1 - p0 - p2, p2 - p0 - p1], k = sg.indexOf(Math.max(...sg));
+    if (k === 1) { q1 = -p1; q2 = -p2; } else if (k === 2) { q0 = -p0; q2 = -p2; } else if (k === 3) { q0 = -p0; q1 = -p1; }
+    const x = (2 * q2 - q0 - q1) * s6, y = (q0 - q1) * s2, r = Math.hypot(x, y); let i = 0; while (i < pol.length - 2 && pol[i + 1][0] < r) i++;
+    const f = clamp((r - pol[i][0]) / (pol[i + 1][0] - pol[i][0] || 1), 0, 1.5), th = (Math.atan2(y, x) - pol[i][1] - (pol[i + 1][1] - pol[i][1]) * f + Math.PI * 4) % (Math.PI * 2);
+    out.c = [1, 2, 0][Math.min(2, (th / T3) | 0)]; out.t = 9; return out;
+  };
+}
+function paintTri(W, H, cd, nd) { // the Tricolour's picture: panels, thin soft seams, and the print following its bands
+  const at = triPanels(), P = [[196, 18, 38], [245, 245, 241], [22, 34, 88]], C = new Uint8Array(W * H), ink = new Float32Array(W * H);
+  const word = (draw) => { const c = document.createElement('canvas'); c.width = 512; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#fff'; draw(g); return g.getImageData(0, 0, 512, 128).data; };
+  const ob = sponsorOf('orvex'), big = word((g) => { const w = drawLockup(g, ob, 0, 0, 92, { tag: false, draw: false }); drawLockup(g, ob, 256 - w / 2, 64, 92, { tag: false, mark: '#fff', text: '#fff' }); });
+  const small = word((g) => { g.font = BRAND_FONT(84, true); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('TRI 18', 256, 68); });
+  const tilt = 0.42, ct = Math.cos(tilt), st = Math.sin(tilt); // the bands climb through their middle, and the words with them
+  for (let y = 0, o = 0; y < H; y++) {
+    const lat = (0.5 - (y + 0.5) / H) * Math.PI, cl = Math.cos(lat), Y = Math.sin(lat);
+    for (let x = 0; x < W; x++, o++) {
+      const lon = ((x + 0.5) / W) * Math.PI * 2, X = -cl * Math.cos(lon), Z = cl * Math.sin(lon); // (the sphere's own x runs the other way)
+      const r = at((X + Y) * Math.SQRT1_2, (Y - X) * Math.SQRT1_2, Z); C[o] = r.c;
+      if (r.c !== 1 && r.t < 0.5 && Math.abs(r.s) < 0.6) {
+        const a = Math.atan(r.s), b = Math.atan(r.t), i = Math.round(256 + (a * ct + b * st) * 430), j = Math.round(64 - (b * ct - a * st) * 430);
+        if (i >= 0 && j >= 0 && i < 512 && j < 128) ink[o] = (r.c === 2 ? big : small)[(j * 512 + i) * 4 + 3] / 255;
+      }
+    }
+  }
+  for (let y = 0, o = 0; y < H; y++) {
+    const up = y ? -W : 0, dn = y < H - 1 ? W : 0;
+    for (let x = 0; x < W; x++, o++) {
+      const l = x ? o - 1 : o + W - 1, r = x < W - 1 ? o + 1 : o - W + 1, me = C[o], a = P[me], b = P[C[l]], c = P[C[r]], d = P[C[o + up]], e = P[C[o + dn]];
+      const seam = C[l] !== me || C[r] !== me || C[o + up] !== me || C[o + dn] !== me, i = o * 4;
+      for (let k = 0; k < 3; k++) { const v = seam ? (a[k] * 2 + b[k] + c[k] + d[k] + e[k]) / 6 * 0.72 : a[k]; cd[i + k] = v + (228 - v) * ink[o]; }
+      if (seam) nd[i + 1] = 128 - 0.55 * 127;
+    }
+  }
+}
 function makeBallTextures(kind = 'classic') {
   const W = 1024, H = 512;
   const col = document.createElement('canvas'); col.width = W; col.height = H;
@@ -2702,14 +2764,15 @@ function makeBallTextures(kind = 'classic') {
       // dimples: a fine hex-ish pattern plus a groove along the seams
       const du = Math.sin(lon * 180 * Math.cos(lat) + (y % 2) * 1.5) * Math.sin(lat * 180);
       let nx = du * 0.25, ny = Math.cos(lon * 180) * Math.sin(lat * 170) * 0.25;
-      if (edge < 0.03) { nx *= 0.2; ny = (edge < 0.018 ? -0.6 : 0.4); }
+      if (edge < 0.03 && kind !== 'tri') { nx *= 0.2; ny = (edge < 0.018 ? -0.6 : 0.4); }
       ni.data[o] = 128 + nx * 127; ni.data[o + 1] = 128 + ny * 127; ni.data[o + 2] = 255; ni.data[o + 3] = 255;
     }
   }
+  if (kind === 'tri') paintTri(W, H, ci.data, ni.data); // its own panels, seams and print
   cg.putImageData(ci, 0, 0); ng.putImageData(ni, 0, 0);
   // the maker's print on two opposite sides: navy with a white halo so it reads on yellow and blue panels alike
   const ob = sponsorOf('orvex');
-  for (const lon0 of [0.25, 0.75]) {
+  for (const lon0 of kind === 'tri' ? [] : [0.25, 0.75]) {
     const lw = drawLockup(cg, ob, 0, 0, 34, { tag: false, draw: false }), x0 = lon0 * W - lw / 2;
     cg.save(); cg.shadowColor = 'rgba(255,255,255,0.95)'; cg.shadowBlur = 5;
     for (let k = 0; k < 2; k++) drawLockup(cg, ob, x0, H / 2 - 6, 34, { tag: false, mark: '#0c1f4a', text: '#0c1f4a' });
@@ -2975,6 +3038,7 @@ const UNLOCKS = {
   'ball-pixel': { name: 'Pixel ball', any: [{ k: 'quickWins', n: 5 }] },
   'ball-neon': { name: 'Neon ball', any: [{ k: 'bounce', n: 1 }] },
   'ball-galaxy': { name: 'Galaxy ball', any: [{ k: 'rally', n: 20 }] },
+  'ball-tri': { name: 'Tricolour ball', any: [{ k: 'aces', n: 25 }] },
   'ball-lava': { name: 'Lava ball', any: [{ k: 'kills', n: 250 }] },
   'ball-rainbow': { name: 'Rainbow ball', any: [{ k: 'everyCourt' }] },
   'neck-chain': { name: 'Gold chain', any: [{ k: 'unbeaten' }] },
@@ -3049,7 +3113,7 @@ function unlockHave(a) { // [have, need] for one way in
       case 'card': return [clubOf()?.cardDone ? 1 : 0, 1];
       case 'member': return [clubOf()?.home ? 1 : 0, 1];
       case 'online': return [acctWins(), a.n];
-      case 'cpu': case 'hard': case 'beach': case 'aceMatch': case 'digs': case 'joust': case 'rose': case 'days': case 'quickWins': case 'bounce': case 'rally': case 'kills': case 'mvp': case 'blocks': case 'comeback': case 'won': return [PROG[a.k] | 0, a.n];
+      case 'cpu': case 'hard': case 'beach': case 'aceMatch': case 'digs': case 'joust': case 'rose': case 'days': case 'quickWins': case 'bounce': case 'rally': case 'kills': case 'aces': case 'mvp': case 'blocks': case 'comeback': case 'won': return [PROG[a.k] | 0, a.n];
       case 'everyCourt': return [(PROG.inW > 0) + (PROG.bW > 0), 2];
       case 'unbeaten': return [PROG.unbeaten ? 1 : 0, 1];
       case 'clutch': case 'hustle': case 'photos': case 'dropIns': case 'years': return [clubOf()?.[a.k] | 0, a.n];
@@ -3101,6 +3165,7 @@ function wayText(a) {
     case 'bounce': return 'Bounce a spike off the floor for a kill';
     case 'rally': return `Play a rally that crosses the net ${a.n} times`;
     case 'kills': return `Get ${a.n} kills`;
+    case 'aces': return `Serve ${a.n} aces`;
     case 'blocks': return `Get ${a.n} stuff blocks`;
     case 'comeback': return 'Lose the first set, then win the match';
     case 'won': return a.n > 1 ? `Win ${a.n} matches` : 'Win a match';
@@ -27222,6 +27287,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // WHATS_NEW lists only what players would care about: new venues, modes and leagues, new things to unlock or earn,
 // achievements, and real changes to how the game plays. NOT design polish, scenery detail, sound tweaks or small fixes.
 const WHATS_NEW = [
+  [120, '2026-12-23', 'New match ball: the red, white and navy Tricolour. Serve 25 aces to unlock it, then pick it in the Locker room under Extras → Match ball.'],
   [119, '2026-12-23', 'Players move more smoothly: they get up from a dive in one motion, and slow-motion replays flow instead of stepping.'],
   [118, '2026-12-21', 'Your medals now have your name engraved on the back. Take one out in the Locker room (Trophies) and tap Turn it over.'],
   [117, '2026-12-21', 'Won a title at KABOOM? The real KABOOM Volleyball Champions trophy now stands in your locker. Tap it, or any medal, to take it out for a closer look (Locker room → Trophies).'],
