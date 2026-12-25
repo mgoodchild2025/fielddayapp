@@ -15900,7 +15900,7 @@ function arenaMusicStart() {
   if (!actx || !audible()) return;
   arenaMusicStop(true);
   const bus = actx.createGain(), lp = actx.createBiquadFilter(), duck = actx.createGain();
-  bus.gain.value = 0.0001; lp.type = 'lowpass'; lp.frequency.value = 380; lp.Q.value = 0.9;
+  bus.gain.value = 0.0001; lp.type = 'lowpass'; lp.frequency.value = 650; lp.Q.value = 0.9;
   duck.connect(bus); bus.connect(lp).connect(BUS ? BUS.music : master);
   ARENA = { bus, lp, duck, t0: actx.currentTime + 0.05, step: 0, off: 0, src: null, held: false };
   if (walkBuf && walkout() === WALKOUTS[0]) walkPlay(ARENA, 0); // (a walk-out song you picked yourself stays synthesised)
@@ -15922,9 +15922,9 @@ function arenaMusicTick() {
   if (a.held) { a.held = false; const at = Math.max(0, now - introT0); a.t0 = t - at; walkPlay(a, at); return; } // back from a pause: in step with the intro again
   if (!a.off) {
     const open = smooth01((k - 3.6) / (ARENA_DROP - 3.6)), drop = k >= ARENA_DROP - 0.02;
-    const g = drop ? (speaking ? 0.17 : 0.3) : lerp(0.07, 0.2, open);
+    const g = drop ? (speaking ? 0.65 : 1.15) : lerp(0.55, 1, open); // (measured: ~9 dB under the announcer)
     a.bus.gain.setTargetAtTime(g, t, drop ? 0.08 : 0.4);
-    a.lp.frequency.setTargetAtTime(drop ? 16000 : lerp(380, 2400, open * open), t, drop ? 0.02 : 0.3);
+    a.lp.frequency.setTargetAtTime(drop ? 16000 : lerp(650, 3400, open * open), t, drop ? 0.02 : 0.3);
   }
   if (a.src) { // a stutter leaves the picture behind the song: step it back while it's still muffled, so the drop meets the lights
     const at = now - introT0;
