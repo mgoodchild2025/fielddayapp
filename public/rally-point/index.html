@@ -956,6 +956,7 @@ body.pad-nav :focus { outline: 3px solid #ffb02e !important; outline-offset: 3px
       <li>Ball bounce by Rinus_Marais, sand impact by Elements-Library, referee whistle by SpliceSound, crowd by stefgaz and Bahamas surf by TRP, all on <a href="https://freesound.org" target="_blank" rel="noopener">freesound.org</a> (CC0), cut and looped for the game.</li>
       <li>Shoe squeaks: "basketball shoes" by conradts and "sneaker squeak rubber" by shakaharu (<a href="https://freesound.org" target="_blank" rel="noopener">freesound.org</a>), CC0.</li>
       <li>Grunts: "Male Fight Grunts" by ale-batec, "GruntF" by egomassive, "grunt" and "grunt2" by Reitanna, "EffortNoise" by Keskaowl and "Grunt" by 9voltfan (<a href="https://freesound.org" target="_blank" rel="noopener">freesound.org</a>), CC0, cut into single grunts.</li>
+      <li>Arena walk-out song made for KABOOM with Suno.</li>
       <li>Everything else you hear is synthesised in the game.</li>
     </ul>
       </div>
@@ -15873,32 +15874,64 @@ const WALKOUTS = [
 ];
 const walkout = () => { const i = (ME?.on && ME.song) | 0; return WALKOUTS[i] && owned('song-' + i) ? WALKOUTS[i] : WALKOUTS[0]; };
 let ARENA = null;
+// the recorded walk-out: cut and slowed to exactly 128 BPM so it starts on the intro's first frame, drops at ARENA_DROP and
+// drops again at 30.0 s (IN_SHOW.up, the house lights); `loop` repeats that last part for a longer intro (a banner, flying
+// the drone). It's played from a buffer, not an <audio> element, so the drop lands on the lights. The synthesised track
+// stands in until it has loaded, or when it can't.
+const WALK_REC = { f: 'walkout.mp4', gain: 0.82, loop: [29.98, 41.17] };
+let walkBuf = null, walkTry = 0, walkBusy = false, walkAt = 0;
+async function walkLoad() { // (asked every frame by audioTick: only fetched when the arena is the picked venue)
+  if (walkBuf || walkBusy || walkTry >= 3 || BEACH || VENUE !== 'arena' || TUT.on || NET.on || performance.now() < walkAt) return;
+  walkBusy = true; walkTry++; walkAt = performance.now() + 15000;
+  try {
+    const r = await fetch('sounds/' + WALK_REC.f); if (!r.ok) throw new Error(WALK_REC.f);
+    const b = await r.arrayBuffer(), O = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    walkBuf = await decodeBuf(O ? new O(2, 1, 32000) : actx, b); // 32 kHz: ~10 MB held instead of ~15
+  } catch {}
+  walkBusy = false;
+}
+function walkPlay(a, k) { // from k seconds into the intro
+  const W = WALK_REC, s = actx.createBufferSource(), g = actx.createGain(), t = Math.max(actx.currentTime, a.t0 + k);
+  s.buffer = walkBuf; s.loop = true; [s.loopStart, s.loopEnd] = W.loop; g.gain.value = W.gain; s.connect(g).connect(a.bus);
+  while (k >= W.loop[1]) k -= W.loop[1] - W.loop[0];
+  s.start(t, k); a.src = s;
+}
 function arenaMusicStart() {
   if (!actx || !audible()) return;
   arenaMusicStop(true);
   const bus = actx.createGain(), lp = actx.createBiquadFilter(), duck = actx.createGain();
   bus.gain.value = 0.0001; lp.type = 'lowpass'; lp.frequency.value = 380; lp.Q.value = 0.9;
   duck.connect(bus); bus.connect(lp).connect(BUS ? BUS.music : master);
-  ARENA = { bus, lp, duck, t0: actx.currentTime + 0.05, step: 0, off: 0 };
+  ARENA = { bus, lp, duck, t0: actx.currentTime + 0.05, step: 0, off: 0, src: null, held: false };
+  if (walkBuf && walkout() === WALKOUTS[0]) walkPlay(ARENA, 0); // (a walk-out song you picked yourself stays synthesised)
 }
 function arenaMusicStop(now_) {
   if (!ARENA) return;
   const a = ARENA, t = actx.currentTime;
-  if (now_) { try { a.bus.disconnect(); } catch {} ARENA = null; return; }
+  const end = (at) => { try { a.src?.stop(at); } catch {} };
+  if (now_) { end(0); try { a.bus.disconnect(); } catch {} ARENA = null; return; }
   if (a.off) return;
-  a.off = t; a.bus.gain.cancelScheduledValues(t); a.bus.gain.setTargetAtTime(0.0001, t, 0.7);
+  end(t + 3.5); a.off = t; a.bus.gain.cancelScheduledValues(t); a.bus.gain.setTargetAtTime(0.0001, t, 0.7);
   setTimeout(() => { if (ARENA === a) { try { a.bus.disconnect(); } catch {} ARENA = null; } }, 4000);
 }
 function arenaMusicTick() {
   if (!ARENA) return;
   const a = ARENA, t = actx.currentTime, k = t - a.t0;
   if (!audible() || (state !== 'intro' && !a.off)) { arenaMusicStop(); return; }
-  if (paused) { a.bus.gain.setTargetAtTime(0.0001, t, 0.1); return; }
+  if (paused) { if (a.src && !a.held) { a.held = true; try { a.src.stop(t + 0.4); } catch {} } a.bus.gain.setTargetAtTime(0.0001, t, 0.1); return; }
+  if (a.held) { a.held = false; const at = Math.max(0, now - introT0); a.t0 = t - at; walkPlay(a, at); return; } // back from a pause: in step with the intro again
   if (!a.off) {
     const open = smooth01((k - 3.6) / (ARENA_DROP - 3.6)), drop = k >= ARENA_DROP - 0.02;
     const g = drop ? (speaking ? 0.17 : 0.3) : lerp(0.07, 0.2, open);
     a.bus.gain.setTargetAtTime(g, t, drop ? 0.08 : 0.4);
     a.lp.frequency.setTargetAtTime(drop ? 16000 : lerp(380, 2400, open * open), t, drop ? 0.02 : 0.3);
+  }
+  if (a.src) { // a stutter leaves the picture behind the song: step it back while it's still muffled, so the drop meets the lights
+    const at = now - introT0;
+    if (state === 'intro' && !a.off && !FLY.on && at > 0 && k < ARENA_DROP - 0.25 && Math.abs(k - at) > 0.07) {
+      const old = a.src; a.t0 = t - at; walkPlay(a, at + 0.02); try { old.stop(t + 0.02); } catch {}
+    }
+    return;
   }
   const s16 = 60 / ARENA_BPM / 4;
   if (a.t0 + a.step * s16 < t) a.step = Math.ceil((t - a.t0) / s16); // after a stall: pick up from now
@@ -16256,7 +16289,7 @@ function audioTick(dt) {
   rallyClaps(on && !TUT.on);
   if (on) breathTick();
   chantTick(on);
-  arenaMusicTick(); stripMusicTick();
+  walkLoad(); arenaMusicTick(); stripMusicTick();
   const home_ = !BEACH && !demo && !TUT.on ? Math.max(0, momo) : 0; // the home crowd rides a home run (MOMO)
   const target = !on ? 0 : state === 'serve' ? 0.05 + (servingTeam === 1 ? MOMO.crowd * home_ : 0) : state === 'rally' ? rally : state === 'dead' ? 0.35 + 0.25 * home_ : state === 'intro' && BEACH ? 0.3 : 0.15;
   crowdEx += (target - crowdEx) * (1 - Math.exp(-dt * (target > crowdEx ? 1.4 : 0.5)));
