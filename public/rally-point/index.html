@@ -956,7 +956,7 @@ body.pad-nav :focus { outline: 3px solid #ffb02e !important; outline-offset: 3px
       <li>Ball bounce by Rinus_Marais, sand impact by Elements-Library, referee whistle by SpliceSound, crowd by stefgaz and Bahamas surf by TRP, all on <a href="https://freesound.org" target="_blank" rel="noopener">freesound.org</a> (CC0), cut and looped for the game.</li>
       <li>Shoe squeaks: "basketball shoes" by conradts and "sneaker squeak rubber" by shakaharu (<a href="https://freesound.org" target="_blank" rel="noopener">freesound.org</a>), CC0.</li>
       <li>Grunts: "Male Fight Grunts" by ale-batec, "GruntF" by egomassive, "grunt" and "grunt2" by Reitanna, "EffortNoise" by Keskaowl and "Grunt" by 9voltfan (<a href="https://freesound.org" target="_blank" rel="noopener">freesound.org</a>), CC0, cut into single grunts.</li>
-      <li>Arena walk-out song made for KABOOM with Suno.</li>
+      <li>The arena's walk-out song and The Orb's drive song were made for KABOOM with Suno.</li>
       <li>Everything else you hear is synthesised in the game.</li>
     </ul>
       </div>
@@ -15879,20 +15879,25 @@ let ARENA = null;
 // the drone). It's played from a buffer, not an <audio> element, so the drop lands on the lights. The synthesised track
 // stands in until it has loaded, or when it can't.
 const WALK_REC = { f: 'walkout.mp4', gain: 0.82, loop: [29.98, 41.17] };
-let walkBuf = null, walkTry = 0, walkBusy = false, walkAt = 0;
-async function walkLoad() { // (asked every frame by audioTick: only fetched when the arena is the picked venue)
-  if (walkBuf || walkBusy || walkTry >= 3 || BEACH || VENUE !== 'arena' || TUT.on || NET.on || performance.now() < walkAt) return;
-  walkBusy = true; walkTry++; walkAt = performance.now() + 15000;
+// the recorded song for a venue's intro (the arena: WALK_REC, The Orb: STRIP_REC): fetched when that venue is picked, one held at a time
+const SONG = { v: '', buf: null, tries: 0, busy: false, at: 0 };
+const songOf = (v) => (v === 'arena' ? WALK_REC : v === 'orb' ? STRIP_REC : null);
+const songBuf = (v) => (SONG.v === v ? SONG.buf : null);
+async function songLoad() { // (asked every frame by audioTick)
+  const v = VENUE, W = songOf(v); if (!W || BEACH || TUT.on || NET.on || SONG.busy) return;
+  if (SONG.v !== v) { if (state === 'intro') return; SONG.v = v; SONG.buf = null; SONG.tries = 0; SONG.at = 0; }
+  if (SONG.buf || SONG.tries >= 3 || performance.now() < SONG.at) return;
+  SONG.busy = true; SONG.tries++; SONG.at = performance.now() + 15000;
   try {
-    const r = await fetch('sounds/' + WALK_REC.f); if (!r.ok) throw new Error(WALK_REC.f);
+    const r = await fetch('sounds/' + W.f); if (!r.ok) throw new Error(W.f);
     const b = await r.arrayBuffer(), O = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-    walkBuf = await decodeBuf(O ? new O(2, 1, 32000) : actx, b); // 32 kHz: ~10 MB held instead of ~15
+    SONG.buf = await decodeBuf(O ? new O(2, 1, 32000) : actx, b); // 32 kHz: ~10 MB held instead of ~15
   } catch {}
-  walkBusy = false;
+  SONG.busy = false;
 }
 function walkPlay(a, k) { // from k seconds into the intro
   const W = WALK_REC, s = actx.createBufferSource(), g = actx.createGain(), t = Math.max(actx.currentTime, a.t0 + k);
-  s.buffer = walkBuf; s.loop = true; [s.loopStart, s.loopEnd] = W.loop; g.gain.value = W.gain; s.connect(g).connect(a.bus);
+  s.buffer = songBuf('arena'); s.loop = true; [s.loopStart, s.loopEnd] = W.loop; g.gain.value = W.gain; s.connect(g).connect(a.bus);
   while (k >= W.loop[1]) k -= W.loop[1] - W.loop[0];
   s.start(t, k); a.src = s;
 }
@@ -15903,7 +15908,7 @@ function arenaMusicStart() {
   bus.gain.value = 0.0001; lp.type = 'lowpass'; lp.frequency.value = 650; lp.Q.value = 0.9;
   duck.connect(bus); bus.connect(lp).connect(BUS ? BUS.music : master);
   ARENA = { bus, lp, duck, t0: actx.currentTime + 0.05, step: 0, off: 0, src: null, held: false };
-  if (walkBuf && walkout() === WALKOUTS[0]) walkPlay(ARENA, 0); // (a walk-out song you picked yourself stays synthesised)
+  if (songBuf('arena') && walkout() === WALKOUTS[0]) walkPlay(ARENA, 0); // (a walk-out song you picked yourself stays synthesised)
 }
 function arenaMusicStop(now_) {
   if (!ARENA) return;
@@ -15982,29 +15987,58 @@ function arenaStep(i, t, s16) {
 // pulse up). Am – F – C – G. Bars 0–1: hats, a plucked arpeggio and a pad; bars 2–3: the kick comes in and a snare roll
 // with a riser builds into THE DROP at bar 4 — four-on-the-floor kick pumping the rest (`duck`), offbeat saw-and-sub bass,
 // claps on 2 and 4, open hats, syncopated supersaw stabs and a 16th lead arp. Every 8 bars a fill and a riser into a crash.
-// It fades in as the intro starts, ducks under the commentary (`speaking`), and fades out at the doors (ORB_IN.door).
+// It fades in as the intro starts, ducks under the commentary (`speaking`), and goes muffled and out at the doors (ORB_IN.door).
 const STRIP_BPM = 138, STRIP_CH = [[45, 48, 52, 57], [41, 45, 48, 53], [48, 52, 55, 60], [43, 47, 50, 55]];
 let STRIPM = null;
+// the recorded song (with the synthesised track above standing in until it has loaded, or when it can't): placed so its
+// `drop` lands as the globe comes into view (route key 44 + D) whatever the route, so where it starts follows from that.
+// `back`: where it goes back to when the drone is flown, or held for the voices, for longer than the song lasts.
+const STRIP_REC = { f: 'strip.mp4', gain: 0.85, drop: 34.49, back: 6.97 };
+const stripWant = () => STRIP_REC.drop - (44 + ORB_R.D - Math.max(0, now - introT0)) / (ORB_R.sp || 1); // where the song should be now
+function stripPlay(a, p, fade) { // from p seconds into the song (before its start: it waits), over what's playing
+  const t = actx.currentTime, s = actx.createBufferSource(), g = actx.createGain();
+  stripCut(a, fade);
+  s.buffer = songBuf('orb'); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(STRIP_REC.gain, t + fade + Math.max(0, -p));
+  s.connect(g).connect(a.bus); s.start(t + Math.max(0, -p), Math.max(0, p)); a.src = s; a.env = g; a.p0 = t - p;
+}
+function stripCut(a, fade) {
+  if (!a.src) return; const t = actx.currentTime;
+  try { a.env.gain.cancelScheduledValues(t); a.env.gain.setTargetAtTime(0.0001, t, fade / 3); a.src.stop(t + fade * 1.5); } catch {}
+  a.src = null;
+}
 function stripMusicStart() {
   if (!actx || !audible()) return;
   stripMusicStop(true);
-  const bus = actx.createGain(), duck = actx.createGain(); bus.gain.value = 0.0001; duck.connect(bus); bus.connect(BUS ? BUS.music : master);
-  STRIPM = { bus, duck, t0: actx.currentTime + 0.1, step: 0, off: 0 };
+  const bus = actx.createGain(), duck = actx.createGain(), lp = actx.createBiquadFilter(); bus.gain.value = 0.0001; duck.connect(bus);
+  lp.type = 'lowpass'; lp.frequency.value = 18000; bus.connect(lp).connect(BUS ? BUS.music : master);
+  STRIPM = { bus, lp, duck, t0: actx.currentTime + 0.1, step: 0, off: 0, src: null, env: null, p0: 0, song: false, held: false };
+  if (songBuf('orb')) { STRIPM.song = true; stripPlay(STRIPM, stripWant(), 0.4); }
 }
 function stripMusicStop(now_) {
   if (!STRIPM) return;
   const a = STRIPM, t = actx.currentTime;
-  if (now_) { try { a.bus.disconnect(); } catch {} STRIPM = null; return; }
+  if (now_) { stripCut(a, 0.02); try { a.bus.disconnect(); } catch {} STRIPM = null; return; }
   if (a.off) return;
-  a.off = t; a.bus.gain.cancelScheduledValues(t); a.bus.gain.setTargetAtTime(0.0001, t, 0.9);
+  a.off = t; a.bus.gain.cancelScheduledValues(t); a.bus.gain.setTargetAtTime(0.0001, t, 0.9); a.lp.frequency.setTargetAtTime(500, t, 0.25); // through the doors: left outside
+  try { a.src?.stop(t + 4.5); } catch {}
   setTimeout(() => { if (STRIPM === a) { try { a.bus.disconnect(); } catch {} STRIPM = null; } }, 5000);
 }
 function stripMusicTick() {
   if (!STRIPM) return;
   const a = STRIPM, t = actx.currentTime;
   if (!audible() || ((state !== 'intro' || !SARIN || VENUE !== 'orb') && !a.off)) { stripMusicStop(); return; }
-  if (paused) { a.bus.gain.setTargetAtTime(0.0001, t, 0.1); return; }
-  if (!a.off) { const k = now - introT0; if (!introHold && k >= ORB_IN.door - 2) { stripMusicStop(); return; } a.bus.gain.setTargetAtTime((speaking ? 0.12 : 0.26) * smooth01((t - a.t0) / 2), t, 0.3); }
+  if (paused) { if (a.src) { a.held = true; stripCut(a, 0.3); } a.bus.gain.setTargetAtTime(0.0001, t, 0.1); return; }
+  if (!a.off) {
+    const k = now - introT0; if (!introHold && k >= ORB_IN.door - 0.3) { stripMusicStop(); return; }
+    a.bus.gain.setTargetAtTime((speaking ? 0.65 : 1.15) * smooth01((t - a.t0) / 2), t, 0.3);
+    if (a.song) {
+      const D = STRIP_REC.drop, p = t - a.p0, want = stripWant(), off = Math.abs(p - want);
+      if (a.held) { a.held = false; stripPlay(a, want, 0.3); }
+      else if (introHold || FLY.on) { if (p > D - 0.4) stripPlay(a, STRIP_REC.back, 0.3); } // the clock waits: the song goes on
+      else if (k < 44 + ORB_R.D && (off > 1.2 || (off > 0.08 && p > D - 4 && p < D - 0.4))) stripPlay(a, want, 0.3); // back in step: at once after a wait, else in the quiet before the drop
+    }
+  }
+  if (a.song) return;
   const s16 = 60 / STRIP_BPM / 4;
   if (a.t0 + a.step * s16 < t) a.step = Math.ceil((t - a.t0) / s16);
   while (a.t0 + a.step * s16 < t + 0.15 && !a.off) { stripStep(a.step, a.t0 + a.step * s16, s16); a.step++; }
@@ -16289,7 +16323,7 @@ function audioTick(dt) {
   rallyClaps(on && !TUT.on);
   if (on) breathTick();
   chantTick(on);
-  walkLoad(); arenaMusicTick(); stripMusicTick();
+  songLoad(); arenaMusicTick(); stripMusicTick();
   const home_ = !BEACH && !demo && !TUT.on ? Math.max(0, momo) : 0; // the home crowd rides a home run (MOMO)
   const target = !on ? 0 : state === 'serve' ? 0.05 + (servingTeam === 1 ? MOMO.crowd * home_ : 0) : state === 'rally' ? rally : state === 'dead' ? 0.35 + 0.25 * home_ : state === 'intro' && BEACH ? 0.3 : 0.15;
   crowdEx += (target - crowdEx) * (1 - Math.exp(-dt * (target > crowdEx ? 1.4 : 0.5)));
