@@ -5076,6 +5076,7 @@ const SPLIT = { h: 0.06, dur: 0.22, land: 0.32, wide: 0.2, lag: 0.05 };
 const FLOAT_STEPS = 0.6, FLOAT_HOP = [0.3, 0.46, 0.4], FLOAT_ARM = -2.3, FLOAT_HOLD = 0.32, FLOAT_CONTACT_Y = 2.75; // contact: met with a straight arm ~0.6 m over the shoulder at the top of the hop
 // landing after a spike / jump serve: down by [0], held to [1], standing by [2] (s after touchdown); knees, hips, lean at
 // the bottom; moving off is held to a walk for LAND_HOLD
+const LOW_LEGS = { kneeL: 0.3, kneeR: 0.22, hipL: 0.12, hipR: -0.3 }; // LIB2: a standing attack's legs, the other foot a step ahead
 const LAND_DEEP = new Set(['spikeAir', 'swing', 'tip', 'roll', 'serve']), LAND_DEEP_T = [0.12, 0.42, 0.85], LAND_DEEP_POSE = [1.75, -1.35, 0.7], LAND_HOLD = 0.32;
 // the approach's last two steps (time before take-off): the penultimate from APP_PEN, the close from APP_CLOSE; earlier
 // steps run at APP_CADENCE (rad/s of the gait cycle, ~0.24 s a step). Arms: straight and far back at the end of the
@@ -5753,7 +5754,7 @@ function animateActor(pl, dt) {
       const y = m.g.rotation.y, fw = new V3(Math.sin(y), 0, Math.cos(y)), sx = new V3(Math.cos(y), 0, -Math.sin(y));
       const pel = r.bones.pelvis.getWorldPosition(new V3()), hs = Math.sign(r.bones['upperarm_' + r.tpl.L].getWorldPosition(new V3()).sub(pel).dot(sx)) || -1;
       const off = P.clone().sub(pel).addScaledVector(fw, -SPIKE_AT[0]).addScaledVector(sx, -hs * SPIKE_AT[2]); off.y -= SPIKE_AT[1];
-      off.y = clamp(off.y, -0.3, 0.45); const hz = Math.hypot(off.x, off.z); if (hz > 0.35) { off.x *= 0.35 / hz; off.z *= 0.35 / hz; }
+      off.y = clamp(off.y, -0.3, pl.lowHit ? LIB2.rise : 0.45); /* (a standing attack: the feet stay down) */const hz = Math.hypot(off.x, off.z); if (hz > 0.35) { off.x *= 0.35 / hz; off.z *= 0.35 / hz; }
       m.g.position.set(pl.pos.x + off.x * bell, (pl.gBaseY ?? m.g.position.y) + off.y * bell, pl.pos.z + off.z * bell);
       if (Math.abs(tc) < 0.045) reachBall(pl, m, r, c, full, P, 1 - Math.abs(tc) / 0.045); // hand on the ball, then let the follow-through go
     }
@@ -8322,6 +8323,7 @@ function plan() {
   team.active = a;
   if (team === home && (a.type === 'set' || a.type === 'bumpset')) pickKey = 0;
   if (a.type === 'set') { planQuickRun(team, a); planTwo(team, a); if (twoOk(a)) setterWatch(team, a); }
+  if (a.low) { planShow(team, a); return; } // LIB2: a standing attack: no run-up, no decoys, and the blockers stay down
   if (a.type === 'spike') { if (quickOf(a.player)?.real) quickAttack(a); else planApproach(team, a); planDecoys(team, a); planShow(team, a); }
   if (a.type === 'spike') planBlock(teams[1 - team.idx], a);
 }
@@ -8531,10 +8533,19 @@ function planBlock(def, a) {
 
 // The libero's second ball (LIB2): when the setter makes the first touch, the libero sets (from behind the 3 m line
 // overhead, else a bump set), high to a pin, and the setter stays out of it.
-const LIB2 = { line: 3.0, over: 0.15 };
-// In front of the 3 m line the libero may set overhand too, but by the rules nobody may then attack that ball above the
-// net (`team.libFront`): the next touch is a free ball, never a spike or a quick. Your libero sets overhand there; the
-// computer's mostly bump-sets (so its hitters can swing), overhand `LIB2.over` of the time.
+// The rule on attacking the libero's ball: a bump set from anywhere, or a finger set with both feet behind the 3 m line,
+// may be spiked as usual. A finger set with a foot on or over the line (`team.libFront`, judged on the feet: libOnFront)
+// may not be hit while the whole ball is above the net, so nobody jumps at it: the hitter lets it drop until part of it is
+// below the tape (LIB2.low, the ball's centre) and plays a standing attack, a roll shot or a tip (`a.low`), or sends it
+// over as a free ball. Your libero sets overhand there; the computer's mostly bump-sets (so its hitters can swing),
+// overhand `LIB2.over` of the time. `spin` = the standing attack's topspin (extra downward pull, m/s²).
+const LIB2 = { line: 3.0, over: 0.15, low: 2.2, spin: 8, rise: 0 };
+const _lfV = new V3();
+function libOnFront(pl) {
+  const sh = pl.mesh?.rig?.shoes; let near = Math.abs(pl.pos.z) - 0.2;
+  if (sh?.length >= 2 && sh[0].userData.pts) { near = 9; for (const o of sh) for (const q of o.userData.pts) near = Math.min(near, Math.abs(_lfV.copy(q).applyMatrix4(o.matrixWorld).z)); }
+  return near <= LIB2.line; // (the line is part of the front zone)
+}
 function buildPlan(sideIdx, deadline) {
   if (serveInFlight && sideIdx === servingTeam) return null;
   const team = teams[sideIdx];
@@ -8558,7 +8569,9 @@ function buildPlan(sideIdx, deadline) {
     // a bad set the computer can't swing at properly goes over as a free ball (FREE.poorSet) — the other side calls it
     const giveUp = !BEACH && !TUT.on && ['set', 'bumpset'].includes(lastAction.type) && freeRoll < (lastAction.q === 'poor' ? FREE.poorSet : team.oos && lastAction.q !== 'perfect' ? FREE.oos : 0) && !(team === home && !demo && !NET.on);
     if (giveUp && window.__rp) window.__rp.log.push('giveUp');
-    if (apex > H_SPIKE + 0.15 && !giveUp && !team.libFront) cands.push(['spike', H_SPIKE]); /* (LIB2: not off the libero's front-zone finger set) */ if (apex > H_SET + 0.2) cands.push(['free', H_SET]); cands.push(['free', H_PASS]); }
+    if (apex > H_SPIKE + 0.15 && !giveUp && !team.libFront) cands.push(['spike', H_SPIKE]);
+    if (team.libFront && !giveUp && apex > LIB2.low + 0.15) cands.push(['spike', LIB2.low, 'low']); /* LIB2: let it drop and hit it standing */
+    if (apex > H_SET + 0.2) cands.push(['free', H_SET]); cands.push(['free', H_PASS]); }
   for (let [type, h, flag] of cands) {
     const jumpSet = flag === true;
     let tc = flag === 'quick' ? team.quickSet.t : timeToHeight(h);
@@ -8604,15 +8617,16 @@ function buildPlan(sideIdx, deadline) {
     // set, or overhand with the attack rule (team.libFront) — yours always, the computer's LIB2.over of the time
     const lib2 = (type === 'set' || type === 'bumpset') && n === 2 && !BEACH && !TUT.on && lastPlayer === setterOf(team)
       ? team.players.find((p) => p.libero && p !== exclude && canReach(p)) : null;
-    if (lib2) { if (type === 'set' && Math.abs(P.z) <= LIB2.line && (jumpSet || !(team === home && !demo ? true : freeRoll < LIB2.over))) continue; best = lib2; }
+    if (lib2) best = lib2;
+    if (best?.libero && !BEACH && !TUT.on && type === 'set') { if (Math.abs(P.z) <= LIB2.line + 0.15 && (jumpSet || !(team === home && !demo ? true : freeRoll < LIB2.over))) continue; }
     // a short ball nobody can get under in time is played off the floor instead
     if (flag !== 'pancake' && cands.some((c) => c[2] === 'pancake') && hdist(best.pos, P) > SPEED * Math.max(0, tc - now - 0.55) + REACH * 0.7) continue; // a tip takes a moment to read
     if (type === 'spike' && team.intendedHitter && canReach(team.intendedHitter)) best = team.intendedHitter;
     if (n === 1) team.intendedHitter = null;
     const tL = timeToHeight(BALL_R), pL = posAt(tL ?? tc);
     const outBy = Math.max(Math.abs(pL.x) - HALF_W, Math.abs(pL.z) - HALF_L) - BALL_R;
-    return { player: best, type, tc, P, h, n, outBy, chase, press: null, done: false, inSpeed: velAt(tc).length(), jumpSet: !!jumpSet, pancake: flag === 'pancake', freeBall: n === 1 && lastAction.type === 'free',
-      jumpAt: jumpSet ? tc - JUMP_T * 0.9 : tc - JUMP_T + gauss() * 0.03, readErr: gauss() * 0.9,
+    return { player: best, type, tc, P, h, n, outBy, chase, press: null, done: false, inSpeed: velAt(tc).length(), jumpSet: !!jumpSet, low: flag === 'low', pancake: flag === 'pancake', freeBall: n === 1 && lastAction.type === 'free',
+      jumpAt: flag === 'low' ? 1e9 : jumpSet ? tc - JUMP_T * 0.9 : tc - JUMP_T + gauss() * 0.03, readErr: gauss() * 0.9,
       suggested: type === 'set' || type === 'bumpset' ? (drillOpt(team, hitterOptions(team, best)) || callPick(team, hitterOptions(team, best)) || aiPickHitter(hitterOptions(team, best), type === 'bumpset')) : null,
       reactAt: now + (lastTeam !== sideIdx && set2Last?.kind === 'dump' && now - set2Last.at < 0.1 ? SET2.fool : 0) + (lastTeam === sideIdx ? 0.05 : (team.idx === 1 && !demo ? lerp(0.3, 0.08, diff().skill) : 0.22) + Math.random() * 0.08) };
   }
@@ -8959,7 +8973,8 @@ function resolveContact(team, a, q) {
     // the bounce: indoors, tight on the net, a big hitter can smash it straight down just over the net so it rockets up
     // off the floor to the rafters (a human: full power, timed perfectly; the computer now and then). A block doesn't stop
     // it when its hands are below the ball's line (late, early or beaten for height): it goes in right behind them
-    const bounceOk = !BEACH && !offNet && Math.abs(from.z) < BOUNCE_NET && bounceSpot(from) && !bounceBlocked(team, from) && (shot === 'hit' || shot === 'cut');
+    if (a.low) { if (!human) { const r = Math.random(); shot = r < 0.4 ? 'roll' : r < 0.55 ? 'tip' : 'hit'; } else if (shot !== 'roll' && shot !== 'tip') shot = 'hit'; } // LIB2
+    const bounceOk = !a.low && !BEACH && !offNet && Math.abs(from.z) < BOUNCE_NET && bounceSpot(from) && !bounceBlocked(team, from) && (shot === 'hit' || shot === 'cut');
     // yours: a perfect swing with most of the power, or a good one with all of it; the computer's: 30% of its clean swings
     if (bounceOk && (human ? (q === 'perfect' && (a.power ?? 0) >= 0.75) || (q === 'good' && (a.power ?? 0) >= 0.92 && !a.late && !a.early) : q !== 'poor' && Math.random() < 0.3)) shot = 'bounce';
     if (!human && practising() && drill()?.foeShot && team !== home) shot = drill().foeShot; // the defence drills: their hitter plays the shot you're practising
@@ -8979,7 +8994,8 @@ function resolveContact(team, a, q) {
   if (a.type === 'spike' && ball.shot === 'roll') {
     // roll shot: wrist over the top, a looping topspin ball over the block into the deep open court
     const to = openSpot([5.8, 7.0, 8.0]); to.x += gauss() * err * 0.4; to.z += gauss() * err * 0.3;
-    v = launchApex(from, to, Math.max(from.y + 0.7, NET_H + 1.7));
+    let H = Math.max(from.y + 0.7, NET_H + 1.7); v = launchApex(from, to, H);
+    if (a.low) for (let i = 0; i < 20 && !clearsNet(from, v); i++) { H += 0.12; v = launchApex(from, to, H); }
     setAnim(pl, 'roll'); pl.hitP = from.clone(); strength = 0.45;
   } else if (a.type === 'spike' && ball.shot === 'tip') {
     // into the open: the short spot furthest from anyone who can get there (blockers in the air don't count). A tip
@@ -8992,7 +9008,8 @@ function resolveContact(team, a, q) {
     const to = habit ? (Math.random() < TIP_HABIT.line ? new V3(sgT * rand(2.8, 3.8), BALL_R, -s * rand(1.1, 2.0)) : new V3(sgT * rand(0.2, 1.4), BALL_R, -s * rand(1.6, 2.6)))
       : openSpot(sgT ? [1.3, 2.3, 3.4] : [1.3, 2.3, 3.4, 4.4], sgT ? [3.6, 2.4, 1.2, 0, -1.2].map((x) => x * sgT) : undefined);
     to.x += gauss() * err * 0.3; to.z += gauss() * err * 0.2;
-    v = launchApex(from, to, Math.max(from.y + 0.1, NET_H + 0.95));
+    let H = Math.max(from.y + 0.1, NET_H + 0.95); v = launchApex(from, to, H);
+    if (a.low) for (let i = 0; i < 20 && !clearsNet(from, v); i++) { H += 0.12; v = launchApex(from, to, H); } // LIB2: from below the tape, high enough to get over
     setAnim(pl, 'tip'); pl.hitP = from.clone(); strength = 0.3;
   } else if (a.type === 'spike' && ball.shot === 'bounce') {
     // as steep as the net allows (bounceSpot: just over the tape), so fast nobody can get there
@@ -9006,6 +9023,16 @@ function resolveContact(team, a, q) {
     }
     setAnim(pl, 'swing'); pl.hitP = from.clone(); strength = 1.25; shake = 0.55;
     crowdEx = Math.min(1, crowdEx + 0.3);
+  } else if (a.type === 'spike' && a.low && !(human && a.late)) {
+    // LIB2: a standing attack from below the tape: up over the net, then the topspin pulls it down
+    const tgt = !human && a.tgtEarly ? a.tgtEarly.clone() : spikeTarget(team, pl, human, !human && a.hitDir), g = G + LIB2.spin;
+    if (human) lastSpikeAim = { x: tgt.x, d: Math.abs(tgt.z), from: from.x };
+    tgt.x += gauss() * err * 0.5; tgt.z += gauss() * err * 0.5;
+    acc = new V3(0, -LIB2.spin, 0);
+    const go = (T) => new V3((tgt.x - from.x) / T, (tgt.y - from.y + 0.5 * g * T * T) / T, (tgt.z - from.z) / T);
+    let T = (human ? lerp(1.0, 0.66, a.power ?? 0.6) : 0.74) * fatSlow(pl);
+    v = go(T); for (let i = 0; i < 40 && !clearsNetSpin(from, v, acc); i++) { T += 0.03; v = go(T); }
+    setAnim(pl, 'swing'); pl.hitP = from.clone(); strength = 0.6;
   } else if (a.type === 'spike') {
     // cut shot: a sharp angle across the body inside the block, landing short near the far sideline
     const cutSide = -Math.sign(from.x || (Math.random() < 0.5 ? 1 : -1));
@@ -9053,14 +9080,14 @@ function resolveContact(team, a, q) {
   }
   if (a.type !== 'set' && a.type !== 'bumpset') team.oos = a.type === 'pass' && (q === 'poor' || q === 'shank'); // out of system: OOS
   if (a.n === 1) team.passer = pl;                       // FATIGUE: who took the first touch of this possession
-  team.libFront = a.type === 'set' && !!pl.libero && Math.abs(from.z) <= LIB2.line && !BEACH; // LIB2: can't be attacked above the net
+  team.libFront = a.type === 'set' && !!pl.libero && !BEACH && libOnFront(pl); // LIB2: can't be attacked above the net
   if (a.type === 'spike') pl.load = (pl.load || 0) + 1;  // FATIGUE: attacks this set
   if (a.type === 'spike' && ball.shot === 'roll') ball.spin = 17; // heavy topspin dips it in
   if (a.type !== 'spike') ball.shot = null;
   { // what touched the ball decides the sound
     const an = pl.anim.type, pw = a.type === 'spike' && human ? 0.6 + 0.5 * (a.power ?? 0.6) : 1;
     const kind = an === 'set' || an === 'jumpSet' ? 'set' : an === 'tip' ? 'tip' : an === 'swing' || an === 'roll' ? (an === 'roll' ? 'tip' : 'spike') : 'bump';
-    const k = kind === 'bump' ? clamp(0.45 + (a.inSpeed || 8) / 24, 0.5, 1.2) : kind === 'spike' ? pw * (q === 'perfect' ? 1.1 : 1) : 1;
+    const k = kind === 'bump' ? clamp(0.45 + (a.inSpeed || 8) / 24, 0.5, 1.2) : kind === 'spike' ? pw * (q === 'perfect' ? 1.1 : 1) * (a.low ? 0.6 : 1) : 1;
     sfxContact(kind, k, from);
     if (pl === lockedPl()) { if (a.type === 'spike') pstats.attacks++; if (a.type === 'pass' && (a.inSpeed || 0) > 12 && q !== 'shank') pstats.digs++; }
     if (a.type === 'pass' && (a.inSpeed || 0) > 12 && q !== 'shank' && stats[pl.team.idx]) stats[pl.team.idx].digs++; // (your side's digs count toward the Wave tattoo)
@@ -9069,15 +9096,15 @@ function resolveContact(team, a, q) {
     if (a.type === 'pass' && (a.inSpeed || 0) > 14.5 && q !== 'shank') crowdReact(a.dive || a.pancake ? 'oohaah' : 'ooh', clamp(((a.inSpeed || 0) - 12) / 8, 0.45, 1));
     else if (kind === 'spike') crowdEx = Math.min(1, crowdEx + 0.12 * k);
   }
-  if (a.type === 'spike') { spikeCam = { pt: from.clone(), team: team.idx, q }; highlight.mark('spike', from, pl, { q, shot: ball.shot }); }
+  if (a.type === 'spike') { if (!a.low) spikeCam = { pt: from.clone(), team: team.idx, q }; highlight.mark('spike', from, pl, { q, shot: ball.shot }); }
   touchNo++;
   if (human && q !== 'perfect' && q !== 'good') noteMiss(a.type === 'spike' && a.late ? 'Swung late · let go a moment sooner' : a.type === 'spike' && a.early ? 'Swung early · let go a moment later' : timingWhy(a));
   if (TUT.on) tutTouch(team, a, q, human);
   if (human && team === home) xpTouch(a, q); // RATINGS
   if (human) rumble(a.type === 'spike' ? 'spike' : q === 'perfect' ? 'perfect' : 'touch', a.type === 'spike' ? clamp(0.55 + (a.power ?? 0.7) * 0.5, 0.5, 1) : 1);
   if (human) {
-    const call = team.libFront ? ' · Libero set: no attack above the net' : (a.type === 'set' || a.type === 'bumpset') && team.lastSet ? ` · ${team.lastSet}`
-      : a.type === 'spike' && SHOT_NAME[ball.shot] ? ` · ${SHOT_NAME[ball.shot]}` : '';
+    const call = team.libFront ? ' · Libero set in front of the line: let it drop below the tape to hit it' : (a.type === 'set' || a.type === 'bumpset') && team.lastSet ? ` · ${team.lastSet}`
+      : a.type === 'spike' && SHOT_NAME[ball.shot] ? ` · ${SHOT_NAME[ball.shot]}` : a.low ? ' · Standing attack' : '';
     const bit = a.type === 'spike' && teams[1 - team.idx].blockPlan?.blockers.some((b) => b.fooled) ? ' · Decoy pulled the block' : '';
     const pwr = a.type === 'spike' && a.power != null && !a.early && !a.late ? (a.power >= 0.95 ? ' · Full power' : a.power < 0.45 ? ' · Off-speed' : '') : '';
     if (q === 'perfect') { stats[team.idx].perfects++; plStat(pl).perfects++; feedback('Perfect' + call + pwr + bit, 'c-gold'); }
@@ -9171,6 +9198,7 @@ function processActive(team) {
   const a = team.active;
   if (!a || a.done) return;
   const pl = a.player;
+  if (a.low && a.tc - now < 0.32 && now < a.tc && pl.anim.type !== 'spikeAir' && !pl.dive) setAnim(pl, 'spikeAir'); // LIB2: the arm goes up, the feet stay down
   if (isHuman(pl) && !tutAuto(a)) {
     maybeDive(pl, a);
     const rm = remoteOf(pl);
@@ -9217,7 +9245,7 @@ function processActive(team) {
 
 function startJump(pl, kind) {
   if (pl.jumpT0 >= 0) return;
-  pl.jumpT0 = now;
+  pl.jumpT0 = now; pl.lowHit = false;
   pl.jumpK = (1 - (1 - STAM.jumpK) * tired(pl)) * (kind === 'block' ? 1 + RATE_FX.blk * rb(pl, 'blk') : 1); stamUse(pl, STAM.jump[kind] ?? STAM.jump.block); // tired legs jump lower; Block level higher
   const wasSlide = pl.appr?.slide, drift = pl.appr?.drift;
   pl.appr = null;
@@ -11171,6 +11199,7 @@ function aiTarget(team, pl) {
   const a = team.active;
   if (a && a.player === pl && !a.done && !a.letGo && now >= (isHuman(pl) ? a.reactAt - 0.12 : a.reactAt)) {
     if (a.type === 'spike' && a.appr) return (now >= a.appr.t0 ? a.appr.take : a.appr.start).clone();
+    if (a.low) return new V3(a.P.x - team.side * 0.19, 0, a.P.z + team.side * 0.35); // LIB2: under it, the ball in front of the hitting shoulder
     const T0 = new V3(a.P.x, 0, a.P.z + team.side * (a.type === 'set' ? 0.12 : 0.3)); // a setter gets right under it
     if (a.type === 'pass' && a.inSpeed > 13 && !a.dive) {
       // a dig isn't run all the way to (fitted to match footage): the defender stops up to DIG_LUNGE short to the side and
@@ -11793,6 +11822,7 @@ function pose(pl, dt, team) {
         lerpPose(T, SPIKE_BOW, SPIKE_WHIP, u);
         if (pl.slide) { const w = 1 - 0.5 * u; T.hipL = lerp(T.hipL, SLIDE_KNEE[0], w); T.kneeL = lerp(T.kneeL, SLIDE_KNEE[1], w); T.hipR = lerp(T.hipR, 0.05, w); T.kneeR = lerp(T.kneeR, 0.3, w); } // the knee stays up into the whip
         rate = u > 0 ? 160 : 36;
+        pl.lowHit = !air; if (!air) Object.assign(T, LOW_LEGS); // LIB2: a standing attack
         if (air) pyOverride = STAND_PY; // folded legs hang under the body; they mustn't lower it
       }
     } break;
@@ -11814,6 +11844,7 @@ function pose(pl, dt, team) {
       lerpPose(T, SPIKE_WHIP, SPIKE_FOLLOW, v);
       const fl = smooth01((k - 0.13) / 0.36); // then unwinds on the way down: held to the landing, the hitter fell like a statue
       if (fl > 0) for (const c in SPIKE_FALL) T[c] = lerp(T[c], SPIKE_FALL[c], fl);
+      if (pl.lowHit) { Object.assign(T, LOW_LEGS); T.lean = Math.min(T.lean ?? 0, 0.3); }
       rate = k < 0.17 ? 140 : 55;
     } break;
     case 'block': if (k < 0.9) {
@@ -12568,7 +12599,7 @@ function updateHud() {
   $('#serve-jump').hidden = RIVER; // no jump serve on the River Court
   if (state === 'serve' && youServe()) { label = 'SERVE'; tip = 'serve'; idle = false; }
   else if (state === 'rally' && a && !a.done && a.player === humanPlayer) {
-    label = { pass: 'BUMP', bumpset: 'BUMP', set: 'SET', free: 'PASS', spike: 'SPIKE' }[a.type];
+    label = { pass: 'BUMP', bumpset: 'BUMP', set: 'SET', free: 'PASS', spike: a.low ? 'HIT' : 'SPIKE' }[a.type];
     tip = a.type === 'bumpset' ? 'pass' : a.type; idle = false;
   } else if (state === 'rally' && home.blockPlan && home.blockPlan.blocker === humanPlayer) { label = 'BLOCK'; tip = 'block'; idle = false; }
   $('#actionLabel').textContent = label;
@@ -26218,7 +26249,7 @@ function netFlightOf(m, a, from) {
   const shot = ['hit', 'tip', 'roll', 'bounce', 'cut', 'tool'].includes(m.fs) ? m.fs : null;
   const ls = typeof m.ls === 'string' && (NET_SETS.has(m.ls) || Object.values(SET_TYPES).flat().some((t) => t.name === m.ls)) ? m.ls : null;
   const qT = Number.isFinite(m.qT) && m.qT >= 0.1 && m.qT <= 0.9 ? m.qT : null;
-  const ay = a.type === 'spike' && shot === 'bounce' && Number.isFinite(m.fa) && m.fa < 0 && m.fa >= -BOUNCE_DIP.max ? m.fa : 0; // (the bounce's topspin)
+  const ay = a.type === 'spike' && (shot === 'bounce' || a.low && shot === 'hit') && Number.isFinite(m.fa) && m.fa < 0 && m.fa >= -(a.low ? LIB2.spin : BOUNCE_DIP.max) ? m.fa : 0; // (the bounce's topspin, or a standing attack's)
   return { v, shot: a.type === 'spike' ? shot : null, ls, qT, ay };
 }
 // The ball on screen doesn't jump when a flight arrives late (a friend's touch reaching the host, the host's flight
@@ -26290,7 +26321,7 @@ function remoteServe(m, r) {
 function snapState(wait) {
   const P = (v) => [+v.x.toFixed(3), +v.y.toFixed(3), +v.z.toFixed(3)], who = (pl) => (pl ? [pl.team.idx, pl.idx] : null);
   const act = (t) => { const a = t.active; if (!a) return null;
-    return { p: a.player.idx, ty: a.type, tc: a.tc, P: P(a.P), h: a.h, is: a.inSpeed, d: a.done ? 1 : 0, js: a.jumpSet ? 1 : 0, pc: a.pancake ? 1 : 0, ra: a.reactAt, ja: a.jumpAt,
+    return { p: a.player.idx, ty: a.type, tc: a.tc, P: P(a.P), h: a.h, is: a.inSpeed, d: a.done ? 1 : 0, js: a.jumpSet ? 1 : 0, pc: a.pancake ? 1 : 0, lo: a.low ? 1 : 0, ra: a.reactAt, ja: a.jumpAt,
       dv: a.dive ? 1 : 0, lg: a.letGo ? 1 : 0, sg: a.suggested ? a.suggested.pl.idx : -1, ap: a.appr ? [a.appr.t0, a.appr.t1, ...P(a.appr.take)] : null }; };
   const bp = (t) => { const b = t.blockPlan; return b ? { x: b.x, n: b.n, tc: b.tc, bl: b.blocker ? b.blocker.idx : -1, bs: (b.blockers || []).map((o) => o.pl.idx) } : null; };
   const sq = serveSeq ? { ty: serveSeq.type, tt: serveSeq.tToss, tcn: serveSeq.tContact, a0: serveSeq.a0, a1: serveSeq.a1, tk: serveSeq.take ? P(serveSeq.take) : null, c: P(serveSeq.contact),
@@ -26393,7 +26424,7 @@ function applySnap(s) {
     if (!a) team.active = null;
     else {
       const player = team.roster[a.p], same = prev && prev.player === player && prev.type === a.ty && Math.abs(prev.tc - a.tc) < 0.3;
-      const na = { player, type: a.ty, tc: a.tc, P: mv(a.P), h: a.h, inSpeed: a.is, done: !!a.d, jumpSet: !!a.js, pancake: !!a.pc, reactAt: a.ra, jumpAt: a.ja,
+      const na = { player, type: a.ty, tc: a.tc, P: mv(a.P), h: a.h, inSpeed: a.is, done: !!a.d, jumpSet: !!a.js, pancake: !!a.pc, low: !!a.lo, reactAt: a.ra, jumpAt: a.ja,
         dive: !!a.dv, letGo: !!a.lg, suggested: a.sg >= 0 ? { pl: team.roster[a.sg] } : null, press: null,
         appr: a.ap ? { t0: a.ap[0], t1: a.ap[1], take: mv(a.ap, 2) } : null };
       if (same) for (const f of ['press', 'hold', 'power', 'late', 'early', 'sent']) if (prev[f] != null) na[f] = prev[f]; // your own press stays yours
@@ -27290,6 +27321,7 @@ setTimeout(() => { if (settings.sound) loadVoices(); }, 2500); // the announcers
 // WHATS_NEW lists only what players would care about: new venues, modes and leagues, new things to unlock or earn,
 // achievements, and real changes to how the game plays. NOT design polish, scenery detail, sound tweaks or small fixes.
 const WHATS_NEW = [
+  [121, '2026-12-25', 'The libero rule is complete: after a libero finger set in front of the 3 m line, let the ball drop below the tape and hit it standing, roll it or tip it.'],
   [120, '2026-12-23', 'New match ball: the red, white and navy Tricolour. Serve 25 aces to unlock it, then pick it in the Locker room under Extras → Match ball.'],
   [119, '2026-12-23', 'Players move more smoothly: they get up from a dive in one motion, and slow-motion replays flow instead of stepping.'],
   [118, '2026-12-21', 'Your medals now have your name engraved on the back. Take one out in the Locker room (Trophies) and tap Turn it over.'],
