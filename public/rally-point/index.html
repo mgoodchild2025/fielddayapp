@@ -5472,7 +5472,7 @@ function gaitStep(pl, dt) {
   G.hv = (G.hv || 0) + (hv - (G.hv || 0)) * (1 - Math.exp(-20 * dt)); G.hy += G.hv * dt;
 }
 const footworkOn = (pl) => (pl.jumpY || 0) < 0.02 && !(pl.jumpT0 >= 0) && !pl.floatHop && !pl.swim && !(pl.vault > 0.02) && !(pl.hopY > 0.02)
-  && !(pl.anim.type === 'dive' && now - pl.anim.t0 < DIVE_END) && pl.anim.type !== 'sit';
+  && !(pl.anim.type === 'dive' && now - pl.anim.t0 < DIVE_END) && pl.anim.type !== 'sit' && pl.anim.type !== 'locker'; // (the Locker room's turntable carries the player round)
 // the run-up's last two steps are planned from the take-off spot: the hitting side's foot swings through long and plants
 // just short of it, the other pushes off, then closes up beside it, and both stay planted until they leave the floor
 const apprStep = (pl) => pl.appr && pl.anim.type === 'approachRun' && pl.appr.t1 - now < APP_PEN ? pl.appr : null;
@@ -14107,7 +14107,8 @@ $('#teamsMenu').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e
 // ---------------------------------------------------------------- the Locker room: your own player on a turntable in front
 // of the lockers, cycling through poses, with sliders for their body. Saved on this device (ME); on Done they take their
 // place on your team. The game waits (frame() hands the screen over) while it's open.
-const LK = { open: false, scene: null, cam: null, pl: null, plKey: null, trash: [], yaw: 0.6, drag: null, draft: null, pose: 0, poseT: 0, tab: 'you', court: 'indoor', beachU: { value: 0 }, zoom: 0, faceT: 0 };
+const LK = { open: false, scene: null, cam: null, pl: null, plKey: null, trash: [], yaw: 0.6, drag: null, draft: null, pose: 0, poseT: 0, tab: 'you', court: 'indoor', beachU: { value: 0 }, zoom: 0, faceT: 0, hold: 0, spin: 1 };
+const LK_HOLD = 5; // seconds the player stays where you turned them before the turntable starts again
 const LK_SLIDERS = [['height', 'Height', 'Short', 'Tall'], ['weight', 'Build', 'Thin', 'Thick'], ['muscle', 'Muscle', 'Lean', 'Muscular'],
   ['shoulders', 'Shoulders', 'Narrow', 'Broad'], ['hips', 'Hips', 'Narrow', 'Wide']];
 const LK_POSES = ['fold', 'peace', 'bolt', 'reach', 'hips', 'head', 'flex', 'cross', 'idle'];
@@ -15032,10 +15033,12 @@ function lockerFrame(dt) {
   if (LK.poseT > 4.2) { LK.poseT = 0; LK.pose = (LK.pose + 1) % LK_POSES.length; }
   const faceTab = LK.tab === 'face';
   LK.zoom += ((faceTab ? 1 : 0) - LK.zoom) * (1 - Math.exp(-5 * dt));
+  if (LK.drag) LK.spin = 0; else if (LK.hold > 0) LK.hold -= dt; else LK.spin = Math.min(1, LK.spin + dt); // (it eases back into the turn)
+  const spin = smooth01(LK.spin);
   if (faceTab && !LK.drag) { // a slow look left and right, mostly toward you
-    LK.faceT += dt; const want = Math.sin(LK.faceT * 0.45) * 0.55, cur = Math.atan2(Math.sin(LK.yaw), Math.cos(LK.yaw));
-    LK.yaw = cur + (want - cur) * (1 - Math.exp(-2.5 * dt));
-  } else if (!LK.drag && !reduceMotion) LK.yaw += dt * 0.32;
+    LK.faceT += dt * spin; const want = Math.sin(LK.faceT * 0.45) * 0.55, cur = Math.atan2(Math.sin(LK.yaw), Math.cos(LK.yaw));
+    LK.yaw = cur + (want - cur) * (1 - Math.exp(-2.5 * spin * dt));
+  } else if (!LK.drag && !reduceMotion) LK.yaw += dt * 0.32 * spin;
   const g = pl.mesh.g; g.rotation.y = LK.yaw;
   const { T, CT } = lockerTarget(faceTab ? 'idle' : LK_POSES[LK.pose]);
   pl.clipT = CT;
@@ -15149,7 +15152,7 @@ function closeLocker(save) {
     if (first && ME.on && settings.playAs == null) { settings.playAs = ME.slot; store.set('rallypoint-settings', settings); } // you play as your own player
     rebuildPlayers(); if (BEACH) updateNameSigns(); renderPlayAs(); voxPrefetch();
   }
-  lkInspectSnap(); LK.open = false; LK.drag = null; // (the player stays for next time; changes you cancelled don't match it, so it's rebuilt)
+  lkInspectSnap(); LK.open = false; LK.drag = null; LK.hold = 0; LK.spin = 1; // (the player stays for next time; changes you cancelled don't match it, so it's rebuilt)
   setMatchBall(ME?.ball | 0); // (a ball tried on and cancelled goes back)
   $('#lockerMenu').hidden = true; $('#menu').hidden = false; $('#lockerBtn').focus();
 }
@@ -15168,7 +15171,7 @@ $('#lkTabs').querySelectorAll('button').forEach((b) => b.addEventListener('click
 $('#lkCourt').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { LK.court = b.dataset.v; lkLook(); renderLockerTabs(); }));
 $('#lkShuffle').addEventListener('click', () => { const d = LK.draft; for (const [k] of LK_SLIDERS) d.body[k] = rand(0.2, 0.8); for (const [k] of FACE_SLIDERS) d.face[k] = rand(0.25, 0.75); d.skin = Math.random(); lkLook(); buildLockerSliders(); });
 $('#lkReset').addEventListener('click', () => { const d = LK.draft; d.body = { ...ME_DEFAULT.body }; d.face = { ...ME_DEFAULT.face }; d.skin = ME_DEFAULT.skin; lkLook(); buildLockerSliders(); });
-// drag the player round (the turntable keeps turning when you let go)
+// drag the player round (let go and they stay there for LK_HOLD seconds, then the turntable goes on)
 renderer.domElement.addEventListener('pointerdown', (e) => { if (!LK.open) return; LK.drag = { x: e.clientX, y: e.clientY, yaw: LK.yaw }; renderer.domElement.setPointerCapture(e.pointerId); });
 renderer.domElement.addEventListener('pointerup', (e) => { // a tap (not a turn of the player) on your locker opens it; on it again, closes it
   if (!LK.open || !LK.drag || !LK.mine || Math.hypot(e.clientX - LK.drag.x, e.clientY - LK.drag.y) > 6) return;
@@ -15179,8 +15182,8 @@ renderer.domElement.addEventListener('pointerup', (e) => { // a tap (not a turn 
   if (!ray.intersectObject(LK.mine.g, true).length) return;
   LK.tab = LK.tab === 'trophies' ? LK.prevTab || 'body' : (LK.prevTab = LK.tab, 'trophies'); renderLockerTabs(); $('.lk-panel').scrollTop = 0;
 });
-renderer.domElement.addEventListener('pointermove', (e) => { if (LK.open && LK.drag) LK.yaw = LK.drag.yaw + (e.clientX - LK.drag.x) * 0.012; });
-for (const ev of ['pointerup', 'pointercancel']) renderer.domElement.addEventListener(ev, () => { LK.drag = null; });
+renderer.domElement.addEventListener('pointermove', (e) => { if (!LK.open || !LK.drag) return; LK.yaw = LK.drag.yaw + (e.clientX - LK.drag.x) * 0.012; if (Math.abs(e.clientX - LK.drag.x) > 6) LK.drag.moved = true; });
+for (const ev of ['pointerup', 'pointercancel']) renderer.domElement.addEventListener(ev, () => { if (LK.drag?.moved) LK.hold = LK_HOLD; LK.drag = null; });
 // ------------------------------------------------------------------ sound (starts on first tap)
 // Recordings (sounds/: ball hits, the floor, sand, the whistle, cheers, the surf, two beach tracks) play where they're
 // loaded; everything else, and anything that hasn't loaded or can't (offline), is synthesised below.
