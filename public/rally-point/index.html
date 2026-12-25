@@ -14512,6 +14512,15 @@ function medalFace(tier, icon, top, bot) {
       c.save(); c.translate(C + Math.cos(aa) * r, C + Math.sin(aa) * r); c.rotate(aa + (bottom ? -Math.PI / 2 : Math.PI / 2)); c.fillText(ch, 0, 0); c.restore();
       a += (bottom ? -1 : 1) * w / r; });
   };
+  // the lettering is made to fit: smaller for a long event name (which may take whatever the bottom line leaves of the
+  // rim), and past the smallest size that reads, cut after a whole word with an ellipsis
+  const fitRim = (c, text, max) => {
+    const wide = (t, z) => { c.font = `700 ${z}px "Barlow Condensed", system-ui, sans-serif`; return ([...t].reduce((n, ch) => n + c.measureText(ch).width + z * 0.12, 0) - z * 0.12) / (C * 0.7); };
+    const least = S * 0.058; let t = String(text).trim().toUpperCase(), z = S * 0.085;
+    while (z > least && wide(t, z) > max) z = Math.max(least, z - 1);
+    if (wide(t, z) > max) { while (t.length > 1 && wide(t + '…', z) > max) t = t.slice(0, -1); const cut = t.replace(/\s+\S*$/, ''); t = (cut.length > t.length * 0.6 ? cut : t).replace(/[\s·–—:,-]+$/, '') + '…'; }
+    return [t, z, wide(t, z)];
+  };
   const draw = (c, bump) => {
     const fill = (col, r) => { c.fillStyle = col; c.beginPath(); c.arc(C, C, r, 0, Math.PI * 2); c.fill(); };
     if (bump) { fill('#fff', C); fill('#808080', C * 0.86); }
@@ -14521,9 +14530,10 @@ function medalFace(tier, icon, top, bot) {
     const k = S * 0.42, ky = C; // the K, raised (the name round the edge says what it's for)
     if (bump) c.drawImage(inked('#fff'), C - k / 2, ky - k / 2, k, k);
     else { c.drawImage(inked(lo), C - k / 2 + 5, ky - k / 2 + 6, k, k); c.drawImage(inked(hi), C - k / 2 - 2, ky - k / 2 - 2, k, k); c.drawImage(inked('face'), C - k / 2, ky - k / 2, k, k); } // (its shadow, a lit edge, then the gold top)
-    for (const [t, btm] of [[top, false], [bot, true]]) if (t) { // stamped lettering: a shadow and a bright face in colour, raised in the height map
-      if (bump) { c.fillStyle = '#f0f0f0'; arcText(c, t, C * 0.7, btm, S * 0.085); }
-      else { c.fillStyle = lo; c.save(); c.translate(2, 3); arcText(c, t, C * 0.7, btm, S * 0.085); c.restore(); c.fillStyle = hi; arcText(c, t, C * 0.7, btm, S * 0.085); } }
+    const fb = bot ? fitRim(c, bot, 2.5) : ['', 0, 0], ft = top ? fitRim(c, top, Math.min(3.6, Math.PI * 2 - fb[2] - 0.56)) : ['', 0, 0];
+    for (const [[t, z], btm] of [[ft, false], [fb, true]]) if (t) { // stamped lettering: a shadow and a bright face in colour, raised in the height map
+      if (bump) { c.fillStyle = '#f0f0f0'; arcText(c, t, C * 0.7, btm, z); }
+      else { c.fillStyle = lo; c.save(); c.translate(2, 3); arcText(c, t, C * 0.7, btm, z); c.restore(); c.fillStyle = hi; arcText(c, t, C * 0.7, btm, z); } }
   };
   const mk = (bump) => { const cv = document.createElement('canvas'); cv.width = cv.height = S; draw(cv.getContext('2d'), bump);
     const t = new THREE.CanvasTexture(cv); if (!bump) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
@@ -14955,7 +14965,7 @@ function dressMyLocker() { // your name and number on the card, a medal on each 
     medalDress(s, t, null, m && { tier: t, kicker: `${m.placement === 'tier_champion' ? 'Division title' : TIER[t] + ' medal'} · from your club`,
       title: String(m.placement === 'tier_champion' && m.label ? m.label : m.event || 'Fieldday'),
       lines: [[m.placement === 'tier_champion' && m.label ? m.event : null, m.year].filter(Boolean).join(' · '), m.team ? `With ${m.team}` : '', m.org ? `At ${m.org}` : ''].filter(Boolean) },
-      m ? String(m.event || 'Fieldday').slice(0, 18) : '', m ? [{ gold: 'Champions', silver: '2nd place', bronze: '3rd place', tier_champion: 'Division champs' }[m.placement] || '', m.year].filter(Boolean).join(' · ') : '',
+      m ? String(m.event || 'Fieldday') : '', m ? [{ gold: 'Champions', silver: '2nd place', bronze: '3rd place', tier_champion: 'Division champs' }[m.placement] || '', m.year].filter(Boolean).join(' · ') : '',
       m ? [who, String(m.placement === 'tier_champion' && m.label ? m.label : m.event || 'Fieldday').slice(0, 30), [m.team, m.year].filter(Boolean).join(' · ')] : null); });
   L.plate.visible = real.length > 0;
   const titles = real.filter((m) => (m.placement === 'gold' || m.placement === 'tier_champion') && /kaboom/i.test(m.org || '')); // KABOOM club titles
