@@ -954,7 +954,7 @@ body.pad-nav :focus { outline: 3px solid #ffb02e !important; outline-offset: 3px
       <li>Ball bounce by Rinus_Marais, sand impact by Elements-Library, referee whistle by SpliceSound, crowd by stefgaz and Bahamas surf by TRP, all on <a href="https://freesound.org" target="_blank" rel="noopener">freesound.org</a> (CC0), cut and looped for the game.</li>
       <li>Shoe squeaks: "basketball shoes" by conradts and "sneaker squeak rubber" by shakaharu (<a href="https://freesound.org" target="_blank" rel="noopener">freesound.org</a>), CC0.</li>
       <li>Grunts: "Male Fight Grunts" by ale-batec, "GruntF" by egomassive, "grunt" and "grunt2" by Reitanna, "EffortNoise" by Keskaowl and "Grunt" by 9voltfan (<a href="https://freesound.org" target="_blank" rel="noopener">freesound.org</a>), CC0, cut into single grunts.</li>
-      <li>The menu and Locker room music, the beach DJ's songs, the arena's walk-out songs and The Orb's drive song were made for KABOOM with Suno.</li>
+      <li>The menu and Locker room music, the beach DJ's songs, the arena's walk-out songs, The Orb's drive song and the Sar Centre's song were made for KABOOM with Suno.</li>
       <li>Everything else you hear is synthesised in the game.</li>
     </ul>
       </div>
@@ -10553,7 +10553,7 @@ const SAR_IN = { water: 5, orbit: 12, fly: 17.5, end: 24.5, R: 650, a0: 0.25, a1
 // the closed roof's intro is longer: in by the gate, the concourse, the tunnel, round the dome (sarIn, SAR_IN.inside/round)
 // after the way in (pass 16), the drone visits each home starter for a close-up while the PA calls the lineup, the
 // server last, then settles behind the server: SAR_IN.end / endC are now the first close-up, sarEnd() the serve shot
-const SAR_LU = { gap: 1.8, out: 2.4 };
+const SAR_LU = { gap: 1.85, out: 2.4 }; // (gap: a bar of the Sar Centre's song, so each starter comes up on the beat)
 let sarSix = [];
 const sarShot0 = () => (VENUE === 'orb' ? ORB_IN.shot0 : settings.roof === 'open' ? SAR_IN.end : SAR_IN.endC);
 // The Orb's intro (pass 2) runs on the same machinery (SARIN, the flowing PA, the starting six): the drone up the Strip
@@ -10828,7 +10828,7 @@ function startSarIntro() {
   sarIn = settings.roof === 'open' ? null : new THREE.CatmullRomCurve3([PS(125, D, 5), PS(110, D, 4.7), PS(102, D, 4.5), PS(97, D + 0.04, 4.4), PS(94, D + 0.17, 4.4), PS(93.8, D + 0.36, 4.4),
     PS(93.4, D + 0.55, 4.4), PS(91.4, V - 0.075, 4.4), PS(88, V - 0.012, 4.5), PS(84.5, V, 4.8), PS(80, V, 5.4), PS(75.5, V, 7.4), PS(66, V, 13), PS(54, V + 0.08, 22), PS(44, V + 0.2, 29), PS(42, V + 0.3, 30)], false, 'centripetal');
   if (sarIn) { sarIn.L = sarIn.getLength(); sarCurve.L = sarCurve.getLength(); }
-  SAR_OUT = true; applyLight();
+  SAR_OUT = true; applyLight(); stripMusicStart();
 }
 function sarOrder() { // the starters in a short path that ends on the server (built back from them, nearest first)
   const left = [...home.players], end = left.includes(server) ? server : left[left.length - 1], out = [end]; left.splice(left.indexOf(end), 1);
@@ -15909,9 +15909,9 @@ let ARENA = null;
 // drops again at 30.0 s (IN_SHOW.up, the house lights); `loop` repeats that last part for a longer intro (a banner, flying
 // the drone). It's played from a buffer, not an <audio> element, so the drop lands on the lights. The synthesised track
 // stands in until it has loaded, or when it can't.
-// the recorded song for a venue's intro (the arena: your walk-out song, The Orb: STRIP_REC): fetched when that venue is picked, one held at a time
+// the recorded song for a venue's intro (the arena: your walk-out song, The Orb: STRIP_REC, the Sar Centre: SAR_REC): fetched when that venue is picked, one held at a time
 const SONG = { v: '', buf: null, tries: 0, busy: false, at: 0 };
-const songOf = (v) => (v === 'arena' ? walkout().rec : v === 'orb' ? STRIP_REC : null);
+const songOf = (v) => (v === 'arena' ? walkout().rec : v === 'orb' ? STRIP_REC : v === 'sar' ? SAR_REC : null);
 const songBuf = (v) => (SONG.v === songOf(v)?.f ? SONG.buf : null); // (held by file: picking another walk-out song fetches that one)
 async function songLoad() { // (asked every frame, from before the first tap: a song still on its way when the intro starts used to be missed for all of it)
   const W = songOf(VENUE), v = W?.f; if (!W || BEACH || TUT.on || NET.on || SONG.busy || !settings.sound) return;
@@ -16027,11 +16027,15 @@ let STRIPM = null;
 // `drop` lands as the globe comes into view (route key 44 + D) whatever the route, so where it starts follows from that.
 // `back`: where it goes back to when the drone is flown, or held for the voices, for longer than the song lasts.
 const STRIP_REC = { f: 'strip.mp4', gain: 0.85, drop: 34.49, back: 6.97 };
-const stripWant = () => STRIP_REC.drop - (44 + ORB_R.D - Math.max(0, now - introT0)) / (ORB_R.sp || 1); // where the song should be now
+// the Sar Centre's song (SAR_REC): the same player, its big drop landing on the first starter's close-up whichever way in
+// the drone takes (the closed roof's longer flight hears the build from the start). No synthesised stand-in: quiet until it has loaded
+const SAR_REC = { f: 'skyline.mp4', gain: 0.85, drop: 37.6, back: 15.2 };
+const stripRec = () => (VENUE === 'sar' ? SAR_REC : STRIP_REC), stripDropAt = () => (VENUE === 'sar' ? sarShot0() : 44 + ORB_R.D); // the drop, on the intro's clock
+const stripWant = () => stripRec().drop - (stripDropAt() - Math.max(0, now - introT0)) / (VENUE === 'orb' && ORB_R.sp || 1); // where the song should be now
 function stripPlay(a, p, fade) { // from p seconds into the song (before its start: it waits), over what's playing
   const t = actx.currentTime, s = actx.createBufferSource(), g = actx.createGain();
   stripCut(a, fade);
-  s.buffer = songBuf('orb'); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(STRIP_REC.gain, t + fade + Math.max(0, -p));
+  s.buffer = songBuf(VENUE); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(stripRec().gain, t + fade + Math.max(0, -p));
   s.connect(g).connect(a.bus); s.start(t + Math.max(0, -p), Math.max(0, p)); a.src = s; a.env = g; a.p0 = t - p;
 }
 function stripCut(a, fade) {
@@ -16045,7 +16049,7 @@ function stripMusicStart() {
   const bus = actx.createGain(), duck = actx.createGain(), lp = actx.createBiquadFilter(); bus.gain.value = 0.0001; duck.connect(bus);
   lp.type = 'lowpass'; lp.frequency.value = 18000; bus.connect(lp).connect(BUS ? BUS.music : master);
   STRIPM = { bus, lp, duck, t0: actx.currentTime + 0.1, step: 0, off: 0, src: null, env: null, p0: 0, song: false, held: false };
-  if (songBuf('orb')) { STRIPM.song = true; stripPlay(STRIPM, stripWant(), 0.4); }
+  if (songBuf(VENUE)) { STRIPM.song = true; stripPlay(STRIPM, stripWant(), 0.4); }
 }
 function stripMusicStop(now_) {
   if (!STRIPM) return;
@@ -16059,20 +16063,21 @@ function stripMusicStop(now_) {
 function stripMusicTick() {
   if (!STRIPM) return;
   const a = STRIPM, t = actx.currentTime;
-  if (!audible() || ((state !== 'intro' || !SARIN || VENUE !== 'orb') && !a.off)) { stripMusicStop(); return; }
+  if (!audible() || ((state !== 'intro' || !SARIN || (VENUE !== 'orb' && VENUE !== 'sar')) && !a.off)) { stripMusicStop(); return; }
   if (paused) { if (a.src) { a.held = true; stripCut(a, 0.3); } a.bus.gain.setTargetAtTime(0.0001, t, 0.1); return; }
   if (!a.off) {
-    const k = now - introT0; if (!introHold && k >= ORB_IN.door - 0.3) { stripMusicStop(); return; }
+    const k = now - introT0; if (VENUE === 'orb' && !introHold && k >= ORB_IN.door - 0.3) { stripMusicStop(); return; }
     a.bus.gain.setTargetAtTime((speaking ? 0.65 : 1.15) * smooth01((t - a.t0) / 2), t, 0.3);
     if (a.song) {
-      const D = STRIP_REC.drop, p = t - a.p0, want = stripWant(), off = Math.abs(p - want);
+      const D = stripRec().drop, p = t - a.p0, want = stripWant(), off = Math.abs(p - want);
       if (a.held) { a.held = false; stripPlay(a, want, 0.3); }
-      else if (introHold || FLY.on) { if (p > D - 0.4) stripPlay(a, STRIP_REC.back, 0.3); } // the clock waits: the song goes on
-      else if (k < 44 + ORB_R.D && (off > 1.2 || (off > 0.08 && p > D - 4 && p < D - 0.4))) stripPlay(a, want, 0.3); // back in step: at once after a wait, else in the quiet before the drop
+      else if (introHold || FLY.on) { if (p > D - 0.4) stripPlay(a, stripRec().back, 0.3); } // the clock waits: the song goes on
+      else if (k < stripDropAt() && (off > 1.2 || (off > 0.08 && p > D - 4 && p < D - 0.4))) stripPlay(a, want, 0.3); // back in step: at once after a wait, else in the quiet before the drop
     }
   }
   if (a.song) return;
-  if (!a.off && songBuf('orb')) { a.song = true; stripPlay(a, stripWant(), 0.4); return; } // the song has just come in: it takes over, in step
+  if (!a.off && songBuf(VENUE)) { a.song = true; stripPlay(a, stripWant(), 0.4); return; } // the song has just come in: it takes over, in step
+  if (VENUE === 'sar') return;
   const s16 = 60 / STRIP_BPM / 4;
   if (a.t0 + a.step * s16 < t) a.step = Math.ceil((t - a.t0) / s16);
   while (a.t0 + a.step * s16 < t + 0.15 && !a.off) { stripStep(a.step, a.t0 + a.step * s16, s16); a.step++; }
