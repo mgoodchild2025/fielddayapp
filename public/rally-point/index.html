@@ -954,7 +954,7 @@ body.pad-nav :focus { outline: 3px solid #ffb02e !important; outline-offset: 3px
       <li>Ball bounce by Rinus_Marais, sand impact by Elements-Library, referee whistle by SpliceSound, crowd by stefgaz and Bahamas surf by TRP, all on <a href="https://freesound.org" target="_blank" rel="noopener">freesound.org</a> (CC0), cut and looped for the game.</li>
       <li>Shoe squeaks: "basketball shoes" by conradts and "sneaker squeak rubber" by shakaharu (<a href="https://freesound.org" target="_blank" rel="noopener">freesound.org</a>), CC0.</li>
       <li>Grunts: "Male Fight Grunts" by ale-batec, "GruntF" by egomassive, "grunt" and "grunt2" by Reitanna, "EffortNoise" by Keskaowl and "Grunt" by 9voltfan (<a href="https://freesound.org" target="_blank" rel="noopener">freesound.org</a>), CC0, cut into single grunts.</li>
-      <li>The menu and Locker room music, the beach DJ's songs, the arena's walk-out songs, The Orb's drive song and the Sar Centre's song were made for KABOOM with Suno.</li>
+      <li>The menu and Locker room music, the beach DJ's songs, the arena's walk-out songs, The Orb's drive song, the Sar Centre's song and Ember Isle's song were made for KABOOM with Suno.</li>
       <li>Everything else you hear is synthesised in the game.</li>
     </ul>
       </div>
@@ -15802,14 +15802,15 @@ let music = null, speaking = false;
 // three-minute track would hold ~60 MB). Made on a tap while the beach is picked (iPhones only let an element play
 // after a tap has played it once); if one can't be made or won't play, the synthesised loop below stands in.
 const MUSIC_TRACKS = [['beach-marimba-1', 0.52], ['beach-steel', 0.48], ['beach-marimba-2', 0.52], ['beach-sunset', 0.49]];
+const DJ_ISLE = [...MUSIC_TRACKS, ['ember', 0.52]], djTracks = () => (ISLAND ? DJ_ISLE : MUSIC_TRACKS); // Ember Isle's own song takes a turn there
 const RECS = { el: null, gain: null, track: (Math.random() * MUSIC_TRACKS.length) | 0, failed: false, offAt: 0 };
-function recPick(el) { const [f, g] = MUSIC_TRACKS[RECS.track]; RECS.gain.gain.value = g; el.src = 'sounds/' + f + '.mp4'; }
+function recPick(el) { const T = djTracks(); RECS.track %= T.length; const [f, g] = T[RECS.track]; RECS.f = f; RECS.gain.gain.value = g; el.src = 'sounds/' + f + '.mp4'; }
 function musicUnlock() {
   if (RECS.el || RECS.failed || !actx || settings.court !== 'beach' || !actx.createMediaElementSource) return;
   try {
     const el = new Audio(); el.preload = 'auto'; el.setAttribute('playsinline', '');
     RECS.gain = actx.createGain(); recPick(el);
-    el.onended = () => { RECS.track = (RECS.track + 1) % MUSIC_TRACKS.length; recPick(el); el.play().catch(() => {}); };
+    el.onended = () => { RECS.track = (RECS.track + 1) % djTracks().length; recPick(el); el.play().catch(() => {}); };
     el.onerror = () => { RECS.failed = true; }; // offline, or the file is missing: the synth plays instead
     actx.createMediaElementSource(el).connect(RECS.gain);
     RECS.el = el;
@@ -15819,7 +15820,8 @@ function musicUnlock() {
 const musicWanted = () => audible() && BEACH && !paused && state !== 'over';
 const usingRecords = () => RECS.el && !RECS.failed;
 function musicTick() {
-  const want = musicWanted();
+  const want = musicWanted() && !(STRIPM?.src && !STRIPM.off); // (not over Ember Isle's intro song)
+  if (RECS.f === 'ember' && !ISLAND && RECS.el) { const on = !RECS.el.paused; recPick(RECS.el); if (on) RECS.el.play().catch(() => {}); } // off the island: back to the beach's records
   if (!music) {
     if (!want) return;
     const bus = actx.createGain(), lp = actx.createBiquadFilter(), duck = actx.createGain(), dl = actx.createDelay(1), fb = actx.createGain(), dlF = actx.createBiquadFilter(), dlOut = actx.createGain();
@@ -15909,12 +15911,14 @@ let ARENA = null;
 // drops again at 30.0 s (IN_SHOW.up, the house lights); `loop` repeats that last part for a longer intro (a banner, flying
 // the drone). It's played from a buffer, not an <audio> element, so the drop lands on the lights. The synthesised track
 // stands in until it has loaded, or when it can't.
-// the recorded song for a venue's intro (the arena: your walk-out song, The Orb: STRIP_REC, the Sar Centre: SAR_REC): fetched when that venue is picked, one held at a time
+// the recorded song for a venue's intro (the arena: your walk-out song, The Orb: STRIP_REC, the Sar Centre: SAR_REC, Ember Isle: EMBER_REC): fetched when that venue is picked, one held at a time
+// (`len`: only that much is kept once it's decoded; Ember Isle's song is longer than its intro)
+const introVenue = () => (BEACH ? (ISLAND ? 'island' : '') : VENUE);
 const SONG = { v: '', buf: null, tries: 0, busy: false, at: 0 };
-const songOf = (v) => (v === 'arena' ? walkout().rec : v === 'orb' ? STRIP_REC : v === 'sar' ? SAR_REC : null);
+const songOf = (v) => (v === 'arena' ? walkout().rec : v === 'orb' ? STRIP_REC : v === 'sar' ? SAR_REC : v === 'island' ? EMBER_REC : null);
 const songBuf = (v) => (SONG.v === songOf(v)?.f ? SONG.buf : null); // (held by file: picking another walk-out song fetches that one)
 async function songLoad() { // (asked every frame, from before the first tap: a song still on its way when the intro starts used to be missed for all of it)
-  const W = songOf(VENUE), v = W?.f; if (!W || BEACH || TUT.on || NET.on || SONG.busy || !settings.sound) return;
+  const W = songOf(introVenue()), v = W?.f; if (!W || TUT.on || NET.on || SONG.busy || !settings.sound) return;
   if (SONG.v !== v) { SONG.v = v; SONG.buf = null; SONG.tries = 0; SONG.at = 0; }
   if (SONG.buf || SONG.tries >= 3 || performance.now() < SONG.at) return;
   SONG.busy = true; SONG.tries++; SONG.at = performance.now() + 15000;
@@ -15923,6 +15927,10 @@ async function songLoad() { // (asked every frame, from before the first tap: a 
     const b = await r.arrayBuffer(), O = window.OfflineAudioContext || window.webkitOfflineAudioContext; let buf = null;
     try { if (O) buf = await decodeBuf(new O(2, 1, 32000), b.slice(0)); } catch {} // 32 kHz: ~10 MB held instead of ~15
     if (!buf && actx) buf = await decodeBuf(actx, b);
+    if (buf && W.len && buf.duration > W.len) { // keep only the part the intro can reach
+      const n = Math.round(W.len * buf.sampleRate), c = new AudioBuffer({ length: n, numberOfChannels: buf.numberOfChannels, sampleRate: buf.sampleRate });
+      for (let i = 0; i < c.numberOfChannels; i++) c.copyToChannel(buf.getChannelData(i).subarray(0, n), i); buf = c;
+    }
     if (SONG.v === v) SONG.buf = buf; // (not if another venue was picked meanwhile)
   } catch {}
   SONG.busy = false;
@@ -16030,12 +16038,16 @@ const STRIP_REC = { f: 'strip.mp4', gain: 0.85, drop: 34.49, back: 6.97 };
 // the Sar Centre's song (SAR_REC): the same player, its big drop landing on the first starter's close-up whichever way in
 // the drone takes (the closed roof's longer flight hears the build from the start). No synthesised stand-in: quiet until it has loaded
 const SAR_REC = { f: 'skyline.mp4', gain: 0.85, drop: 37.6, back: 15.2 };
-const stripRec = () => (VENUE === 'sar' ? SAR_REC : STRIP_REC), stripDropAt = () => (VENUE === 'sar' ? sarShot0() : 44 + ORB_R.D); // the drop, on the intro's clock
-const stripWant = () => stripRec().drop - (stripDropAt() - Math.max(0, now - introT0)) / (VENUE === 'orb' && ORB_R.sp || 1); // where the song should be now
+// Ember Isle's song (EMBER_REC): slowed 1.2% to ISL_BPM, the bonfire drummers' and dancers' beat, its drop landing as the
+// helicopters' doors slide open (ISL_DOOR). It also takes its turn among the DJ's records there (djTracks); the DJ's
+// records stand in if it hasn't loaded
+const EMBER_REC = { f: 'ember.mp4', gain: 0.85, drop: 35.445, back: 18.9, len: 63 };
+const stripRec = () => (ISLAND ? EMBER_REC : VENUE === 'sar' ? SAR_REC : STRIP_REC), stripDropAt = () => (ISLAND ? ISL_DOOR : VENUE === 'sar' ? sarShot0() : 44 + ORB_R.D); // the drop, on the intro's clock
+const stripWant = () => stripRec().drop - (stripDropAt() - Math.max(0, now - introT0)) / (introVenue() === 'orb' && ORB_R.sp || 1); // where the song should be now
 function stripPlay(a, p, fade) { // from p seconds into the song (before its start: it waits), over what's playing
   const t = actx.currentTime, s = actx.createBufferSource(), g = actx.createGain();
   stripCut(a, fade);
-  s.buffer = songBuf(VENUE); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(stripRec().gain, t + fade + Math.max(0, -p));
+  s.buffer = songBuf(introVenue()); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(stripRec().gain, t + fade + Math.max(0, -p));
   s.connect(g).connect(a.bus); s.start(t + Math.max(0, -p), Math.max(0, p)); a.src = s; a.env = g; a.p0 = t - p;
 }
 function stripCut(a, fade) {
@@ -16049,7 +16061,7 @@ function stripMusicStart() {
   const bus = actx.createGain(), duck = actx.createGain(), lp = actx.createBiquadFilter(); bus.gain.value = 0.0001; duck.connect(bus);
   lp.type = 'lowpass'; lp.frequency.value = 18000; bus.connect(lp).connect(BUS ? BUS.music : master);
   STRIPM = { bus, lp, duck, t0: actx.currentTime + 0.1, step: 0, off: 0, src: null, env: null, p0: 0, song: false, held: false };
-  if (songBuf(VENUE)) { STRIPM.song = true; stripPlay(STRIPM, stripWant(), 0.4); }
+  if (songBuf(introVenue())) { STRIPM.song = true; stripPlay(STRIPM, stripWant(), 0.4); }
 }
 function stripMusicStop(now_) {
   if (!STRIPM) return;
@@ -16063,11 +16075,11 @@ function stripMusicStop(now_) {
 function stripMusicTick() {
   if (!STRIPM) return;
   const a = STRIPM, t = actx.currentTime;
-  if (!audible() || ((state !== 'intro' || !SARIN || (VENUE !== 'orb' && VENUE !== 'sar')) && !a.off)) { stripMusicStop(); return; }
+  if (!audible() || ((state !== 'intro' || (ISLAND ? !ISL?.intro : BEACH || !SARIN || (VENUE !== 'orb' && VENUE !== 'sar'))) && !a.off)) { stripMusicStop(); return; }
   if (paused) { if (a.src) { a.held = true; stripCut(a, 0.3); } a.bus.gain.setTargetAtTime(0.0001, t, 0.1); return; }
   if (!a.off) {
-    const k = now - introT0; if (VENUE === 'orb' && !introHold && k >= ORB_IN.door - 0.3) { stripMusicStop(); return; }
-    a.bus.gain.setTargetAtTime((speaking ? 0.65 : 1.15) * smooth01((t - a.t0) / 2), t, 0.3);
+    const k = now - introT0; if (introVenue() === 'orb' && !introHold && k >= ORB_IN.door - 0.3) { stripMusicStop(); return; }
+    a.bus.gain.setTargetAtTime((speaking ? (ISLAND ? 0.48 : 0.65) : 1.15) * smooth01((t - a.t0) / 2), t, 0.3); // (lower on the island: the DJ calls the players over its busiest part)
     if (a.song) {
       const D = stripRec().drop, p = t - a.p0, want = stripWant(), off = Math.abs(p - want);
       if (a.held) { a.held = false; stripPlay(a, want, 0.3); }
@@ -16076,8 +16088,8 @@ function stripMusicTick() {
     }
   }
   if (a.song) return;
-  if (!a.off && songBuf(VENUE)) { a.song = true; stripPlay(a, stripWant(), 0.4); return; } // the song has just come in: it takes over, in step
-  if (VENUE === 'sar') return;
+  if (!a.off && songBuf(introVenue())) { a.song = true; stripPlay(a, stripWant(), 0.4); return; } // the song has just come in: it takes over, in step
+  if (introVenue() !== 'orb') return;
   const s16 = 60 / STRIP_BPM / 4;
   if (a.t0 + a.step * s16 < t) a.step = Math.ceil((t - a.t0) / s16);
   while (a.t0 + a.step * s16 < t + 0.15 && !a.off) { stripStep(a.step, a.t0 + a.step * s16, s16); a.step++; }
@@ -25386,6 +25398,9 @@ function islCheer(level = 1) {
 const ISL_LOW = [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 0], ISL_HIGH = [0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 1, 0, 1, 1];
 function islDrums() {
   const I = ISL; if (!actx || !audible() || (I.night || 0) < 0.5) { I.drumAt = 0; return; }
+  if (STRIPM?.src && !STRIPM.off) { // the intro's song has its own drums: the players and dancers ease onto its beat, ours wait
+    const e = ((I.t - (actx.currentTime - STRIPM.p0 - EMBER_REC.drop)) * ISL_BPM / 60) % 1, x = e - Math.round(e); I.t -= clamp(x * 60 / ISL_BPM, -0.004, 0.004); I.drumAt = 0; return;
+  }
   let d = 1e9; for (const [x, z] of ISL_FIRES) d = Math.min(d, Math.hypot(camera.position.x - x, camera.position.z - z));
   const g = 0.55 / (1 + d / 14), step = 60 / ISL_BPM / 2, out = BUS ? BUS.fx : master, now0 = actx.currentTime;
   if (!I.drumAt || I.drumAt < now0) { I.drumAt = now0 + 0.05; I.drumStep = Math.round((I.t * ISL_BPM / 60) * 2) % 16; }
@@ -25414,7 +25429,7 @@ function islandShow(on) {
 // and runs to their place by the net (round the post on their heli's side for the far half)
 function islandIntroStart() {
   if (!ISL) return;
-  ISL.intro = { t0: introT0 }; ISL.parkT = -99;
+  ISL.intro = { t0: introT0 }; ISL.parkT = -99; stripMusicStart();
   [home, away].forEach((t, k) => t.players.forEach((pl, j) => {
     const spot = pl.pos.clone(), sx = k ? 1 : -1, s = islHeliAt(k, ISL_FLY); islHeliPose(ISL.helis[k], s);
     const d = islDoorAt(k), out = d.clone().add(new V3(-sx * 1.4, 0, -0.6)), at = ISL_DOOR + (k ? ISL_LAG : 0) + 0.45 + j * 0.42;
