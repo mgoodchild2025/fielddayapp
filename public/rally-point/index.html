@@ -2928,7 +2928,7 @@ const ME_DEFAULT = { on: true, name: '', num: null, ball: 0, sex: 'F', slot: 1, 
   extras: { hat: 0, hatCol: 0, shades: 1, shadesCol: 0, tattoo: 0, tattooSide: 1, ears: 0, nose: 0, navel: 0, metal: 0,
     armSleeve: 0, tape: 0, fingers: 0, legSleeve: 0, accCol: 0, kneeBrace: 0, kneeTape: 0, shadesStyle: 0, bands: 0, armband: 0, chain: 0, whistle: 0 },
   face: { eyes: 0.5, nose: 0.5, lips: 0.5, smile: 0.5, cheeks: 0.5, jaw: 0.5, chin: 0.5 }, eyeCol: 0, facial: 0,
-  tat: { la: 0, ra: 0, ll: 0, rl: 0, ch: 0, bk: 0, nk: 0 }, cel: 0, trail: 0, song: 0 };
+  tat: { la: 0, ra: 0, ll: 0, rl: 0, ch: 0, bk: 0, nk: 0 }, cel: 0, trail: 0, walk: 0 };
 // ---- tattoos: seven places, each with its own design. ME.tat[place] = design + 32 × position (0 = none). Designs are
 // drawings in one atlas (TAT_DESIGNS, makeTatAtlas: 4 × 4 cells, design d in cell d − 1), wrapped round a limb or laid flat
 // on the chest, back or neck by the kit shader (TAT_GLSL); only bare skin shows them. 14–16 (your number, your name, your
@@ -14446,7 +14446,7 @@ function renderLockerTabs() {
     (v) => { d.ball = v; setMatchBall(v); }, null, undefined, (it) => `<img class="ballpic" src="${ballTexOf(BALLS[it.v].id).thumb}" alt="">`);
   lkChoices(xb, 'Celebration', CELEBS.map(([, label], i) => WI('cel-' + i, label, i)), () => d.cel | 0, (v) => { d.cel = v; }); // (when you win the point)
   lkChoices(xb, 'Spike trail', TRAILS.map((label, i) => WI('trail-' + i, label, i)), () => d.trail | 0, (v) => { d.trail = v; });
-  lkChoices(xb, 'Walk-out song', WALKOUTS.map((w, i) => WI('song-' + i, w.name, i)), () => d.song | 0, (v) => { d.song = v; }); // (indoors, as your team runs out)
+  lkChoices(xb, 'Walk-out song', WALKOUTS.map((w, i) => WI('song-' + i, w.name, i)), () => d.walk | 0, (v) => { d.walk = v; }); // (indoors, as your team runs out)
   lkChoices(xb, 'Hat', WARDROBE.hat, () => x.hat, rebuild((v) => { x.hat = v; }), null, undefined, (it) => LKI.of(it.id));
   if (x.hat) lkChoices(xb, 'Hat colour', HAT_COLS.map((c, i) => WI('hatc-' + i, HAT_NAMES[i], i)), () => x.hatCol, rebuild((v) => { x.hatCol = v; }), (it) => cssHex(home, HAT_COLS[it.v]));
   lkChoices(xb, 'Sunglasses', WARDROBE.shades, () => x.shades, rebuild((v) => { x.shades = v; }));
@@ -15894,14 +15894,16 @@ function musicStep(i, t, s16) {
 // when the intro ends or is skipped. Synthesised on the step grid like the beach loop, from intro time (`ARENA.t0`).
 const ARENA_BPM = 128, ARENA_DROP = 24 * 60 / ARENA_BPM; // the drop: bar 7, 11.25 s in (IN_SHOW.drop)
 const ARENA_CH = [[41, 44, 48], [37, 41, 44], [44, 48, 51], [39, 43, 46]]; // Fm Db Ab Eb
-// your walk-out song (ME.song, Locker room → Extras): the same beat and timing, its own chords and stab sounds
+// your walk-out song (ME.walk, Locker room → Extras): the first is the recorded one (WALK_REC); the others are synthesised, the same
+// beat and timing with their own chords and stab sounds. (It was saved as ME.song, now ignored: picks made before the recording
+// arrived hid it, so everyone starts on it once.)
 const WALKOUTS = [
-  { name: 'Anthem', ch: ARENA_CH, stab: ['square', 'sawtooth'] },
+  { name: 'KABOOM Anthem (new)', ch: ARENA_CH, stab: ['square', 'sawtooth'] },
   { name: 'Dark', ch: [[38, 41, 45], [34, 38, 41], [31, 34, 38], [33, 37, 40]], stab: ['sawtooth', 'sawtooth'] }, // Dm Bb Gm A
   { name: 'Sunny', ch: [[43, 47, 50], [40, 43, 47], [36, 40, 43], [38, 42, 45]], stab: ['triangle', 'square'] }, // G Em C D
   { name: 'Chiptune', ch: [[45, 48, 52], [41, 45, 48], [36, 40, 43], [43, 47, 50]], stab: ['square', 'square'] }, // Am F C G
 ];
-const walkout = () => { const i = (ME?.on && ME.song) | 0; return WALKOUTS[i] && owned('song-' + i) ? WALKOUTS[i] : WALKOUTS[0]; };
+const walkout = () => { const i = (ME?.on && ME.walk) | 0; return WALKOUTS[i] && owned('song-' + i) ? WALKOUTS[i] : WALKOUTS[0]; };
 let ARENA = null;
 // the recorded walk-out: cut and slowed to exactly 128 BPM so it starts on the intro's first frame, drops at ARENA_DROP and
 // drops again at 30.0 s (IN_SHOW.up, the house lights); `loop` repeats that last part for a longer intro (a banner, flying
@@ -25709,7 +25711,7 @@ function cleanMe(m) {
   for (const c of ['indoor', 'beach']) for (const k in o.wear[c]) o.wear[c][k] = int(m.wear?.[c]?.[k], -1, 12, 0);
   for (const k in o.extras) o.extras[k] = int(m.extras?.[k], -1, 10, o.extras[k]);
   o.tat = cleanTat(m.tat, m.extras?.tattoo, m.extras?.tattooSide);
-  o.cel = int(m.cel, 0, CELEBS.length - 1, 0); o.trail = int(m.trail, 0, TRAILS.length - 1, 0); o.song = int(m.song, 0, 9, 0);
+  o.cel = int(m.cel, 0, CELEBS.length - 1, 0); o.trail = int(m.trail, 0, TRAILS.length - 1, 0); o.walk = int(m.walk, 0, 9, 0);
   if (typeof m.at === 'number' && m.at > 0 && Number.isFinite(m.at)) o.at = m.at; // when it was last saved (the newer copy wins)
   return o;
 }
