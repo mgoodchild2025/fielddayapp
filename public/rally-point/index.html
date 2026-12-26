@@ -954,7 +954,7 @@ body.pad-nav :focus { outline: 3px solid #ffb02e !important; outline-offset: 3px
       <li>Ball bounce by Rinus_Marais, sand impact by Elements-Library, referee whistle by SpliceSound, crowd by stefgaz and Bahamas surf by TRP, all on <a href="https://freesound.org" target="_blank" rel="noopener">freesound.org</a> (CC0), cut and looped for the game.</li>
       <li>Shoe squeaks: "basketball shoes" by conradts and "sneaker squeak rubber" by shakaharu (<a href="https://freesound.org" target="_blank" rel="noopener">freesound.org</a>), CC0.</li>
       <li>Grunts: "Male Fight Grunts" by ale-batec, "GruntF" by egomassive, "grunt" and "grunt2" by Reitanna, "EffortNoise" by Keskaowl and "Grunt" by 9voltfan (<a href="https://freesound.org" target="_blank" rel="noopener">freesound.org</a>), CC0, cut into single grunts.</li>
-      <li>The beach DJ's songs, the arena's walk-out song and The Orb's drive song were made for KABOOM with Suno.</li>
+      <li>The menu and Locker room music, the beach DJ's songs, the arena's walk-out song and The Orb's drive song were made for KABOOM with Suno.</li>
       <li>Everything else you hear is synthesised in the game.</li>
     </ul>
       </div>
@@ -1108,7 +1108,7 @@ body.pad-nav :focus { outline: 3px solid #ffb02e !important; outline-offset: 3px
   <div class="panel">
     <div class="kicker">Settings</div>
     <h2>Sound</h2>
-    <div class="toggles"><button class="toggle" id="soundToggle" role="switch" data-key="sound"><i></i>Sound</button></div>
+    <div class="toggles"><button class="toggle" id="soundToggle" role="switch" data-key="sound"><i></i>Sound</button><button class="toggle" id="menuMusicToggle" role="switch" data-key="menuMusic"><i></i>Menu music</button></div>
     <div class="mixer" id="mixerRows"></div>
     <p class="vox-st" id="voxSt" role="status"><span></span> <button class="ghost" type="button" hidden>Try again</button></p>
     <div class="actions"><button class="play" id="soundDone" type="button">Done</button><button class="ghost" id="soundReset" type="button">Reset</button></div>
@@ -1349,7 +1349,7 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
 const TOUR = { live: null, t: store.get('rallypoint-tour', null), endAt: store.get('rallypoint-tour-end', 0) || 0, confirmNew: 0 }; // the tournament (see TOUR_NATIONS)
-const settings = Object.assign({ commentary: true, court: 'indoor', venue: 'arena', roof: 'closed', sarTod: 'day', orbTod: 'night', islTod: 'day', tod: 'day', weather: 'clear', gfx: 'auto', diff: 'normal', match: 'quick', squad: 'mixed', assist: true, sound: true, zoom: true, replays: true, serveType: 'float', hints: true, pracLevel: 'easy', pracHelp: true, view: 'tv', rumble: true }, store.get('rallypoint-settings', {}));
+const settings = Object.assign({ commentary: true, menuMusic: true, court: 'indoor', venue: 'arena', roof: 'closed', sarTod: 'day', orbTod: 'night', islTod: 'day', tod: 'day', weather: 'clear', gfx: 'auto', diff: 'normal', match: 'quick', squad: 'mixed', assist: true, sound: true, zoom: true, replays: true, serveType: 'float', hints: true, pracLevel: 'easy', pracHelp: true, view: 'tv', rumble: true }, store.get('rallypoint-settings', {}));
 // volume of each kind of sound, 0..1 (the Sound screen); merged so older saved settings pick up new channels
 settings.vol = Object.assign({ master: 1, fx: 1, crowd: 1, whistle: 1, music: 1, voice: 1, ocean: 1 }, settings.vol || {});
 const hot = window.claude?.hot;
@@ -12752,6 +12752,7 @@ document.querySelectorAll('.seg[data-key] button').forEach((b) => b.addEventList
 document.querySelectorAll('.toggle[data-key]').forEach((t) => t.addEventListener('click', () => {
   settings[t.dataset.key] = !settings[t.dataset.key]; store.set('rallypoint-settings', settings); syncControls();
   if (t.dataset.key === 'sound' && master) applyVolumes();
+  menuSongKick();
 }));
 syncControls();
 
@@ -15159,7 +15160,7 @@ function openLocker() {
   if (!modelsReady) return;
   if (!LK.scene) buildLockerScene();
   LK.draft = copyMe(ME || ME_DEFAULT); LK.pose = 0; LK.poseT = 0; ME_EDIT = LK.draft; fillFromAccount(LK.draft);
-  LK.open = true; $('#menu').hidden = true; $('#lockerMenu').hidden = false;
+  LK.open = true; $('#menu').hidden = true; $('#lockerMenu').hidden = false; menuSongKick();
   LK.tab = 'you'; LK.court = BEACH ? 'beach' : 'indoor'; renderRatings();
   if (LK.pl && LK.plKey === lkKey(LK.draft)) { LK.pl.mesh.g.parent || LK.scene.add(LK.pl.mesh.g); lkLook(); } // the same player as last time: kept
   else makeLockerPlayer();
@@ -15362,12 +15363,12 @@ function iosAudioSession() {
 }
 function audioInit() {
   iosAudioSession(); djUnlock();
-  if (actx) { if (actx.state !== 'running') actx.resume().catch(() => {}); musicUnlock(); return; }
+  if (actx) { if (actx.state !== 'running') actx.resume().catch(() => {}); musicUnlock(); menuSongKick(); return; }
   try {
     audioSetup(new (window.AudioContext || window.webkitAudioContext)());
     const one = actx.createBufferSource(); one.buffer = actx.createBuffer(1, 1, 22050); one.connect(actx.destination); one.start(0); // unlock inside the tap
     if (actx.state !== 'running') actx.resume().catch(() => {});
-    musicUnlock();
+    musicUnlock(); menuSongKick();
   } catch { actx = null; }
 }
 // any tap or key wakes the sound (Safari wants touchend/click, not just pointerdown); coming back to the tab resumes it
@@ -15760,6 +15761,35 @@ function crowdReact(kind, level) {
   if (BEACH && fanSay(kind === 'aww' ? 'aww' : 'ooh', level)) { if (kind === 'oohaah' && Math.random() < 0.5) fanSay('dig', 0.8, null, 0.9); return; } // the bleachers, out in the open
   crowdVoice(kind, level);
 }
+// ---- the menu's music: one song for the menus and a calmer one for the Locker room, looping and crossfading as you go
+// in and out, streamed like the DJ's records (never decoded: ~35 MB each). Only while the demo plays behind the menus,
+// and not over a clip. Each <audio> is made and first played inside a tap (menuSongKick, from every tap: iPhones insist),
+// at gain 0, so a first tap on Play match is never heard as a blip. Settings → Sound → Menu music (settings.menuMusic).
+const MENU_SONGS = { menu: { f: 'menu', g: 0.45 }, locker: { f: 'locker', g: 0.42 } }; // { el, gain, bad: when it failed }
+const menuSongWant = () => (actx && BUS && settings.sound && settings.menuMusic && demo && !document.hidden && $('#clipsMenu').hidden ? (LK.open ? 'locker' : 'menu') : null);
+function menuSongKick() {
+  const k = menuSongWant(), m = MENU_SONGS[k]; if (!m || !actx.createMediaElementSource) return;
+  if (m.bad) { if (performance.now() - m.bad < 15000) return; m.bad = 0; m.el?.load(); } // offline a moment ago: try again
+  try {
+    if (!m.el) {
+      const el = new Audio(); el.loop = true; el.preload = 'auto'; el.setAttribute('playsinline', ''); el.src = 'sounds/' + m.f + '.mp4';
+      el.onerror = () => { m.bad = performance.now(); };
+      m.gain = actx.createGain(); m.gain.gain.value = 0; actx.createMediaElementSource(el).connect(m.gain).connect(BUS.music); m.el = el;
+    }
+    if (m.el.paused) m.el.play().catch(() => {}); // (refused outside a tap: the next tap asks again)
+  } catch { m.bad = performance.now(); }
+}
+function menuMusicTick() { // every frame, the Locker room's too
+  if (!actx) return;
+  const want = menuSongWant(), t = actx.currentTime;
+  if (want && !MENU_SONGS[want].bad && MENU_SONGS[want].el?.paused && t - (MENU_SONGS[want].askAt ?? -9) > 1) { MENU_SONGS[want].askAt = t; menuSongKick(); }
+  for (const k in MENU_SONGS) {
+    const m = MENU_SONGS[k]; if (!m.el) continue;
+    m.gain.gain.setTargetAtTime(k === want ? m.g : 0, t, k === want ? 0.6 : demo ? 0.4 : 0.2); // (a match starting: gone quickly, the intro has its own)
+    if (k === want) m.offAt = 0; else if (!m.el.paused) { m.offAt ||= t; if (t - m.offAt > 2) m.el.pause(); }
+  }
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) for (const k in MENU_SONGS) MENU_SONGS[k].el?.pause(); }); // (no frames run while hidden)
 // ---- the beach DJ: a synthesised tropical-house track through the booth's speakers. Like a real beach event, the
 // music plays between rallies and drops away when the ball is served; it ducks under the DJ's voice too.
 // 16 bars that go round: an intro on drums and pads, the hook on a marimba, a lift with an open hat, a breakdown.
@@ -18055,6 +18085,7 @@ let last = performance.now();
 function frame(t) {
   requestAnimationFrame(frame);
   const rawMs = t - last; let rdt = Math.min(0.05, Math.max(0, rawMs / 1000)); last = t;
+  menuMusicTick();
   if (LK.open) { lockerFrame(rdt); return; } // the game waits while you're in the Locker room
   gfxMonitor(rawMs);
   pollPad();
