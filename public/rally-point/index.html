@@ -15766,7 +15766,7 @@ function crowdReact(kind, level) {
 // in and out, streamed like the DJ's records (never decoded: ~35 MB each). Only while the demo plays behind the menus,
 // and not over a clip. Each <audio> is made and first played inside a tap (menuSongKick, from every tap: iPhones insist),
 // at gain 0, so a first tap on Play match is never heard as a blip. Settings → Sound → Menu music (settings.menuMusic).
-const MENU_SONGS = { menu: { f: 'menu', g: 0.45 }, locker: { f: 'locker', g: 0.42 } }; // { el, gain, bad: when it failed }
+const MENU_SONGS = { menu: { f: 'menu', g: 0.17 }, locker: { f: 'locker', g: 0.16 } }; /* background level: 0.45 was too loud */ // { el, gain, bad: when it failed }
 const menuSongWant = () => (actx && BUS && settings.sound && settings.menuMusic && demo && !document.hidden && $('#clipsMenu').hidden ? (LK.open ? 'locker' : 'menu') : null);
 function menuSongKick() {
   const k = menuSongWant(), m = MENU_SONGS[k]; if (!m || !actx.createMediaElementSource) return;
