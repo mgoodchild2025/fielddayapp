@@ -954,7 +954,7 @@ body.pad-nav :focus { outline: 3px solid #ffb02e !important; outline-offset: 3px
       <li>Ball bounce by Rinus_Marais, sand impact by Elements-Library, referee whistle by SpliceSound, crowd by stefgaz and Bahamas surf by TRP, all on <a href="https://freesound.org" target="_blank" rel="noopener">freesound.org</a> (CC0), cut and looped for the game.</li>
       <li>Shoe squeaks: "basketball shoes" by conradts and "sneaker squeak rubber" by shakaharu (<a href="https://freesound.org" target="_blank" rel="noopener">freesound.org</a>), CC0.</li>
       <li>Grunts: "Male Fight Grunts" by ale-batec, "GruntF" by egomassive, "grunt" and "grunt2" by Reitanna, "EffortNoise" by Keskaowl and "Grunt" by 9voltfan (<a href="https://freesound.org" target="_blank" rel="noopener">freesound.org</a>), CC0, cut into single grunts.</li>
-      <li>The menu and Locker room music, the beach DJ's songs, the arena's walk-out songs, The Orb's drive song, the Sar Centre's song and Ember Isle's song were made for KABOOM with Suno.</li>
+      <li>The menu and Locker room music, the beach DJ's songs, the arena's walk-out songs, The Orb's drive song, the Sar Centre's song, Ember Isle's song and the River Court's song were made for KABOOM with Suno.</li>
       <li>Everything else you hear is synthesised in the game.</li>
     </ul>
       </div>
@@ -10393,6 +10393,7 @@ function startIntro() {
   });
   ball.inPlay = false; ball.pos.set(0, -2, 0); ball.dv.set(0, 0, 0);
   if (ISLAND) islandIntroStart(); // Ember Isle: they arrive by helicopter
+  if (RIVER) stripMusicStart(); // the River Court's song (RIVER_REC)
 }
 function endIntro() {
   flyStop(false); $('#flyBtn').hidden = true; FLY.back = -99;
@@ -15802,7 +15803,7 @@ let music = null, speaking = false;
 // three-minute track would hold ~60 MB). Made on a tap while the beach is picked (iPhones only let an element play
 // after a tap has played it once); if one can't be made or won't play, the synthesised loop below stands in.
 const MUSIC_TRACKS = [['beach-marimba-1', 0.52], ['beach-steel', 0.48], ['beach-marimba-2', 0.52], ['beach-sunset', 0.49]];
-const DJ_ISLE = [...MUSIC_TRACKS, ['ember', 0.52]], djTracks = () => (ISLAND ? DJ_ISLE : MUSIC_TRACKS); // Ember Isle's own song takes a turn there
+const DJ_ISLE = [...MUSIC_TRACKS, ['ember', 0.52]], DJ_RIVER = [...MUSIC_TRACKS, ['river', 0.52]], djTracks = () => (ISLAND ? DJ_ISLE : RIVER ? DJ_RIVER : MUSIC_TRACKS); // Ember Isle's and the River Court's own songs take a turn there
 const RECS = { el: null, gain: null, track: (Math.random() * MUSIC_TRACKS.length) | 0, failed: false, offAt: 0 };
 function recPick(el) { const T = djTracks(); RECS.track %= T.length; const [f, g] = T[RECS.track]; RECS.f = f; RECS.gain.gain.value = g; el.src = 'sounds/' + f + '.mp4'; }
 function musicUnlock() {
@@ -15820,8 +15821,8 @@ function musicUnlock() {
 const musicWanted = () => audible() && BEACH && !paused && state !== 'over';
 const usingRecords = () => RECS.el && !RECS.failed;
 function musicTick() {
-  const want = musicWanted() && !(STRIPM?.src && !STRIPM.off); // (not over Ember Isle's intro song)
-  if (RECS.f === 'ember' && !ISLAND && RECS.el) { const on = !RECS.el.paused; recPick(RECS.el); if (on) RECS.el.play().catch(() => {}); } // off the island: back to the beach's records
+  const want = musicWanted() && !(STRIPM?.src && !STRIPM.off); // (not over Ember Isle's or the River Court's intro song)
+  if (RECS.el && !djTracks().some(([f]) => f === RECS.f)) { const on = !RECS.el.paused; recPick(RECS.el); if (on) RECS.el.play().catch(() => {}); } // a venue's own song, somewhere else now: back to the beach's records
   if (!music) {
     if (!want) return;
     const bus = actx.createGain(), lp = actx.createBiquadFilter(), duck = actx.createGain(), dl = actx.createDelay(1), fb = actx.createGain(), dlF = actx.createBiquadFilter(), dlOut = actx.createGain();
@@ -15911,11 +15912,11 @@ let ARENA = null;
 // drops again at 30.0 s (IN_SHOW.up, the house lights); `loop` repeats that last part for a longer intro (a banner, flying
 // the drone). It's played from a buffer, not an <audio> element, so the drop lands on the lights. The synthesised track
 // stands in until it has loaded, or when it can't.
-// the recorded song for a venue's intro (the arena: your walk-out song, The Orb: STRIP_REC, the Sar Centre: SAR_REC, Ember Isle: EMBER_REC): fetched when that venue is picked, one held at a time
-// (`len`: only that much is kept once it's decoded; Ember Isle's song is longer than its intro)
-const introVenue = () => (BEACH ? (ISLAND ? 'island' : '') : VENUE);
+// the recorded song for a venue's intro (the arena: your walk-out song, The Orb: STRIP_REC, the Sar Centre: SAR_REC, Ember Isle: EMBER_REC, the River Court: RIVER_REC): fetched when that venue is picked, one held at a time
+// (`len`: only that much is kept once it's decoded: these two are longer than their intros)
+const introVenue = () => (BEACH ? (ISLAND ? 'island' : RIVER ? 'river' : '') : VENUE);
 const SONG = { v: '', buf: null, tries: 0, busy: false, at: 0 };
-const songOf = (v) => (v === 'arena' ? walkout().rec : v === 'orb' ? STRIP_REC : v === 'sar' ? SAR_REC : v === 'island' ? EMBER_REC : null);
+const songOf = (v) => (v === 'arena' ? walkout().rec : v === 'orb' ? STRIP_REC : v === 'sar' ? SAR_REC : v === 'island' ? EMBER_REC : v === 'river' ? RIVER_REC : null);
 const songBuf = (v) => (SONG.v === songOf(v)?.f ? SONG.buf : null); // (held by file: picking another walk-out song fetches that one)
 async function songLoad() { // (asked every frame, from before the first tap: a song still on its way when the intro starts used to be missed for all of it)
   const W = songOf(introVenue()), v = W?.f; if (!W || TUT.on || NET.on || SONG.busy || !settings.sound) return;
@@ -16042,7 +16043,13 @@ const SAR_REC = { f: 'skyline.mp4', gain: 0.85, drop: 37.6, back: 15.2 };
 // helicopters' doors slide open (ISL_DOOR). It also takes its turn among the DJ's records there (djTracks); the DJ's
 // records stand in if it hasn't loaded
 const EMBER_REC = { f: 'ember.mp4', gain: 0.85, drop: 35.445, back: 18.9, len: 63 };
-const stripRec = () => (ISLAND ? EMBER_REC : VENUE === 'sar' ? SAR_REC : STRIP_REC), stripDropAt = () => (ISLAND ? ISL_DOOR : VENUE === 'sar' ? sarShot0() : 44 + ORB_R.D); // the drop, on the intro's clock
+// the River Court's song (RIVER_REC): slowed 1.6% so two bars last one player's introduction (INTRO_EACH): it drops as the
+// flyover ends on the first player, each of the four comes up on a bar, and it drops again as they're done ("Game on"),
+// so it carries on for up to `tail` s after the intro (riverTail) before the DJ's records take over. It takes its turn with those too
+const RIVER_REC = { f: 'river.mp4', gain: 0.85, drop: 15.76, back: 6, len: 45, tail: 7 };
+const riverTail = () => { const k = now - introT0 - introFly() - introList.length * INTRO_EACH; return state === 'serve' && k > -0.3 && k < RIVER_REC.tail; }; // (not after a skipped intro)
+const stripOn = () => (ISLAND ? state === 'intro' && !!ISL?.intro : RIVER ? state === 'intro' || riverTail() : !BEACH && state === 'intro' && SARIN && (VENUE === 'orb' || VENUE === 'sar')); // an intro with a song is on
+const stripRec = () => (ISLAND ? EMBER_REC : RIVER ? RIVER_REC : VENUE === 'sar' ? SAR_REC : STRIP_REC), stripDropAt = () => (ISLAND ? ISL_DOOR : RIVER ? introFly() : VENUE === 'sar' ? sarShot0() : 44 + ORB_R.D); // the drop, on the intro's clock
 const stripWant = () => stripRec().drop - (stripDropAt() - Math.max(0, now - introT0)) / (introVenue() === 'orb' && ORB_R.sp || 1); // where the song should be now
 function stripPlay(a, p, fade) { // from p seconds into the song (before its start: it waits), over what's playing
   const t = actx.currentTime, s = actx.createBufferSource(), g = actx.createGain();
@@ -16075,11 +16082,11 @@ function stripMusicStop(now_) {
 function stripMusicTick() {
   if (!STRIPM) return;
   const a = STRIPM, t = actx.currentTime;
-  if (!audible() || ((state !== 'intro' || (ISLAND ? !ISL?.intro : BEACH || !SARIN || (VENUE !== 'orb' && VENUE !== 'sar'))) && !a.off)) { stripMusicStop(); return; }
+  if (!audible() || (!stripOn() && !a.off)) { stripMusicStop(); return; }
   if (paused) { if (a.src) { a.held = true; stripCut(a, 0.3); } a.bus.gain.setTargetAtTime(0.0001, t, 0.1); return; }
   if (!a.off) {
     const k = now - introT0; if (introVenue() === 'orb' && !introHold && k >= ORB_IN.door - 0.3) { stripMusicStop(); return; }
-    a.bus.gain.setTargetAtTime((speaking ? (ISLAND ? 0.48 : 0.65) : 1.15) * smooth01((t - a.t0) / 2), t, 0.3); // (lower on the island: the DJ calls the players over its busiest part)
+    a.bus.gain.setTargetAtTime((speaking ? (BEACH ? 0.48 : 0.65) : state === 'serve' ? 0.75 : 1.15) * smooth01((t - a.t0) / 2), t, 0.3); // (lower on the island and the river: the DJ calls the players over its busiest part)
     if (a.song) {
       const D = stripRec().drop, p = t - a.p0, want = stripWant(), off = Math.abs(p - want);
       if (a.held) { a.held = false; stripPlay(a, want, 0.3); }
@@ -25398,7 +25405,7 @@ function islCheer(level = 1) {
 const ISL_LOW = [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 0], ISL_HIGH = [0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 1, 0, 1, 1];
 function islDrums() {
   const I = ISL; if (!actx || !audible() || (I.night || 0) < 0.5) { I.drumAt = 0; return; }
-  if (STRIPM?.src && !STRIPM.off) { // the intro's song has its own drums: the players and dancers ease onto its beat, ours wait
+  if (STRIPM?.src && !STRIPM.off && ISLAND) { // the intro's song has its own drums: the players and dancers ease onto its beat, ours wait
     const e = ((I.t - (actx.currentTime - STRIPM.p0 - EMBER_REC.drop)) * ISL_BPM / 60) % 1, x = e - Math.round(e); I.t -= clamp(x * 60 / ISL_BPM, -0.004, 0.004); I.drumAt = 0; return;
   }
   let d = 1e9; for (const [x, z] of ISL_FIRES) d = Math.min(d, Math.hypot(camera.position.x - x, camera.position.z - z));
