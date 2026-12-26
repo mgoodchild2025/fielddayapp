@@ -954,7 +954,7 @@ body.pad-nav :focus { outline: 3px solid #ffb02e !important; outline-offset: 3px
       <li>Ball bounce by Rinus_Marais, sand impact by Elements-Library, referee whistle by SpliceSound, crowd by stefgaz and Bahamas surf by TRP, all on <a href="https://freesound.org" target="_blank" rel="noopener">freesound.org</a> (CC0), cut and looped for the game.</li>
       <li>Shoe squeaks: "basketball shoes" by conradts and "sneaker squeak rubber" by shakaharu (<a href="https://freesound.org" target="_blank" rel="noopener">freesound.org</a>), CC0.</li>
       <li>Grunts: "Male Fight Grunts" by ale-batec, "GruntF" by egomassive, "grunt" and "grunt2" by Reitanna, "EffortNoise" by Keskaowl and "Grunt" by 9voltfan (<a href="https://freesound.org" target="_blank" rel="noopener">freesound.org</a>), CC0, cut into single grunts.</li>
-      <li>The menu and Locker room music, the beach DJ's songs, the arena's walk-out song and The Orb's drive song were made for KABOOM with Suno.</li>
+      <li>The menu and Locker room music, the beach DJ's songs, the arena's walk-out songs and The Orb's drive song were made for KABOOM with Suno.</li>
       <li>Everything else you hear is synthesised in the game.</li>
     </ul>
       </div>
@@ -15894,14 +15894,14 @@ function musicStep(i, t, s16) {
 // when the intro ends or is skipped. Synthesised on the step grid like the beach loop, from intro time (`ARENA.t0`).
 const ARENA_BPM = 128, ARENA_DROP = 24 * 60 / ARENA_BPM; // the drop: bar 7, 11.25 s in (IN_SHOW.drop)
 const ARENA_CH = [[41, 44, 48], [37, 41, 44], [44, 48, 51], [39, 43, 46]]; // Fm Db Ab Eb
-// your walk-out song (ME.walk, Locker room → Extras): the first is the recorded one (WALK_REC); the others are synthesised, the same
-// beat and timing with their own chords and stab sounds. (It was saved as ME.song, now ignored: picks made before the recording
+// your walk-out song (ME.walk, Locker room → Extras): each is a recording cut to the intro (`rec`: its file, level and the
+// stretch that repeats); the chords and stab sounds are the synthesised stand-in's, the same beat and timing. (It was saved as ME.song, now ignored: picks made before the recording
 // arrived hid it, so everyone starts on it once.)
 const WALKOUTS = [
-  { name: 'KABOOM Anthem (new)', ch: ARENA_CH, stab: ['square', 'sawtooth'] },
-  { name: 'Dark', ch: [[38, 41, 45], [34, 38, 41], [31, 34, 38], [33, 37, 40]], stab: ['sawtooth', 'sawtooth'] }, // Dm Bb Gm A
-  { name: 'Sunny', ch: [[43, 47, 50], [40, 43, 47], [36, 40, 43], [38, 42, 45]], stab: ['triangle', 'square'] }, // G Em C D
-  { name: 'Chiptune', ch: [[45, 48, 52], [41, 45, 48], [36, 40, 43], [43, 47, 50]], stab: ['square', 'square'] }, // Am F C G
+  { name: 'KABOOM Anthem (new)', rec: { f: 'walkout.mp4', gain: 0.82, loop: [29.98, 41.17] }, ch: ARENA_CH, stab: ['square', 'sawtooth'] },
+  { name: 'Dark', rec: { f: 'walkout-dark.mp4', gain: 0.6, loop: [33.73, 37.48] }, ch: [[38, 41, 45], [34, 38, 41], [31, 34, 38], [33, 37, 40]], stab: ['sawtooth', 'sawtooth'] }, // Dm Bb Gm A
+  { name: 'Sunny', rec: { f: 'walkout-sunny.mp4', gain: 0.83, loop: [29.98, 37.48] }, ch: [[43, 47, 50], [40, 43, 47], [36, 40, 43], [38, 42, 45]], stab: ['triangle', 'square'] }, // G Em C D
+  { name: 'Chiptune', rec: { f: 'walkout-chiptune.mp4', gain: 0.88, loop: [29.98, 41.23] }, ch: [[45, 48, 52], [41, 45, 48], [36, 40, 43], [43, 47, 50]], stab: ['square', 'square'] }, // Am F C G
 ];
 const walkout = () => { const i = (ME?.on && ME.walk) | 0; return WALKOUTS[i] && owned('song-' + i) ? WALKOUTS[i] : WALKOUTS[0]; };
 let ARENA = null;
@@ -15909,13 +15909,12 @@ let ARENA = null;
 // drops again at 30.0 s (IN_SHOW.up, the house lights); `loop` repeats that last part for a longer intro (a banner, flying
 // the drone). It's played from a buffer, not an <audio> element, so the drop lands on the lights. The synthesised track
 // stands in until it has loaded, or when it can't.
-const WALK_REC = { f: 'walkout.mp4', gain: 0.82, loop: [29.98, 41.17] };
-// the recorded song for a venue's intro (the arena: WALK_REC, The Orb: STRIP_REC): fetched when that venue is picked, one held at a time
+// the recorded song for a venue's intro (the arena: your walk-out song, The Orb: STRIP_REC): fetched when that venue is picked, one held at a time
 const SONG = { v: '', buf: null, tries: 0, busy: false, at: 0 };
-const songOf = (v) => (v === 'arena' ? WALK_REC : v === 'orb' ? STRIP_REC : null);
-const songBuf = (v) => (SONG.v === v ? SONG.buf : null);
+const songOf = (v) => (v === 'arena' ? walkout().rec : v === 'orb' ? STRIP_REC : null);
+const songBuf = (v) => (SONG.v === songOf(v)?.f ? SONG.buf : null); // (held by file: picking another walk-out song fetches that one)
 async function songLoad() { // (asked every frame, from before the first tap: a song still on its way when the intro starts used to be missed for all of it)
-  const v = VENUE, W = songOf(v); if (!W || BEACH || TUT.on || NET.on || SONG.busy || !settings.sound) return;
+  const W = songOf(VENUE), v = W?.f; if (!W || BEACH || TUT.on || NET.on || SONG.busy || !settings.sound) return;
   if (SONG.v !== v) { SONG.v = v; SONG.buf = null; SONG.tries = 0; SONG.at = 0; }
   if (SONG.buf || SONG.tries >= 3 || performance.now() < SONG.at) return;
   SONG.busy = true; SONG.tries++; SONG.at = performance.now() + 15000;
@@ -15929,7 +15928,7 @@ async function songLoad() { // (asked every frame, from before the first tap: a 
   SONG.busy = false;
 }
 function walkPlay(a, k) { // from k seconds into the intro
-  const W = WALK_REC, s = actx.createBufferSource(), g = actx.createGain(), t = Math.max(actx.currentTime, a.t0 + k);
+  const W = walkout().rec, s = actx.createBufferSource(), g = actx.createGain(), t = Math.max(actx.currentTime, a.t0 + k);
   s.buffer = songBuf('arena'); s.loop = true; [s.loopStart, s.loopEnd] = W.loop; g.gain.value = W.gain; s.connect(g).connect(a.bus);
   while (k >= W.loop[1]) k -= W.loop[1] - W.loop[0];
   s.start(t, k); a.src = s;
@@ -15941,7 +15940,7 @@ function arenaMusicStart() {
   bus.gain.value = 0.0001; lp.type = 'lowpass'; lp.frequency.value = 650; lp.Q.value = 0.9;
   duck.connect(bus); bus.connect(lp).connect(BUS ? BUS.music : master);
   ARENA = { bus, lp, duck, t0: actx.currentTime + 0.05, step: 0, off: 0, src: null, held: false };
-  if (songBuf('arena') && walkout() === WALKOUTS[0]) walkPlay(ARENA, 0); // (a walk-out song you picked yourself stays synthesised)
+  if (songBuf('arena')) walkPlay(ARENA, 0);
 }
 function arenaMusicStop(now_) {
   if (!ARENA) return;
@@ -15971,7 +15970,7 @@ function arenaMusicTick() {
     }
     return;
   }
-  if (!a.off && songBuf('arena') && walkout() === WALKOUTS[0]) { const at = Math.max(0, now - introT0); a.t0 = t - at; walkPlay(a, at + 0.02); return; } // the song has just come in: it takes over, in step
+  if (!a.off && songBuf('arena')) { const at = Math.max(0, now - introT0); a.t0 = t - at; walkPlay(a, at + 0.02); return; } // the song has just come in: it takes over, in step
   const s16 = 60 / ARENA_BPM / 4;
   if (a.t0 + a.step * s16 < t) a.step = Math.ceil((t - a.t0) / s16); // after a stall: pick up from now
   while (a.t0 + a.step * s16 < t + 0.15 && !a.off) { arenaStep(a.step, a.t0 + a.step * s16, s16); a.step++; }
