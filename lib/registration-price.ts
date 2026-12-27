@@ -32,12 +32,14 @@ export async function registrationBasePriceCents(
   registrationType: string | null | undefined,
   /** The registrant: a free-play player's own registration costs nothing. */
   userId?: string | null,
+  /** When it was signed up for: a code added later keeps the early-bird price. */
+  at: Date = new Date(),
 ): Promise<{ priceCents: number; isDropIn: boolean; earlyBirdActive: boolean; passQuoteLabel: string | null; freePlay: boolean }> {
   const isDropIn = registrationType === 'drop_in'
   if (userId && await isFreePlayer(db, orgId, userId)) {
     return { priceCents: 0, isDropIn, earlyBirdActive: false, passQuoteLabel: null, freePlay: true }
   }
-  const earlyBirdActive = !isDropIn && league.early_bird_price_cents != null && league.early_bird_deadline != null && new Date() < new Date(league.early_bird_deadline)
+  const earlyBirdActive = !isDropIn && league.early_bird_price_cents != null && league.early_bird_deadline != null && at < new Date(league.early_bird_deadline)
   let priceCents: number = isDropIn
     ? (league.drop_in_price_cents ?? league.price_cents ?? 0)
     : (earlyBirdActive ? league.early_bird_price_cents! : (league.price_cents ?? 0))
@@ -58,10 +60,11 @@ export async function registrationBasePriceCents(
 /**
  * A per-team event's team fee before discounts and tax — early bird applies
  * here too. The event page advertised "$X / team (Early Bird)" while the team
- * checkout and offline paths charged the full price.
+ * checkout and offline paths charged the full price. `at`: when the team was
+ * charged, so a code added later comes off the early-bird price it signed up at.
  */
-export function teamFeeCents(league: Pick<PriceableLeague, 'price_cents' | 'early_bird_price_cents' | 'early_bird_deadline'>): number {
-  const earlyBirdActive = league.early_bird_price_cents != null && league.early_bird_deadline != null && new Date() < new Date(league.early_bird_deadline)
+export function teamFeeCents(league: Pick<PriceableLeague, 'price_cents' | 'early_bird_price_cents' | 'early_bird_deadline'>, at: Date = new Date()): number {
+  const earlyBirdActive = league.early_bird_price_cents != null && league.early_bird_deadline != null && at < new Date(league.early_bird_deadline)
   return earlyBirdActive ? league.early_bird_price_cents! : (league.price_cents ?? 0)
 }
 

@@ -4,7 +4,7 @@ import { useEffect, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Pencil, X } from 'lucide-react'
 import { toast } from 'sonner'
-import { adminUpdateRegistrationPayment, adminUpdateTeamPayment, getRegistrationDiscountOptions } from '@/actions/payments'
+import { adminUpdateRegistrationPayment, adminUpdateTeamPayment, getRegistrationDiscountOptions, getTeamDiscountOptions } from '@/actions/payments'
 import { safeAction } from '@/lib/action-errors'
 import { Overlay } from '@/components/ui/overlay'
 
@@ -99,7 +99,7 @@ export function EditPaymentForm(props: Props) {
 const FIELD = 'w-full min-h-11 border rounded-md px-3 text-base sm:text-sm bg-white'
 
 function PaymentFields(props: Props & { onDone: () => void }) {
-  const { defaultAmountCents, defaultStatus = 'paid', defaultMethod = 'etransfer', defaultNotes, defaultRefundCents, payerName, onDone } = props
+  const { hasPayment, defaultAmountCents, defaultStatus = 'paid', defaultMethod = 'etransfer', defaultNotes, defaultRefundCents, payerName, onDone } = props
   const router = useRouter()
   const [status, setStatus] = useState<Status>(defaultStatus)
   const [method, setMethod] = useState<Method>(defaultMethod)
@@ -111,29 +111,46 @@ function PaymentFields(props: Props & { onDone: () => void }) {
   const [error, setError] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
 
-  // Discount codes (player payments only): the server prices the payment with
-  // the picked code and counts its use — the amount shown is its preview.
-  const isPlayer = 'registrationId' in props
-  const registrationId = isPlayer ? props.registrationId : null
+  // Discount codes: the server prices the payment with the picked code and
+  // counts its use — the amount shown is its preview.
+  const registrationId = 'registrationId' in props ? props.registrationId : null
+  const teamId = 'teamId' in props ? props.teamId : null
+  const leagueId = 'teamId' in props ? props.leagueId : null
   const [codes, setCodes] = useState<{ id: string; code: string; label: string; totalCents: number }[]>([])
   const [currentCode, setCurrentCode] = useState<string | null>(null)
   const [codeId, setCodeId] = useState<string>('')
+  const [fullTotalCents, setFullTotalCents] = useState<number | null>(null)
+  const [taxed, setTaxed] = useState(false)
   useEffect(() => {
-    if (!registrationId) return
     let live = true
-    safeAction(getRegistrationDiscountOptions(registrationId)).then((res) => {
-      if (!live || res.error) return
-      setCodes(res.options ?? [])
-      setCurrentCode(res.currentId ?? null)
+    const load = registrationId
+      ? getRegistrationDiscountOptions(registrationId)
+      : getTeamDiscountOptions(teamId!, leagueId!)
+    safeAction(load).then((res) => {
+      if (!live || res.error || !('options' in res)) return
+      setCodes(res.options)
+      setCurrentCode(res.currentId)
       setCodeId(res.currentId ?? '')
+      setFullTotalCents(res.fullTotalCents)
+      setTaxed(res.taxed)
+      // A first record starts at what's owed, tax included (unless they've typed).
+      if (!hasPayment && res.fullTotalCents !== null) {
+        const listed = (defaultAmountCents / 100).toFixed(2)
+        const owed = (res.fullTotalCents / 100).toFixed(2)
+        setAmount((prev) => (prev === listed ? owed : prev))
+      }
     })
     return () => { live = false }
-  }, [registrationId])
+  }, [registrationId, teamId, leagueId, hasPayment, defaultAmountCents])
 
   function pickCode(id: string) {
     setCodeId(id)
     const option = codes.find((c) => c.id === id)
-    if (option) setAmount((option.totalCents / 100).toFixed(2))
+    // Back to None: the amount before a code was picked, never the discounted one.
+    const cents = option ? option.totalCents
+      : currentCode || !hasPayment ? (fullTotalCents ?? defaultAmountCents)
+      : defaultAmountCents
+    setAmount((cents / 100).toFixed(2))
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -154,7 +171,7 @@ function PaymentFields(props: Props & { onDone: () => void }) {
       const picked = codeId || null
       const discountId = picked !== currentCode ? picked : undefined
       const res = 'teamId' in props
-        ? await adminUpdateTeamPayment({ teamId: props.teamId, leagueId: props.leagueId, ...fields })
+        ? await adminUpdateTeamPayment({ teamId: props.teamId, leagueId: props.leagueId, ...fields, discountId })
         : await adminUpdateRegistrationPayment({ registrationId: props.registrationId, ...fields, discountId })
       if (res.error) { setError(res.error); return }
       // The sheet closes, so say it somewhere that stays on screen.
@@ -174,7 +191,7 @@ function PaymentFields(props: Props & { onDone: () => void }) {
             <option value="refunded">Refunded</option>
           </select>
         </label>
-        <label className="text-xs font-medium text-gray-600">Amount
+        <label className="text-xs font-medium text-gray-600">{taxed ? 'Amount (tax included)' : 'Amount'}
           <span className="relative mt-1 block">
             <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-500">$</span>
             <input type="number" inputMode="decimal" step="0.01" min="0" value={amount} onChange={(e) => setAmount(e.target.value)}
