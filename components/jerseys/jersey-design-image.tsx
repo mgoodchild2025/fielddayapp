@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element -- drawn by next/og, not a page */
-import { BACK_NAME, BACK_NUMBER, frontNumber, LOGO_BOX, nameSize, SHIRT_H, SHIRT_W, shirtSvg } from '@/lib/jersey-art'
-import type { LogoSpot } from '@/lib/jersey'
+import { artLayout, placeText, SHIRT_H, SHIRT_W, shirtSvg } from '@/lib/jersey-art'
+import type { LogoSpot, PrintSizes } from '@/lib/jersey'
+import type { Lettering } from '@/lib/jersey-lettering'
 
 const K = 1.7 // picture pixels per shirt unit
 export const DESIGN_W = 1600
@@ -11,24 +12,23 @@ export function JerseyDesignImage(p: {
   title: string; subtitle: string; facts: string[]
   shirtHex: string; printHex: string
   logoSpot: LogoSpot | null; logoSrc: string | null; logoUndrawn: boolean
-  frontNumber: boolean; backNumber: boolean; name: string | null; number: string | null
+  frontNumber: boolean; backNumber: boolean; backName: boolean; name: string | null; number: string | null
+  font: Lettering; print: PrintSizes
 }) {
-  const box = p.logoSpot ? LOGO_BOX[p.logoSpot] : null
-  const front = frontNumber(p.logoSpot)
-  const text = (s: string, y: number, size: number) => (
-    <div style={{ position: 'absolute', left: 0, top: (y - size) * K, width: SHIRT_W * K, height: size * 2 * K, display: 'flex', alignItems: 'center', justifyContent: 'center', color: p.printHex, fontSize: size * K, fontWeight: 900, lineHeight: 1 }}>{s}</div>
-  )
+  const at = artLayout({ logoSpot: p.logoSpot, hasLogo: !!(p.logoSrc || p.logoUndrawn), hasName: p.backName, print: p.print })
+  const box = at.logo
+  const texts = {
+    front: [p.frontNumber && p.number ? placeText(p.font, p.number, at.frontNumber) : null],
+    back: [p.name ? placeText(p.font, p.name, at.name) : null, p.backNumber && p.number ? placeText(p.font, p.number, at.backNumber) : null],
+  }
   const side = (which: 'front' | 'back') => (
     <div style={{ display: 'flex', position: 'relative', width: SHIRT_W * K, height: SHIRT_H * K }}>
-      <img alt="" src={`data:image/svg+xml;base64,${Buffer.from(shirtSvg(which, p.shirtHex)).toString('base64')}`} width={SHIRT_W * K} height={SHIRT_H * K} style={{ position: 'absolute', left: 0, top: 0 }} />
-      {which === 'front' && box && (p.logoSrc || p.logoUndrawn) ? (
-        <div style={{ position: 'absolute', left: (box.cx - box.w / 2) * K, top: (box.cy - box.h / 2) * K, width: box.w * K, height: box.h * K, display: 'flex', alignItems: 'center', justifyContent: 'center', ...(p.logoSrc ? {} : { border: `3px dashed ${p.printHex}`, color: p.printHex, fontSize: 26 }) }}>
+      <img alt="" src={`data:image/svg+xml;base64,${Buffer.from(shirtSvg(which, p.shirtHex, p.printHex, texts[which])).toString('base64')}`} width={SHIRT_W * K} height={SHIRT_H * K} style={{ position: 'absolute', left: 0, top: 0 }} />
+      {which === 'front' && box ? (
+        <div style={{ position: 'absolute', left: (box.cx - box.w / 2) * K, top: box.top * K, width: box.w * K, height: box.h * K, display: 'flex', alignItems: 'center', justifyContent: 'center', ...(p.logoSrc ? {} : { border: `3px dashed ${p.printHex}`, color: p.printHex, fontSize: (box.w * K) / 5 }) }}>
           {p.logoSrc ? <img alt="" src={p.logoSrc} width={box.w * K} height={box.h * K} style={{ objectFit: 'contain' }} /> : 'LOGO'}
         </div>
       ) : null}
-      {which === 'front' && p.frontNumber && p.number ? text(p.number, front.y, front.size) : null}
-      {which === 'back' && p.name ? text(p.name, BACK_NAME.y, nameSize(p.name)) : null}
-      {which === 'back' && p.backNumber && p.number ? text(p.number, BACK_NUMBER.y, BACK_NUMBER.size) : null}
     </div>
   )
   return (

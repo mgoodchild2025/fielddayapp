@@ -5,7 +5,8 @@
  * that goes out is the one the captain approved. 400 × 440 units a side.
  */
 import { readableTextOn } from '@/lib/contrast'
-import type { LogoSpot } from '@/lib/jersey'
+import type { LogoSpot, PrintSizes } from '@/lib/jersey'
+import { setText, type Lettering } from '@/lib/jersey-lettering'
 
 export const SHIRT_W = 400
 export const SHIRT_H = 440
@@ -22,7 +23,7 @@ export const SHIRT = {
   folds: 'M118 250 C140 300 134 350 126 396 M282 250 C260 300 266 350 274 396',
 }
 
-/** The preview's lettering, flat and 3D. The printer's own font may differ. */
+/** The device's own bold letters: for "LOGO", and until the outlines load. */
 export const JERSEY_LETTERING = "'Arial Black', 'Helvetica Neue', 'HelveticaNeue-CondensedBlack', Arial, sans-serif"
 
 const HEX = /^#[0-9a-f]{6}$/i
@@ -34,30 +35,47 @@ export function shirtInk(hex: string) {
   return { line: dark ? '#ffffff' : '#000000', lineOpacity: dark ? 0.28 : 0.22, outline: dark ? '#00000055' : '#9ca3af' }
 }
 
-/** Logo box (centre x, centre y, size). The wearer's left is the viewer's right. */
-export const LOGO_BOX: Record<LogoSpot, { cx: number; cy: number; w: number; h: number }> = {
-  left_chest: { cx: 252, cy: 132, w: 52, h: 52 },
-  centre_chest: { cx: 200, cy: 178, w: 150, h: 130 },
-}
-/** The front number sits under a centre logo, or takes the middle beside a chest logo. */
-export function frontNumber(spot: LogoSpot | null) {
-  return spot === 'centre_chest' ? { y: 300, size: 74 } : { y: 238, size: 96 }
-}
-export const BACK_NAME = { y: 112, maxWidth: 178, maxSize: 34 }
-export const BACK_NUMBER = { y: 208, size: 116 }
+/** The drawing is to scale on a medium adult shirt: 10 units = 1 inch. */
+export const PER_INCH = 10
+/** Bottom of the neckline at the centre, front and back. */
+const NECK = { front: 67, back: 44 }
+/** The widest a name or number may be, in inches; longer names shrink evenly. */
+export const MAX_TEXT_WIDTH = 12
 
-/** Font size that keeps a name inside the shoulder blades (bold capitals ≈ 0.74 em wide). */
-export function nameSize(name: string): number {
-  return Math.min(BACK_NAME.maxSize, BACK_NAME.maxWidth / (Math.max(1, [...name].length) * 0.74))
+export interface ArtBox { cx: number; top: number; w: number; h: number }
+/** Where everything goes, in drawing units. The wearer's left is the viewer's right. */
+export function artLayout(p: { logoSpot: LogoSpot | null; hasLogo: boolean; hasName: boolean; print: PrintSizes }): { logo: ArtBox | null; frontNumber: ArtBox; name: ArtBox; backNumber: ArtBox } {
+  const u = PER_INCH, w = MAX_TEXT_WIDTH * u
+  const logo = !p.hasLogo || !p.logoSpot ? null
+    : p.logoSpot === 'left_chest' ? { cx: 252, top: NECK.front + 3.5 * u, w: p.print.chestLogo * u, h: p.print.chestLogo * u }
+      : { cx: 200, top: NECK.front + 3 * u, w: p.print.centreLogo * u, h: p.print.centreLogo * 0.85 * u }
+  const name = { cx: 200, top: NECK.back + 3 * u, w, h: p.print.backName * u }
+  return {
+    logo, name,
+    // Below a logo, wherever it is, so a wide number never runs into one on the chest.
+    frontNumber: { cx: 200, top: logo ? logo.top + logo.h + 1.5 * u : NECK.front + 4 * u, w, h: p.print.frontNumber * u },
+    backNumber: { cx: 200, top: p.hasName ? name.top + name.h + 1.5 * u : NECK.back + 4 * u, w, h: p.print.backNumber * u },
+  }
 }
+/** Inches from the neckline down to a box. */
+export const belowNeck = (side: 'front' | 'back', box: ArtBox) => (box.top - NECK[side]) / PER_INCH
 
-/** One blank side as a standalone SVG (for the generated picture). */
-export function shirtSvg(side: 'front' | 'back', hex: string): string {
+/** Text in its box: centred both ways, so a shrunken name stays in the middle. */
+export function placeText(font: Lettering, text: string, box: ArtBox) {
+  const set = setText(font, text, box.h, box.w)
+  return set && { ...set, x: box.cx - set.width / 2, y: box.top + (box.h + set.height) / 2 }
+}
+/** The same place in the device's own bold letters, while the outlines load or when they can't. */
+export const plainSize = (text: string, box: ArtBox) => Math.min(box.h / 0.72, box.w / (Math.max(1, [...text].length) * 0.74))
+
+/** One side with its lettering as a standalone SVG (for the generated picture). */
+export function shirtSvg(side: 'front' | 'back', hex: string, print: string, texts: (ReturnType<typeof placeText>)[]): string {
+  const letters = texts.map((t) => (t ? `<g fill="${print}" transform="translate(${t.x} ${t.y}) scale(${t.scaleX} ${t.scaleY})">${t.glyphs.map((g) => `<path transform="translate(${g.x} 0)" d="${g.d}"/>`).join('')}</g>` : '')).join('')
   const ink = shirtInk(hex)
   const stroke = `fill="none" stroke="${ink.line}" stroke-opacity="${ink.lineOpacity}" stroke-width="2"`
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SHIRT_W} ${SHIRT_H}" width="${SHIRT_W * 2}" height="${SHIRT_H * 2}">`
     + `<path d="${SHIRT[side]}" fill="${hex}" stroke="${ink.outline}" stroke-width="2" stroke-linejoin="round"/>`
     + `<path d="${side === 'front' ? SHIRT.frontCollar : SHIRT.backCollar}" fill="${ink.line}" fill-opacity="0.14"/>`
     + `<path d="${SHIRT.seams}" ${stroke}/><path d="${SHIRT.hems}" ${stroke} stroke-dasharray="4 3"/>`
-    + `<path d="${SHIRT.folds}" fill="none" stroke="#000000" stroke-opacity="0.05" stroke-width="7" stroke-linecap="round"/></svg>`
+    + `<path d="${SHIRT.folds}" fill="none" stroke="#000000" stroke-opacity="0.05" stroke-width="7" stroke-linecap="round"/>${letters}</svg>`
 }

@@ -3,13 +3,15 @@ import { toCsvBytes } from '@/lib/export/csv-helpers'
 import { countBySize } from '@/lib/jersey'
 import { JERSEY_BUCKET, LOGO_EXT, safeFileName, type LogoType } from '@/lib/jersey-logo'
 import { loadJerseyOrder, orderAccess } from '@/lib/jersey-store'
+import { printFile } from '@/lib/jersey-print'
 import { designPicture } from '@/lib/jersey-picture'
 
 export const runtime = 'nodejs'
 
 /**
  * Everything the supplier needs in one zip: a row per shirt, totals by size,
- * the logo exactly as it was uploaded, and a picture of the design. Admins only.
+ * the logo exactly as it was uploaded, a picture of the design, and the print
+ * file (spec sheet, then every name and number as shapes at real size). Admins only.
  */
 export async function GET(_req: Request, { params }: { params: Promise<{ orderId: string }> }) {
   const a = await orderAccess((await params).orderId)
@@ -29,19 +31,24 @@ export async function GET(_req: Request, { params }: { params: Promise<{ orderId
   if (a.row.logo_path && !original) return new Response("Couldn't read the logo. Try again.", { status: 502 })
 
   const numbers = product.hasBackNumber || product.hasFrontNumber
+  const inkCode = product.printColours.find((c) => c.name === order.printColour)?.code
   const shirts = lines.map((l) => ({
     Player: l.label,
     ...(product.hasBackName && { 'Name on back': l.printName ?? '' }),
     ...(numbers && { Number: l.number ?? '' }),
-    Size: l.size ?? '', 'Shirt colour': order.colour, 'Print colour': order.printColour,
+    Size: l.size ?? '', 'Shirt colour': order.colour, 'Print colour': order.printColour, ...(inkCode && { Pantone: inkCode }),
   }))
   const sizes = countBySize(product.sizes, lines)
 
+  const design = await designPicture(a.org.name, order, lines, preview)
+  const logoName = original ? `logo.${LOGO_EXT[a.row.logo_type as LogoType] ?? 'bin'}` : null
+
   const zip = zipSync({
+    'print file.pdf': await printFile({ orgName: a.org.name, order, lines, design, logoName }),
     'shirts.csv': toCsvBytes(shirts, ['Player', 'Size', 'Shirt colour', 'Print colour']),
     'sizes.csv': toCsvBytes([...sizes.map((s) => ({ Size: s.size, Shirts: s.count })), { Size: 'Total', Shirts: lines.length }]),
-    'design.png': await designPicture(a.org.name, order, lines, preview),
-    ...(original && { [`logo.${LOGO_EXT[a.row.logo_type as LogoType] ?? 'bin'}`]: original }),
+    'design.png': design,
+    ...(original && logoName && { [logoName]: original }),
   })
   const fileName = safeFileName(order.isSingle ? `${order.buyerName ?? 'Player'} ${order.teamName} jersey.zip` : `${order.teamName} jerseys.zip`)
   return new Response(zip as unknown as BodyInit, {

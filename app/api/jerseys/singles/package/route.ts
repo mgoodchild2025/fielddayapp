@@ -5,6 +5,7 @@ import { toCsvBytes } from '@/lib/export/csv-helpers'
 import { canAccess } from '@/lib/features'
 import { countBySize } from '@/lib/jersey'
 import { JERSEY_BUCKET, LOGO_EXT, safeFileName, type LogoType } from '@/lib/jersey-logo'
+import { printFile } from '@/lib/jersey-print'
 import { designPicture } from '@/lib/jersey-picture'
 import { loadJerseyOrder, UUID, type JerseyOrder } from '@/lib/jersey-store'
 import { createServiceRoleClient } from '@/lib/supabase/service'
@@ -15,7 +16,7 @@ const MAX = 60
 
 /**
  * Several players' own shirts in one file for the supplier: a row per shirt,
- * totals by size, and a folder per design with its picture and logo. Admins only.
+ * totals by size, and a folder per design with its picture, logo and print file. Admins only.
  */
 export async function GET(req: Request) {
   const org = await getCurrentOrg(await headers())
@@ -36,7 +37,7 @@ export async function GET(req: Request) {
   // One design = the same shirt, colours, logo and spot.
   const designs = new Map<string, JerseyOrder[]>()
   for (const o of orders) {
-    const key = JSON.stringify([o.teamId ?? o.teamName, o.product.id, o.product.name, o.colour, o.printColour, o.logoSpot, rowOf.get(o.id)!.logo_path])
+    const key = JSON.stringify([o.teamId ?? o.teamName, o.product.id, o.product.name, o.colour, o.printColour, o.lettering, JSON.stringify(o.product.printSizes), o.logoSpot, rowOf.get(o.id)!.logo_path])
     designs.set(key, [...(designs.get(key) ?? []), o])
   }
   const read = async (path: string | null) => {
@@ -55,8 +56,11 @@ export async function GET(req: Request) {
     const [original, preview] = await Promise.all([read(row.logo_path), read(row.logo_preview_path)])
     if (row.logo_path && !original) return new Response("Couldn't read a logo. Try again.", { status: 502 })
     const lines = group.flatMap((o) => o.lines)
-    files[`${folder}/design.png`] = await designPicture(org.name, first, lines, preview)
-    if (original) files[`${folder}/logo.${LOGO_EXT[row.logo_type as LogoType] ?? 'bin'}`] = original
+    const design = await designPicture(org.name, first, lines, preview)
+    const logoName = original ? `logo.${LOGO_EXT[row.logo_type as LogoType] ?? 'bin'}` : null
+    files[`${folder}/design.png`] = design
+    files[`${folder}/print file.pdf`] = await printFile({ orgName: org.name, order: first, lines, design, logoName })
+    if (original && logoName) files[`${folder}/${logoName}`] = original
     for (const o of group) for (const l of o.lines) {
       shirts.push({
         Design: folder, Team: o.teamName, Player: l.label, Jersey: o.product.name, 'Name on back': o.product.hasBackName ? l.printName ?? '' : '',

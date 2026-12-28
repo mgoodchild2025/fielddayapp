@@ -26,7 +26,7 @@ export function JerseyStart({ teamId, products }: { teamId: string; products: (J
           <section key={p.id} className="flex flex-col rounded-xl border bg-white p-4">
             <JerseyPreview name="NAME" number="12" look={{
               shirtHex: p.colours[0]?.hex ?? '#e5e7eb', printHex: p.printColours[0]?.hex ?? '#111111', logoSpot: p.logoSpots[0] ?? null,
-              logoUrl: null, logoUndrawn: true, frontNumber: p.hasFrontNumber, backName: p.hasBackName, backNumber: p.hasBackNumber,
+              logoUrl: null, logoUndrawn: true, frontNumber: p.hasFrontNumber, backName: p.hasBackName, backNumber: p.hasBackNumber, lettering: p.lettering[0], print: p.printSizes,
             }} />
             <h2 className="mt-3 font-semibold">{p.name}</h2>
             <p className="text-sm text-gray-600">

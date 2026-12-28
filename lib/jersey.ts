@@ -4,10 +4,29 @@
  * here, so a warning on one screen is the same warning on another.
  */
 import { contrastRatio } from '@/lib/contrast'
+import { undrawable, type LetteringId } from '@/lib/jersey-lettering'
 import { formatDollars } from '@/lib/money'
 
-export interface JerseyColour { name: string; hex: string }
-export interface JerseySize { label: string; extraCents: number }
+/** `code` = the ink's own number (Pantone), for the print shop. */
+export interface JerseyColour { name: string; hex: string; code?: string }
+/** `small` = gets the smaller print; unset on sizes from before that was asked. */
+export interface JerseySize { label: string; extraCents: number; small?: boolean }
+export const isSmallSize = (s: Pick<JerseySize, 'label' | 'small'>) => s.small ?? /^(youth|kids?|child)/i.test(s.label)
+
+/** How big things are printed, in inches: heights for lettering, widths for logos. */
+export interface PrintSizes { backNumber: number; frontNumber: number; backName: number; chestLogo: number; centreLogo: number; smallPercent: number }
+export const USUAL_PRINT: PrintSizes = { backNumber: 8, frontNumber: 6, backName: 2.5, chestLogo: 4, centreLogo: 10, smallPercent: 75 }
+export const PRINT_LIMITS: Record<keyof PrintSizes, [min: number, max: number]> = {
+  backNumber: [4, 12], frontNumber: [2, 10], backName: [1, 4], chestLogo: [2, 5], centreLogo: [5, 14], smallPercent: [50, 100],
+}
+/** Saved sizes, with the usual one for anything missing or out of range. */
+export function readPrintSizes(raw: unknown): PrintSizes {
+  const from = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  return Object.fromEntries((Object.keys(USUAL_PRINT) as (keyof PrintSizes)[]).map((k) => {
+    const v = from[k], [min, max] = PRINT_LIMITS[k]
+    return [k, typeof v === 'number' && v >= min && v <= max ? v : USUAL_PRINT[k]]
+  })) as unknown as PrintSizes
+}
 export type LogoSpot = 'left_chest' | 'centre_chest'
 export const LOGO_SPOTS: readonly LogoSpot[] = ['left_chest', 'centre_chest']
 export const LOGO_SPOT_LABEL: Record<LogoSpot, string> = { left_chest: 'Left chest', centre_chest: 'Centre chest' }
@@ -33,6 +52,11 @@ export interface JerseyProduct {
   isActive: boolean
   /** How to pay without a card; null = card only where the club takes cards. */
   payInstructions: string | null
+  /** The styles a captain can pick from; never empty. */
+  lettering: LetteringId[]
+  printSizes: PrintSizes
+  /** For the print shop, on the spec sheet. */
+  printNotes: string | null
 }
 
 export type JerseyStatus = 'collecting' | 'open' | 'checkout' | 'submitted' | 'ordered' | 'ready' | 'delivered' | 'cancelled'
@@ -147,17 +171,16 @@ export function countBySize(sizes: JerseySize[], lines: Pick<JerseyLine, 'size'>
     })
 }
 
-/** Print width per spot (inches) and what a sharp print needs. */
-const SPOT_INCHES: Record<LogoSpot, number> = { left_chest: 4, centre_chest: 10 }
+/** What a sharp print needs. */
 const MIN_DPI = 150
 
 /** What's wrong with the logo for printing, worded for the captain; empty = fine. */
-export function logoWarnings(logo: JerseyLogo | null, spot: LogoSpot | null): string[] {
+export function logoWarnings(logo: JerseyLogo | null, spot: LogoSpot | null, print: PrintSizes = USUAL_PRINT): string[] {
   if (!logo || !spot) return []
   const out: string[] = []
   const vector = logo.type === 'svg' || logo.type === 'pdf'
   const side = Math.max(logo.width ?? 0, logo.height ?? 0)
-  const need = SPOT_INCHES[spot] * MIN_DPI
+  const need = Math.ceil((spot === 'left_chest' ? print.chestLogo : print.centreLogo) * MIN_DPI)
   if (!vector && side > 0 && side < need) {
     out.push(`The logo is ${logo.width}×${logo.height} pixels, so it may print blurry. Upload one at least ${need} pixels wide, or an SVG or PDF.`)
   }
@@ -179,13 +202,14 @@ export interface JerseyCheck {
 
 const list = (names: string[]) => (names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(names.length === 2 ? ' and ' : ', '))
 
-export function checkOrder({ product, lines, logo, logoSpot, colour, printColour, waiveMinimum = false, paidTotalCents = null }: {
-  product: Pick<JerseyProduct, 'sizes' | 'colours' | 'printColours' | 'minQuantity' | 'hasBackName' | 'hasBackNumber' | 'hasFrontNumber' | 'priceCents'>
+export function checkOrder({ product, lines, logo, logoSpot, colour, printColour, lettering, waiveMinimum = false, paidTotalCents = null }: {
+  product: Pick<JerseyProduct, 'sizes' | 'colours' | 'printColours' | 'minQuantity' | 'hasBackName' | 'hasBackNumber' | 'hasFrontNumber' | 'priceCents' | 'lettering' | 'printSizes'>
   lines: JerseyLine[]
   logo: JerseyLogo | null
   logoSpot: LogoSpot | null
   colour: string
   printColour: string
+  lettering: LetteringId
   /** An admin may send a small order in; for them the minimum is only a warning. */
   waiveMinimum?: boolean
   /** A paid order reopened for a fix: the shirts (before tax) must still come to what was paid for. */
@@ -205,6 +229,7 @@ export function checkOrder({ product, lines, logo, logoSpot, colour, printColour
   }
   if (!product.colours.some((c) => c.name === colour)) problems.push('Pick a shirt colour.')
   if (!product.printColours.some((c) => c.name === printColour)) problems.push('Pick a print colour.')
+  if ((product.hasBackName || product.hasBackNumber || product.hasFrontNumber) && !product.lettering.includes(lettering)) problems.push('Pick a lettering style.')
 
   if (product.hasBackNumber || product.hasFrontNumber) {
     const noNumber = lines.filter((l) => !l.number)
@@ -216,12 +241,16 @@ export function checkOrder({ product, lines, logo, logoSpot, colour, printColour
   if (product.hasBackName) {
     const noName = lines.filter((l) => !l.printName)
     if (noName.length > 0) warnings.push(`No name on the back for ${list(noName.map((l) => l.label))}.`)
+    for (const l of lines) {
+      const odd = undrawable(l.printName)
+      if (odd.length > 0) warnings.push(`We can’t draw ${odd.join(' ')} in the name for ${l.label}, so the printer has to add it by hand.`)
+    }
   }
   const waiting = lines.filter((l) => l.userId && !l.confirmed)
   if (waiting.length > 0) warnings.push(`${list(waiting.map((l) => l.label))} ${waiting.length === 1 ? "hasn't" : "haven't"} confirmed yet.`)
 
   if (!logo || !logoSpot) warnings.push('No logo on the shirt.')
-  warnings.push(...logoWarnings(logo, logoSpot))
+  warnings.push(...logoWarnings(logo, logoSpot, product.printSizes))
 
   const shirt = product.colours.find((c) => c.name === colour)
   const print = product.printColours.find((c) => c.name === printColour)
@@ -239,6 +268,10 @@ export interface JerseyQuote {
   hasFrontNumber: boolean
   hasBackName: boolean
   hasBackNumber: boolean
+  /** Missing on orders from before there was a choice. */
+  lettering?: LetteringId[]
+  printSizes?: PrintSizes
+  printNotes?: string | null
   quantity: number
   totalCents: number
 }
@@ -247,6 +280,7 @@ export function makeQuote(p: JerseyProduct, lines: Pick<JerseyLine, 'size'>[]): 
   return {
     productName: p.name, priceCents: p.priceCents, sizes: p.sizes, colours: p.colours, printColours: p.printColours,
     hasFrontNumber: p.hasFrontNumber, hasBackName: p.hasBackName, hasBackNumber: p.hasBackNumber,
+    lettering: p.lettering, printSizes: p.printSizes, printNotes: p.printNotes,
     quantity: lines.length, totalCents: orderTotalCents(p, lines),
   }
 }
@@ -257,6 +291,7 @@ export function withQuote(p: JerseyProduct, q: JerseyQuote | null): JerseyProduc
   return {
     ...p, name: q.productName, priceCents: q.priceCents, sizes: q.sizes, colours: q.colours, printColours: q.printColours,
     hasFrontNumber: q.hasFrontNumber, hasBackName: q.hasBackName, hasBackNumber: q.hasBackNumber,
+    lettering: q.lettering ?? p.lettering, printSizes: q.printSizes ?? p.printSizes, printNotes: q.printNotes === undefined ? p.printNotes : q.printNotes,
   }
 }
 

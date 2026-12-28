@@ -16,6 +16,8 @@ import { Overlay, useRetained } from '@/components/ui/overlay'
 import { useUndoableRemove } from '@/components/ui/use-undoable-remove'
 import { safeAction } from '@/lib/action-errors'
 import { checkOrder, countBySize, LOGO_SPOT_LABEL, type JerseyColour, type JerseyLine } from '@/lib/jersey'
+import { letteringName } from '@/lib/jersey-lettering'
+import { LetteringSample } from '@/components/jerseys/jersey-lettering-sample'
 import { lookOf } from '@/lib/jersey-look'
 import type { JerseyOrder } from '@/lib/jersey-store'
 import { jerseyDue } from '@/lib/jersey-pay'
@@ -111,11 +113,13 @@ export function JerseyOrderEditor({ order: saved, notOnOrder, viewerId, isAdmin,
   const settled = paid || due.totalCents === 0
   // Back from Stripe with the swipe: the frozen page still says "Opening…".
   useBfcacheReset(() => setBusy(null))
+  const named = lines.find((l) => l.printName) ?? lines[0]
+  const sample = [product.hasBackName && (named?.printName ?? 'NAME'), (product.hasBackNumber || product.hasFrontNumber) && (named?.number ?? '12')].filter(Boolean).join(' ')
   const editingLine = lines.find((l) => l.id === editing) ?? null
   const sheetLine = useRetained(editingLine)
 
   /** Shows at once; if the save fails, the server's version comes back with the reason. */
-  function design(patch: Partial<Pick<JerseyOrder, 'colour' | 'printColour' | 'logoSpot'>>) {
+  function design(patch: Partial<Pick<JerseyOrder, 'colour' | 'printColour' | 'lettering' | 'logoSpot'>>) {
     setError(null)
     startTransition(async () => {
       patchOrder(patch)
@@ -218,6 +222,19 @@ export function JerseyOrderEditor({ order: saved, notOnOrder, viewerId, isAdmin,
           <div className="space-y-4">
             <Swatches title="Shirt" options={product.colours} value={order.colour} disabled={false} onPick={(colour) => design({ colour })} />
             <Swatches title="Names and numbers" options={product.printColours} value={order.printColour} disabled={false} onPick={(printColour) => design({ printColour })} />
+            {product.lettering.length > 1 && (product.hasBackName || product.hasBackNumber || product.hasFrontNumber) && (
+              <fieldset>
+                <legend className="text-sm font-medium text-gray-700">Lettering <span className="font-normal text-gray-500">· {letteringName(order.lettering).label}</span></legend>
+                <div className="mt-1.5 grid grid-cols-2 gap-2">
+                  {product.lettering.map((id) => (
+                    <button key={id} type="button" aria-label={letteringName(id).label} aria-pressed={order.lettering === id} onClick={() => design({ lettering: id })}
+                      className={`press min-h-12 rounded-md border bg-white px-2 text-gray-900 ${order.lettering === id ? 'border-brand-primary ring-1 ring-brand-primary' : 'hover:bg-gray-50'}`}>
+                      <LetteringSample id={id} text={sample} className="h-auto w-full" />
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            )}
             <fieldset>
               <legend className="text-sm font-medium text-gray-700">Logo</legend>
               {product.logoSpots.length > 1 && (

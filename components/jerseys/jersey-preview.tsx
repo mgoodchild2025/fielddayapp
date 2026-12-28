@@ -1,6 +1,11 @@
+'use client'
+
 import { useId } from 'react'
-import { BACK_NAME, BACK_NUMBER, frontNumber, JERSEY_LETTERING, LOGO_BOX, nameSize, safeHex, SHIRT, SHIRT_H, SHIRT_W, shirtInk } from '@/lib/jersey-art'
-import type { LogoSpot } from '@/lib/jersey'
+import { useLettering } from '@/components/jerseys/use-lettering'
+import { artLayout, JERSEY_LETTERING, placeText, plainSize, safeHex, SHIRT, SHIRT_H, SHIRT_W, shirtInk } from '@/lib/jersey-art'
+import type { ArtBox } from '@/lib/jersey-art'
+import type { LogoSpot, PrintSizes } from '@/lib/jersey'
+import type { Lettering, LetteringId } from '@/lib/jersey-lettering'
 
 export interface JerseyLook {
   shirtHex: string
@@ -13,9 +18,18 @@ export interface JerseyLook {
   frontNumber: boolean
   backName: boolean
   backNumber: boolean
+  lettering: LetteringId
+  print: PrintSizes
 }
 
-/** One side of the shirt, drawn. Works in server and client components. */
+function Letters({ font, text, box }: { font: Lettering | null | undefined; text: string; box: ArtBox }) {
+  if (font === undefined) return null // a moment; better than letters that change shape
+  if (!font) return <text x={box.cx} y={box.top + box.h / 2} dominantBaseline="central" fontSize={plainSize(text, box)}>{text}</text>
+  const t = placeText(font, text, box)
+  return t && <g transform={`translate(${t.x} ${t.y}) scale(${t.scaleX} ${t.scaleY})`}>{t.glyphs.map((g, i) => <path key={i} d={g.d} transform={`translate(${g.x} 0)`} />)}</g>
+}
+
+/** One side of the shirt, drawn. */
 export function JerseySide({ side, look, name, number, className }: {
   side: 'front' | 'back'
   look: JerseyLook
@@ -27,8 +41,9 @@ export function JerseySide({ side, look, name, number, className }: {
   const shirt = safeHex(look.shirtHex, '#e5e7eb')
   const print = safeHex(look.printHex, '#111111')
   const ink = shirtInk(shirt)
-  const box = look.logoSpot ? LOGO_BOX[look.logoSpot] : null
-  const front = frontNumber(look.logoSpot)
+  const font = useLettering(look.lettering)
+  const at = artLayout({ logoSpot: look.logoSpot, hasLogo: !!(look.logoUrl || look.logoUndrawn), hasName: look.backName, print: look.print })
+  const box = at.logo
   const parts = side === 'front'
     ? [look.logoUrl || look.logoUndrawn ? 'the logo' : null, look.frontNumber && number ? `number ${number}` : null]
     : [look.backName && name ? name : null, look.backNumber && number ? `number ${number}` : null]
@@ -52,24 +67,24 @@ export function JerseySide({ side, look, name, number, className }: {
           {side === 'front' && box && look.logoUrl && (
             <image
               href={look.logoUrl}
-              x={box.cx - box.w / 2} y={box.cy - box.h / 2} width={box.w} height={box.h}
+              x={box.cx - box.w / 2} y={box.top} width={box.w} height={box.h}
               preserveAspectRatio="xMidYMid meet"
             />
           )}
           {side === 'front' && box && !look.logoUrl && look.logoUndrawn && (
             <>
-              <rect x={box.cx - box.w / 2} y={box.cy - box.h / 2} width={box.w} height={box.h} rx={6} fill="none" stroke={print} strokeWidth={2} strokeDasharray="6 5" />
-              <text x={box.cx} y={box.cy} dominantBaseline="central" fontSize={box.w > 100 ? 22 : 13}>LOGO</text>
+              <rect x={box.cx - box.w / 2} y={box.top} width={box.w} height={box.h} rx={6} fill="none" stroke={print} strokeWidth={2} strokeDasharray="6 5" />
+              <text x={box.cx} y={box.top + box.h / 2} dominantBaseline="central" fontSize={box.w / 5}>LOGO</text>
             </>
           )}
           {side === 'front' && look.frontNumber && number && (
-            <text x={200} y={front.y} dominantBaseline="central" fontSize={front.size}>{number}</text>
+            <Letters font={font} text={number} box={at.frontNumber} />
           )}
           {side === 'back' && look.backName && name && (
-            <text x={200} y={BACK_NAME.y} dominantBaseline="central" fontSize={nameSize(name)}>{name}</text>
+            <Letters font={font} text={name} box={at.name} />
           )}
           {side === 'back' && look.backNumber && number && (
-            <text x={200} y={BACK_NUMBER.y} dominantBaseline="central" fontSize={BACK_NUMBER.size}>{number}</text>
+            <Letters font={font} text={number} box={at.backNumber} />
           )}
         </g>
       </g>
