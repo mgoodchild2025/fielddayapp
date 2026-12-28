@@ -2409,6 +2409,8 @@ export type Database = {
       }
       jersey_products: {
         Row: {
+          number_outlines: string[]
+          outline_extra_cents: number
           lettering: string[]
           print_notes: string | null
           print_sizes: Json
@@ -2434,6 +2436,8 @@ export type Database = {
           sizes: Json
         }
         Insert: {
+          number_outlines?: string[]
+          outline_extra_cents?: number
           lettering?: string[]
           print_notes?: string | null
           print_sizes?: Json
@@ -2459,6 +2463,8 @@ export type Database = {
           sizes?: Json
         }
         Update: {
+          number_outlines?: string[]
+          outline_extra_cents?: number
           lettering?: string[]
           print_notes?: string | null
           print_sizes?: Json
@@ -6120,6 +6126,8 @@ export type Database = {
       }
       team_jersey_orders: {
         Row: {
+          number_outline: string | null
+          outline_colour: string | null
           lettering: string | null
           buyer_name: string | null
           is_single: boolean
@@ -6160,6 +6168,8 @@ export type Database = {
           team_name: string
         }
         Insert: {
+          number_outline?: string | null
+          outline_colour?: string | null
           lettering?: string | null
           buyer_name?: string | null
           is_single?: boolean
@@ -6200,6 +6210,8 @@ export type Database = {
           team_name: string
         }
         Update: {
+          number_outline?: string | null
+          outline_colour?: string | null
           lettering?: string | null
           buyer_name?: string | null
           is_single?: boolean

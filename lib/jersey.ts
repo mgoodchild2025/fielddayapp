@@ -14,10 +14,11 @@ export interface JerseySize { label: string; extraCents: number; small?: boolean
 export const isSmallSize = (s: Pick<JerseySize, 'label' | 'small'>) => s.small ?? /^(youth|kids?|child)/i.test(s.label)
 
 /** How big things are printed, in inches: heights for lettering, widths for logos. */
-export interface PrintSizes { backNumber: number; frontNumber: number; backName: number; chestLogo: number; centreLogo: number; smallPercent: number }
-export const USUAL_PRINT: PrintSizes = { backNumber: 8, frontNumber: 6, backName: 2.5, chestLogo: 4, centreLogo: 10, smallPercent: 75 }
+/** `outline` = the line round an outlined number; the gap inside it is the same, and a second-colour edge is both together. */
+export interface PrintSizes { backNumber: number; frontNumber: number; backName: number; chestLogo: number; centreLogo: number; outline: number; smallPercent: number }
+export const USUAL_PRINT: PrintSizes = { backNumber: 8, frontNumber: 6, backName: 2.5, chestLogo: 4, centreLogo: 10, outline: 0.125, smallPercent: 75 }
 export const PRINT_LIMITS: Record<keyof PrintSizes, [min: number, max: number]> = {
-  backNumber: [4, 12], frontNumber: [2, 10], backName: [1, 4], chestLogo: [2, 5], centreLogo: [5, 14], smallPercent: [50, 100],
+  backNumber: [4, 12], frontNumber: [2, 10], backName: [1, 4], chestLogo: [2, 5], centreLogo: [5, 14], outline: [0.06, 0.25], smallPercent: [50, 100],
 }
 /** Saved sizes, with the usual one for anything missing or out of range. */
 export function readPrintSizes(raw: unknown): PrintSizes {
@@ -30,6 +31,30 @@ export function readPrintSizes(raw: unknown): PrintSizes {
 export type LogoSpot = 'left_chest' | 'centre_chest'
 export const LOGO_SPOTS: readonly LogoSpot[] = ['left_chest', 'centre_chest']
 export const LOGO_SPOT_LABEL: Record<LogoSpot, string> = { left_chest: 'Left chest', centre_chest: 'Centre chest' }
+
+export type OutlineKind = 'gap' | 'second'
+export type NumberOutline = 'none' | OutlineKind
+export const NUMBER_OUTLINES: readonly NumberOutline[] = ['none', 'gap', 'second']
+export const OUTLINE_LABEL: Record<NumberOutline, string> = { none: 'No outline', gap: 'Outline with a gap', second: 'Outline in a second colour' }
+/** How far an outline reaches past the number, in inches. */
+export const outlineReach = (print: PrintSizes, outline: NumberOutline) => (outline === 'none' ? 0 : print.outline * 2)
+
+/** The second colour to use: the one asked for if it works, else the first that isn't the numbers' own. Null when there's only one. */
+export function outlineColourFor(p: Pick<JerseyProduct, 'printColours'>, printColour: string, wanted: string | null | undefined): string | null {
+  const others = p.printColours.filter((c) => c.name !== printColour)
+  return others.find((c) => c.name === wanted)?.name ?? others[0]?.name ?? null
+}
+/** What a captain can really pick: a second colour needs two print colours. */
+export function outlinesOffered(p: Pick<JerseyProduct, 'outlines' | 'printColours' | 'hasFrontNumber' | 'hasBackNumber'>): NumberOutline[] {
+  if (!p.hasFrontNumber && !p.hasBackNumber) return ['none']
+  const real = p.outlines.filter((o) => o !== 'second' || p.printColours.length > 1)
+  return real.length > 0 ? real : ['none']
+}
+/** The jersey at the price it is with this outline. */
+export function withOutline(p: JerseyProduct, outline: NumberOutline): JerseyProduct {
+  if (outline !== 'second' || p.outlineExtraCents === 0 || !(p.hasFrontNumber || p.hasBackNumber)) return p
+  return { ...p, priceCents: p.priceCents + p.outlineExtraCents, singlePriceCents: p.singlePriceCents === null ? null : p.singlePriceCents + p.outlineExtraCents }
+}
 
 export interface JerseyProduct {
   id: string
@@ -57,6 +82,10 @@ export interface JerseyProduct {
   printSizes: PrintSizes
   /** For the print shop, on the spec sheet. */
   printNotes: string | null
+  /** Outlines a captain can pick for the numbers; never empty. */
+  outlines: NumberOutline[]
+  /** Added to a shirt whose outline is a second colour. */
+  outlineExtraCents: number
 }
 
 export type JerseyStatus = 'collecting' | 'open' | 'checkout' | 'submitted' | 'ordered' | 'ready' | 'delivered' | 'cancelled'
@@ -202,14 +231,16 @@ export interface JerseyCheck {
 
 const list = (names: string[]) => (names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(names.length === 2 ? ' and ' : ', '))
 
-export function checkOrder({ product, lines, logo, logoSpot, colour, printColour, lettering, waiveMinimum = false, paidTotalCents = null }: {
-  product: Pick<JerseyProduct, 'sizes' | 'colours' | 'printColours' | 'minQuantity' | 'hasBackName' | 'hasBackNumber' | 'hasFrontNumber' | 'priceCents' | 'lettering' | 'printSizes'>
+export function checkOrder({ product, lines, logo, logoSpot, colour, printColour, lettering, outline, outlineColour, waiveMinimum = false, paidTotalCents = null }: {
+  product: Pick<JerseyProduct, 'sizes' | 'colours' | 'printColours' | 'minQuantity' | 'hasBackName' | 'hasBackNumber' | 'hasFrontNumber' | 'priceCents' | 'lettering' | 'printSizes' | 'outlines'>
   lines: JerseyLine[]
   logo: JerseyLogo | null
   logoSpot: LogoSpot | null
   colour: string
   printColour: string
   lettering: LetteringId
+  outline: NumberOutline
+  outlineColour: string | null
   /** An admin may send a small order in; for them the minimum is only a warning. */
   waiveMinimum?: boolean
   /** A paid order reopened for a fix: the shirts (before tax) must still come to what was paid for. */
@@ -232,6 +263,8 @@ export function checkOrder({ product, lines, logo, logoSpot, colour, printColour
   if ((product.hasBackName || product.hasBackNumber || product.hasFrontNumber) && !product.lettering.includes(lettering)) problems.push('Pick a lettering style.')
 
   if (product.hasBackNumber || product.hasFrontNumber) {
+    if (!outlinesOffered(product).includes(outline)) problems.push('Pick an outline for the numbers.')
+    else if (outline === 'second' && (!outlineColour || outlineColour === printColour || !product.printColours.some((c) => c.name === outlineColour))) problems.push('Pick a second colour for the outline.')
     const noNumber = lines.filter((l) => !l.number)
     if (noNumber.length > 0) warnings.push(`No number for ${list(noNumber.map((l) => l.label))}.`)
     const by = new Map<string, string[]>()
@@ -272,6 +305,7 @@ export interface JerseyQuote {
   lettering?: LetteringId[]
   printSizes?: PrintSizes
   printNotes?: string | null
+  outlines?: NumberOutline[]
   quantity: number
   totalCents: number
 }
@@ -280,7 +314,7 @@ export function makeQuote(p: JerseyProduct, lines: Pick<JerseyLine, 'size'>[]): 
   return {
     productName: p.name, priceCents: p.priceCents, sizes: p.sizes, colours: p.colours, printColours: p.printColours,
     hasFrontNumber: p.hasFrontNumber, hasBackName: p.hasBackName, hasBackNumber: p.hasBackNumber,
-    lettering: p.lettering, printSizes: p.printSizes, printNotes: p.printNotes,
+    lettering: p.lettering, printSizes: p.printSizes, printNotes: p.printNotes, outlines: p.outlines,
     quantity: lines.length, totalCents: orderTotalCents(p, lines),
   }
 }
@@ -291,7 +325,8 @@ export function withQuote(p: JerseyProduct, q: JerseyQuote | null): JerseyProduc
   return {
     ...p, name: q.productName, priceCents: q.priceCents, sizes: q.sizes, colours: q.colours, printColours: q.printColours,
     hasFrontNumber: q.hasFrontNumber, hasBackName: q.hasBackName, hasBackNumber: q.hasBackNumber,
-    lettering: q.lettering ?? p.lettering, printSizes: q.printSizes ?? p.printSizes, printNotes: q.printNotes === undefined ? p.printNotes : q.printNotes,
+    lettering: q.lettering ?? p.lettering, printNotes: q.printNotes === undefined ? p.printNotes : q.printNotes,
+    outlines: q.outlines ?? p.outlines, printSizes: readPrintSizes(q.printSizes ?? p.printSizes),
   }
 }
 

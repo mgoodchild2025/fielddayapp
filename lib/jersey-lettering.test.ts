@@ -114,9 +114,9 @@ describe('print settings', () => {
   })
   it('stops an order whose style is no longer offered, and warns about letters it cannot draw', () => {
     const r = checkOrder({
-      product: { sizes: [{ label: 'M', extraCents: 0 }], colours: [{ name: 'A', hex: '#000000' }], printColours: [{ name: 'B', hex: '#ffffff' }], minQuantity: 1, hasBackName: true, hasBackNumber: false, hasFrontNumber: false, priceCents: 1, lettering: ['slab'], printSizes: USUAL_PRINT },
+      product: { sizes: [{ label: 'M', extraCents: 0 }], colours: [{ name: 'A', hex: '#000000' }], printColours: [{ name: 'B', hex: '#ffffff' }], minQuantity: 1, hasBackName: true, hasBackNumber: false, hasFrontNumber: false, priceCents: 1, lettering: ['slab'], printSizes: USUAL_PRINT, outlines: ['none'] },
       lines: [{ id: '1', userId: null, label: 'Ivan', printName: 'ИВАН', number: null, size: 'M', confirmed: true }],
-      logo: null, logoSpot: null, colour: 'A', printColour: 'B', lettering: 'tall',
+      logo: null, logoSpot: null, colour: 'A', printColour: 'B', lettering: 'tall', outline: 'none', outlineColour: null,
     })
     expect(r.problems).toEqual(['Pick a lettering style.'])
     expect(r.warnings.some((w) => w.includes('for Ivan'))).toBe(true)

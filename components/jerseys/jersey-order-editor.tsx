@@ -15,7 +15,7 @@ import { confirmAction } from '@/components/ui/confirm-dialog'
 import { Overlay, useRetained } from '@/components/ui/overlay'
 import { useUndoableRemove } from '@/components/ui/use-undoable-remove'
 import { safeAction } from '@/lib/action-errors'
-import { checkOrder, countBySize, LOGO_SPOT_LABEL, type JerseyColour, type JerseyLine } from '@/lib/jersey'
+import { checkOrder, countBySize, LOGO_SPOT_LABEL, outlineColourFor, outlinesOffered, OUTLINE_LABEL, type JerseyColour, type JerseyLine } from '@/lib/jersey'
 import { letteringName } from '@/lib/jersey-lettering'
 import { LetteringSample } from '@/components/jerseys/jersey-lettering-sample'
 import { lookOf } from '@/lib/jersey-look'
@@ -113,17 +113,23 @@ export function JerseyOrderEditor({ order: saved, notOnOrder, viewerId, isAdmin,
   const settled = paid || due.totalCents === 0
   // Back from Stripe with the swipe: the frozen page still says "Opening…".
   useBfcacheReset(() => setBusy(null))
+  const outlines = outlinesOffered(product)
   const named = lines.find((l) => l.printName) ?? lines[0]
   const sample = [product.hasBackName && (named?.printName ?? 'NAME'), (product.hasBackNumber || product.hasFrontNumber) && (named?.number ?? '12')].filter(Boolean).join(' ')
   const editingLine = lines.find((l) => l.id === editing) ?? null
   const sheetLine = useRetained(editingLine)
 
   /** Shows at once; if the save fails, the server's version comes back with the reason. */
-  function design(patch: Partial<Pick<JerseyOrder, 'colour' | 'printColour' | 'lettering' | 'logoSpot'>>) {
+  function design(asked: Partial<Pick<JerseyOrder, 'colour' | 'printColour' | 'lettering' | 'outline' | 'outlineColour' | 'logoSpot'>>) {
     setError(null)
+    // The second colour is never the numbers' own: move it along with them, as the server does.
+    const outline = asked.outline ?? order.outline
+    const patch = 'outline' in asked || 'outlineColour' in asked || 'printColour' in asked
+      ? { ...asked, outlineColour: outline === 'second' ? outlineColourFor(product, asked.printColour ?? order.printColour, asked.outlineColour ?? order.outlineColour) : null }
+      : asked
     startTransition(async () => {
       patchOrder(patch)
-      const r = await safeAction(updateJerseyDesign(order.id, patch as Parameters<typeof updateJerseyDesign>[1]))
+      const r = await safeAction(updateJerseyDesign(order.id, asked as Parameters<typeof updateJerseyDesign>[1]))
       if (r.error) setError({ where: 'design', text: r.error })
     })
   }
@@ -234,6 +240,22 @@ export function JerseyOrderEditor({ order: saved, notOnOrder, viewerId, isAdmin,
                   ))}
                 </div>
               </fieldset>
+            )}
+            {outlines.length > 1 && (
+              <fieldset>
+                <legend className="text-sm font-medium text-gray-700">Number outline</legend>
+                <div className="mt-1.5 grid gap-2">
+                  {outlines.map((o) => (
+                    <button key={o} type="button" aria-pressed={order.outline === o} onClick={() => design({ outline: o })}
+                      className={`press flex min-h-11 items-center justify-between gap-2 rounded-md border px-3 text-left text-sm font-medium ${order.outline === o ? 'border-brand-primary bg-brand-primary text-on-brand' : 'bg-white text-gray-700'}`}>
+                      {OUTLINE_LABEL[o]}{o === 'second' && product.outlineExtraCents > 0 && <span className="font-normal">+{formatDollars(product.outlineExtraCents)} a shirt</span>}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+            {order.outline === 'second' && order.outlineColour && (
+              <Swatches title="Outline" options={product.printColours.filter((c) => c.name !== order.printColour)} value={order.outlineColour} disabled={false} onPick={(outlineColour) => design({ outlineColour })} />
             )}
             <fieldset>
               <legend className="text-sm font-medium text-gray-700">Logo</legend>

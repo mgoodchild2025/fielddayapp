@@ -5,6 +5,7 @@
  * so what the captain approves is what gets printed. Pure; tested.
  */
 export const LETTERINGS = [
+  { id: 'varsity', label: 'Varsity', font: 'Graduate, thickened' },
   { id: 'tall', label: 'Tall', font: 'Anton' },
   { id: 'slab', label: 'Slab', font: 'Alfa Slab One' },
   { id: 'angular', label: 'Angular', font: 'Chakra Petch Bold' },
@@ -39,9 +40,12 @@ export interface SetText {
   glyphs: { d: string; x: number }[]
   scaleX: number
   scaleY: number
+  /** Overall, outline included. */
   width: number
   /** What it came to: less than asked for when the text had to shrink to fit. */
   height: number
+  /** How far the outline reaches past the letters; 0 = no outline. The first letter's ink starts here. */
+  edge: number
 }
 
 /** An outline scaled and moved, as plain coordinates (every command in the files is absolute). */
@@ -71,8 +75,9 @@ function widestNumber(font: Lettering): number {
  * Text at a letter height and no wider than allowed: narrowed first, then made
  * smaller. A number is set as if it were the widest two digits, so every number
  * on a team is the same height and shape. x runs from the ink's left edge.
+ * `edge` leaves room round a number for an outline, inside the height and width.
  */
-export function setText(font: Lettering, text: string, height: number, maxWidth: number): SetText | null {
+export function setText(font: Lettering, text: string, height: number, maxWidth: number, edge = 0): SetText | null {
   const chars = [...text.normalize('NFC')].filter((c) => font.glyphs[c])
   if (chars.length === 0) return null
   const glyphs: SetText['glyphs'] = []
@@ -90,8 +95,25 @@ export function setText(font: Lettering, text: string, height: number, maxWidth:
   })
   if (glyphs.length === 0) return null
   const number = /^\d+$/.test(text)
+  if (number && edge > 0) return setOutlined(font, chars, height, maxWidth, edge)
   const wanted = height / (number ? font.fig : font.cap)
   const room = maxWidth / Math.max(right - left, number ? widestNumber(font) : 0)
   const scaleX = Math.min(wanted, room), scaleY = Math.min(wanted, scaleX / NARROWEST)
-  return { glyphs: glyphs.map((g) => ({ ...g, x: g.x - left })), scaleX, scaleY, width: (right - left) * scaleX, height: height * (scaleY / wanted) }
+  return { glyphs: glyphs.map((g) => ({ ...g, x: g.x - left })), scaleX, scaleY, width: (right - left) * scaleX, height: height * (scaleY / wanted), edge: 0 }
+}
+
+/** Digits far enough apart for each to have its own outline (one and a half of them between two digits' ink). */
+function setOutlined(font: Lettering, chars: string[], height: number, maxWidth: number, edge: number): SetText {
+  const apart = edge * 2.5
+  const widest = Math.max(...[...'0123456789'].map((c) => font.glyphs[c][2] - font.glyphs[c][1]))
+  const wanted = (height - edge * 2) / font.fig
+  const scaleX = Math.min(wanted, (maxWidth - edge * 2 - apart) / (widest * 2)), scaleY = Math.min(wanted, scaleX / NARROWEST)
+  let at = edge
+  const glyphs = chars.map((c) => {
+    const [, left, right, d] = font.glyphs[c]
+    const x = at / scaleX - left
+    at += (right - left) * scaleX + apart
+    return { d, x }
+  })
+  return { glyphs, scaleX, scaleY, width: at - apart + edge, height: font.fig * scaleY + edge * 2, edge }
 }
