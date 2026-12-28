@@ -10,7 +10,8 @@ import { getOrgTaxRates } from '@/lib/tax'
 import { getCurrentOrg } from '@/lib/tenant'
 import { createServerClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
-import { asSingle, cleanNumber, defaultPrintName, matchSize, withQuote, type JerseyLine, type JerseyLogo, type JerseyProduct, type JerseyQuote, type JerseyStatus, type LogoSpot } from '@/lib/jersey'
+import { isLettering, LETTERING_IDS, type LetteringId } from '@/lib/jersey-lettering'
+import { asSingle, cleanNumber, defaultPrintName, matchSize, readPrintSizes, withQuote, type JerseyLine, type JerseyLogo, type JerseyProduct, type JerseyQuote, type JerseyStatus, type LogoSpot } from '@/lib/jersey'
 import type { Database } from '@/types/database'
 
 export type Db = ReturnType<typeof createServiceRoleClient>
@@ -32,6 +33,7 @@ export interface JerseyOrder {
   payMode: 'captain' | 'players'
   colour: string
   printColour: string
+  lettering: LetteringId
   logoSpot: LogoSpot | null
   logo: JerseyLogo | null
   /** Changes with each upload, so a new logo is never the browser's cached old one. */
@@ -60,6 +62,7 @@ export interface JerseyOrder {
 }
 
 export function toProduct(r: Tables['jersey_products']['Row']): JerseyProduct {
+  const lettering = (r.lettering ?? LETTERING_IDS).filter(isLettering)
   return {
     id: r.id, name: r.name, description: r.description, sizeChartUrl: r.size_chart_url, priceCents: r.price_cents,
     colours: (r.colours ?? []) as unknown as JerseyProduct['colours'],
@@ -69,6 +72,7 @@ export function toProduct(r: Tables['jersey_products']['Row']): JerseyProduct {
     hasFrontNumber: r.has_front_number, hasBackName: r.has_back_name, hasBackNumber: r.has_back_number,
     minQuantity: r.min_quantity, singlePriceCents: r.single_price_cents ?? null, orderDeadline: r.order_deadline, leagueIds: r.league_ids, isActive: r.is_active,
     payInstructions: r.pay_instructions ?? null,
+    lettering: lettering.length > 0 ? lettering : [LETTERING_IDS[0]], printSizes: readPrintSizes(r.print_sizes), printNotes: r.print_notes ?? null,
   }
 }
 
@@ -77,10 +81,11 @@ export function toLine(r: Tables['team_jersey_lines']['Row']): JerseyLine {
 }
 
 export function toOrder(r: OrderRow, product: JerseyProduct, rows: Tables['team_jersey_lines']['Row'][]): JerseyOrder {
+  const terms = withQuote(product, r.quote as unknown as JerseyQuote | null)
   return {
     id: r.id, teamId: r.team_id, teamName: r.team_name, eventName: r.event_name, status: r.status as JerseyStatus,
     isSingle: r.is_single, buyerName: r.buyer_name, payMode: r.pay_mode === 'players' ? 'players' : 'captain',
-    colour: r.colour, printColour: r.print_colour, logoSpot: r.logo_spot as LogoSpot | null,
+    colour: r.colour, printColour: r.print_colour, lettering: isLettering(r.lettering) ? r.lettering : terms.lettering[0], logoSpot: r.logo_spot as LogoSpot | null,
     logo: r.logo_path
       ? { fileName: r.logo_file_name, type: r.logo_type, width: r.logo_width, height: r.logo_height, hasBackground: r.logo_has_background, canPreview: !!r.logo_preview_path }
       : null,
@@ -88,7 +93,7 @@ export function toOrder(r: OrderRow, product: JerseyProduct, rows: Tables['team_
     notes: r.notes, askedAt: r.asked_at, submittedAt: r.submitted_at, reopenedAt: r.reopened_at,
     pay: { dueCents: r.due_cents ?? null, dueTaxCents: r.due_tax_cents ?? 0, paidCents: r.paid_cents ?? null, paidAt: r.paid_at ?? null, refundedCents: r.refunded_cents ?? 0, method: r.pay_method ?? null },
     paidTotalCents: r.paid_at ? (r.quote as unknown as JerseyQuote | null)?.totalCents ?? null : null,
-    product: withQuote(product, r.quote as unknown as JerseyQuote | null),
+    product: terms,
     // When everyone orders their own, the roster isn't an order (it comes back if the captain changes their mind).
     lines: r.pay_mode === 'players' ? [] : rows.filter((l) => !l.declined_at).map(toLine),
     declined: r.pay_mode === 'players' ? [] : rows.filter((l) => l.declined_at).map(toLine),

@@ -1,6 +1,8 @@
 import { ImageResponse } from 'next/og'
 import { DESIGN_H, DESIGN_W, JerseyDesignImage } from '@/components/jerseys/jersey-design-image'
 import { LOGO_SPOT_LABEL, type JerseyLine } from '@/lib/jersey'
+import { JERSEY_FONTS } from '@/lib/jersey-fonts'
+import { letteringName } from '@/lib/jersey-lettering'
 import { safeHex } from '@/lib/jersey-art'
 import type { JerseyOrder } from '@/lib/jersey-store'
 import { ogFonts } from '@/lib/og-fonts'
@@ -18,7 +20,7 @@ export async function designPicture(orgName: string, order: JerseyOrder, lines: 
       facts={[
         `Shirt: ${order.colour}`, `Print: ${order.printColour}`,
         order.logo && order.logoSpot ? `Logo: ${LOGO_SPOT_LABEL[order.logoSpot].toLowerCase()}` : 'No logo',
-        'Lettering is for position only',
+        ...(product.hasBackName || numbers ? [`Lettering: ${letteringName(order.lettering).label}`] : []),
       ]}
       shirtHex={safeHex(product.colours.find((c) => c.name === order.colour)?.hex, '#e5e7eb')}
       printHex={safeHex(product.printColours.find((c) => c.name === order.printColour)?.hex, '#111111')}
@@ -29,6 +31,9 @@ export async function designPicture(orgName: string, order: JerseyOrder, lines: 
       name={product.hasBackName ? sample?.printName ?? null : null}
       number={numbers ? sample?.number ?? null : null}
       backNumber={product.hasBackNumber}
+      backName={product.hasBackName}
+      font={JERSEY_FONTS[order.lettering]}
+      print={product.printSizes}
     />,
     { width: DESIGN_W, height: DESIGN_H, fonts: await ogFonts() },
   )

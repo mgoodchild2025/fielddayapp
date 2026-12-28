@@ -20,8 +20,9 @@ import { teamLogoPath } from '@/lib/team-carryover'
 import { webLink } from '@/lib/zod-web-link'
 import {
   checkOrder, cleanNumber, cleanPrintName, dayInTimezone, JERSEY_STATUSES, LOGO_SPOTS, makeQuote,
-  MAX_LINES, nextStatuses, offeredTo, orderName, pastDeadline, singlesOpen, type JerseyStatus,
+  MAX_LINES, nextStatuses, offeredTo, orderName, pastDeadline, PRINT_LIMITS, singlesOpen, type JerseyStatus, type PrintSizes,
 } from '@/lib/jersey'
+import { LETTERING_IDS } from '@/lib/jersey-lettering'
 import { JERSEY_BUCKET, JERSEY_LOGO_MAX, LOGO_CONTENT_TYPE, LOGO_EXT, processLogo, safeFileName } from '@/lib/jersey-logo'
 import { jerseyAccess, loadJerseyOrder, loadOrderProduct, loadPayContext, orderAccess, prefillRows, toProduct, UUID, type Db, type JerseyAccess, type OrderRow } from '@/lib/jersey-store'
 import type { Json } from '@/types/database'
@@ -52,6 +53,7 @@ async function jerseyAdmin() {
 }
 
 const colour = z.object({ name: z.string().trim().min(1).max(30), hex: z.string().regex(/^#[0-9a-f]{6}$/i) })
+const inches = (k: keyof PrintSizes) => z.number().min(PRINT_LIMITS[k][0]).max(PRINT_LIMITS[k][1])
 const distinct = (names: string[]) => new Set(names.map((n) => n.toLowerCase())).size === names.length
 
 const productSchema = z.object({
@@ -60,8 +62,8 @@ const productSchema = z.object({
   sizeChartUrl: webLink,
   priceCents: z.number().int().min(0).max(100_000),
   colours: z.array(colour).min(1, 'Add at least one shirt colour.').max(40).refine((l) => distinct(l.map((c) => c.name)), 'Two shirt colours have the same name.'),
-  printColours: z.array(colour).min(1, 'Add at least one print colour.').max(20).refine((l) => distinct(l.map((c) => c.name)), 'Two print colours have the same name.'),
-  sizes: z.array(z.object({ label: z.string().trim().min(1).max(20), extraCents: z.number().int().min(0).max(50_000) }))
+  printColours: z.array(colour.extend({ code: z.string().trim().max(30).optional().transform((c) => c || undefined) })).min(1, 'Add at least one print colour.').max(20).refine((l) => distinct(l.map((c) => c.name)), 'Two print colours have the same name.'),
+  sizes: z.array(z.object({ label: z.string().trim().min(1).max(20), extraCents: z.number().int().min(0).max(50_000), small: z.boolean().optional() }))
     .min(1, 'Add at least one size.').max(40).refine((l) => distinct(l.map((s) => s.label)), 'Two sizes have the same name.'),
   logoSpots: z.array(z.enum(LOGO_SPOTS as unknown as [string, ...string[]])).min(1, 'Pick at least one spot for the logo.').refine(distinct),
   hasFrontNumber: z.boolean(),
@@ -73,6 +75,12 @@ const productSchema = z.object({
   isActive: z.boolean(),
   payInstructions: z.string().trim().max(1000),
   singlePriceCents: z.number().int().min(0).max(100_000).nullable(),
+  lettering: z.array(z.enum(LETTERING_IDS as [string, ...string[]])).min(1, 'Pick at least one lettering style.').refine(distinct),
+  printSizes: z.object({
+    backNumber: inches('backNumber'), frontNumber: inches('frontNumber'), backName: inches('backName'),
+    chestLogo: inches('chestLogo'), centreLogo: inches('centreLogo'), smallPercent: inches('smallPercent'),
+  }),
+  printNotes: z.string().trim().max(500),
 })
 export type JerseyProductInput = z.input<typeof productSchema>
 
@@ -103,6 +111,7 @@ export async function saveJerseyProduct(productId: string | null, input: JerseyP
     has_front_number: d.hasFrontNumber, has_back_name: d.hasBackName, has_back_number: d.hasBackNumber,
     min_quantity: d.minQuantity, order_deadline: d.orderDeadline, league_ids: leagueIds, is_active: d.isActive,
     pay_instructions: d.payInstructions || null, single_price_cents: d.singlePriceCents,
+    lettering: d.lettering, print_sizes: d.printSizes as Json, print_notes: d.printNotes || null,
   }
   const { data, error } = productId
     ? await a.db.from('jersey_products').update(row).eq('id', productId).eq('organization_id', a.org.id).select('id')
@@ -205,7 +214,7 @@ export async function startJerseyOrder(teamId: string, productId: string): Promi
   const { data: created, error } = await a.db.from('team_jersey_orders').insert({
     organization_id: a.org.id, product_id: product.id, team_id: team.id, team_name: team.name,
     event_name: one(team.league)?.name ?? null,
-    colour: product.colours[0].name, print_colour: product.printColours[0].name, logo_spot: product.logoSpots[0],
+    colour: product.colours[0].name, print_colour: product.printColours[0].name, logo_spot: product.logoSpots[0], lettering: product.lettering[0],
     created_by: a.userId,
   }).select('*').single()
   if (error || !created) {
@@ -246,6 +255,7 @@ async function openOrder(orderId: string) {
 const designSchema = z.object({
   colour: z.string().max(30),
   printColour: z.string().max(30),
+  lettering: z.enum(LETTERING_IDS as [string, ...string[]]),
   logoSpot: z.enum(LOGO_SPOTS as unknown as [string, ...string[]]),
   notes: z.string().trim().max(1000),
 }).partial()
@@ -260,11 +270,13 @@ export async function updateJerseyDesign(orderId: string, input: z.input<typeof 
   const d = parsed.data
   if (d.colour !== undefined && !product.colours.some((c) => c.name === d.colour)) return { error: 'That shirt colour isn’t offered any more.' }
   if (d.printColour !== undefined && !product.printColours.some((c) => c.name === d.printColour)) return { error: 'That print colour isn’t offered any more.' }
+  if (d.lettering !== undefined && !product.lettering.some((l) => l === d.lettering)) return { error: 'That lettering isn’t offered any more.' }
   if (d.logoSpot !== undefined && !product.logoSpots.some((s) => s === d.logoSpot)) return { error: 'That logo spot isn’t offered any more.' }
 
   const write = {
     ...(d.colour !== undefined && { colour: d.colour }),
     ...(d.printColour !== undefined && { print_colour: d.printColour }),
+    ...(d.lettering !== undefined && { lettering: d.lettering }),
     ...(d.logoSpot !== undefined && { logo_spot: d.logoSpot }),
     ...(d.notes !== undefined && { notes: d.notes || null }),
   }
@@ -707,6 +719,7 @@ export async function openJerseyToPlayers(orderId: string): Promise<Result> {
   if (!product || !team || !singlesOpen(product, 'open', team.league_id)) return { error: 'This jersey can’t be ordered one at a time any more.' }
   if (!product.colours.some((c) => c.name === a.row.colour)) return { error: 'Pick a shirt colour.' }
   if (!product.printColours.some((c) => c.name === a.row.print_colour)) return { error: 'Pick a print colour.' }
+  if (a.row.lettering && !product.lettering.some((l) => l === a.row.lettering)) return { error: 'Pick a lettering style.' }
   const { data, error } = await a.db.from('team_jersey_orders').update({ status: 'open' })
     .eq('id', orderId).eq('organization_id', a.org.id).eq('status', 'collecting').eq('pay_mode', 'players').select('id')
   if (error) return { error: FAILED }
@@ -775,11 +788,12 @@ export async function orderMyJersey(teamId: string, orderId: string | null, inpu
     const product = p ? toProduct(p) : null
     if (!design || !team || !product || !singlesOpen(product, design.status as JerseyStatus, team.league_id)) return { error: 'You can’t order this shirt on your own right now.' }
     if (!product.colours.some((c) => c.name === design.colour) || !product.printColours.some((c) => c.name === design.print_colour)) return { error: 'The team’s colours aren’t offered any more. Ask your organizer.' }
+    if (design.lettering && !product.lettering.some((l) => l === design.lettering)) return { error: 'The team’s lettering isn’t offered any more. Ask your organizer.' }
     if (!product.sizes.some((s) => s.label === shirt.size)) return { error: 'That size isn’t offered any more.' }
     const name = me?.full_name?.trim().slice(0, 80) || 'Player'
     const look = {
       product_id: design.product_id, team_name: design.team_name, event_name: design.event_name, buyer_name: name,
-      colour: design.colour, print_colour: design.print_colour, logo_spot: design.logo_spot,
+      colour: design.colour, print_colour: design.print_colour, lettering: design.lettering, logo_spot: design.logo_spot,
       logo_path: design.logo_path, logo_preview_path: design.logo_preview_path, logo_file_name: design.logo_file_name, logo_type: design.logo_type,
       logo_width: design.logo_width, logo_height: design.logo_height, logo_has_background: design.logo_has_background,
     }

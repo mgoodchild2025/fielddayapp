@@ -26,7 +26,7 @@ export function JerseyGallery({ look, lines, startAt }: { look: JerseyLook; line
           <button type="button" onClick={() => step(1)} aria-label="Next shirt" className={arrow}><ChevronRight className="h-5 w-5" /></button>
         </div>
       )}
-      <p className="mt-2 text-center text-xs text-gray-500">The real shirt’s lettering and shades may look a little different.</p>
+      <p className="mt-2 text-center text-xs text-gray-500">The real shirt’s cut and shades may look a little different.</p>
     </div>
   )
 }

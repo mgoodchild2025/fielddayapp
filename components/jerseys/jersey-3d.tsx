@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { JerseyLook } from '@/components/jerseys/jersey-preview'
 import { createShirtView, type ShirtView } from '@/lib/jersey-3d'
 import { safeHex } from '@/lib/jersey-art'
+import { useLettering } from '@/components/jerseys/use-lettering'
 import { paintSide } from '@/lib/jersey-paint'
 
 const TILT = 0.06
@@ -84,14 +85,15 @@ export function Jersey3D({ look, name, number, onFail }: { look: JerseyLook; nam
 
   const logoImg = logo && logo.url === logoUrl ? logo.img : null
   // Hold the first picture for the logo, rather than show the shirt without it.
-  const waiting = !!logoUrl && logo?.url !== logoUrl
-  const { shirtHex, printHex, logoSpot, logoUndrawn, frontNumber, backName, backNumber } = look
+  const font = useLettering(look.lettering)
+  const waiting = (!!logoUrl && logo?.url !== logoUrl) || font === undefined
+  const { shirtHex, printHex, logoSpot, logoUndrawn, frontNumber, backName, backNumber, lettering, print } = look
   useEffect(() => {
-    if (!ready || waiting || !view.current) return
-    const l = { shirtHex, printHex, logoSpot, logoUrl, logoUndrawn, frontNumber, backName, backNumber }
-    view.current.setArt(paintSide('front', l, name, number, logoImg), paintSide('back', l, name, number, null), safeHex(shirtHex, '#e5e7eb'))
+    if (!ready || waiting || font === undefined || !view.current) return
+    const l = { shirtHex, printHex, logoSpot, logoUrl, logoUndrawn, frontNumber, backName, backNumber, lettering, print }
+    view.current.setArt(paintSide('front', l, name, number, logoImg, font), paintSide('back', l, name, number, null, font), safeHex(shirtHex, '#e5e7eb'))
     wake()
-  }, [ready, waiting, logoImg, name, number, shirtHex, printHex, logoSpot, logoUrl, logoUndrawn, frontNumber, backName, backNumber, wake])
+  }, [ready, waiting, logoImg, name, number, shirtHex, printHex, logoSpot, logoUrl, logoUndrawn, frontNumber, backName, backNumber, lettering, print, font, wake])
 
   /** The nearest way round to a side. */
   const face = (back: boolean) => {

@@ -10,9 +10,15 @@ import { confirmAction } from '@/components/ui/confirm-dialog'
 import { SaveBar } from '@/components/ui/save-bar'
 import { useUnsavedChanges } from '@/components/ui/use-unsaved-changes'
 import { safeAction } from '@/lib/action-errors'
-import { LOGO_SPOTS, LOGO_SPOT_LABEL, type JerseyColour, type JerseyProduct, type LogoSpot } from '@/lib/jersey'
+import { LetteringSample } from '@/components/jerseys/jersey-lettering-sample'
+import { isSmallSize, LOGO_SPOTS, LOGO_SPOT_LABEL, PRINT_LIMITS, USUAL_PRINT, type JerseyColour, type JerseyProduct, type LogoSpot, type PrintSizes } from '@/lib/jersey'
+import { LETTERING_IDS, LETTERINGS, type LetteringId } from '@/lib/jersey-lettering'
 
-type SizeRow = { label: string; extra: string }
+type SizeRow = { label: string; extra: string; small: boolean }
+const PRINT_KEYS = Object.keys(USUAL_PRINT) as (keyof PrintSizes)[]
+const PRINT_LABEL: Record<keyof PrintSizes, string> = {
+  backNumber: 'Back number, tall', frontNumber: 'Front number, tall', backName: 'Back name, tall', chestLogo: 'Left chest logo, wide', centreLogo: 'Centre logo, wide', smallPercent: 'Smaller print',
+}
 
 const START: Omit<JerseyProduct, 'id'> = {
   name: '', description: null, sizeChartUrl: null, priceCents: 0,
@@ -21,6 +27,7 @@ const START: Omit<JerseyProduct, 'id'> = {
   sizes: ['XS', 'S', 'M', 'L', 'XL', 'XXL'].map((label) => ({ label, extraCents: 0 })),
   logoSpots: ['centre_chest', 'left_chest'], hasFrontNumber: false, hasBackName: true, hasBackNumber: true,
   minQuantity: 1, orderDeadline: null, leagueIds: null, isActive: true, payInstructions: null, singlePriceCents: null,
+  lettering: LETTERING_IDS, printSizes: USUAL_PRINT, printNotes: null,
 }
 const SIZE_SETS: { name: string; labels: string[] }[] = [
   { name: "Women's", labels: ['XS', 'S', 'M', 'L', 'XL', 'XXL'].map((s) => `Women's ${s}`) },
@@ -35,7 +42,11 @@ const money = (cents: number) => (cents ? (cents / 100).toFixed(2) : '')
 /** "3.50" → 350; blank → 0; anything else → null. */
 const cents = (s: string) => { const t = s.trim(); return !t ? 0 : /^\d+(\.\d{1,2})?$/.test(t) ? Math.round(parseFloat(t) * 100) : null }
 
-function Colours({ title, hint, rows, onChange }: { title: string; hint: string; rows: JerseyColour[]; onChange: (r: JerseyColour[]) => void }) {
+const inRange = (k: keyof PrintSizes, s: string) => /^\d+(\.\d{1,2})?$/.test(s.trim()) && Number(s) >= PRINT_LIMITS[k][0] && Number(s) <= PRINT_LIMITS[k][1]
+/** What's typed, with the usual size wherever it isn't a usable number yet. */
+const printed = (typed: Record<keyof PrintSizes, string>) => Object.fromEntries(PRINT_KEYS.map((k) => [k, inRange(k, typed[k]) ? Number(typed[k]) : USUAL_PRINT[k]])) as unknown as PrintSizes
+
+function Colours({ title, hint, rows, onChange, withCode }: { title: string; hint: string; withCode?: boolean; rows: JerseyColour[]; onChange: (r: JerseyColour[]) => void }) {
   const set = (i: number, patch: Partial<JerseyColour>) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)))
   return (
     <fieldset>
@@ -46,6 +57,7 @@ function Colours({ title, hint, rows, onChange }: { title: string; hint: string;
           <li key={i} className="flex items-center gap-2">
             <input type="color" value={r.hex} onChange={(e) => set(i, { hex: e.target.value })} aria-label={`${title}: colour of ${r.name || 'the new one'}`} className="h-10 w-11 shrink-0 cursor-pointer rounded-md border p-1" />
             <input value={r.name} onChange={(e) => set(i, { name: e.target.value })} maxLength={30} placeholder="Name" aria-label={`${title}: name`} className={field} />
+            {withCode && <input value={r.code ?? ''} onChange={(e) => set(i, { code: e.target.value })} maxLength={30} placeholder="Pantone" aria-label={`Pantone code for ${r.name || 'this colour'} (optional)`} className={`${field} max-w-28`} />}
             <button type="button" onClick={() => onChange(rows.filter((_, j) => j !== i))} aria-label={`Remove ${r.name || 'colour'}`} className="press inline-flex min-h-10 min-w-10 items-center justify-center text-gray-500 hover:text-red-600"><X className="h-4 w-4" /></button>
           </li>
         ))}
@@ -71,8 +83,9 @@ export function JerseyProductForm({ product, events, used, takesCards, usualInst
   const [price, setPrice] = useState(money(start.priceCents))
   const [single, setSingle] = useState(start.singlePriceCents === null ? null : money(start.singlePriceCents))
   const [minimum, setMinimum] = useState(String(start.minQuantity))
-  const [sizes, setSizes] = useState<SizeRow[]>(start.sizes.map((s) => ({ label: s.label, extra: money(s.extraCents) })))
-  const [look, setLook] = useState({ shirt: 0, spot: start.logoSpots[0] ?? 'centre_chest' })
+  const [sizes, setSizes] = useState<SizeRow[]>(start.sizes.map((s) => ({ label: s.label, extra: money(s.extraCents), small: isSmallSize(s) })))
+  const [inches, setInches] = useState(Object.fromEntries(PRINT_KEYS.map((k) => [k, String(start.printSizes[k])])) as Record<keyof PrintSizes, string>)
+  const [look, setLook] = useState({ shirt: 0, lettering: start.lettering[0], spot: start.logoSpots[0] ?? 'centre_chest' })
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -89,17 +102,20 @@ export function JerseyProductForm({ product, events, used, takesCards, usualInst
     const singlePriceCents = single === null ? null : cents(single)
     if (single !== null && (singlePriceCents === null || !single.trim())) return setError('Enter the price of a shirt ordered on its own, or turn that off.')
     const rows = sizes.filter((s) => s.label.trim())
-    const parsed = rows.map((s) => ({ label: s.label.trim(), extraCents: cents(s.extra) }))
+    const parsed = rows.map((s) => ({ label: s.label.trim(), extraCents: cents(s.extra), small: s.small }))
     if (parsed.some((s) => s.extraCents === null)) return setError('An extra charge must be an amount, like 3 or 3.50.')
     const minQuantity = Number(minimum)
     if (!Number.isInteger(minQuantity) || minQuantity < 1 || minQuantity > 500) return setError('The fewest shirts must be a number from 1 to 500.')
+    const wrong = PRINT_KEYS.find((k) => !inRange(k, inches[k]))
+    if (wrong) return setError(`“${PRINT_LABEL[wrong]}” must be from ${PRINT_LIMITS[wrong][0]} to ${PRINT_LIMITS[wrong][1]}${wrong === 'smallPercent' ? '%' : ' inches'}.`)
     setSaving(true)
     const r = await safeAction(saveJerseyProduct(product?.id ?? null, {
       name: p.name, description: p.description ?? '', sizeChartUrl: p.sizeChartUrl ?? '', priceCents,
       colours: p.colours.filter((c) => c.name.trim()), printColours: p.printColours.filter((c) => c.name.trim()),
-      sizes: parsed as { label: string; extraCents: number }[], logoSpots: p.logoSpots,
+      sizes: parsed as { label: string; extraCents: number; small: boolean }[], logoSpots: p.logoSpots,
       hasFrontNumber: p.hasFrontNumber, hasBackName: p.hasBackName, hasBackNumber: p.hasBackNumber,
       minQuantity, orderDeadline: p.orderDeadline || null, leagueIds: p.leagueIds, isActive: p.isActive, payInstructions: p.payInstructions ?? '', singlePriceCents,
+      lettering: p.lettering, printSizes: printed(inches), printNotes: p.printNotes ?? '',
     }))
     setSaving(false)
     if (r.error) return setError(r.error)
@@ -116,6 +132,21 @@ export function JerseyProductForm({ product, events, used, takesCards, usualInst
     router.push('/admin/shop/jerseys')
   }
 
+  const hasText = p.hasBackName || p.hasBackNumber || p.hasFrontNumber
+  const uses: Record<keyof PrintSizes, boolean> = {
+    backNumber: p.hasBackNumber, frontNumber: p.hasFrontNumber, backName: p.hasBackName, chestLogo: p.logoSpots.includes('left_chest'), centreLogo: p.logoSpots.includes('centre_chest'), smallPercent: true,
+  }
+  function pickLettering(id: LetteringId, on: boolean) {
+    const lettering = LETTERING_IDS.filter((l) => (l === id ? on : p.lettering.includes(l)))
+    change({ lettering })
+    setLook((l) => ({ ...l, lettering: on ? id : lettering[0] ?? id }))
+  }
+  const inchField = (k: keyof PrintSizes) => (
+    <div key={k}>
+      <label htmlFor={`jp-${k}`} className={label}>{PRINT_LABEL[k]} {k === 'smallPercent' && <span className="font-normal text-gray-500">(% of full size)</span>}</label>
+      <input id={`jp-${k}`} inputMode="decimal" value={inches[k]} onChange={(e) => { setInches((v) => ({ ...v, [k]: e.target.value })); setDirty(true) }} className={field} />
+    </div>
+  )
   const shirt = p.colours[look.shirt] ?? p.colours[0]
   const tick = 'flex min-h-10 items-center gap-2 text-sm text-gray-700'
 
@@ -142,7 +173,7 @@ export function JerseyProductForm({ product, events, used, takesCards, usualInst
 
           <section className="space-y-5 rounded-lg border bg-white p-4 sm:p-5">
             <Colours title="Shirt colours" hint="The colours your supplier stocks." rows={p.colours} onChange={(colours) => change({ colours })} />
-            <Colours title="Print colours" hint="For the names and numbers. The logo keeps its own colours." rows={p.printColours} onChange={(printColours) => change({ printColours })} />
+            <Colours title="Print colours" withCode hint="For the names and numbers. The logo keeps its own colours. A Pantone code is optional; it tells any print shop the exact shade." rows={p.printColours} onChange={(printColours) => change({ printColours })} />
           </section>
 
           <section className="rounded-lg border bg-white p-4 sm:p-5">
@@ -159,9 +190,9 @@ export function JerseyProductForm({ product, events, used, takesCards, usualInst
               ))}
             </ul>
             <div className="mt-2 flex flex-wrap gap-2">
-              <button type="button" onClick={() => changeSizes([...sizes, { label: '', extra: '' }])} className={chip}><Plus className="h-4 w-4" /> Add a size</button>
+              <button type="button" onClick={() => changeSizes([...sizes, { label: '', extra: '', small: false }])} className={chip}><Plus className="h-4 w-4" /> Add a size</button>
               {SIZE_SETS.filter((set) => !set.labels.every((l) => sizes.some((s) => s.label === l))).map((set) => (
-                <button key={set.name} type="button" onClick={() => changeSizes([...sizes.filter((s) => s.label.trim()), ...set.labels.filter((l) => !sizes.some((s) => s.label === l)).map((l) => ({ label: l, extra: '' }))])} className={chip}><Plus className="h-4 w-4" /> {set.name} sizes</button>
+                <button key={set.name} type="button" onClick={() => changeSizes([...sizes.filter((s) => s.label.trim()), ...set.labels.filter((l) => !sizes.some((s) => s.label === l)).map((l) => ({ label: l, extra: '', small: isSmallSize({ label: l }) }))])} className={chip}><Plus className="h-4 w-4" /> {set.name} sizes</button>
               ))}
             </div>
           </section>
@@ -178,6 +209,46 @@ export function JerseyProductForm({ product, events, used, takesCards, usualInst
             <label className={tick}><input type="checkbox" className="h-4 w-4" checked={p.hasFrontNumber} onChange={(e) => change({ hasFrontNumber: e.target.checked })} /> Number on the front</label>
             <label className={tick}><input type="checkbox" className="h-4 w-4" checked={p.hasBackName} onChange={(e) => change({ hasBackName: e.target.checked })} /> Name on the back</label>
             <label className={tick}><input type="checkbox" className="h-4 w-4" checked={p.hasBackNumber} onChange={(e) => change({ hasBackNumber: e.target.checked })} /> Number on the back</label>
+          </section>
+
+          {hasText && (
+            <section className="rounded-lg border bg-white p-4 sm:p-5">
+              <h2 className="text-sm font-medium text-gray-700">Lettering</h2>
+              <p className="mb-2 text-xs text-gray-500">The styles a captain can pick from. The print shop gets the names and numbers as shapes, so it doesn’t need the font.</p>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {LETTERINGS.map((l) => {
+                  const on = p.lettering.includes(l.id)
+                  return (
+                    <label key={l.id} className={`press cursor-pointer rounded-md border p-2 ${on ? 'border-brand-primary ring-1 ring-brand-primary' : ''}`}>
+                      <LetteringSample id={l.id} text="SMITH 12" className={`h-auto w-full ${on ? 'text-gray-900' : 'text-gray-500'}`} />
+                      <span className="flex min-h-8 items-center gap-2 text-sm text-gray-700"><input type="checkbox" className="h-4 w-4" checked={on} onChange={(e) => pickLettering(l.id, e.target.checked)} /> {l.label}</span>
+                    </label>
+                  )
+                })}
+              </div>
+            </section>
+          )}
+
+          <section className="rounded-lg border bg-white p-4 sm:p-5">
+            <h2 className="text-sm font-medium text-gray-700">Print sizes</h2>
+            <p className="mb-3 text-xs text-gray-500">In inches, on the print shop’s sheet. These are the usual sizes; a long name shrinks to fit.</p>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {PRINT_KEYS.filter((k) => k !== 'smallPercent' && uses[k]).map(inchField)}
+            </div>
+            {sizes.some((s) => s.label.trim()) && (
+              <fieldset className="mt-4">
+                <legend className="text-sm font-medium text-gray-700">Sizes that get smaller print <span className="font-normal text-gray-500">(optional)</span></legend>
+                <div className="mt-1.5 flex flex-wrap gap-2">
+                  {sizes.map((s, i) => s.label.trim() && (
+                    <button key={i} type="button" aria-pressed={s.small} onClick={() => changeSizes(sizes.map((r, j) => (j === i ? { ...r, small: !r.small } : r)))}
+                      className={`press min-h-10 rounded-md border px-3 text-sm font-medium ${s.small ? 'border-brand-primary bg-brand-primary text-on-brand' : 'bg-white text-gray-700 hover:bg-gray-50'}`}>{s.label}</button>
+                  ))}
+                </div>
+                {sizes.some((s) => s.small) && <div className="mt-3 max-w-48">{inchField('smallPercent')}</div>}
+              </fieldset>
+            )}
+            <label htmlFor="jp-notes" className={`${label} mt-4`}>Note for the print shop <span className="font-normal text-gray-500">(optional)</span></label>
+            <textarea id="jp-notes" rows={2} maxLength={500} value={p.printNotes ?? ''} onChange={(e) => change({ printNotes: e.target.value })} placeholder="e.g. If you use pre-cut numbers, your closest style is fine." className={field} />
           </section>
 
           <section className="rounded-lg border bg-white p-4 sm:p-5">
@@ -225,7 +296,7 @@ export function JerseyProductForm({ product, events, used, takesCards, usualInst
               shirtHex: shirt?.hex ?? '#e5e7eb',
               printHex: p.printColours.find((c) => c.hex.toLowerCase() !== shirt?.hex.toLowerCase())?.hex ?? '#111111',
               logoSpot: p.logoSpots.includes(look.spot) ? look.spot : p.logoSpots[0] ?? null,
-              logoUrl: null, logoUndrawn: true, frontNumber: p.hasFrontNumber, backName: p.hasBackName, backNumber: p.hasBackNumber,
+              logoUrl: null, logoUndrawn: true, frontNumber: p.hasFrontNumber, backName: p.hasBackName, backNumber: p.hasBackNumber, lettering: look.lettering, print: printed(inches),
             }}
           />
           <div className="mt-3 flex flex-wrap justify-center gap-1.5">

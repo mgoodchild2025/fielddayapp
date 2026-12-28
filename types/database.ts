@@ -2409,6 +2409,9 @@ export type Database = {
       }
       jersey_products: {
         Row: {
+          lettering: string[]
+          print_notes: string | null
+          print_sizes: Json
           single_price_cents: number | null
           pay_instructions: string | null
           colours: Json
@@ -2431,6 +2434,9 @@ export type Database = {
           sizes: Json
         }
         Insert: {
+          lettering?: string[]
+          print_notes?: string | null
+          print_sizes?: Json
           single_price_cents?: number | null
           pay_instructions?: string | null
           colours?: Json
@@ -2453,6 +2459,9 @@ export type Database = {
           sizes?: Json
         }
         Update: {
+          lettering?: string[]
+          print_notes?: string | null
+          print_sizes?: Json
           single_price_cents?: number | null
           pay_instructions?: string | null
           colours?: Json
@@ -6111,6 +6120,7 @@ export type Database = {
       }
       team_jersey_orders: {
         Row: {
+          lettering: string | null
           buyer_name: string | null
           is_single: boolean
           pay_mode: string
@@ -6150,6 +6160,7 @@ export type Database = {
           team_name: string
         }
         Insert: {
+          lettering?: string | null
           buyer_name?: string | null
           is_single?: boolean
           pay_mode?: string
@@ -6189,6 +6200,7 @@ export type Database = {
           team_name: string
         }
         Update: {
+          lettering?: string | null
           buyer_name?: string | null
           is_single?: boolean
           pay_mode?: string
