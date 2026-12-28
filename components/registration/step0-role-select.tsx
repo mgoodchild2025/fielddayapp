@@ -6,10 +6,18 @@ interface Props {
   leagueName: string
   priceCents: number
   teamsAtCapacity?: boolean
-  onSelect: (role: 'captain' | 'player') => void
+  /** Set when the event takes free agents: what one pays ("$90 + HST 13%", or "free"). */
+  freeAgentPrice?: string | null
+  /** Already on a team (accepted an invite): they can't also be starting one. */
+  hideCaptain?: boolean
+  /** Invite-only event reached without an invite: signing up as a free agent is the only way in. */
+  freeAgentOnly?: boolean
+  /** A choice is being saved. */
+  busy?: boolean
+  onSelect: (role: 'captain' | 'player' | 'free_agent') => void
 }
 
-export function Step0RoleSelect({ leagueName, priceCents, teamsAtCapacity = false, onSelect }: Props) {
+export function Step0RoleSelect({ leagueName, priceCents, teamsAtCapacity = false, freeAgentPrice = null, hideCaptain = false, freeAgentOnly = false, busy = false, onSelect }: Props) {
   const price = priceCents > 0 ? formatDollars(priceCents) : null
 
   return (
@@ -23,7 +31,7 @@ export function Step0RoleSelect({ leagueName, priceCents, teamsAtCapacity = fals
         </p>
 
         <div className="space-y-3">
-          <div
+          {!hideCaptain && !freeAgentOnly && <div
             className={`w-full text-left rounded-lg border-2 p-4 transition-colors ${
               teamsAtCapacity
                 ? 'border-gray-200 bg-gray-50 opacity-60 cursor-not-allowed'
@@ -55,10 +63,11 @@ export function Step0RoleSelect({ leagueName, priceCents, teamsAtCapacity = fals
                 )}
               </div>
             </div>
-          </div>
+          </div>}
 
-          <button
+          {!freeAgentOnly && <button
             type="button"
+            disabled={busy}
             onClick={() => onSelect('player')}
             className="w-full text-left rounded-lg border-2 border-gray-200 p-4 hover:border-gray-400 transition-colors"
           >
@@ -69,11 +78,38 @@ export function Step0RoleSelect({ leagueName, priceCents, teamsAtCapacity = fals
               <div>
                 <p className="font-semibold">I&apos;m a player</p>
                 <p className="text-sm text-gray-500 mt-0.5">
-                  I have a team code, want to request to join a team, or I&apos;ll find one later.
+                  {hideCaptain
+                    ? 'I’m part of the team. My team’s fee covers me.'
+                    : freeAgentPrice
+                      ? 'I have a team, and my team’s fee covers me.'
+                      : <>I have a team code, want to request to join a team, or I&apos;ll find one later.</>}
                 </p>
               </div>
             </div>
-          </button>
+          </button>}
+
+          {freeAgentPrice && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onSelect('free_agent')}
+              className="w-full text-left rounded-lg border-2 border-gray-200 p-4 hover:border-gray-400 transition-colors"
+            >
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center shrink-0 text-lg mt-0.5">
+                  🤝
+                </div>
+                <div>
+                  <p className="font-semibold">I&apos;m a free agent <span className="font-normal text-gray-600">· {freeAgentPrice}</span></p>
+                  <p className="text-sm text-gray-500 mt-0.5">
+                    {hideCaptain
+                      ? 'I’m joining this team on my own and pay my own fee.'
+                      : 'I’m signing up on my own and pay my own fee. I’ll be placed on a team, or join one with a code.'}
+                  </p>
+                </div>
+              </div>
+            </button>
+          )}
         </div>
       </div>
     </div>

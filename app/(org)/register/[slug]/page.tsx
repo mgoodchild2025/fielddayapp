@@ -27,6 +27,7 @@ import type { Metadata } from 'next'
 import { loadCaptainPastTeams } from '@/lib/team-carryover'
 import { isFreePlayer } from '@/lib/free-play'
 import { isEventAdmin } from '@/lib/event-access'
+import { freeAgentFeeCents, freeAgentMustChoosePayment, isPayingFreeAgent } from '@/lib/free-agent'
 
 export const metadata: Metadata = { title: 'Register' }
 
@@ -216,10 +217,20 @@ export default async function RegisterLeaguePage({
   // pickup events use the event join policy below — never team_join_policy.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const joinPolicy = isPickupType ? null : ((league as any).team_join_policy as string | null)
-  if (!isOrgAdminCheck && joinPolicy === 'admin_only') {
+  // Free agents: someone already signed up as one can always get back here to
+  // pay (an organizer may have marked them), whatever the team join policy.
+  // In an invite-only event a stranger may sign up only as a free agent; an
+  // "admin managed" event stays closed to self sign-up.
+  const freeAgentPriceCents = isDropIn ? 0 : freeAgentFeeCents(league)
+  let freeAgentOnly = false
+  const { data: myFreeAgentReg } = league.payment_mode === 'per_team' && !isDropIn
+    ? await db.from('registrations').select('id').eq('organization_id', org.id).eq('league_id', league.id)
+        .eq('user_id', user.id).eq('free_agent', true).limit(1).maybeSingle()
+    : { data: null }
+  if (!isOrgAdminCheck && !myFreeAgentReg && joinPolicy === 'admin_only') {
     redirect(`/events/${slug}?join=restricted`)
   }
-  if (!isOrgAdminCheck && joinPolicy === 'captain_invite') {
+  if (!isOrgAdminCheck && !myFreeAgentReg && joinPolicy === 'captain_invite') {
     // Allow if the user already has an active team membership or a pending invitation in this league
 
     const { data: teamRows } = await db
@@ -247,7 +258,9 @@ export default async function RegisterLeaguePage({
             .eq('team_code', initialTeamCode).eq('status', 'active')
             .limit(1).maybeSingle()
         : { data: null }
-      if (!codeTeam) {
+      if (!codeTeam && freeAgentPriceCents > 0) {
+        freeAgentOnly = true
+      } else if (!codeTeam) {
         redirect(`/events/${slug}?join=invite_required`)
       }
     }
@@ -291,7 +304,7 @@ export default async function RegisterLeaguePage({
       ? Promise.resolve({ data: null })
 
       : db.from('registrations')
-          .select('id, status, waiver_signature_id')
+          .select('id, status, waiver_signature_id, free_agent')
           .eq('organization_id', org.id)
           .eq('league_id', league.id)
           .eq('user_id', user.id)
@@ -611,8 +624,10 @@ export default async function RegisterLeaguePage({
   // For per-team events: a player who hasn't joined a team yet must go through step 3
   // (team code entry) before we consider their registration complete. Without this guard
   // the resume logic would redirect them straight to /success after waiver signing.
+  // A free agent can finish without one: the organizer places them.
+  const isFreeAgentReg = isPayingFreeAgent(league, existingReg)
   const perTeamPlayerNeedsTeam =
-    isPerTeamLeague && captainTeamId === null && playerTeamId === null
+    isPerTeamLeague && !isFreeAgentReg && captainTeamId === null && playerTeamId === null
 
   // Determine the right step to resume at if the player has an existing registration
   let initialStep = 1
@@ -634,22 +649,28 @@ export default async function RegisterLeaguePage({
       .in('status', ['paid', 'manual'])
       .limit(1)
       .maybeSingle()
+    const { data: freeAgentPayments } = isFreeAgentReg
+      ? await db.from('payments').select('status, payment_method').eq('registration_id', existingReg.id).eq('organization_id', org.id)
+      : { data: null }
 
     // 'paid' = Stripe payment confirmed; 'manual' = offline payment acknowledged in-flow
     const paymentComplete = !!completedPayment
     // An offline method selected at checkout reserves the spot immediately
     // (registration set active, payment left pending for the admin to reconcile).
     // Treat an active registration as settled so the player isn't re-prompted.
+    // A free agent an organizer marked is active AND still owes: ask until
+    // they've paid or chosen how.
     const reserved = existingReg.status === 'active'
+      && !(isFreeAgentReg && freeAgentMustChoosePayment(freeAgentPayments ?? []))
     const now = new Date()
     const earlyBirdActive = !isDropIn && earlyBirdPriceCents != null && earlyBirdDeadline != null && now < new Date(earlyBirdDeadline)
-    const effectivePrice = isDropIn ? (dropInPriceCents ?? 0) : (earlyBirdActive ? earlyBirdPriceCents! : league.price_cents)
+    const effectivePrice = isFreeAgentReg ? freeAgentPriceCents : isDropIn ? (dropInPriceCents ?? 0) : (earlyBirdActive ? earlyBirdPriceCents! : league.price_cents)
     // Per-team events: an individual never owes — the team carries the fee, and
     // the captain's own gate is captainNeedsToPayViaFlow below. The client agrees
     // (showPaymentStep / showManualPaymentStep are both `!isPerTeam`); without
     // this the resume logic parked a per-team captain on a payment step that
     // renders nothing and never activated their registration.
-    const individualOwes = effectivePrice > 0 && !isPerTeamLeague && !freePlay
+    const individualOwes = effectivePrice > 0 && (!isPerTeamLeague || isFreeAgentReg) && !freePlay
     const needsPayment = individualOwes && hasOnlinePayments && !paymentComplete && !reserved
     // Manual payment: price set but no Stripe — player must see payment instructions
     // before we activate them.
@@ -659,9 +680,9 @@ export default async function RegisterLeaguePage({
     // the captain was activated before payment was collected (old bug or fresh invite).
     // Route them back through the payment step regardless of registration status.
     const captainNeedsToPayViaFlow =
-      isPerTeamLeague && captainTeamId !== null && effectivePrice > 0 && !paymentComplete && !teamAlreadyPaid
+      isPerTeamLeague && !isFreeAgentReg && captainTeamId !== null && effectivePrice > 0 && !paymentComplete && !teamAlreadyPaid
 
-    if (existingReg.status === 'active' && !needsPayment && !captainNeedsToPayViaFlow && !perTeamPlayerNeedsTeam) {
+    if (existingReg.status === 'active' && !needsPayment && !(isFreeAgentReg && needsManualPayment) && !captainNeedsToPayViaFlow && !perTeamPlayerNeedsTeam) {
       redirect(`/register/${slug}/success`)
     } else if ((existingReg.status === 'active' || waiverSigned) && !needsPayment && !captainNeedsToPayViaFlow && perTeamPlayerNeedsTeam) {
       // Per-team player: registration may be active/waiver signed but they haven't
@@ -734,6 +755,10 @@ export default async function RegisterLeaguePage({
       seasonPassHref={seasonPassHref}
       taxSuffix={registrationTaxSuffix}
       paymentPlan={paymentPlan}
+      freeAgentPriceCents={freeAgentPriceCents}
+      isFreeAgentReg={isFreeAgentReg}
+      alreadyActive={existingReg?.status === 'active'}
+      freeAgentOnly={freeAgentOnly}
       />
       <Footer org={org} />
     </div>

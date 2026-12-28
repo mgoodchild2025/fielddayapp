@@ -397,7 +397,7 @@ export default async function DashboardPage() {
       db.from('payments').select(`
         id, payment_method, amount_cents, currency,
         league:leagues!payments_league_id_fkey(name, slug, payment_instructions),
-        registration:registrations!payments_registration_id_fkey(status)
+        registration:registrations!payments_registration_id_fkey(status, free_agent)
       `)
         .eq('organization_id', org.id)
         .eq('user_id', user.id)
@@ -819,8 +819,10 @@ export default async function DashboardPage() {
     pendingActions.push({
       type: 'pending_payment',
       label: 'Payment outstanding',
-      sublabel: `Your ${methodLabel} payment${amountFormatted} for ${league.name} hasn't been received yet.`,
-      href: `/events/${league.slug}`,
+      // A free agent an organizer marked hasn't picked how to pay yet.
+      ...(pmtReg.free_agent && pmt.payment_method === 'other'
+        ? { sublabel: `Your free agent fee${amountFormatted} for ${league.name}. Tap to pay.`, href: `/register/${league.slug}` }
+        : { sublabel: `Your ${methodLabel} payment${amountFormatted} for ${league.name} hasn't been received yet.`, href: `/events/${league.slug}` }),
       instructions: league.payment_instructions?.trim() || null,
     })
   }

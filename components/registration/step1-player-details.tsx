@@ -41,6 +41,8 @@ interface Props {
   userId: string
   positions?: string[]
   registrationType?: 'season' | 'drop_in'
+  /** Per-team events that take free agents: did they choose to be one? */
+  freeAgent?: boolean
   /** Session ID selected during drop-in registration flow */
   sessionId?: string | null
   /** Show the team-code field (hidden for per-team events where joining happens in a dedicated step) */
@@ -57,7 +59,7 @@ interface Props {
   onComplete: (registrationId: string, joinedTeamId?: string) => void
 }
 
-export function Step1PlayerDetails({ org, profile, playerDetails, league, userId, positions = [], registrationType = 'season', sessionId = null, showTeamCode = true, initialTeamCode = null, waiverSignatureId = null, privacyAlreadyAccepted = false, nextStepLabel = 'Waiver', onComplete }: Props) {
+export function Step1PlayerDetails({ org, profile, playerDetails, league, userId, positions = [], registrationType = 'season', freeAgent, sessionId = null, showTeamCode = true, initialTeamCode = null, waiverSignatureId = null, privacyAlreadyAccepted = false, nextStepLabel = 'Waiver', onComplete }: Props) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [privacyError, setPrivacyError] = useState(false)
@@ -174,6 +176,7 @@ export function Step1PlayerDetails({ org, profile, playerDetails, league, userId
       leagueId: league.id,
       position: selectedPosition || undefined,
       registration_type: registrationType,
+      free_agent: freeAgent,
       session_id: sessionId ?? undefined,
       waiverSignatureId: waiverSignatureId ?? undefined,
       consent: {

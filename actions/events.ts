@@ -92,6 +92,8 @@ const createLeagueSchema = z.object({
   checkin_enabled: z.boolean().optional(),
   early_bird_price_cents: z.coerce.number().min(0).optional(),
   early_bird_deadline: z.string().optional(),
+  // Per-team events: what a free agent pays themselves (lib/free-agent.ts).
+  free_agent_price_cents: z.coerce.number().int().min(0).optional(),
   advertised: z.coerce.boolean().optional().default(false),
   featured: z.coerce.boolean().optional().default(false),
   teaser_text: z.string().optional(),
@@ -173,6 +175,7 @@ export async function createLeague(
       checkin_enabled: parsed.data.checkin_enabled ?? false,
       early_bird_price_cents: parsed.data.early_bird_price_cents ?? null,
       early_bird_deadline: localDateTimeToUtc(parsed.data.early_bird_deadline, tz),
+      free_agent_price_cents: parsed.data.free_agent_price_cents || null,
       advertised: parsed.data.advertised ?? false,
       featured: parsed.data.featured ?? false,
       teaser_text: parsed.data.teaser_text?.trim() || null,

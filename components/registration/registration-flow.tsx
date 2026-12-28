@@ -17,6 +17,8 @@ import { activateRegistration } from '@/actions/registrations'
 import type { Database } from '@/types/database'
 import type { PaymentMethod } from '@/lib/payment-methods'
 import { formatDollars } from '@/lib/money'
+import { chooseFreeAgent } from '@/actions/free-agents'
+import { safeAction } from '@/lib/action-errors'
 
 type League = Database['public']['Tables']['leagues']['Row']
 type Waiver = Database['public']['Tables']['waivers']['Row']
@@ -86,15 +88,26 @@ interface Props {
   preselectedSessionId?: string | null
   /** Payment plan configured for this league (Club tier only). */
   paymentPlan?: { id: string; name: string; installments: number; interval_days: number; upfront_percent: number } | null
+  /** Per-team events that take free agents: their own fee, before tax. */
+  freeAgentPriceCents?: number
+  /** This player's registration is already a free agent's. */
+  isFreeAgentReg?: boolean
+  /** …and already active: paying must not re-send the registration emails. */
+  alreadyActive?: boolean
+  /** Invite-only event, no invite: only a free agent may sign up. */
+  freeAgentOnly?: boolean
 }
 
 // Steps used in the progress bar (step 0 = role select, shown separately; never in bar)
 const PLAYER_STEPS = ['Player Details', 'Waiver', 'Join a Team']
+const FREE_AGENT_STEPS = ['Player Details', 'Waiver', 'Join a Team', 'Payment']
 const CAPTAIN_STEPS = ['Player Details', 'Waiver', 'Create Team']
 const CAPTAIN_PAYMENT_STEPS = ['Player Details', 'Waiver', 'Payment']
 const PAYMENT_STEPS = ['Player Details', 'Waiver', 'Payment']
 const PAYMENT_STEPS_WITH_MERCH = ['Player Details', 'Waiver', 'Add-ons', 'Payment']
 const MANUAL_PAYMENT_STEPS = ['Player Details', 'Waiver', 'Payment Info']
+
+type Role = 'captain' | 'player' | 'free_agent'
 
 export function RegistrationFlow({
   org,
@@ -134,6 +147,10 @@ export function RegistrationFlow({
   timezone = 'America/Toronto',
   preselectedSessionId = null,
   paymentPlan = null,
+  freeAgentPriceCents = 0,
+  isFreeAgentReg = false,
+  alreadyActive = false,
+  freeAgentOnly = false,
 }: Props) {
   const router = useRouter()
 
@@ -141,14 +158,41 @@ export function RegistrationFlow({
   const isPerTeam = (league as unknown as { payment_mode?: string }).payment_mode === 'per_team'
   // A free-play player's own registration costs nothing (the server agrees:
   // registrationBasePriceCents). A team fee is the team's, so it still shows.
-  const playsFree = freePlay && !isPerTeam
+  const offersFreeAgent = isPerTeam && freeAgentPriceCents > 0
+  // For per-team events, the role-select screen (captain, player or free
+  // agent?) shows until the registrant is on a team. Skip it when they're
+  // already on one, or teams are full (force player). Resuming is NOT a reason
+  // to guess: a new captain who left before naming their team came back as a
+  // "player" with a join-by-code box — choosing again keeps the step.
+  // An event that takes free agents always asks (being on a team doesn't say
+  // who pays), unless it's already known.
+  const inferredRole: Role | null = !isPerTeam ? null
+    : captainTeamId ? 'captain'
+    : isFreeAgentReg ? 'free_agent'
+    : offersFreeAgent ? null
+    : (playerTeamId || teamsAtCapacity) ? 'player' : null
+  const [role, setRole] = useState<Role | null>(inferredRole)
+  const [showRoleSelect, setShowRoleSelect] = useState(isPerTeam && inferredRole === null)
+  const isCaptain = role === 'captain'
+  const isPlayer = role === 'player'
+  const isFreeAgent = role === 'free_agent'
+  // Whose team they were on when they arrived: joining one at step 3 refreshes
+  // the props, and the steps must not renumber under them.
+  const [arrivedOnTeam] = useState(playerTeamId !== null)
+
+  const playsFree = freePlay && (!isPerTeam || isFreeAgent)
   const effectivePriceCents = playsFree
     ? 0
+    : isFreeAgent
+      ? freeAgentPriceCents
     : isDropIn
       ? (dropInPriceCents ?? 0)
       : seasonPassQuote
         ? seasonPassQuote.priceCents
         : (earlyBirdActive ? earlyBirdPriceCents! : league.price_cents)
+
+  // The role screen quotes the TEAM's fee whatever is picked.
+  const captainPriceCents = earlyBirdActive ? earlyBirdPriceCents! : league.price_cents
 
   // Per-league method choice. When acceptedMethods is set, the unified Step3Payment
   // handles all methods (card + offline). Otherwise fall back to the legacy split
@@ -157,10 +201,10 @@ export function RegistrationFlow({
   const hasCard = hasMethodChoice ? acceptedMethods.includes('card') : hasOnlinePayments
 
   const showPaymentStep =
-    effectivePriceCents > 0 && !isPerTeam && (hasMethodChoice ? acceptedMethods.length > 0 : hasOnlinePayments)
+    effectivePriceCents > 0 && (!isPerTeam || isFreeAgent) && (hasMethodChoice ? acceptedMethods.length > 0 : hasOnlinePayments)
   // Legacy manual step — only when there's no explicit per-league method config.
   const showManualPaymentStep =
-    effectivePriceCents > 0 && !isPerTeam && !hasMethodChoice && !hasOnlinePayments
+    effectivePriceCents > 0 && (!isPerTeam || isFreeAgent) && !hasMethodChoice && !hasOnlinePayments
   // Add-ons (merch) require online card payment.
   const showAddOnsStep = leagueMerch.length > 0 && !isPerTeam && hasCard
 
@@ -171,22 +215,12 @@ export function RegistrationFlow({
   // Unless the TEAM has already settled (an admin took payment before anyone
   // registered), in which case the captain is activated like a free registration.
   const showCaptainPaymentStep =
-    isPerTeam && captainTeamId !== null && effectivePriceCents > 0 && !teamAlreadyPaid
+    isPerTeam && !isFreeAgent && captainTeamId !== null && effectivePriceCents > 0 && !teamAlreadyPaid
 
-  // For per-team events, the role-select screen (captain or player?) shows
-  // until the registrant is on a team. Skip it when they're already on one, or
-  // teams are full (force player). Resuming is NOT a reason to guess: a new
-  // captain who left before naming their team came back as a "player" with a
-  // join-by-code box — choosing again keeps the step (step 3 = create/join).
-  const inferredRole: 'captain' | 'player' | null =
-    isPerTeam && (captainTeamId || playerTeamId || teamsAtCapacity)
-      ? captainTeamId ? 'captain' : 'player'
-      : null
-
-  const [role, setRole] = useState<'captain' | 'player' | null>(inferredRole)
-  const [showRoleSelect, setShowRoleSelect] = useState(
-    isPerTeam && !captainTeamId && !playerTeamId && !teamsAtCapacity
-  )
+  // A free agent without a team is offered the team step first; payment is last
+  // (card checkout leaves the flow, so nothing can come after it).
+  const freeAgentTeamStep = isFreeAgent && !arrivedOnTeam
+  const paymentStepNo = showAddOnsStep || freeAgentTeamStep ? 4 : 3
   // Session picker: shown before step 1 for fresh drop-in registrations with sessions available.
   // Skipped when a session was already chosen on the event page (preselectedSessionId).
   const showSessionPicker = isDropIn && dropInSessions.length > 0 && !initialRegistrationId && !preselectedSessionId
@@ -202,11 +236,10 @@ export function RegistrationFlow({
   // Merchandise selections from add-ons step
   const [merchSelections, setMerchSelections] = useState<MerchSelection[]>([])
 
-  const isCaptain = role === 'captain'
-  const isPlayer = role === 'player'
-
   // Choose the right step labels for the progress bar
-  const steps = (showPaymentStep || showAddOnsStep)
+  const steps = freeAgentTeamStep
+    ? FREE_AGENT_STEPS.filter((s) => s !== 'Payment' || showPaymentStep || showManualPaymentStep)
+    : (showPaymentStep || showAddOnsStep)
     ? (showAddOnsStep ? PAYMENT_STEPS_WITH_MERCH : PAYMENT_STEPS)
     : showManualPaymentStep
       ? MANUAL_PAYMENT_STEPS
@@ -243,7 +276,8 @@ export function RegistrationFlow({
   // reason shows and the step's button can be tapped again.
   const [completeError, setCompleteError] = useState<string | null>(null)
   async function activate(rid: string | null | undefined): Promise<boolean> {
-    if (!rid) return true
+    // An organizer already registered this free agent; they only came to pay.
+    if (!rid || (isFreeAgent && alreadyActive)) return true
     setCompleteError(null)
     try {
       const res = await activateRegistration(rid)
@@ -254,6 +288,22 @@ export function RegistrationFlow({
       setCompleting(false)
       return false
     }
+  }
+
+  // A registration that already exists changes with the choice (a new one
+  // carries it from step 1). Refused once they've started paying.
+  const [savingRole, setSavingRole] = useState(false)
+  const [roleError, setRoleError] = useState<string | null>(null)
+  async function chooseRole(r: Role) {
+    setRoleError(null)
+    if (offersFreeAgent && registrationId) {
+      setSavingRole(true)
+      const res = await safeAction(chooseFreeAgent({ registrationId, on: r === 'free_agent' }))
+      setSavingRole(false)
+      if (res.error) { setRoleError(res.error); return }
+    }
+    setRole(r)
+    setShowRoleSelect(false)
   }
 
   async function completeRegistration(regId: string | null) {
@@ -269,7 +319,11 @@ export function RegistrationFlow({
 
   async function afterWaiver(regIdParam?: string | null) {
     const rid = regIdParam ?? registrationId
-    if (showAddOnsStep) {
+    if (freeAgentTeamStep) {
+      advanceStep(3)
+    } else if (isFreeAgent && !showPaymentStep && !showManualPaymentStep) {
+      await completeRegistration(rid) // plays free
+    } else if (showAddOnsStep) {
       // go to add-ons step (step 3), then payment is step 4
       advanceStep(3)
     } else if (showPaymentStep) {
@@ -412,13 +466,19 @@ export function RegistrationFlow({
           </h1>
           <Step0RoleSelect
             leagueName={league.name}
-            priceCents={effectivePriceCents}
+            priceCents={captainPriceCents}
             teamsAtCapacity={teamsAtCapacity}
-            onSelect={(r) => {
-              setRole(r)
-              setShowRoleSelect(false)
-            }}
+            freeAgentPrice={offersFreeAgent
+              ? (freePlay ? 'free' : `${formatDollars(freeAgentPriceCents)}${taxSuffix ? ` ${taxSuffix}` : ''}`)
+              : null}
+            hideCaptain={playerTeamId !== null}
+            freeAgentOnly={freeAgentOnly}
+            busy={savingRole}
+            onSelect={chooseRole}
           />
+          {roleError && (
+            <p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{roleError}</p>
+          )}
         </div>
       </div>
     )
@@ -454,7 +514,7 @@ export function RegistrationFlow({
           {isPerTeam && role && (
             <div className="mb-3">
               <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-gray-100 text-gray-600">
-                {isCaptain ? '🏆 Registering as captain' : '🙋 Registering as player'}
+                {isCaptain ? '🏆 Registering as captain' : isFreeAgent ? '🤝 Registering as a free agent' : '🙋 Registering as player'}
               </span>
             </div>
           )}
@@ -501,6 +561,7 @@ export function RegistrationFlow({
             userId={userId}
             positions={positions}
             registrationType={isDropIn ? 'drop_in' : 'season'}
+            freeAgent={offersFreeAgent ? isFreeAgent : undefined}
             sessionId={selectedSessionId}
             showTeamCode={!isPerTeam && !isDropIn}
             initialTeamCode={!isPerTeam && !isDropIn ? initialTeamCode : null}
@@ -575,7 +636,7 @@ export function RegistrationFlow({
         )}
 
         {/* Step 3 — Manual / offline payment instructions */}
-        {step === 3 && showManualPaymentStep && !completing && (
+        {step === paymentStepNo && showManualPaymentStep && !completing && (
           <div className="bg-white rounded-lg border p-6 space-y-5">
             <div>
               <h2 className="text-lg font-semibold text-gray-900">Payment Required</h2>
@@ -612,7 +673,7 @@ export function RegistrationFlow({
 
         {/* Step 3 (no merch) or Step 4 (with merch) — Per-player payment */}
         {/* Also step 3 for admin-invited captains on per-team paid leagues */}
-        {((step === 3 && showPaymentStep && !showAddOnsStep) || (step === 4 && showAddOnsStep && (showPaymentStep || merchSelections.length > 0)) || (step === 3 && showCaptainPaymentStep)) && !completing && (
+        {((step === paymentStepNo && showPaymentStep && !showAddOnsStep) || (step === 4 && showAddOnsStep && (showPaymentStep || merchSelections.length > 0)) || (step === 3 && showCaptainPaymentStep)) && !completing && (
           <Step3Payment
             taxSuffix={taxSuffix}
             org={org}
@@ -663,11 +724,17 @@ export function RegistrationFlow({
         )}
 
         {/* Step 3 — Player: team code or browse */}
-        {step === 3 && isPerTeam && isPlayer && !playerTeamId && !completing && (
+        {step === 3 && isPerTeam && ((isPlayer && !playerTeamId) || freeAgentTeamStep) && !completing && (
           <StepTeamJoin
             teams={leagueTeams}
             initialTeamCode={initialTeamCode}
+            freeAgent={isFreeAgent}
             onComplete={async (teamId?: string) => {
+              if (freeAgentTeamStep) {
+                if (showPaymentStep || showManualPaymentStep) advanceStep(4)
+                else await completeRegistration(registrationId) // plays free
+                return
+              }
               // Activate registration now that the player has joined (or skipped) team selection
               setCompleting(true)
               if (!(await activate(registrationId))) return

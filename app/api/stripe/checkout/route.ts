@@ -237,10 +237,10 @@ export async function POST(request: NextRequest) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const db2 = db as any
   const [{ data: league }, { data: paymentSettings }, { data: profile }, { data: registration }] = await Promise.all([
-    db2.from('leagues').select('name, price_cents, currency, drop_in_price_cents, max_participants, payment_mode, early_bird_price_cents, early_bird_deadline, event_type, season_pass_prorate').eq('id', leagueId).eq('organization_id', orgId).single(),
+    db2.from('leagues').select('name, price_cents, currency, drop_in_price_cents, max_participants, payment_mode, free_agent_price_cents, early_bird_price_cents, early_bird_deadline, event_type, season_pass_prorate').eq('id', leagueId).eq('organization_id', orgId).single(),
     db2.from('org_payment_settings').select('stripe_secret_key, registration_payment_mode, registration_manual_instructions').eq('organization_id', orgId).maybeSingle(),
     db2.from('profiles').select('email').eq('id', userId).single(),
-    db2.from('registrations').select('registration_type, session_id, user_id, league_id').eq('id', registrationId).eq('organization_id', orgId).single(),
+    db2.from('registrations').select('registration_type, session_id, user_id, league_id, free_agent').eq('id', registrationId).eq('organization_id', orgId).single(),
   ])
 
   if (!league) return NextResponse.json({ error: 'League not found' }, { status: 404 })
@@ -287,7 +287,7 @@ export async function POST(request: NextRequest) {
   }
 
   // One server-side price for card and offline payers (lib/registration-price.ts).
-  const base = await registrationBasePriceCents(db, orgId, leagueId, league, registration?.registration_type, registration?.user_id)
+  const base = await registrationBasePriceCents(db, orgId, leagueId, league, registration?.registration_type, registration?.user_id, undefined, registration?.free_agent)
   const isDropIn = base.isDropIn
   let priceCents: number = base.priceCents
   const passQuoteLabel = base.passQuoteLabel

@@ -7,6 +7,7 @@ import { Plus, X } from 'lucide-react'
 import { adminAddRegistrant } from '@/actions/registrations'
 import { safeAction } from '@/lib/action-errors'
 import { toast } from 'sonner'
+import { formatDollars } from '@/lib/money'
 
 type Method = 'cash' | 'etransfer' | 'cheque' | 'card' | 'other'
 
@@ -19,6 +20,7 @@ export function AdminAddRegistrant({
   triggerLabel = 'Add registrant',
   triggerClassName,
   canRecordPayment = false,
+  freeAgentFeeCents = 0,
 }: {
   leagueId: string
   sessions?: SessionOption[]
@@ -28,6 +30,8 @@ export function AdminAddRegistrant({
   triggerClassName?: string
   /** Org admins can record what the registrant paid; league admins can't. */
   canRecordPayment?: boolean
+  /** Per-team events that take free agents: offer to add this person as one. */
+  freeAgentFeeCents?: number
 }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
@@ -40,6 +44,7 @@ export function AdminAddRegistrant({
   const [amount, setAmount] = useState('')
   const [method, setMethod] = useState<Method>('cash')
   const [notes, setNotes] = useState('')
+  const [freeAgent, setFreeAgent] = useState(false)
   // '' = all sessions (full pass); otherwise a specific session id.
   const [sessionId, setSessionId] = useState(defaultSessionId ?? '')
 
@@ -47,7 +52,7 @@ export function AdminAddRegistrant({
 
   function close() {
     setOpen(false)
-    setFullName(''); setEmail(''); setPhone(''); setAmount(''); setMethod('cash'); setNotes(''); setSessionId(defaultSessionId ?? '')
+    setFullName(''); setEmail(''); setPhone(''); setAmount(''); setMethod('cash'); setNotes(''); setFreeAgent(false); setSessionId(defaultSessionId ?? '')
     setError(null)
   }
 
@@ -66,6 +71,7 @@ export function AdminAddRegistrant({
         method,
         notes: canRecordPayment ? notes.trim() || undefined : undefined,
         sessionId: sessionId || undefined,
+        freeAgent: freeAgent || undefined,
       }))
       if (res.error) { setError(res.error); return }
       close()
@@ -140,6 +146,16 @@ export function AdminAddRegistrant({
           <p className="text-[11px] text-gray-400 -mt-1">
             With an email, we create them a claimable account. Without one, they&rsquo;re added as a guest.
           </p>
+
+          {freeAgentFeeCents > 0 && (
+            <label className="flex items-start gap-2.5 rounded-md border px-3 py-2.5 text-sm">
+              <input type="checkbox" checked={freeAgent} onChange={(e) => setFreeAgent(e.target.checked)} className="mt-0.5 h-4 w-4" />
+              <span>
+                <span className="font-medium text-gray-900">Free agent</span>
+                <span className="block text-xs text-gray-500">Pays their own {formatDollars(freeAgentFeeCents)} fee. Leave the amount blank if they haven&apos;t paid yet.</span>
+              </span>
+            </label>
+          )}
 
           {canRecordPayment && (<>
           <div className="grid grid-cols-2 gap-2 pt-1 border-t">

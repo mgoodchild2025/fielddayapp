@@ -21,6 +21,9 @@ import { toE164 } from '@/lib/twilio'
 import { createRateLimiter } from '@/lib/rate-limit'
 import { getOrgTaxRates, ratesForScope, computeTax } from '@/lib/tax'
 import { assertEventAdmin } from '@/lib/event-access'
+import { freeAgentFeeCents, isPayingFreeAgent, owesOwnFee } from '@/lib/free-agent'
+import { changeOwnFreeAgent, chargeFreeAgent } from '@/lib/free-agent-store'
+import { taxWithin } from '@/lib/payment-edit'
 import { issueConfirmation, SIGNUP_COOKIE, SIGNUP_COOKIE_AGE } from '@/lib/email-confirmation'
 
 // Public guest endpoints are unauthenticated writes — rate-limit by IP.
@@ -33,6 +36,8 @@ const createRegistrationSchema = z.object({
   position: z.string().optional(),
   registration_type: z.enum(['season', 'drop_in']).default('season'),
   session_id: z.string().uuid().optional().nullable(),
+  /** Per-team events with a free agent fee: this player pays it themselves. */
+  free_agent: z.boolean().optional(),
   // ── Consent capture (PIPEDA + CASL) — all optional for backward compatibility
   consent: z.object({
     privacyAccepted: z.boolean().optional(),   // required consents checkbox ticked
@@ -64,7 +69,7 @@ export async function createRegistration(input: z.infer<typeof createRegistratio
 
   const { data: leagueCap } = await db
     .from('leagues')
-    .select('status, payment_mode, max_participants')
+    .select('status, payment_mode, max_participants, free_agent_price_cents')
     .eq('id', parsed.data.leagueId)
     .eq('organization_id', org.id)
     .single()
@@ -72,6 +77,11 @@ export async function createRegistration(input: z.infer<typeof createRegistratio
   // Registrations are only allowed for open or active events.
   if (!leagueCap || leagueCap.status === 'draft' || leagueCap.status === 'completed' || leagueCap.status === 'archived') {
     return { data: null, error: 'Registration is not open for this event' }
+  }
+
+  const freeAgent = !!parsed.data.free_agent && parsed.data.registration_type === 'season'
+  if (freeAgent && freeAgentFeeCents(leagueCap) <= 0) {
+    return { data: null, error: 'This event isn’t taking free agents.' }
   }
 
   // Existing registration FIRST — before the capacity check, which counts the
@@ -90,6 +100,10 @@ export async function createRegistration(input: z.infer<typeof createRegistratio
       .eq('user_id', user.id)
       .eq('registration_type', 'season')
       .maybeSingle()
+    if (existing && parsed.data.free_agent !== undefined) {
+      const changed = await changeOwnFreeAgent(db, org.id, user.id, existing.id, freeAgent)
+      if (changed.error) return { data: null, error: changed.error }
+    }
     if (existing) return { data: { registrationId: existing.id }, error: null }
   } else if (parsed.data.session_id) {
     const { data: existing } = await db
@@ -176,6 +190,7 @@ export async function createRegistration(input: z.infer<typeof createRegistratio
       registration_type: parsed.data.registration_type,
       expires_at: expiresAt,
       session_id: parsed.data.session_id ?? null,
+      free_agent: freeAgent,
     } as never)
     .select('id')
     .single()
@@ -443,7 +458,8 @@ export async function removeRegistration(registrationId: string, leagueId: strin
 /**
  * When a player may activate their OWN registration (activateRegistration is
  * a public endpoint, so this is the rule — not the UI flow):
- *  - per-team events (the team pays, not the player), or
+ *  - per-team events (the team pays, not the player) unless they're a free
+ *    agent, who pays their own fee, or
  *  - it costs nothing (server-computed price), or
  *  - a payment is recorded: paid / manual, or an offline method chosen
  *    (pending e-transfer / cash / cheque — the admin collects it), or
@@ -459,9 +475,9 @@ async function mayActivateWithoutAdmin(
 ): Promise<boolean> {
   const league = Array.isArray(reg.leagues) ? reg.leagues[0] : reg.leagues
   if (!league) return false
-  if (league.payment_mode === 'per_team') return true
+  if (!owesOwnFee(league, reg)) return true
 
-  const base = await registrationBasePriceCents(db, orgId, league.id, league, reg.registration_type, reg.user_id)
+  const base = await registrationBasePriceCents(db, orgId, league.id, league, reg.registration_type, reg.user_id, undefined, reg.free_agent)
   if (base.priceCents <= 0) return true
 
   const { data: payments } = await db
@@ -490,7 +506,8 @@ async function mayActivateWithoutAdmin(
 /**
  * A free-play player's registration on a paid event gets a $0 'manual'
  * payment noted "Free play", so the ledger shows Free play instead of Unpaid.
- * Only when nothing is recorded yet; never for per-team events (the team pays).
+ * Only when nothing is recorded yet; in per-team events only for a free agent
+ * (otherwise the team pays).
  */
 async function recordFreePlayPayment(
   db: ReturnType<typeof createServiceRoleClient>,
@@ -500,9 +517,9 @@ async function recordFreePlayPayment(
 ): Promise<void> {
   try {
     const league = Array.isArray(reg.leagues) ? reg.leagues[0] : reg.leagues
-    if (!league || league.payment_mode === 'per_team' || !reg.user_id) return
+    if (!league || !owesOwnFee(league, reg) || !reg.user_id) return
     if (!(await isFreePlayer(db, orgId, reg.user_id))) return
-    const normal = await registrationBasePriceCents(db, orgId, league.id, league, reg.registration_type)
+    const normal = await registrationBasePriceCents(db, orgId, league.id, league, reg.registration_type, null, undefined, reg.free_agent)
     if (normal.priceCents <= 0) return
     const { data: existing } = await db.from('payments').select('id')
       .eq('organization_id', orgId).eq('registration_id', reg.id).limit(1)
@@ -529,7 +546,7 @@ export async function activateRegistration(registrationId: string) {
 
   const { data: reg, error: fetchError } = await db2
     .from('registrations')
-    .select('*, checkin_token, profiles!registrations_user_id_fkey(full_name, email), leagues!registrations_league_id_fkey(id, name, slug, sport, event_type, checkin_enabled, calendar_token, price_cents, drop_in_price_cents, payment_mode, early_bird_price_cents, early_bird_deadline, season_pass_prorate, payment_methods, season_start_date, game_start_time, game_end_time, days_of_week, venue_name, venue_address, venue_maps_url)')
+    .select('*, checkin_token, profiles!registrations_user_id_fkey(full_name, email), leagues!registrations_league_id_fkey(id, name, slug, sport, event_type, checkin_enabled, calendar_token, price_cents, drop_in_price_cents, payment_mode, early_bird_price_cents, early_bird_deadline, season_pass_prorate, free_agent_price_cents, payment_methods, season_start_date, game_start_time, game_end_time, days_of_week, venue_name, venue_address, venue_maps_url)')
     .eq('id', registrationId)
     .eq('organization_id', org.id)
     .single()
@@ -628,7 +645,7 @@ export async function activateRegistration(registrationId: string) {
 
   const effectivePriceCents: number = isDropInReg
     ? ((league as any)?.drop_in_price_cents ?? 0)
-    : (league?.price_cents ?? 0)
+    : isPayingFreeAgent(league, reg) ? freeAgentFeeCents(league) : (league?.price_cents ?? 0)
   const isFreeLeague = effectivePriceCents === 0
   if (isFreeLeague) {
     try {
@@ -717,6 +734,8 @@ const adminAddRegistrantSchema = z.object({
   // For session-based (drop-in / pickup) events: place the registrant in a
   // specific session. Omit (or empty) = a full pass that counts for every session.
   sessionId: z.string().uuid().optional().nullable(),
+  /** Per-team events: this person pays the free agent fee themselves. */
+  freeAgent: z.boolean().optional(),
 })
 
 /**
@@ -750,8 +769,11 @@ export async function adminAddRegistrant(input: z.infer<typeof adminAddRegistran
 
 
   const { data: league } = await db
-    .from('leagues').select('id, name').eq('id', parsed.data.leagueId).eq('organization_id', org.id).maybeSingle()
+    .from('leagues').select('id, name, payment_mode, free_agent_price_cents').eq('id', parsed.data.leagueId).eq('organization_id', org.id).maybeSingle()
   if (!league) return { error: 'Event not found' }
+  const freeAgent = !!parsed.data.freeAgent && !parsed.data.sessionId
+  if (freeAgent && caller.role !== 'org_admin') return { error: 'Only org admins can charge a free agent.' }
+  if (freeAgent && freeAgentFeeCents(league) <= 0) return { error: 'Set a free agent fee on the event first.' }
 
   const email = parsed.data.email?.trim() || ''
   const phone = parsed.data.phone?.trim() || ''
@@ -816,6 +838,7 @@ export async function adminAddRegistrant(input: z.infer<typeof adminAddRegistran
       registration_type: parsed.data.sessionId ? 'drop_in' : 'season',
       session_id: parsed.data.sessionId ?? null,
       status: 'active',
+      free_agent: freeAgent,
     })
     .select('id')
     .single()
@@ -830,6 +853,8 @@ export async function adminAddRegistrant(input: z.infer<typeof adminAddRegistran
       league_id: parsed.data.leagueId,
       payment_type: 'player',
       amount_cents: parsed.data.amountCents,
+      // A typed amount is what changed hands: the tax is inside it.
+      tax_cents: taxWithin(parsed.data.amountCents, ratesForScope(await getOrgTaxRates(db, org.id), 'registrations')),
       currency: 'cad',
       status: 'paid',
       payment_method: parsed.data.method,
@@ -837,6 +862,10 @@ export async function adminAddRegistrant(input: z.infer<typeof adminAddRegistran
       paid_at: new Date().toISOString(),
     })
     if (payErr) return { error: payErr.message }
+  } else if (freeAgent) {
+    // Nothing handed over yet: put the fee on their account.
+    const charged = await chargeFreeAgent(db, org.id, { id: reg.id, user_id: registrantUserId, league_id: league.id }, league)
+    if (charged.error) return { error: charged.error }
   }
 
   const actor = await getAuditActor()

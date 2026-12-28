@@ -135,6 +135,8 @@ export function auditActionLabel(action: string): string {
     'game.postponed':        'Game postponed',
     'game.restored':         'Game restored',
     'registration.removed':  'Registration removed',
+    'registration.free_agent_on':  'Marked as a free agent',
+    'registration.free_agent_off': 'No longer a free agent',
     'event.status_changed':  'Event status changed',
     'message.sent':          'Message sent',
     // Tier 3

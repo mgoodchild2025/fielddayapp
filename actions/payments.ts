@@ -13,6 +13,7 @@ import { recordAuditLog, AUDIT_ACTIONS, getAuditActor } from '@/lib/audit'
 import { getOrgTaxRates, ratesForScope, computeTax, type OrgTaxRate } from '@/lib/tax'
 import { registrationBasePriceCents, applyDiscountCode, teamFeeCents, countDiscountUse } from '@/lib/registration-price'
 import { discountUseCounts } from '@/lib/discount-uses'
+import { isPayingFreeAgent } from '@/lib/free-agent'
 import { typedAmountTax, paidAtAfterEdit, type EditedPayment } from '@/lib/payment-edit'
 
 const selectOfflinePaymentSchema = z.object({
@@ -48,11 +49,11 @@ export async function selectOfflinePayment(
   const [{ data: reg }, { data: league }, { data: orgPay }] = await Promise.all([
 
     db.from('registrations')
-      .select('id, user_id, organization_id, league_id, status, registration_type')
+      .select('id, user_id, organization_id, league_id, status, registration_type, free_agent')
       .eq('id', parsed.data.registrationId).maybeSingle(),
 
     db.from('leagues')
-      .select('id, name, price_cents, currency, payment_methods, payment_instructions, drop_in_price_cents, early_bird_price_cents, early_bird_deadline, event_type, season_pass_prorate')
+      .select('id, name, price_cents, currency, payment_methods, payment_instructions, drop_in_price_cents, early_bird_price_cents, early_bird_deadline, event_type, season_pass_prorate, payment_mode, free_agent_price_cents')
       .eq('id', parsed.data.leagueId).eq('organization_id', org.id).maybeSingle(),
 
     db.from('org_payment_settings')
@@ -77,7 +78,7 @@ export async function selectOfflinePayment(
   // client used to send discountedAmountCents and it was trusted (a player
   // could record $0.01 owed). The code is re-validated; any amount the client
   // sends is ignored.
-  const base = await registrationBasePriceCents(db, org.id, league.id, league, reg.registration_type, reg.user_id)
+  const base = await registrationBasePriceCents(db, org.id, league.id, league, reg.registration_type, reg.user_id, undefined, reg.free_agent)
   // The newest payment row for this registration: what gets reused below, and
   // whether it already carries (and counted) the code being applied.
   const { data: existing } = await db
@@ -174,7 +175,7 @@ export async function selectOfflinePayment(
   // Notify admins so they know to follow up and collect payment (fire-and-forget).
   // Guarded so a repeated selection of the same method doesn't re-alert.
   if (shouldNotify) {
-    notifyRegistrationAdmin(db, org.id, reg.user_id, league.id, league.name, method as RegistrationPaymentMethod).catch(() => {})
+    notifyRegistrationAdmin(db, org.id, reg.user_id, league.id, isPayingFreeAgent(league, reg) ? `${league.name} (free agent)` : league.name, method as RegistrationPaymentMethod).catch(() => {})
   }
 
   revalidatePath('/admin/payments')
@@ -320,6 +321,7 @@ export async function selectOfflineTeamPayment(
       .eq('league_id', league.id)
       .eq('organization_id', org.id)
       .in('user_id', userIds)
+      .eq('free_agent', false) // a free agent pays for themselves
       .in('status', ['pending', 'waitlisted'])
   }
 
@@ -414,7 +416,7 @@ const adminUpdatePaymentSchema = z.object({
   discountId: z.string().uuid().nullable().optional(),
 })
 
-const REG_PRICE_COLUMNS = 'id, price_cents, drop_in_price_cents, early_bird_price_cents, early_bird_deadline, event_type, season_pass_prorate'
+const REG_PRICE_COLUMNS = 'id, price_cents, drop_in_price_cents, early_bird_price_cents, early_bird_deadline, event_type, season_pass_prorate, payment_mode, free_agent_price_cents'
 
 type Db = ReturnType<typeof createServiceRoleClient>
 type PricedCode = { totalCents: number; taxCents: number; discountCents: number }
@@ -431,13 +433,13 @@ interface PricedPurchase {
 /** `at`: when the payment was first recorded, so the early-bird price it was charged at holds. */
 async function registrationPurchase(
   db: Db, orgId: string,
-  reg: { id: string; league_id: string | null; registration_type: string | null },
+  reg: { id: string; league_id: string | null; registration_type: string | null; free_agent: boolean },
   at: string | null | undefined,
 ): Promise<PricedPurchase | null> {
   if (!reg.league_id) return null
   const { data: league } = await db.from('leagues').select(REG_PRICE_COLUMNS).eq('id', reg.league_id).eq('organization_id', orgId).maybeSingle()
   if (!league) return null
-  const base = await registrationBasePriceCents(db, orgId, league.id, league, reg.registration_type, null, at ? new Date(at) : undefined)
+  const base = await registrationBasePriceCents(db, orgId, league.id, league, reg.registration_type, null, at ? new Date(at) : undefined, reg.free_agent)
   return { leagueId: league.id, purchaseKey: `r:${reg.id}`, scope: base.isDropIn ? 'dropins' : 'leagues', baseCents: base.priceCents }
 }
 
@@ -555,7 +557,7 @@ export async function getRegistrationDiscountOptions(registrationId: string): Pr
 
   const db = createServiceRoleClient()
   const { data: reg } = await db.from('registrations')
-    .select('id, league_id, registration_type')
+    .select('id, league_id, registration_type, free_agent')
     .eq('id', registrationId).eq('organization_id', org.id).maybeSingle()
   if (!reg) return NO_CODES
   const { data: latest } = await db.from('payments').select(EDITED_COLUMNS)
@@ -624,7 +626,7 @@ export async function adminUpdateRegistrationPayment(input: z.infer<typeof admin
   const db = createServiceRoleClient()
   const { data: reg } = await db
     .from('registrations')
-    .select('id, user_id, league_id, registration_type')
+    .select('id, user_id, league_id, registration_type, free_agent')
     .eq('id', parsed.data.registrationId)
     .eq('organization_id', org.id)
     .maybeSingle()
@@ -812,6 +814,7 @@ export async function adminUpdateTeamPayment(input: z.infer<typeof adminUpdateTe
         .eq('league_id', leagueId)
         .eq('organization_id', org.id)
         .in('user_id', memberUserIds)
+        .eq('free_agent', false) // a free agent pays for themselves
         .in('status', ['pending', 'waitlisted'])
     }
   }

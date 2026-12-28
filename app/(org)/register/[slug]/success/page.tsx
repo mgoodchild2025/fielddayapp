@@ -12,6 +12,7 @@ import Link from 'next/link'
 import type { Metadata } from 'next'
 import { QuickCardForm } from '@/components/bios/quick-card-form'
 import { getPositionsForSport } from '@/actions/positions'
+import { isPayingFreeAgent } from '@/lib/free-agent'
 import { cardGaps } from '@/lib/player-card-gaps'
 
 export const metadata: Metadata = { title: "You're registered" }
@@ -36,7 +37,7 @@ export default async function RegistrationSuccessPage({
 
     db.from('org_branding').select('logo_url').eq('organization_id', org.id).single(),
 
-    db.from('leagues').select('id, name, sport, season_start_date, event_type, checkin_enabled, payment_instructions').eq('organization_id', org.id).eq('slug', slug).single(),
+    db.from('leagues').select('id, name, sport, season_start_date, event_type, checkin_enabled, payment_instructions, payment_mode').eq('organization_id', org.id).eq('slug', slug).single(),
   ])
 
   // Verify-on-return fallback: if Stripe redirected back with a session_id but the
@@ -99,7 +100,7 @@ export default async function RegistrationSuccessPage({
   const { data: registration } = user && league
     ? await db
         .from('registrations')
-        .select('id, checkin_token, status, session_id, position')
+        .select('id, checkin_token, status, session_id, position, free_agent')
         .eq('league_id', league.id)
         .eq('organization_id', org.id)
         .eq('user_id', user.id)
@@ -142,6 +143,14 @@ export default async function RegistrationSuccessPage({
       .maybeSingle()
     paymentInstructions = orgPay?.registration_manual_instructions ?? null
   }
+
+  // A free agent without a team yet: say what happens next.
+  const isFreeAgent = isPayingFreeAgent(league, registration)
+  const { data: myTeam } = isFreeAgent && user && league
+    ? await db.from('team_members').select('team:teams!inner(id, name)')
+        .eq('organization_id', org.id).eq('user_id', user.id).eq('status', 'active')
+        .eq('teams.league_id', league.id).limit(1).maybeSingle()
+    : { data: null }
 
   // Profile + the player's card (for the quick-card prompt) + the sport's positions.
   const [{ data: profile }, { data: myBio }, positions] = await Promise.all([
@@ -214,7 +223,13 @@ export default async function RegistrationSuccessPage({
             className="mt-5"
             payment={pendingPayment}
             instructions={paymentInstructions}
+            payHref={isFreeAgent && pendingPayment.payment_method === 'other' ? `/register/${slug}` : null}
           />
+        )}
+        {isFreeAgent && !myTeam && !isPending && (
+          <p className="mt-4 rounded-lg border bg-white px-4 py-3 text-left text-sm text-gray-700">
+            <span className="font-semibold">🤝 You&apos;re signed up as a free agent.</span> The organizer will place you on a team. If a captain gives you their team code, enter it on the event page.
+          </p>
         )}
         {sessionWhen ? (
           <p className="mt-3 inline-flex flex-wrap items-center justify-center gap-x-1.5 rounded-lg bg-white border px-4 py-2 text-sm text-gray-800">
