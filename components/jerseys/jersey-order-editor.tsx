@@ -1,6 +1,6 @@
 'use client'
 
-import { useOptimistic, useRef, useState, useTransition } from 'react'
+import { useOptimistic, useState, useTransition } from 'react'
 import { Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import {
@@ -9,13 +9,15 @@ import {
 } from '@/actions/jerseys'
 import { JerseyGallery } from '@/components/jerseys/jersey-gallery'
 import { draftPrint, JerseyLineFields, type LineDraft } from '@/components/jerseys/jersey-line-fields'
+import { JerseyLogoPanel } from '@/components/jerseys/jersey-logo-panel'
+import { OutlineSample } from '@/components/jerseys/jersey-outline-sample'
 import { JerseyView } from '@/components/jerseys/jersey-view'
 import { JerseyChecks } from '@/components/jerseys/jersey-status'
 import { confirmAction } from '@/components/ui/confirm-dialog'
 import { Overlay, useRetained } from '@/components/ui/overlay'
 import { useUndoableRemove } from '@/components/ui/use-undoable-remove'
 import { safeAction } from '@/lib/action-errors'
-import { checkOrder, countBySize, LOGO_SPOT_LABEL, outlineColourFor, outlinesOffered, OUTLINE_LABEL, type JerseyColour, type JerseyLine } from '@/lib/jersey'
+import { checkOrder, countBySize, outlineColourFor, outlinesOffered, OUTLINE_LABEL, type JerseyColour, type JerseyLine } from '@/lib/jersey'
 import { letteringName } from '@/lib/jersey-lettering'
 import { LetteringSample } from '@/components/jerseys/jersey-lettering-sample'
 import { lookOf } from '@/lib/jersey-look'
@@ -99,7 +101,6 @@ export function JerseyOrderEditor({ order: saved, notOnOrder, viewerId, isAdmin,
   const [adding, setAdding] = useState(false)
   const [newName, setNewName] = useState('')
   const [notes, setNotes] = useState(saved.notes ?? '')
-  const file = useRef<HTMLInputElement>(null)
   const { remove, isHidden } = useUndoableRemove()
 
   const { product } = order
@@ -116,6 +117,7 @@ export function JerseyOrderEditor({ order: saved, notOnOrder, viewerId, isAdmin,
   const outlines = outlinesOffered(product)
   const named = lines.find((l) => l.printName) ?? lines[0]
   const sample = [product.hasBackName && (named?.printName ?? 'NAME'), (product.hasBackNumber || product.hasFrontNumber) && (named?.number ?? '12')].filter(Boolean).join(' ')
+  const look = lookOf(order)
   const editingLine = lines.find((l) => l.id === editing) ?? null
   const sheetLine = useRetained(editingLine)
 
@@ -144,7 +146,6 @@ export function JerseyOrderEditor({ order: saved, notOnOrder, viewerId, isAdmin,
   }
 
   async function upload(f: File | undefined) {
-    if (file.current) file.current.value = ''
     if (!f) return
     if (f.size > MAX_BYTES) return setError({ where: 'logo', text: 'That file is over 10 MB. Use a smaller one.' })
     const data = new FormData()
@@ -224,8 +225,11 @@ export function JerseyOrderEditor({ order: saved, notOnOrder, viewerId, isAdmin,
       <section className={card} aria-labelledby="jersey-design">
         <h2 id="jersey-design" className="font-semibold">Design</h2>
         <div className="mt-3 grid gap-5 sm:grid-cols-2">
-          <JerseyGallery look={lookOf(order)} lines={lines} />
-          <div className="space-y-4">
+          {/* Stays in view beside the choices, under the site's bar. */}
+          <div className="sm:sticky sm:top-20 sm:self-start"><JerseyGallery look={look} lines={lines} /></div>
+          <div className="min-w-0 space-y-5">
+            <JerseyLogoPanel order={order} shirtHex={look.shirtHex} busy={busy === 'logo'} error={error?.where === 'logo' ? error.text : null} hasTeamLogo={hasTeamLogo}
+              onUpload={upload} onUseTeamLogo={() => run('logo', () => copyTeamLogoToJersey(order.id))} onRemove={() => run('logo', () => removeJerseyLogo(order.id))} onSpot={(logoSpot) => design({ logoSpot })} />
             <Swatches title="Shirt" options={product.colours} value={order.colour} disabled={false} onPick={(colour) => design({ colour })} />
             <Swatches title="Names and numbers" options={product.printColours} value={order.printColour} disabled={false} onPick={(printColour) => design({ printColour })} />
             {product.lettering.length > 1 && (product.hasBackName || product.hasBackNumber || product.hasFrontNumber) && (
@@ -244,11 +248,13 @@ export function JerseyOrderEditor({ order: saved, notOnOrder, viewerId, isAdmin,
             {outlines.length > 1 && (
               <fieldset>
                 <legend className="text-sm font-medium text-gray-700">Number outline</legend>
-                <div className="mt-1.5 grid gap-2">
+                <div className="mt-1.5 grid grid-cols-3 gap-2">
                   {outlines.map((o) => (
-                    <button key={o} type="button" aria-pressed={order.outline === o} onClick={() => design({ outline: o })}
-                      className={`press flex min-h-11 items-center justify-between gap-2 rounded-md border px-3 text-left text-sm font-medium ${order.outline === o ? 'border-brand-primary bg-brand-primary text-on-brand' : 'bg-white text-gray-700'}`}>
-                      {OUTLINE_LABEL[o]}{o === 'second' && product.outlineExtraCents > 0 && <span className="font-normal">+{formatDollars(product.outlineExtraCents)} a shirt</span>}
+                    <button key={o} type="button" aria-label={OUTLINE_LABEL[o]} aria-pressed={order.outline === o} onClick={() => design({ outline: o })}
+                      className={`press flex flex-col overflow-hidden rounded-md border bg-white text-center text-xs font-medium text-gray-700 ${order.outline === o ? 'border-brand-primary ring-1 ring-brand-primary' : 'hover:bg-gray-50'}`}>
+                      <OutlineSample look={look} outline={o} number={named?.number ?? '12'} className="h-auto w-full"
+                        outlineHex={product.printColours.find((c) => c.name === outlineColourFor(product, order.printColour, order.outlineColour))?.hex ?? '#111111'} />
+                      <span className="px-1 py-2">{{ none: 'None', gap: 'With a gap', second: 'Second colour' }[o]}{o === 'second' && product.outlineExtraCents > 0 && <span className="block font-normal text-gray-500">+{formatDollars(product.outlineExtraCents)} a shirt</span>}</span>
                     </button>
                   ))}
                 </div>
@@ -257,26 +263,6 @@ export function JerseyOrderEditor({ order: saved, notOnOrder, viewerId, isAdmin,
             {order.outline === 'second' && order.outlineColour && (
               <Swatches title="Outline" options={product.printColours.filter((c) => c.name !== order.printColour)} value={order.outlineColour} disabled={false} onPick={(outlineColour) => design({ outlineColour })} />
             )}
-            <fieldset>
-              <legend className="text-sm font-medium text-gray-700">Logo</legend>
-              {product.logoSpots.length > 1 && (
-                <div className="mt-1.5 flex gap-2">
-                  {product.logoSpots.map((s) => (
-                    <button key={s} type="button" aria-pressed={order.logoSpot === s} onClick={() => design({ logoSpot: s })}
-                      className={`press min-h-10 flex-1 rounded-md border px-3 text-sm font-medium ${order.logoSpot === s ? 'border-brand-primary bg-brand-primary text-on-brand' : 'bg-white text-gray-700'}`}>{LOGO_SPOT_LABEL[s]}</button>
-                  ))}
-                </div>
-              )}
-              {order.logo && <p className="mt-2 truncate text-xs text-gray-500">{order.logo.fileName}</p>}
-              <input ref={file} type="file" accept=".png,.svg,.pdf,.jpg,.jpeg,.webp,image/png,image/svg+xml,application/pdf,image/jpeg,image/webp" className="sr-only" tabIndex={-1} aria-label="Logo file" onChange={(e) => upload(e.target.files?.[0])} />
-              <div className="mt-2 flex flex-wrap gap-2">
-                <button type="button" disabled={busy === 'logo'} onClick={() => file.current?.click()} className={quiet}>{busy === 'logo' ? 'Working…' : order.logo ? 'Change logo' : 'Upload a logo'}</button>
-                {hasTeamLogo && !order.logo && <button type="button" disabled={busy === 'logo'} onClick={() => run('logo', () => copyTeamLogoToJersey(order.id))} className={quiet}>Use the team logo</button>}
-                {order.logo && <button type="button" disabled={busy === 'logo'} onClick={() => run('logo', () => removeJerseyLogo(order.id))} className={quiet}>No logo</button>}
-              </div>
-              <p className="mt-2 text-xs text-gray-500">Best: the original SVG or PDF, or a large PNG with a transparent background. 10 MB at most.</p>
-              {problem('logo')}
-            </fieldset>
             {problem('design')}
           </div>
         </div>
@@ -286,6 +272,7 @@ export function JerseyOrderEditor({ order: saved, notOnOrder, viewerId, isAdmin,
         <section className={card} aria-labelledby="jersey-open">
           <h2 id="jersey-open" className="font-semibold">Let your team order</h2>
           <p className="mt-1 text-sm text-gray-500">Each player picks their own name, number and size, and pays for their own shirt. You can order yours too.</p>
+          {!order.logo && <p className="mt-2 text-sm font-medium text-amber-800">There’s no logo on the shirt yet. Add it above first if you want one.</p>}
           {closed && <p className="mt-2 text-sm text-gray-500">The team order deadline doesn’t apply to shirts ordered this way.</p>}
           <button type="button" onClick={openUp} disabled={!!busy} className="press mt-3 min-h-11 w-full rounded-md bg-brand-primary px-4 text-sm font-semibold text-on-brand disabled:opacity-60">{busy === 'open' ? 'Opening…' : 'Let my team order'}</button>
           {problem('open')}
