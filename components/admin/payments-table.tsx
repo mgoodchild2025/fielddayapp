@@ -41,6 +41,8 @@ type Row = {
   /** Per-team ledger rows: the TEAM that owes/paid the fee (player is null). */
   teamId?: string | null
   teamName?: string | null
+  /** Per-team event, but this player pays their own (free agent) fee. */
+  freeAgent?: boolean
   paymentStatus: string
   isFree: boolean
 }
@@ -79,10 +81,10 @@ function defaultPayMethod(m?: string | null): (typeof VALID_METHODS)[number] {
 
 /** Per-team events are paid by the TEAM: its ledger row edits the team fee,
  *  and member rows (kept only when they carry a payment of their own) stay
- *  read-only. Everything else edits the registration's payment. */
+ *  read-only, except a free agent's, who pays for themselves. Everything else edits the registration's payment. */
 function editTarget(r: Row): { registrationId: string } | { teamId: string; leagueId: string } | null {
   if (!r.league) return null
-  if (r.league.payment_mode === 'per_team') return r.teamId ? { teamId: r.teamId, leagueId: r.league.id } : null
+  if (r.league.payment_mode === 'per_team' && !r.freeAgent) return r.teamId ? { teamId: r.teamId, leagueId: r.league.id } : null
   return { registrationId: r.id }
 }
 
@@ -285,6 +287,9 @@ export function PaymentsTable({ rows, isOrgAdmin = true, taxRates = [], initialS
                   <td className="px-4 py-3">
                     <p className="font-medium">{r.player?.full_name ?? r.teamName ?? '—'}</p>
                     <p className="text-xs text-gray-500">{r.teamName && !r.player ? 'Team fee' : (r.player?.email ?? '—')}</p>
+                    {r.freeAgent && (
+                      <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">Free agent</span>
+                    )}
                     {r.registration_type === 'drop_in' && (
                       <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-medium bg-purple-50 text-purple-700 border border-purple-200">
                         Drop-in
@@ -336,6 +341,9 @@ export function PaymentsTable({ rows, isOrgAdmin = true, taxRates = [], initialS
                 <div className="min-w-0">
                   <p className="font-semibold truncate">{r.player?.full_name ?? r.teamName ?? '—'}</p>
                   <p className="text-xs text-gray-500 truncate">{r.teamName && !r.player ? 'Team fee' : (r.player?.email ?? '—')}</p>
+                  {r.freeAgent && (
+                    <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">Free agent</span>
+                  )}
                   {r.registration_type === 'drop_in' && (
                     <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-medium bg-purple-50 text-purple-700 border border-purple-200">
                       Drop-in

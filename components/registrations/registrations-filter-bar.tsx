@@ -4,13 +4,14 @@ import { useEffect, useRef, useState, useTransition } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Search, X } from 'lucide-react'
 
-export type RegistrationFilter = 'all' | 'pending' | 'unpaid' | 'nowaiver'
+export type RegistrationFilter = 'all' | 'pending' | 'unpaid' | 'nowaiver' | 'freeagents'
 
 const CHIPS: { key: RegistrationFilter; label: string }[] = [
   { key: 'all', label: 'All' },
   { key: 'pending', label: 'Pending' },
   { key: 'unpaid', label: 'Payment pending' },
   { key: 'nowaiver', label: 'No waiver' },
+  { key: 'freeagents', label: 'Free agents' },
 ]
 
 /**
@@ -18,10 +19,11 @@ const CHIPS: { key: RegistrationFilter; label: string }[] = [
  * (the page filters server-side), so it survives a refresh after recording a
  * payment. Finding one player out of 150 used to mean scrolling every card.
  */
-export function RegistrationsFilterBar({ q, filter, showWaiver, counts }: {
+export function RegistrationsFilterBar({ q, filter, showWaiver, showFreeAgents = false, counts }: {
   q: string
   filter: RegistrationFilter
   showWaiver: boolean
+  showFreeAgents?: boolean
   counts: Record<RegistrationFilter, number>
 }) {
   const router = useRouter()
@@ -73,7 +75,7 @@ export function RegistrationsFilterBar({ q, filter, showWaiver, counts }: {
         )}
       </div>
       <div className="flex gap-2 overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap">
-        {CHIPS.filter((c) => c.key !== 'nowaiver' || showWaiver).map((c) => (
+        {CHIPS.filter((c) => (c.key !== 'nowaiver' || showWaiver) && (c.key !== 'freeagents' || showFreeAgents)).map((c) => (
           <button
             key={c.key}
             type="button"

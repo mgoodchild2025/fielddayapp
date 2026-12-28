@@ -127,6 +127,7 @@ const schema = z.object({
   officiated: z.enum(['self_officiated', 'referee']).optional(),
   early_bird_price_cents: z.number().min(0).optional(),
   early_bird_deadline: z.string().optional(),
+  free_agent_price_cents: z.number().min(0).optional(),
 })
 
 type FormData = z.infer<typeof schema>
@@ -342,6 +343,8 @@ export function NewEventForm({ waivers, ruleTemplates, hasEarlyBird = false }: P
       skill_level: (selectedSkill as 'recreational' | 'intermediate' | 'competitive') || undefined,
       officiated: (selectedOfficiated as 'self_officiated' | 'referee') || undefined,
       checkin_enabled: checkinEnabled,
+      // Typed, then switched back to per player: the hidden field doesn't apply.
+      free_agent_price_cents: withTeams && data.payment_mode === 'per_team' ? data.free_agent_price_cents : undefined,
     })
     if (result.error) {
       if (/URL slug is already used/.test(result.error)) {
@@ -758,6 +761,26 @@ export function NewEventForm({ waivers, ruleTemplates, hasEarlyBird = false }: P
                 </Field>
               )}
             </div>
+
+            {withTeams && paymentMode === 'per_team' && (
+              <Field label="Free agent fee (optional)" error={errors.free_agent_price_cents?.message}>
+                <div className="relative sm:max-w-[calc(50%-0.5rem)]">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm pointer-events-none">$</span>
+                  <input
+                    {...register('free_agent_price_cents', {
+                      setValueAs: (v) => (v === '' || v == null ? undefined : Math.round(Number(v) * 100)),
+                    })}
+                    type="number" inputMode="decimal"
+                    min={0}
+                    step="0.01"
+                    placeholder="Leave blank for none"
+                    className={INPUT}
+                    style={{ paddingLeft: '1.75rem' }}
+                  />
+                </div>
+                <p className="mt-1 text-xs text-gray-500">A player without a team pays this themselves. It&apos;s on top of the team fee.</p>
+              </Field>
+            )}
 
             {/* Accepted payment methods — available for any event (season fee,
                 drop-in fee, or none). Org admins can always choose the methods. */}

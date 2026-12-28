@@ -118,7 +118,7 @@ export default async function TeamsPage({ params }: { params: Promise<{ id: stri
     // All player registrations for this event
     db
       .from('registrations')
-      .select('user_id, profiles!registrations_user_id_fkey(full_name, email)')
+      .select('user_id, free_agent, profiles!registrations_user_id_fkey(full_name, email)')
       .eq('league_id', id)
       .eq('organization_id', org.id),
     // All user_ids currently assigned to any team in this event
@@ -205,7 +205,7 @@ export default async function TeamsPage({ params }: { params: Promise<{ id: stri
       const profile = Array.isArray(r.profiles) ? r.profiles[0] : r.profiles
       return {
         userId: r.user_id!,
-        name: profile?.full_name ?? '—',
+        name: `${profile?.full_name ?? '—'}${r.free_agent ? ' (free agent)' : ''}`,
         email: (profile as { email?: string } | null)?.email ?? '',
       }
     })

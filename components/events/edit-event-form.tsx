@@ -57,6 +57,7 @@ interface League {
   officiated: string | null
   checkin_enabled: boolean
   early_bird_price_cents: number | null
+  free_agent_price_cents?: number | null
   early_bird_deadline: string | null
   standings_pts_method: string | null
   volleyball_standings_mode: string | null
@@ -168,6 +169,7 @@ export function EditEventForm({ league, waivers, ruleTemplates, hasEarlyBird = f
   const [selectedSkill, setSelectedSkill] = useState<string>(league.skill_level ?? '')
   const [selectedOfficiated, setSelectedOfficiated] = useState<string>(league.officiated ?? '')
   const [checkinEnabled, setCheckinEnabled] = useState<boolean>(league.checkin_enabled)
+  const [paymentMode, setPaymentMode] = useState<string>(league.payment_mode)
   const [selectedSport, setSelectedSport] = useState<string>(league.sport ?? '')
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>(sanitizeMethods(league.payment_methods))
   const [paymentInstructions, setPaymentInstructions] = useState<string>(league.payment_instructions ?? '')
@@ -242,6 +244,8 @@ export function EditEventForm({ league, waivers, ruleTemplates, hasEarlyBird = f
       early_bird_price_cents: fd.get('early_bird_price_cents') ? Math.round(Number(fd.get('early_bird_price_cents')) * 100) : null as any,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       early_bird_deadline: (fd.get('early_bird_deadline') as string) || null as any,
+      // Only shown (and only changed) in per-team mode.
+      ...(fd.has('free_agent_price_cents') ? { free_agent_price_cents: Math.round(Number(fd.get('free_agent_price_cents') || 0) * 100) || null } : {}),
       advertised: fd.get('advertised') === 'on',
       featured: fd.get('featured') === 'on',
       teaser_text: (fd.get('teaser_text') as string) || null,
@@ -414,11 +418,21 @@ export function EditEventForm({ league, waivers, ruleTemplates, hasEarlyBird = f
               </div>
             </Field>
             <Field label="Payment Mode">
-              <select name="payment_mode" defaultValue={league.payment_mode} className="input">
+              <select name="payment_mode" value={paymentMode} onChange={(e) => setPaymentMode(e.target.value)} className="input">
                 <option value="per_player">Per Player</option>
                 <option value="per_team">Per Team</option>
               </select>
             </Field>
+            {paymentMode === 'per_team' && (
+              <Field label="Free agent fee (optional)">
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm pointer-events-none">$</span>
+                  <input name="free_agent_price_cents" type="number" inputMode="decimal" min="0" step="0.01" placeholder="Leave blank for none"
+                    defaultValue={league.free_agent_price_cents ? (league.free_agent_price_cents / 100).toFixed(2) : ''} className="input" style={{ paddingLeft: '1.75rem' }} />
+                </div>
+                <p className="mt-1 text-xs text-gray-500">A player without a team pays this themselves. It&apos;s on top of the team fee.</p>
+              </Field>
+            )}
           </div>
         )}
 

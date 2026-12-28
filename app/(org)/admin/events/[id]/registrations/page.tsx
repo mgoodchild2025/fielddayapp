@@ -18,6 +18,9 @@ import type { InstallmentRow } from '@/components/payments/installment-schedule'
 import type { Metadata } from 'next'
 import { formatDollars } from '@/lib/money'
 import { requireEventAdmin } from '@/lib/auth'
+import { freeAgentFeeCents, isPayingFreeAgent } from '@/lib/free-agent'
+import { pickLedgerPayment } from '@/lib/payment-ledger'
+import { FreeAgentButton } from '@/components/registrations/free-agent-button'
 
 export const metadata: Metadata = { title: 'Registrations' }
 
@@ -36,7 +39,7 @@ export default async function RegistrationsPage({ params, searchParams }: {
   const { id } = await params
   const sp = await searchParams
   const q = (sp.q ?? '').trim()
-  const filter: RegistrationFilter = (['pending', 'unpaid', 'nowaiver'] as const).includes(sp.filter as never) ? sp.filter as RegistrationFilter : 'all'
+  const filter: RegistrationFilter = (['pending', 'unpaid', 'nowaiver', 'freeagents'] as const).includes(sp.filter as never) ? sp.filter as RegistrationFilter : 'all'
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
   await requireEventAdmin(org, { league: id })
@@ -47,10 +50,11 @@ export default async function RegistrationsPage({ params, searchParams }: {
   const [{ data: branding }, { data: league }, { data: activeWaiver }] = await Promise.all([
     db.from('org_branding').select('timezone').eq('organization_id', org.id).single(),
 
-    db.from('leagues').select('name, slug, waiver_version_id, event_type, registration_mode, payment_mode, price_cents, currency').eq('id', id).eq('organization_id', org.id).single(),
+    db.from('leagues').select('name, slug, waiver_version_id, event_type, registration_mode, payment_mode, price_cents, free_agent_price_cents, currency').eq('id', id).eq('organization_id', org.id).single(),
     db.from('waivers').select('id').eq('organization_id', org.id).eq('is_active', true).maybeSingle(),
   ])
   const timezone = branding?.timezone ?? 'America/Toronto'
+  const freeAgentFee = freeAgentFeeCents(league)
 
   // For session-based events (drop-in / pickup), offer a session picker on the
   // manual "Add registrant" form so the admin can place the person in a specific
@@ -83,9 +87,9 @@ export default async function RegistrationsPage({ params, searchParams }: {
     .from('registrations')
     .select(`
       id, status, created_at, user_id, waiver_signature_id, checked_in_at,
-      registration_type,
+      registration_type, free_agent,
       user_profile:profiles!registrations_user_id_fkey(full_name, email),
-      payments(status, amount_cents, refunded_cents, currency, payment_method)
+      payments(status, amount_cents, refunded_cents, currency, payment_method, created_at)
     `)
     .eq('league_id', id)
     .eq('organization_id', org.id)
@@ -102,8 +106,9 @@ export default async function RegistrationsPage({ params, searchParams }: {
   const matches: Record<RegistrationFilter, (r: (typeof rows)[number]) => boolean> = {
     all: () => true,
     pending: (r) => r.status === 'pending',
-    unpaid: (r) => paymentsOf(r).some((p) => p.status === 'pending') && !paymentsOf(r).some((p) => ['paid', 'manual'].includes(p.status)),
+    unpaid: (r) => (paymentsOf(r).some((p) => p.status === 'pending') || (isPayingFreeAgent(league, r) && paymentsOf(r).every((p) => p.status === 'failed'))) && !paymentsOf(r).some((p) => ['paid', 'manual'].includes(p.status)),
     nowaiver: (r) => r.status === 'active' && !r.waiver_signature_id,
+    freeagents: (r) => isPayingFreeAgent(league, r),
   }
   const filterCounts = Object.fromEntries((Object.keys(matches) as RegistrationFilter[]).map((k) => [k, rows.filter(matches[k]).length])) as Record<RegistrationFilter, number>
   const needle = q.toLowerCase()
@@ -259,7 +264,7 @@ export default async function RegistrationsPage({ params, searchParams }: {
           {' · '}
           {rows.filter((r: { status: string }) => r.status === 'active').length} active
         </p>
-        <AdminAddRegistrant leagueId={id} sessions={sessionOptions} canRecordPayment={isOrgAdmin} />
+        <AdminAddRegistrant leagueId={id} sessions={sessionOptions} canRecordPayment={isOrgAdmin} freeAgentFeeCents={isOrgAdmin ? freeAgentFee : 0} />
       </div>
 
       {/* Waiver link — shown whenever org has a waiver configured */}
@@ -277,7 +282,7 @@ export default async function RegistrationsPage({ params, searchParams }: {
         />
       </div>
 
-      <RegistrationsFilterBar q={q} filter={filter} showWaiver={hasWaiver} counts={filterCounts} />
+      <RegistrationsFilterBar q={q} filter={filter} showWaiver={hasWaiver} showFreeAgents={freeAgentFee > 0 || filterCounts.freeagents > 0} counts={filterCounts} />
 
       {shownRows.length === 0 && rows.length > 0 ? (
         <p className="bg-white rounded-lg border px-4 py-8 text-center text-sm text-gray-500">No registrations match{q ? ` “${q}”` : ''}.</p>
@@ -305,7 +310,9 @@ export default async function RegistrationsPage({ params, searchParams }: {
               const profile = Array.isArray(reg.user_profile)
                 ? reg.user_profile[0]
                 : reg.user_profile
-              const payment = Array.isArray(reg.payments) ? reg.payments[0] : reg.payments
+              const freeAgent = isPayingFreeAgent(league, reg)
+              // The one that counts: money received wins over an abandoned attempt.
+              const payment = pickLedgerPayment<{ status: string; amount_cents: number; refunded_cents: number | null; currency: string; payment_method: string | null; created_at: string | null }>(reg.payments)
 
               const isDropIn = reg.registration_type === 'drop_in'
               const sessionAt = sessionMap.get(reg.id) ?? null
@@ -327,6 +334,9 @@ export default async function RegistrationsPage({ params, searchParams }: {
                       {profile?.full_name ?? guestMap.get(reg.id)?.name ?? '—'}
                       {!reg.user_id && (
                         <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-gray-100 text-gray-500 border">Guest</span>
+                      )}
+                      {freeAgent && (
+                        <span className="px-1.5 py-0.5 rounded text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">Free agent</span>
                       )}
                     </div>
                     <div className="text-xs text-gray-500 break-all">{profile?.email ?? guestMap.get(reg.id)?.email ?? '—'}</div>
@@ -374,7 +384,7 @@ export default async function RegistrationsPage({ params, searchParams }: {
                     <StatusChip status={reg.status} />
                   </td>
                   <td className="px-4 py-3 max-sm:p-0">
-                    {showTeamPayment ? (() => {
+                    {showTeamPayment && !freeAgent ? (() => {
                       const tp = teamPaymentByUserId.get(reg.user_id)
                       if (!tp) return <span className="text-xs text-gray-400">No team yet</span>
                       const paid = tp.status === 'paid' || tp.status === 'manual'
@@ -397,7 +407,7 @@ export default async function RegistrationsPage({ params, searchParams }: {
                             : undefined}
                         />
                       ) : (
-                        <span className="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-500 border border-dashed border-gray-300">free</span>
+                        <span className="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-500 border border-dashed border-gray-300">{freeAgent ? 'unpaid' : 'free'}</span>
                       )
                       if (!isOrgAdmin) return badge
                       const defaultStatus: PaymentEditStatus =
@@ -410,7 +420,7 @@ export default async function RegistrationsPage({ params, searchParams }: {
                         <EditPaymentForm
                           registrationId={reg.id}
                           hasPayment={!!payment}
-                          defaultAmountCents={payment?.amount_cents ?? leagueAny?.price_cents ?? 0}
+                          defaultAmountCents={payment?.amount_cents ?? (freeAgent ? freeAgentFee : leagueAny?.price_cents) ?? 0}
                           defaultStatus={defaultStatus}
                           defaultMethod={defaultMethod}
                           defaultRefundCents={payment?.refunded_cents}
@@ -459,6 +469,14 @@ export default async function RegistrationsPage({ params, searchParams }: {
                       <div className="flex items-center gap-3 max-sm:gap-5">
                         {reg.status === 'pending' && (
                           <ApproveRegistrationButton registrationId={reg.id} playerName={profile?.full_name ?? 'Player'} />
+                        )}
+                        {(freeAgent || freeAgentFee > 0) && (
+                          <FreeAgentButton
+                            registrationId={reg.id}
+                            playerName={profile?.full_name ?? guestMap.get(reg.id)?.name ?? 'this player'}
+                            on={freeAgent}
+                            feeLabel={formatDollars(freeAgentFee)}
+                          />
                         )}
                         <RemoveRegistrationButton
                           registrationId={reg.id}

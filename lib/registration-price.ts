@@ -1,5 +1,6 @@
 import { getSeasonPassQuote } from '@/lib/season-pass'
 import { isFreePlayer } from '@/lib/free-play'
+import { freeAgentFeeCents, isPayingFreeAgent } from '@/lib/free-agent'
 import { isCodeUsedUp } from '@/lib/discount-uses'
 import type { createServiceRoleClient } from '@/lib/supabase/service'
 
@@ -12,6 +13,8 @@ export interface PriceableLeague {
   early_bird_deadline?: string | null
   event_type?: string | null
   season_pass_prorate?: boolean | null
+  payment_mode?: string | null
+  free_agent_price_cents?: number | null
 }
 
 /**
@@ -23,6 +26,8 @@ export interface PriceableLeague {
  *  - early bird (before the deadline, not drop-ins) → early_bird_price_cents
  *  - season pass on a drop-in event with proration → the prorated quote
  *  - the registrant is a free-play player in this org (`userId`) → 0
+ *  - a free agent in a per-team event (`freeAgent`) → free_agent_price_cents
+ *    (never the team's price, and no early bird)
  */
 export async function registrationBasePriceCents(
   db: Db,
@@ -34,10 +39,15 @@ export async function registrationBasePriceCents(
   userId?: string | null,
   /** When it was signed up for: a code added later keeps the early-bird price. */
   at: Date = new Date(),
+  /** registrations.free_agent: pass it wherever the event may be per-team. */
+  freeAgent?: boolean | null,
 ): Promise<{ priceCents: number; isDropIn: boolean; earlyBirdActive: boolean; passQuoteLabel: string | null; freePlay: boolean }> {
   const isDropIn = registrationType === 'drop_in'
   if (userId && await isFreePlayer(db, orgId, userId)) {
     return { priceCents: 0, isDropIn, earlyBirdActive: false, passQuoteLabel: null, freePlay: true }
+  }
+  if (isPayingFreeAgent(league, { free_agent: freeAgent })) {
+    return { priceCents: freeAgentFeeCents(league), isDropIn: false, earlyBirdActive: false, passQuoteLabel: 'Free agent', freePlay: false }
   }
   const earlyBirdActive = !isDropIn && league.early_bird_price_cents != null && league.early_bird_deadline != null && at < new Date(league.early_bird_deadline)
   let priceCents: number = isDropIn

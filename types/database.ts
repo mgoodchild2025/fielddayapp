@@ -2702,6 +2702,7 @@ export type Database = {
           early_bird_price_cents: number | null
           event_type: string
           featured: boolean
+          free_agent_price_cents: number | null
           format_content: string | null
           format_pdf_url: string | null
           game_end_time: string | null
@@ -2776,6 +2777,7 @@ export type Database = {
           early_bird_price_cents?: number | null
           event_type?: string
           featured?: boolean
+          free_agent_price_cents?: number | null
           format_content?: string | null
           format_pdf_url?: string | null
           game_end_time?: string | null
@@ -2850,6 +2852,7 @@ export type Database = {
           early_bird_price_cents?: number | null
           event_type?: string
           featured?: boolean
+          free_agent_price_cents?: number | null
           format_content?: string | null
           format_pdf_url?: string | null
           game_end_time?: string | null
@@ -5333,6 +5336,7 @@ export type Database = {
           created_at: string | null
           expires_at: string | null
           form_data: Json | null
+          free_agent: boolean
           guest_email: string | null
           guest_name: string | null
           guest_phone: string | null
@@ -5355,6 +5359,7 @@ export type Database = {
           created_at?: string | null
           expires_at?: string | null
           form_data?: Json | null
+          free_agent?: boolean
           guest_email?: string | null
           guest_name?: string | null
           guest_phone?: string | null
@@ -5377,6 +5382,7 @@ export type Database = {
           created_at?: string | null
           expires_at?: string | null
           form_data?: Json | null
+          free_agent?: boolean
           guest_email?: string | null
           guest_name?: string | null
           guest_phone?: string | null

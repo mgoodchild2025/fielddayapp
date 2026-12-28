@@ -219,6 +219,7 @@ export default async function TeamDetailPage({
                 .eq('league_id', leagueId)
                 .eq('organization_id', org.id)
                 .in('user_id', userIds)
+                .eq('free_agent', false) // a free agent pays for themselves
                 .eq('status', 'pending')
             }
           }

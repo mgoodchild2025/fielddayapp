@@ -48,6 +48,7 @@ import { TeamAvatar } from '@/components/ui/team-avatar'
 import { PlayerAvatar } from '@/components/ui/player-avatar'
 import { EventAvatar } from '@/components/ui/event-avatar'
 import { NotifyMeForm } from '@/components/events/notify-me-form'
+import { freeAgentFeeCents, isPayingFreeAgent, owesOwnFee } from '@/lib/free-agent'
 import { StickyRegisterBar } from '@/components/events/sticky-register-bar'
 import { EventTabNav, EventTabPills } from '@/components/events/event-tabs'
 import { StandingsTable } from '@/components/events/standings-table'
@@ -555,7 +556,7 @@ export default async function EventDetailPage({
           .order('name')
       : Promise.resolve({ data: null }),
     (user && isTeamBased)
-      ? db.from('registrations').select('id, status').eq('league_id', league.id).eq('organization_id', org.id).eq('user_id', user.id).maybeSingle()
+      ? db.from('registrations').select('id, status, free_agent').eq('league_id', league.id).eq('organization_id', org.id).eq('user_id', user.id).maybeSingle()
       : Promise.resolve({ data: null }),
   ]))
   // Player-card TV prompt: does any enabled screen for this event rotate
@@ -1008,8 +1009,10 @@ export default async function EventDetailPage({
 
   let myPendingPayment: { payment_method: string; amount_cents: number; currency: string } | null = null
   // Per-team leagues: individuals never owe the league fee, so a personal
-  // pending row is an artifact — only the team payment (below) counts.
-  if (user && myRegistration?.id && !myEnrollment && paymentMode !== 'per_team') {
+  // pending row is an artifact — only the team payment (below) counts. A free
+  // agent is the exception: they pay their own.
+  const iAmFreeAgent = isPayingFreeAgent(league, myRegistration)
+  if (user && myRegistration?.id && !myEnrollment && owesOwnFee(league, myRegistration)) {
 
     const { data: pmtRow } = await db
       .from('payments')
@@ -1126,6 +1129,8 @@ export default async function EventDetailPage({
   const withTax = (label: string) => regTaxSuffix ? `${label} ${regTaxSuffix}` : label
   const priceUnit = paymentMode === 'per_team' ? ' / team' : ' / player'
   const price = effectiveRegPrice === 0 ? 'Free' : withTax(`${formatDollars(effectiveRegPrice)} ${league.currency?.toUpperCase()}${priceUnit}${earlyBirdActive ? ' (Early Bird)' : ''}`)
+  const freeAgentFee = freeAgentFeeCents(league)
+  const freeAgentPrice = freeAgentFee > 0 ? withTax(`${formatDollars(freeAgentFee)} ${league.currency?.toUpperCase()}`) : null
   const dropInPriceLabel = dropInPriceCents !== null
     ? (dropInPriceCents === 0 ? 'Free drop-in' : withTax(`${formatDollars(dropInPriceCents)} drop-in`))
     : null
@@ -1645,6 +1650,9 @@ export default async function EventDetailPage({
                   <span className="text-sm text-white/60">{dropInPriceLabel}</span>
                 )}
               </>
+            )}
+            {freeAgentPrice && league.team_join_policy !== 'admin_only' && league.status === 'registration_open' && (
+              <span className="text-sm text-white/80">Free agents: {freeAgentPrice}</span>
             )}
             {teamsAtCapacity && !isOrgAdmin && (league.status === 'registration_open' || league.status === 'active') && (
               <span className="text-sm text-amber-300 font-medium">🙋 Players can still join a team</span>
@@ -2288,7 +2296,8 @@ export default async function EventDetailPage({
                     )}
                   </div>
                   {myPendingPayment && (
-                    <PendingPaymentNotice payment={myPendingPayment} instructions={(league as any).payment_instructions ?? null} />
+                    <PendingPaymentNotice payment={myPendingPayment} instructions={(league as any).payment_instructions ?? null}
+                      payHref={iAmFreeAgent && myPendingPayment.payment_method === 'other' ? `/register/${league.slug}` : null} />
                   )}
                   {myEnrollment && myEnrollment.installments && myEnrollment.installments.length > 0 && (
                     <div className="mt-3">
@@ -2312,6 +2321,11 @@ export default async function EventDetailPage({
                 <div className="w-full text-center px-5 py-4 rounded-md bg-gray-50 border border-gray-200">
                   <p className="text-sm font-semibold text-gray-700">Registration by invitation only</p>
                   <p className="text-xs text-gray-500 mt-1">Your captain will send you an invite link when they&apos;re ready to build the roster.</p>
+                  {freeAgentPrice && isRegOpen && (
+                    <Link href={`/register/${league.slug}`} className="press mt-3 inline-flex min-h-11 items-center rounded-md px-4 text-sm font-semibold bg-brand-primary text-on-brand">
+                      No team? Sign up as a free agent
+                    </Link>
+                  )}
                 </div>
               ) : teamsAtCapacity && isOpen ? (
                 <Link

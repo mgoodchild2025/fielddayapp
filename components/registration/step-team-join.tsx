@@ -17,9 +17,11 @@ interface Props {
   onComplete: (teamId?: string) => void
   /** The flow's header carries the labelled Back; only render one here when asked. */
   onBack?: () => void
+  /** A free agent: no code is normal, the organizer places them. */
+  freeAgent?: boolean
 }
 
-export function StepTeamJoin({ initialTeamCode, onComplete, onBack }: Props) {
+export function StepTeamJoin({ initialTeamCode, onComplete, onBack, freeAgent = false }: Props) {
   const [teamCode, setTeamCode] = useState(initialTeamCode ?? '')
   const [codeError, setCodeError] = useState<string | null>(null)
   const [codeValid, setCodeValid] = useState<{ id: string; name: string } | null>(null)
@@ -84,7 +86,9 @@ export function StepTeamJoin({ initialTeamCode, onComplete, onBack }: Props) {
         <div>
           <h2 className="font-semibold text-lg">Join your team</h2>
           <p className="text-sm text-gray-500 mt-0.5">
-            Enter the 6-character code your captain shared with you.
+            {freeAgent
+              ? 'Already have a team lined up? Enter the 6-character code from its captain. If not, skip this.'
+              : 'Enter the 6-character code your captain shared with you.'}
           </p>
         </div>
         <div>
@@ -130,13 +134,15 @@ export function StepTeamJoin({ initialTeamCode, onComplete, onBack }: Props) {
       </div>
 
       <div className="bg-white rounded-lg border p-5 text-center space-y-2">
-        <p className="text-sm text-gray-500">Don&apos;t have a code? You can join a team later from the event page.</p>
+        <p className="text-sm text-gray-500">{freeAgent
+          ? 'No team yet? The organizer will place you on one.'
+          : 'Don’t have a code? You can join a team later from the event page.'}</p>
         <button
           type="button"
           onClick={() => onComplete()}
           className="press inline-flex items-center min-h-10 text-sm font-medium underline text-brand-ink"
         >
-          Skip — I&apos;ll join a team later →
+          {freeAgent ? 'Skip — place me on a team →' : 'Skip — I’ll join a team later →'}
         </button>
       </div>
 

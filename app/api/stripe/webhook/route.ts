@@ -104,6 +104,7 @@ export async function POST(request: NextRequest) {
           .eq('league_id', leagueId)
           .eq('organization_id', orgId)
           .in('user_id', userIds)
+          .eq('free_agent', false) // a free agent pays for themselves
           .in('status', ['pending', 'waitlisted'])
       }
 
@@ -442,7 +443,7 @@ export async function POST(request: NextRequest) {
         supabase.from('profiles').select('full_name, email').eq('id', userId).single(),
         supabase.from('leagues').select('id, name, slug, sport, event_type, checkin_enabled, payment_mode, price_cents, currency, calendar_token, season_start_date, game_start_time, game_end_time, days_of_week, venue_name, venue_address, venue_maps_url').eq('id', leagueId ?? '').single(),
         supabase.from('organizations').select('name, slug').eq('id', orgId).single(),
-        supabase.from('registrations').select('user_id, checkin_token, session_id').eq('id', registrationId).eq('organization_id', orgId).single(),
+        supabase.from('registrations').select('user_id, checkin_token, session_id, free_agent').eq('id', registrationId).eq('organization_id', orgId).single(),
       ])
 
       if (profile?.email && league?.name) {
@@ -519,7 +520,8 @@ export async function POST(request: NextRequest) {
       // team members' registrations — identical to what the team payment webhook
       // branch does, so the team page correctly shows payment as complete.
       const leaguePaymentMode = (league as { payment_mode?: string } | null)?.payment_mode
-      if (leaguePaymentMode === 'per_team' && leagueId) {
+      // A free agent paid their OWN fee: it never settles a team's.
+      if (leaguePaymentMode === 'per_team' && leagueId && !reg?.free_agent) {
         // Find the captain's team in this league
         const { data: leagueTeams } = await supabase
           .from('teams')
@@ -592,6 +594,7 @@ export async function POST(request: NextRequest) {
                 .update({ status: 'active' })
                 .eq('league_id', leagueId)
                 .in('user_id', memberIds)
+                .eq('free_agent', false)
                 .in('status', ['pending', 'waitlisted'])
             }
           }

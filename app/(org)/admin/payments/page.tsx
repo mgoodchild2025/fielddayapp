@@ -7,6 +7,7 @@ import { getOrgTaxRates, ratesForScope } from '@/lib/tax'
 import { pickLedgerPayment } from '@/lib/payment-ledger'
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { freeAgentFeeCents, isPayingFreeAgent } from '@/lib/free-agent'
 import { isFreePlayPayment } from '@/lib/free-play'
 import { requireOrgMember } from '@/lib/auth'
 
@@ -30,10 +31,11 @@ type RegistrationRow = {
   id: string
   created_at: string
   registration_type: string | null
+  free_agent: boolean
   guest_name: string | null
   guest_email: string | null
   player: { id: string; full_name: string; email: string } | { id: string; full_name: string; email: string }[] | null
-  league: { id: string; name: string; price_cents: number; drop_in_price_cents: number | null; currency: string; payment_mode: string } | { id: string; name: string; price_cents: number; drop_in_price_cents: number | null; currency: string; payment_mode: string }[] | null
+  league: { id: string; name: string; price_cents: number; drop_in_price_cents: number | null; currency: string; payment_mode: string; free_agent_price_cents?: number | null } | { id: string; name: string; price_cents: number; drop_in_price_cents: number | null; currency: string; payment_mode: string; free_agent_price_cents?: number | null }[] | null
   payment: PaymentRecord | PaymentRecord[] | null
 }
 
@@ -51,9 +53,9 @@ export default async function AdminPaymentsPage({ searchParams }: { searchParams
   let query = supabase
     .from('registrations')
     .select(`
-      id, created_at, registration_type, guest_name, guest_email,
+      id, created_at, registration_type, free_agent, guest_name, guest_email,
       player:profiles!registrations_user_id_fkey(id, full_name, email),
-      league:leagues!registrations_league_id_fkey(id, name, price_cents, drop_in_price_cents, currency, payment_mode),
+      league:leagues!registrations_league_id_fkey(id, name, price_cents, drop_in_price_cents, currency, payment_mode, free_agent_price_cents),
       payment:payments!payments_registration_id_fkey(id, amount_cents, tax_cents, refunded_cents, currency, status, payment_method, paid_at, created_at, notes, discount_cents, discount_code:discount_codes(code))
     `)
     .eq('organization_id', org.id)
@@ -168,7 +170,10 @@ export default async function AdminPaymentsPage({ searchParams }: { searchParams
     // inline guest name/email so the Player column isn't blank.
     const player = (Array.isArray(r.player) ? r.player[0] : r.player)
       ?? (r.guest_name ? { id: '', full_name: r.guest_name, email: r.guest_email ?? '' } : null)
-    const league = Array.isArray(r.league) ? r.league[0] : r.league
+    const leagueRow = Array.isArray(r.league) ? r.league[0] : r.league
+    // A free agent owes the event's free agent fee, not the team's price.
+    const freeAgent = isPayingFreeAgent(leagueRow, r)
+    const league = leagueRow && freeAgent ? { ...leagueRow, price_cents: freeAgentFeeCents(leagueRow) } : leagueRow
     // A registration can have several payment rows (each checkout attempt adds one).
     const paymentRaw = pickLedgerPayment(r.payment)
     const discountCode = paymentRaw
@@ -191,11 +196,12 @@ export default async function AdminPaymentsPage({ searchParams }: { searchParams
     else if (payment?.status === 'refunded') paymentStatus = 'refunded'
     else paymentStatus = 'unpaid'
 
-    return { ...r, player: player ?? null, league: league ?? null, payment: payment ?? null, paymentStatus, isFree }
+    return { ...r, player: player ?? null, league: league ?? null, payment: payment ?? null, paymentStatus, isFree, freeAgent }
   })
     // Per-team leagues: members owe nothing individually — the team row carries
-    // the fee. Keep a member row only when it has a payment of its own.
-    .filter(r => !(r.league?.payment_mode === 'per_team' && (r.league?.price_cents ?? 0) > 0 && !r.payment))
+    // the fee. Keep a member row only when it's a free agent's (they pay their
+    // own) or has a payment of its own.
+    .filter(r => r.freeAgent || !(r.league?.payment_mode === 'per_team' && (r.league?.price_cents ?? 0) > 0 && !r.payment))
 
   const teamRows = teamLedgerRows.map(t => {
     const status = t.payment?.status
