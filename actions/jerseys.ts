@@ -2,6 +2,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { headers } from 'next/headers'
+import { after } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { assertOrgAdmin } from '@/lib/auth'
@@ -23,6 +24,7 @@ import {
   MAX_LINES, nextStatuses, NUMBER_OUTLINES, offeredTo, outlineColourFor, outlinesOffered, orderName, pastDeadline, PRINT_LIMITS, singlesOpen, type JerseyStatus, type PrintSizes,
 } from '@/lib/jersey'
 import { LETTERING_IDS } from '@/lib/jersey-lettering'
+import { sendJerseyRequests } from '@/lib/jersey-request-send'
 import { JERSEY_BUCKET, JERSEY_LOGO_MAX, LOGO_CONTENT_TYPE, LOGO_EXT, processLogo, safeFileName } from '@/lib/jersey-logo'
 import { jerseyAccess, loadJerseyOrder, loadOrderProduct, loadPayContext, orderAccess, prefillRows, toProduct, UUID, type Db, type JerseyAccess, type OrderRow } from '@/lib/jersey-store'
 import type { Json } from '@/types/database'
@@ -508,7 +510,7 @@ const ASK_EVERY_MS = 20 * 60 * 60 * 1000
 export async function askJerseyPlayers(orderId: string): Promise<Result & { sent: number }> {
   const a = await openTeamOrder(orderId)
   if ('error' in a) return { error: a.error, sent: 0 }
-  const { data: waiting } = await a.db.from('team_jersey_lines').select('user_id')
+  const { data: waiting } = await a.db.from('team_jersey_lines').select('user_id, print_name, number, size')
     .eq('order_id', orderId).eq('organization_id', a.org.id).not('user_id', 'is', null).is('confirmed_at', null).is('declined_at', null)
   const ids = (waiting ?? []).map((l) => l.user_id).filter((id): id is string => !!id && id !== a.userId)
   if (ids.length === 0) return { error: null, sent: 0 }
@@ -531,6 +533,17 @@ export async function askJerseyPlayers(orderId: string): Promise<Result & { sent
   if (error) {
     await a.db.from('team_jersey_orders').update({ asked_at: a.row.asked_at }).eq('id', orderId).eq('organization_id', a.org.id)
     return { error: "Couldn't send the alerts. Try again.", sent: 0 }
+  }
+  if (a.row.team_id) {
+    const [product, origin] = await Promise.all([loadOrderProduct(a.db, a.org.id, a.row), trustedOrigin(await headers())])
+    const mail = {
+      org: a.org, origin, teamId: a.row.team_id, teamName: a.row.team_name,
+      people: (waiting ?? []).flatMap((l) => (l.user_id && l.user_id !== a.userId ? [{ userId: l.user_id, ask: {
+        kind: 'check' as const, from, shirt: { printName: l.print_name, number: l.number, size: l.size },
+        hasName: product?.hasBackName ?? true, hasNumber: product ? product.hasBackNumber || product.hasFrontNumber : true,
+      } }] : [])),
+    }
+    after(() => sendJerseyRequests(a.db, mail))
   }
   refresh(a.row.team_id, orderId)
   return { error: null, sent: ids.length }
@@ -750,13 +763,26 @@ export async function openJerseyToPlayers(orderId: string): Promise<Result> {
     .eq('id', orderId).eq('organization_id', a.org.id).eq('status', 'collecting').eq('pay_mode', 'players').select('id')
   if (error) return { error: FAILED }
   if (!data?.length) return { error: LOCKED }
-  const people = await rosterOf(a.db, a.org.id, a.row.team_id, null)
-  await createNotifications(people.filter((m) => m.userId !== a.userId).map((m) => ({
+  const title = `👕 Order your ${a.row.team_name} jersey`
+  const [people, { data: told }, origin] = await Promise.all([
+    rosterOf(a.db, a.org.id, a.row.team_id, null),
+    // Changing the design and opening it again the same day doesn't email everyone twice.
+    a.db.from('notifications').select('id').eq('organization_id', a.org.id).eq('type', 'jersey_details').eq('title', title)
+      .eq('data->>team_id', a.row.team_id).gte('created_at', new Date(Date.now() - ASK_EVERY_MS).toISOString()).limit(1),
+    trustedOrigin(await headers()),
+  ])
+  const others = people.filter((m) => m.userId !== a.userId)
+  await createNotifications(others.map((m) => ({
     organization_id: a.org.id, user_id: m.userId, type: 'jersey_details',
-    title: `👕 Order your ${a.row.team_name} jersey`,
+    title,
     body: `${formatDollars(product.singlePriceCents!)} each. Pick your name, number and size.`,
     data: { href: `/teams/${a.row.team_id}/jerseys`, link_label: 'Order my shirt', team_id: a.row.team_id },
   })))
+  if (!told?.length) {
+    const ask = { kind: 'order' as const, price: formatDollars(product.singlePriceCents!) }
+    const mail = { org: a.org, origin, teamId: a.row.team_id, teamName: a.row.team_name, people: others.map((m) => ({ userId: m.userId, ask })) }
+    after(() => sendJerseyRequests(a.db, mail))
+  }
   refresh(a.row.team_id, orderId)
   return { error: null }
 }
