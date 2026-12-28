@@ -201,7 +201,7 @@ export function JerseyOrderEditor({ order: saved, notOnOrder, viewerId, isAdmin,
   const each = product.singlePriceCents
   const byPlayers = order.payMode === 'players'
   async function openUp() {
-    if (!(await confirmAction({ title: 'Let the team order?', message: 'Everyone on the team gets an alert. The design can’t change once someone has ordered.', confirmLabel: 'Let them order' }))) return
+    if (!(await confirmAction({ title: 'Let the team order?', message: 'Everyone on the team gets an alert and an email. The design can’t change once someone has ordered.', confirmLabel: 'Let them order' }))) return
     if (await run('open', () => openJerseyToPlayers(order.id))) toast.success('Your team can order now')
   }
 
