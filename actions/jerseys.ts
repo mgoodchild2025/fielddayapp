@@ -20,7 +20,7 @@ import { teamLogoPath } from '@/lib/team-carryover'
 import { webLink } from '@/lib/zod-web-link'
 import {
   checkOrder, cleanNumber, cleanPrintName, dayInTimezone, JERSEY_STATUSES, LOGO_SPOTS, makeQuote,
-  MAX_LINES, nextStatuses, offeredTo, orderName, pastDeadline, PRINT_LIMITS, singlesOpen, type JerseyStatus, type PrintSizes,
+  MAX_LINES, nextStatuses, NUMBER_OUTLINES, offeredTo, outlineColourFor, outlinesOffered, orderName, pastDeadline, PRINT_LIMITS, singlesOpen, type JerseyStatus, type PrintSizes,
 } from '@/lib/jersey'
 import { LETTERING_IDS } from '@/lib/jersey-lettering'
 import { JERSEY_BUCKET, JERSEY_LOGO_MAX, LOGO_CONTENT_TYPE, LOGO_EXT, processLogo, safeFileName } from '@/lib/jersey-logo'
@@ -78,9 +78,11 @@ const productSchema = z.object({
   lettering: z.array(z.enum(LETTERING_IDS as [string, ...string[]])).min(1, 'Pick at least one lettering style.').refine(distinct),
   printSizes: z.object({
     backNumber: inches('backNumber'), frontNumber: inches('frontNumber'), backName: inches('backName'),
-    chestLogo: inches('chestLogo'), centreLogo: inches('centreLogo'), smallPercent: inches('smallPercent'),
+    chestLogo: inches('chestLogo'), centreLogo: inches('centreLogo'), outline: inches('outline'), smallPercent: inches('smallPercent'),
   }),
   printNotes: z.string().trim().max(500),
+  outlines: z.array(z.enum(NUMBER_OUTLINES as unknown as [string, ...string[]])).min(1, 'Pick at least one outline choice for the numbers.').refine(distinct),
+  outlineExtraCents: z.number().int().min(0).max(50_000),
 })
 export type JerseyProductInput = z.input<typeof productSchema>
 
@@ -112,6 +114,7 @@ export async function saveJerseyProduct(productId: string | null, input: JerseyP
     min_quantity: d.minQuantity, order_deadline: d.orderDeadline, league_ids: leagueIds, is_active: d.isActive,
     pay_instructions: d.payInstructions || null, single_price_cents: d.singlePriceCents,
     lettering: d.lettering, print_sizes: d.printSizes as Json, print_notes: d.printNotes || null,
+    number_outlines: d.outlines, outline_extra_cents: d.outlineExtraCents,
   }
   const { data, error } = productId
     ? await a.db.from('jersey_products').update(row).eq('id', productId).eq('organization_id', a.org.id).select('id')
@@ -214,7 +217,8 @@ export async function startJerseyOrder(teamId: string, productId: string): Promi
   const { data: created, error } = await a.db.from('team_jersey_orders').insert({
     organization_id: a.org.id, product_id: product.id, team_id: team.id, team_name: team.name,
     event_name: one(team.league)?.name ?? null,
-    colour: product.colours[0].name, print_colour: product.printColours[0].name, logo_spot: product.logoSpots[0], lettering: product.lettering[0],
+    colour: product.colours[0].name, print_colour: product.printColours[0].name, logo_spot: product.logoSpots[0], lettering: product.lettering[0], number_outline: outlinesOffered(product)[0],
+    outline_colour: outlinesOffered(product)[0] === 'second' ? outlineColourFor(product, product.printColours[0].name, null) : null,
     created_by: a.userId,
   }).select('*').single()
   if (error || !created) {
@@ -256,6 +260,8 @@ const designSchema = z.object({
   colour: z.string().max(30),
   printColour: z.string().max(30),
   lettering: z.enum(LETTERING_IDS as [string, ...string[]]),
+  outline: z.enum(NUMBER_OUTLINES as unknown as [string, ...string[]]),
+  outlineColour: z.string().max(30),
   logoSpot: z.enum(LOGO_SPOTS as unknown as [string, ...string[]]),
   notes: z.string().trim().max(1000),
 }).partial()
@@ -273,7 +279,18 @@ export async function updateJerseyDesign(orderId: string, input: z.input<typeof 
   if (d.lettering !== undefined && !product.lettering.some((l) => l === d.lettering)) return { error: 'That lettering isn’t offered any more.' }
   if (d.logoSpot !== undefined && !product.logoSpots.some((s) => s === d.logoSpot)) return { error: 'That logo spot isn’t offered any more.' }
 
+  // The outline and its colour are settled together, so it's never the numbers' own colour.
+  const outline = d.outline ?? a.row.number_outline ?? 'none'
+  if (d.outline !== undefined && !outlinesOffered(product).some((o) => o === d.outline)) return { error: 'That outline isn’t offered any more.' }
+  const second = outline === 'second' ? outlineColourFor(product, d.printColour ?? a.row.print_colour, d.outlineColour ?? a.row.outline_colour) : null
+  if (outline === 'second' && !second) return { error: 'There’s no second colour to use. Pick another outline.' }
+  if (a.row.paid_at && product.outlineExtraCents > 0 && (outline === 'second') !== (a.row.number_outline === 'second')) {
+    return { error: 'This order is already paid, and that outline changes the price. Ask your organizer.' }
+  }
+  const outlineTouched = d.outline !== undefined || d.outlineColour !== undefined || d.printColour !== undefined
+
   const write = {
+    ...(outlineTouched && { number_outline: outline, outline_colour: second }),
     ...(d.colour !== undefined && { colour: d.colour }),
     ...(d.printColour !== undefined && { print_colour: d.printColour }),
     ...(d.lettering !== undefined && { lettering: d.lettering }),
@@ -287,6 +304,13 @@ export async function updateJerseyDesign(orderId: string, input: z.input<typeof 
   if (!data?.length) return { error: LOCKED }
   refresh(a.row.team_id, orderId)
   return { error: null }
+}
+
+function outlineProblem(p: ReturnType<typeof toProduct>, row: Pick<OrderRow, 'number_outline' | 'outline_colour' | 'print_colour'>): string | null {
+  const outline = row.number_outline ?? 'none'
+  if (!p.hasFrontNumber && !p.hasBackNumber) return null
+  if (!outlinesOffered(p).some((o) => o === outline)) return 'Pick an outline for the numbers.'
+  return outline === 'second' && (row.outline_colour === row.print_colour || !p.printColours.some((c) => c.name === row.outline_colour)) ? 'Pick a second colour for the outline.' : null
 }
 
 /** Players' own shirts share the team's logo file: keep it while any order still points at it. */
@@ -720,6 +744,8 @@ export async function openJerseyToPlayers(orderId: string): Promise<Result> {
   if (!product.colours.some((c) => c.name === a.row.colour)) return { error: 'Pick a shirt colour.' }
   if (!product.printColours.some((c) => c.name === a.row.print_colour)) return { error: 'Pick a print colour.' }
   if (a.row.lettering && !product.lettering.some((l) => l === a.row.lettering)) return { error: 'Pick a lettering style.' }
+  const looks = outlineProblem(product, a.row)
+  if (looks) return { error: looks }
   const { data, error } = await a.db.from('team_jersey_orders').update({ status: 'open' })
     .eq('id', orderId).eq('organization_id', a.org.id).eq('status', 'collecting').eq('pay_mode', 'players').select('id')
   if (error) return { error: FAILED }
@@ -789,11 +815,12 @@ export async function orderMyJersey(teamId: string, orderId: string | null, inpu
     if (!design || !team || !product || !singlesOpen(product, design.status as JerseyStatus, team.league_id)) return { error: 'You can’t order this shirt on your own right now.' }
     if (!product.colours.some((c) => c.name === design.colour) || !product.printColours.some((c) => c.name === design.print_colour)) return { error: 'The team’s colours aren’t offered any more. Ask your organizer.' }
     if (design.lettering && !product.lettering.some((l) => l === design.lettering)) return { error: 'The team’s lettering isn’t offered any more. Ask your organizer.' }
+    if (outlineProblem(product, design)) return { error: 'The team’s outline isn’t offered any more. Ask your organizer.' }
     if (!product.sizes.some((s) => s.label === shirt.size)) return { error: 'That size isn’t offered any more.' }
     const name = me?.full_name?.trim().slice(0, 80) || 'Player'
     const look = {
       product_id: design.product_id, team_name: design.team_name, event_name: design.event_name, buyer_name: name,
-      colour: design.colour, print_colour: design.print_colour, lettering: design.lettering, logo_spot: design.logo_spot,
+      colour: design.colour, print_colour: design.print_colour, lettering: design.lettering, number_outline: design.number_outline, outline_colour: design.outline_colour, logo_spot: design.logo_spot,
       logo_path: design.logo_path, logo_preview_path: design.logo_preview_path, logo_file_name: design.logo_file_name, logo_type: design.logo_type,
       logo_width: design.logo_width, logo_height: design.logo_height, logo_has_background: design.logo_has_background,
     }

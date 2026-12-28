@@ -11,12 +11,12 @@ const product: JerseyProduct = {
   sizes: [{ label: 'S', extraCents: 0 }, { label: 'M', extraCents: 0 }, { label: 'XXL', extraCents: 300 }],
   logoSpots: ['left_chest', 'centre_chest'], hasFrontNumber: false, hasBackName: true, hasBackNumber: true,
   minQuantity: 2, orderDeadline: null, leagueIds: null, isActive: true, payInstructions: null, singlePriceCents: null,
-  lettering: ['tall', 'slab'], printSizes: USUAL_PRINT, printNotes: null,
+  lettering: ['tall', 'slab'], printSizes: USUAL_PRINT, printNotes: null, outlines: ['none', 'gap', 'second'], outlineExtraCents: 300,
 }
 const line = (o: Partial<JerseyLine>): JerseyLine => ({ id: 'x', userId: 'u', label: 'Sam Lee', printName: 'LEE', number: '7', size: 'M', confirmed: true, ...o })
 const logo: JerseyLogo = { fileName: 'l.png', type: 'png', width: 2000, height: 1800, hasBackground: false, canPreview: true }
 const check = (lines: JerseyLine[], o: Partial<Parameters<typeof checkOrder>[0]> = {}) =>
-  checkOrder({ product, lines, logo, logoSpot: 'centre_chest', colour: 'Navy', printColour: 'White', lettering: 'tall', ...o })
+  checkOrder({ product, lines, logo, logoSpot: 'centre_chest', colour: 'Navy', printColour: 'White', lettering: 'tall', outline: 'none', outlineColour: null, ...o })
 
 describe('names and numbers', () => {
   it('starts with the surname, in capitals', () => {

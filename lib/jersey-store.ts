@@ -11,7 +11,7 @@ import { getCurrentOrg } from '@/lib/tenant'
 import { createServerClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { isLettering, LETTERING_IDS, type LetteringId } from '@/lib/jersey-lettering'
-import { asSingle, cleanNumber, defaultPrintName, matchSize, readPrintSizes, withQuote, type JerseyLine, type JerseyLogo, type JerseyProduct, type JerseyQuote, type JerseyStatus, type LogoSpot } from '@/lib/jersey'
+import { asSingle, cleanNumber, defaultPrintName, matchSize, NUMBER_OUTLINES, readPrintSizes, withOutline, withQuote, type NumberOutline, type JerseyLine, type JerseyLogo, type JerseyProduct, type JerseyQuote, type JerseyStatus, type LogoSpot } from '@/lib/jersey'
 import type { Database } from '@/types/database'
 
 export type Db = ReturnType<typeof createServiceRoleClient>
@@ -34,6 +34,9 @@ export interface JerseyOrder {
   colour: string
   printColour: string
   lettering: LetteringId
+  outline: NumberOutline
+  /** Only with a second-colour outline. */
+  outlineColour: string | null
   logoSpot: LogoSpot | null
   logo: JerseyLogo | null
   /** Changes with each upload, so a new logo is never the browser's cached old one. */
@@ -61,6 +64,8 @@ export interface JerseyOrder {
   declined: JerseyLine[]
 }
 
+const outlineOf = (v: string | null | undefined): NumberOutline => NUMBER_OUTLINES.find((o) => o === v) ?? 'none'
+
 export function toProduct(r: Tables['jersey_products']['Row']): JerseyProduct {
   const lettering = (r.lettering ?? LETTERING_IDS).filter(isLettering)
   return {
@@ -73,6 +78,7 @@ export function toProduct(r: Tables['jersey_products']['Row']): JerseyProduct {
     minQuantity: r.min_quantity, singlePriceCents: r.single_price_cents ?? null, orderDeadline: r.order_deadline, leagueIds: r.league_ids, isActive: r.is_active,
     payInstructions: r.pay_instructions ?? null,
     lettering: lettering.length > 0 ? lettering : [LETTERING_IDS[0]], printSizes: readPrintSizes(r.print_sizes), printNotes: r.print_notes ?? null,
+    outlines: NUMBER_OUTLINES.filter((o) => (r.number_outlines ?? ['none']).includes(o)), outlineExtraCents: r.outline_extra_cents ?? 0,
   }
 }
 
@@ -85,7 +91,8 @@ export function toOrder(r: OrderRow, product: JerseyProduct, rows: Tables['team_
   return {
     id: r.id, teamId: r.team_id, teamName: r.team_name, eventName: r.event_name, status: r.status as JerseyStatus,
     isSingle: r.is_single, buyerName: r.buyer_name, payMode: r.pay_mode === 'players' ? 'players' : 'captain',
-    colour: r.colour, printColour: r.print_colour, lettering: isLettering(r.lettering) ? r.lettering : terms.lettering[0], logoSpot: r.logo_spot as LogoSpot | null,
+    colour: r.colour, printColour: r.print_colour, lettering: isLettering(r.lettering) ? r.lettering : terms.lettering[0],
+    outline: outlineOf(r.number_outline), outlineColour: r.number_outline === 'second' ? r.outline_colour : null, logoSpot: r.logo_spot as LogoSpot | null,
     logo: r.logo_path
       ? { fileName: r.logo_file_name, type: r.logo_type, width: r.logo_width, height: r.logo_height, hasBackground: r.logo_has_background, canPreview: !!r.logo_preview_path }
       : null,
@@ -100,7 +107,7 @@ export function toOrder(r: OrderRow, product: JerseyProduct, rows: Tables['team_
   }
 }
 
-const termsFor = (row: OrderRow, p: JerseyProduct) => (row.is_single ? asSingle(p) : p)
+const termsFor = (row: OrderRow, p: JerseyProduct) => withOutline(row.is_single ? asSingle(p) : p, outlineOf(row.number_outline))
 
 /** The jersey an order is on: its frozen terms once it has any, else today's setup. */
 export async function loadOrderProduct(db: Db, orgId: string, row: OrderRow): Promise<JerseyProduct | null> {

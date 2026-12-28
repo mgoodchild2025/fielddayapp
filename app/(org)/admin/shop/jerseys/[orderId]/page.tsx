@@ -10,7 +10,7 @@ import { formatDollars } from '@/lib/money'
 import { getOrgTaxRates } from '@/lib/tax'
 import { jerseyDue, payState } from '@/lib/jersey-pay'
 import { JerseyAdminPayment } from '@/components/jerseys/jersey-admin-payment'
-import { checkOrder, countBySize, linePriceCents, LOGO_SPOT_LABEL } from '@/lib/jersey'
+import { checkOrder, countBySize, linePriceCents, LOGO_SPOT_LABEL, OUTLINE_LABEL } from '@/lib/jersey'
 import { letteringName } from '@/lib/jersey-lettering'
 import { lookOf } from '@/lib/jersey-look'
 import { loadJerseyOrder } from '@/lib/jersey-store'
@@ -39,6 +39,7 @@ export default async function AdminJerseyOrderPage({ params }: { params: Promise
   const facts: [string, string][] = [
     ['Jersey', product.name], ['Shirt colour', order.colour], ['Print colour', [order.printColour, product.printColours.find((c) => c.name === order.printColour)?.code].filter(Boolean).join(' · ')],
     ...(product.hasBackName || numbers ? [['Lettering', letteringName(order.lettering).label]] as [string, string][] : []),
+    ...(numbers && order.outline !== 'none' ? [['Number outline', order.outline === 'second' ? order.outlineColour ?? 'Second colour' : OUTLINE_LABEL.gap]] as [string, string][] : []),
     ['Logo', order.logo && order.logoSpot ? `${LOGO_SPOT_LABEL[order.logoSpot]} · ${order.logo.fileName}` : 'None'],
     ...(order.payMode === 'captain' ? [[order.isSingle ? 'Shirt' : 'Shirts', formatDollars(due.subtotalCents)], ['Total with tax', formatDollars(owedCents)]] as [string, string][] : []),
   ]

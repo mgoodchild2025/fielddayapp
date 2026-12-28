@@ -87,13 +87,13 @@ export function Jersey3D({ look, name, number, onFail }: { look: JerseyLook; nam
   // Hold the first picture for the logo, rather than show the shirt without it.
   const font = useLettering(look.lettering)
   const waiting = (!!logoUrl && logo?.url !== logoUrl) || font === undefined
-  const { shirtHex, printHex, logoSpot, logoUndrawn, frontNumber, backName, backNumber, lettering, print } = look
+  const { shirtHex, printHex, logoSpot, logoUndrawn, frontNumber, backName, backNumber, lettering, print, outline, outlineHex } = look
   useEffect(() => {
     if (!ready || waiting || font === undefined || !view.current) return
-    const l = { shirtHex, printHex, logoSpot, logoUrl, logoUndrawn, frontNumber, backName, backNumber, lettering, print }
+    const l = { shirtHex, printHex, logoSpot, logoUrl, logoUndrawn, frontNumber, backName, backNumber, lettering, print, outline, outlineHex }
     view.current.setArt(paintSide('front', l, name, number, logoImg, font), paintSide('back', l, name, number, null, font), safeHex(shirtHex, '#e5e7eb'))
     wake()
-  }, [ready, waiting, logoImg, name, number, shirtHex, printHex, logoSpot, logoUrl, logoUndrawn, frontNumber, backName, backNumber, lettering, print, font, wake])
+  }, [ready, waiting, logoImg, name, number, shirtHex, printHex, logoSpot, logoUrl, logoUndrawn, frontNumber, backName, backNumber, lettering, print, outline, outlineHex, font, wake])
 
   /** The nearest way round to a side. */
   const face = (back: boolean) => {

@@ -3,7 +3,7 @@ import { toCsvBytes } from '@/lib/export/csv-helpers'
 import { countBySize } from '@/lib/jersey'
 import { JERSEY_BUCKET, LOGO_EXT, safeFileName, type LogoType } from '@/lib/jersey-logo'
 import { loadJerseyOrder, orderAccess } from '@/lib/jersey-store'
-import { printFile } from '@/lib/jersey-print'
+import { outlineText, printFile } from '@/lib/jersey-print'
 import { designPicture } from '@/lib/jersey-picture'
 
 export const runtime = 'nodejs'
@@ -36,7 +36,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ orderId
     Player: l.label,
     ...(product.hasBackName && { 'Name on back': l.printName ?? '' }),
     ...(numbers && { Number: l.number ?? '' }),
-    Size: l.size ?? '', 'Shirt colour': order.colour, 'Print colour': order.printColour, ...(inkCode && { Pantone: inkCode }),
+    Size: l.size ?? '', 'Shirt colour': order.colour, 'Print colour': order.printColour, ...(inkCode && { Pantone: inkCode }), ...(numbers && { 'Number outline': outlineText(order) }),
   }))
   const sizes = countBySize(product.sizes, lines)
 

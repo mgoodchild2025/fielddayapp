@@ -49,6 +49,7 @@
     "@types/dompurify": "^3.0.5",
     "@types/qrcode": "^1.5.6",
     "class-variance-authority": "^0.7.1",
+    "clipper-lib": "6.4.2",
     "cloudinary": "^2.10.0",
     "clsx": "^2.1.1",
     "fflate": "^0.8.3",

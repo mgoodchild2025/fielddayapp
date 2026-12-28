@@ -5,7 +5,7 @@ import { toCsvBytes } from '@/lib/export/csv-helpers'
 import { canAccess } from '@/lib/features'
 import { countBySize } from '@/lib/jersey'
 import { JERSEY_BUCKET, LOGO_EXT, safeFileName, type LogoType } from '@/lib/jersey-logo'
-import { printFile } from '@/lib/jersey-print'
+import { outlineText, printFile } from '@/lib/jersey-print'
 import { designPicture } from '@/lib/jersey-picture'
 import { loadJerseyOrder, UUID, type JerseyOrder } from '@/lib/jersey-store'
 import { createServiceRoleClient } from '@/lib/supabase/service'
@@ -37,7 +37,7 @@ export async function GET(req: Request) {
   // One design = the same shirt, colours, logo and spot.
   const designs = new Map<string, JerseyOrder[]>()
   for (const o of orders) {
-    const key = JSON.stringify([o.teamId ?? o.teamName, o.product.id, o.product.name, o.colour, o.printColour, o.lettering, JSON.stringify(o.product.printSizes), o.logoSpot, rowOf.get(o.id)!.logo_path])
+    const key = JSON.stringify([o.teamId ?? o.teamName, o.product.id, o.product.name, o.colour, o.printColour, o.lettering, o.outline, o.outlineColour, JSON.stringify(o.product.printSizes), o.logoSpot, rowOf.get(o.id)!.logo_path])
     designs.set(key, [...(designs.get(key) ?? []), o])
   }
   const read = async (path: string | null) => {
@@ -64,13 +64,13 @@ export async function GET(req: Request) {
     for (const o of group) for (const l of o.lines) {
       shirts.push({
         Design: folder, Team: o.teamName, Player: l.label, Jersey: o.product.name, 'Name on back': o.product.hasBackName ? l.printName ?? '' : '',
-        Number: o.product.hasBackNumber || o.product.hasFrontNumber ? l.number ?? '' : '', Size: l.size ?? '', 'Shirt colour': o.colour, 'Print colour': o.printColour,
+        Number: o.product.hasBackNumber || o.product.hasFrontNumber ? l.number ?? '' : '', Size: l.size ?? '', 'Shirt colour': o.colour, 'Print colour': o.printColour, 'Number outline': outlineText(o),
       })
     }
     for (const s of countBySize(first.product.sizes, lines)) totals.push({ Design: folder, 'Shirt colour': first.colour, Size: s.size, Shirts: s.count })
   }
   totals.push({ Design: 'Total', 'Shirt colour': '', Size: '', Shirts: shirts.length })
-  files['shirts.csv'] = toCsvBytes(shirts, ['Design', 'Team', 'Player', 'Jersey', 'Name on back', 'Number', 'Size', 'Shirt colour', 'Print colour'])
+  files['shirts.csv'] = toCsvBytes(shirts, ['Design', 'Team', 'Player', 'Jersey', 'Name on back', 'Number', 'Size', 'Shirt colour', 'Print colour', 'Number outline'])
   files['sizes.csv'] = toCsvBytes(totals, ['Design', 'Shirt colour', 'Size', 'Shirts'])
 
   return new Response(zipSync(files) as unknown as BodyInit, {

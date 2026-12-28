@@ -6,6 +6,7 @@ angular.json: Copyright 2018 The Chakra Petch Project Authors (https://github.co
 slanted.json: Copyright 2020 The Kanit Project Authors (https://github.com/cadsondemak/kanit)
 chunky.json: Copyright 2023 The Bungee Project Authors (https://github.com/djrrb/Bungee)
 stencil.json: Copyright 2022 The Black-Ops Project Authors (https://github.com/googlefonts/googlefonts-project-template)
+varsity.json: letters modified (thickened) from a font with this notice: Copyright 2012 The Graduate Project Authors (https://github.com/etunni/graduate) with Reserved Font Name "Graduate". Accents from Chakra Petch, above. Digits drawn for Fieldday, under the same licence.
 
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.

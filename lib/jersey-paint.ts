@@ -39,12 +39,17 @@ export function paintSide(side: 'front' | 'back', look: JerseyLook, name: string
     const m = c.measureText('H')
     c.fillText(s, x, y + m.actualBoundingBoxAscent / 2)
   }
-  const letters = (s: string, box: ArtBox) => {
+  const letters = (s: string, box: ArtBox, isNumber = false) => {
     if (!font) return text(s, box.cx, box.top + box.h / 2, plainSize(s, box))
-    const t = placeText(font, s, box)
+    const t = placeText(font, s, box, isNumber ? { kind: look.outline, print: look.print } : undefined)
     if (!t) return
     c.save()
     c.translate(t.x, t.y)
+    if (t.outline) {
+      c.fillStyle = look.outline === 'second' ? safeHex(look.outlineHex, print) : print
+      c.fill(new Path2D(t.outline))
+      c.fillStyle = print
+    }
     c.scale(t.scaleX, t.scaleY)
     for (const g of t.glyphs) {
       c.translate(g.x, 0)
@@ -67,10 +72,10 @@ export function paintSide(side: 'front' | 'back', look: JerseyLook, name: string
       c.strokeRect(box.cx - box.w / 2, box.top, box.w, box.h)
       text('LOGO', box.cx, box.top + box.h / 2, box.w / 5)
     }
-    if (look.frontNumber && number) letters(number, at.frontNumber)
+    if (look.frontNumber && number) letters(number, at.frontNumber, true)
   } else {
     if (look.backName && name) letters(name, at.name)
-    if (look.backNumber && number) letters(number, at.backNumber)
+    if (look.backNumber && number) letters(number, at.backNumber, true)
   }
   return canvas
 }

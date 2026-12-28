@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { startJerseyOrder } from '@/actions/jerseys'
 import { JerseyPreview } from '@/components/jerseys/jersey-preview'
 import { safeAction } from '@/lib/action-errors'
-import type { JerseyProduct } from '@/lib/jersey'
+import { outlinesOffered, type JerseyProduct } from '@/lib/jersey'
 import { formatDollars } from '@/lib/money'
 
 /** Pick a jersey to start the team's order. */
@@ -26,7 +26,7 @@ export function JerseyStart({ teamId, products }: { teamId: string; products: (J
           <section key={p.id} className="flex flex-col rounded-xl border bg-white p-4">
             <JerseyPreview name="NAME" number="12" look={{
               shirtHex: p.colours[0]?.hex ?? '#e5e7eb', printHex: p.printColours[0]?.hex ?? '#111111', logoSpot: p.logoSpots[0] ?? null,
-              logoUrl: null, logoUndrawn: true, frontNumber: p.hasFrontNumber, backName: p.hasBackName, backNumber: p.hasBackNumber, lettering: p.lettering[0], print: p.printSizes,
+              logoUrl: null, logoUndrawn: true, frontNumber: p.hasFrontNumber, backName: p.hasBackName, backNumber: p.hasBackNumber, lettering: p.lettering[0], print: p.printSizes, outline: outlinesOffered(p)[0], outlineHex: p.printColours[1]?.hex ?? '#111111',
             }} />
             <h2 className="mt-3 font-semibold">{p.name}</h2>
             <p className="text-sm text-gray-600">

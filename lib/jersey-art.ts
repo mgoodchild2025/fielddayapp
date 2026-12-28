@@ -5,7 +5,8 @@
  * that goes out is the one the captain approved. 400 × 440 units a side.
  */
 import { readableTextOn } from '@/lib/contrast'
-import type { LogoSpot, PrintSizes } from '@/lib/jersey'
+import { outlineReach, type LogoSpot, type NumberOutline, type PrintSizes } from '@/lib/jersey'
+import { outlinePath } from '@/lib/jersey-outline'
 import { setText, type Lettering } from '@/lib/jersey-lettering'
 
 export const SHIRT_W = 400
@@ -60,17 +61,19 @@ export function artLayout(p: { logoSpot: LogoSpot | null; hasLogo: boolean; hasN
 /** Inches from the neckline down to a box. */
 export const belowNeck = (side: 'front' | 'back', box: ArtBox) => (box.top - NECK[side]) / PER_INCH
 
-/** Text in its box: centred both ways, so a shrunken name stays in the middle. */
-export function placeText(font: Lettering, text: string, box: ArtBox) {
-  const set = setText(font, text, box.h, box.w)
-  return set && { ...set, x: box.cx - set.width / 2, y: box.top + (box.h + set.height) / 2 }
+/** Text in its box: centred both ways, so a shrunken name stays in the middle. `outlined` is for numbers; its path is drawn first, at the same x and y. */
+export function placeText(font: Lettering, text: string, box: ArtBox, outlined?: { kind: NumberOutline; print: PrintSizes }) {
+  const kind = outlined?.kind ?? 'none'
+  const set = setText(font, text, box.h, box.w, outlined ? outlineReach(outlined.print, kind) * PER_INCH : 0)
+  if (!set) return null
+  return { ...set, x: box.cx - set.width / 2, y: box.top + (box.h + set.height) / 2 - set.edge, outline: kind === 'none' ? null : outlinePath(set, kind) }
 }
 /** The same place in the device's own bold letters, while the outlines load or when they can't. */
 export const plainSize = (text: string, box: ArtBox) => Math.min(box.h / 0.72, box.w / (Math.max(1, [...text].length) * 0.74))
 
 /** One side with its lettering as a standalone SVG (for the generated picture). */
-export function shirtSvg(side: 'front' | 'back', hex: string, print: string, texts: (ReturnType<typeof placeText>)[]): string {
-  const letters = texts.map((t) => (t ? `<g fill="${print}" transform="translate(${t.x} ${t.y}) scale(${t.scaleX} ${t.scaleY})">${t.glyphs.map((g) => `<path transform="translate(${g.x} 0)" d="${g.d}"/>`).join('')}</g>` : '')).join('')
+export function shirtSvg(side: 'front' | 'back', hex: string, print: string, outline: string, texts: (ReturnType<typeof placeText>)[]): string {
+  const letters = texts.map((t) => (t ? `${t.outline ? `<path fill="${outline}" transform="translate(${t.x} ${t.y})" d="${t.outline}"/>` : ''}<g fill="${print}" transform="translate(${t.x} ${t.y}) scale(${t.scaleX} ${t.scaleY})">${t.glyphs.map((g) => `<path transform="translate(${g.x} 0)" d="${g.d}"/>`).join('')}</g>` : '')).join('')
   const ink = shirtInk(hex)
   const stroke = `fill="none" stroke="${ink.line}" stroke-opacity="${ink.lineOpacity}" stroke-width="2"`
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SHIRT_W} ${SHIRT_H}" width="${SHIRT_W * 2}" height="${SHIRT_H * 2}">`

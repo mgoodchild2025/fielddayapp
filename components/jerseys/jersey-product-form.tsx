@@ -11,13 +11,13 @@ import { SaveBar } from '@/components/ui/save-bar'
 import { useUnsavedChanges } from '@/components/ui/use-unsaved-changes'
 import { safeAction } from '@/lib/action-errors'
 import { LetteringSample } from '@/components/jerseys/jersey-lettering-sample'
-import { isSmallSize, LOGO_SPOTS, LOGO_SPOT_LABEL, PRINT_LIMITS, USUAL_PRINT, type JerseyColour, type JerseyProduct, type LogoSpot, type PrintSizes } from '@/lib/jersey'
+import { isSmallSize, LOGO_SPOTS, LOGO_SPOT_LABEL, NUMBER_OUTLINES, OUTLINE_LABEL, PRINT_LIMITS, USUAL_PRINT, type NumberOutline, type JerseyColour, type JerseyProduct, type LogoSpot, type PrintSizes } from '@/lib/jersey'
 import { LETTERING_IDS, LETTERINGS, type LetteringId } from '@/lib/jersey-lettering'
 
 type SizeRow = { label: string; extra: string; small: boolean }
 const PRINT_KEYS = Object.keys(USUAL_PRINT) as (keyof PrintSizes)[]
 const PRINT_LABEL: Record<keyof PrintSizes, string> = {
-  backNumber: 'Back number, tall', frontNumber: 'Front number, tall', backName: 'Back name, tall', chestLogo: 'Left chest logo, wide', centreLogo: 'Centre logo, wide', smallPercent: 'Smaller print',
+  backNumber: 'Back number, tall', frontNumber: 'Front number, tall', backName: 'Back name, tall', chestLogo: 'Left chest logo, wide', centreLogo: 'Centre logo, wide', outline: 'Number outline, thick', smallPercent: 'Smaller print',
 }
 
 const START: Omit<JerseyProduct, 'id'> = {
@@ -27,7 +27,7 @@ const START: Omit<JerseyProduct, 'id'> = {
   sizes: ['XS', 'S', 'M', 'L', 'XL', 'XXL'].map((label) => ({ label, extraCents: 0 })),
   logoSpots: ['centre_chest', 'left_chest'], hasFrontNumber: false, hasBackName: true, hasBackNumber: true,
   minQuantity: 1, orderDeadline: null, leagueIds: null, isActive: true, payInstructions: null, singlePriceCents: null,
-  lettering: LETTERING_IDS, printSizes: USUAL_PRINT, printNotes: null,
+  lettering: LETTERING_IDS, printSizes: USUAL_PRINT, printNotes: null, outlines: ['none', 'gap'], outlineExtraCents: 0,
 }
 const SIZE_SETS: { name: string; labels: string[] }[] = [
   { name: "Women's", labels: ['XS', 'S', 'M', 'L', 'XL', 'XXL'].map((s) => `Women's ${s}`) },
@@ -45,6 +45,8 @@ const cents = (s: string) => { const t = s.trim(); return !t ? 0 : /^\d+(\.\d{1,
 const inRange = (k: keyof PrintSizes, s: string) => /^\d+(\.\d{1,2})?$/.test(s.trim()) && Number(s) >= PRINT_LIMITS[k][0] && Number(s) <= PRINT_LIMITS[k][1]
 /** What's typed, with the usual size wherever it isn't a usable number yet. */
 const printed = (typed: Record<keyof PrintSizes, string>) => Object.fromEntries(PRINT_KEYS.map((k) => [k, inRange(k, typed[k]) ? Number(typed[k]) : USUAL_PRINT[k]])) as unknown as PrintSizes
+
+const shirtHexOf = (c: JerseyColour | undefined) => (c?.hex ?? '#e5e7eb').toLowerCase()
 
 function Colours({ title, hint, rows, onChange, withCode }: { title: string; hint: string; withCode?: boolean; rows: JerseyColour[]; onChange: (r: JerseyColour[]) => void }) {
   const set = (i: number, patch: Partial<JerseyColour>) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)))
@@ -82,10 +84,11 @@ export function JerseyProductForm({ product, events, used, takesCards, usualInst
   const [p, setP] = useState(start)
   const [price, setPrice] = useState(money(start.priceCents))
   const [single, setSingle] = useState(start.singlePriceCents === null ? null : money(start.singlePriceCents))
+  const [outlineExtra, setOutlineExtra] = useState(money(start.outlineExtraCents))
   const [minimum, setMinimum] = useState(String(start.minQuantity))
   const [sizes, setSizes] = useState<SizeRow[]>(start.sizes.map((s) => ({ label: s.label, extra: money(s.extraCents), small: isSmallSize(s) })))
   const [inches, setInches] = useState(Object.fromEntries(PRINT_KEYS.map((k) => [k, String(start.printSizes[k])])) as Record<keyof PrintSizes, string>)
-  const [look, setLook] = useState({ shirt: 0, lettering: start.lettering[0], spot: start.logoSpots[0] ?? 'centre_chest' })
+  const [look, setLook] = useState({ shirt: 0, lettering: start.lettering[0], outline: start.outlines[0] as NumberOutline, spot: start.logoSpots[0] ?? 'centre_chest' })
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -101,6 +104,9 @@ export function JerseyProductForm({ product, events, used, takesCards, usualInst
     if (priceCents === null || !price.trim()) return setError('Enter the price of one shirt, like 35 or 35.50.')
     const singlePriceCents = single === null ? null : cents(single)
     if (single !== null && (singlePriceCents === null || !single.trim())) return setError('Enter the price of a shirt ordered on its own, or turn that off.')
+    const outlineExtraCents = cents(outlineExtra)
+    if (outlineExtraCents === null) return setError('The extra for a second colour must be an amount, like 3 or 3.50.')
+    if (p.outlines.length === 0) return setError('Pick at least one outline choice for the numbers.')
     const rows = sizes.filter((s) => s.label.trim())
     const parsed = rows.map((s) => ({ label: s.label.trim(), extraCents: cents(s.extra), small: s.small }))
     if (parsed.some((s) => s.extraCents === null)) return setError('An extra charge must be an amount, like 3 or 3.50.')
@@ -115,7 +121,7 @@ export function JerseyProductForm({ product, events, used, takesCards, usualInst
       sizes: parsed as { label: string; extraCents: number; small: boolean }[], logoSpots: p.logoSpots,
       hasFrontNumber: p.hasFrontNumber, hasBackName: p.hasBackName, hasBackNumber: p.hasBackNumber,
       minQuantity, orderDeadline: p.orderDeadline || null, leagueIds: p.leagueIds, isActive: p.isActive, payInstructions: p.payInstructions ?? '', singlePriceCents,
-      lettering: p.lettering, printSizes: printed(inches), printNotes: p.printNotes ?? '',
+      lettering: p.lettering, printSizes: printed(inches), printNotes: p.printNotes ?? '', outlines: p.outlines, outlineExtraCents,
     }))
     setSaving(false)
     if (r.error) return setError(r.error)
@@ -133,7 +139,9 @@ export function JerseyProductForm({ product, events, used, takesCards, usualInst
   }
 
   const hasText = p.hasBackName || p.hasBackNumber || p.hasFrontNumber
+  const hasNumber = p.hasBackNumber || p.hasFrontNumber
   const uses: Record<keyof PrintSizes, boolean> = {
+    outline: hasNumber && p.outlines.some((o) => o !== 'none'),
     backNumber: p.hasBackNumber, frontNumber: p.hasFrontNumber, backName: p.hasBackName, chestLogo: p.logoSpots.includes('left_chest'), centreLogo: p.logoSpots.includes('centre_chest'), smallPercent: true,
   }
   function pickLettering(id: LetteringId, on: boolean) {
@@ -141,12 +149,18 @@ export function JerseyProductForm({ product, events, used, takesCards, usualInst
     change({ lettering })
     setLook((l) => ({ ...l, lettering: on ? id : lettering[0] ?? id }))
   }
+  function pickOutline(o: NumberOutline, on: boolean) {
+    const outlines = NUMBER_OUTLINES.filter((x) => (x === o ? on : p.outlines.includes(x)))
+    change({ outlines })
+    setLook((l) => ({ ...l, outline: on ? o : outlines.includes(l.outline) ? l.outline : outlines[0] ?? 'none' }))
+  }
   const inchField = (k: keyof PrintSizes) => (
     <div key={k}>
       <label htmlFor={`jp-${k}`} className={label}>{PRINT_LABEL[k]} {k === 'smallPercent' && <span className="font-normal text-gray-500">(% of full size)</span>}</label>
       <input id={`jp-${k}`} inputMode="decimal" value={inches[k]} onChange={(e) => { setInches((v) => ({ ...v, [k]: e.target.value })); setDirty(true) }} className={field} />
     </div>
   )
+  const secondHex = p.printColours.filter((c) => c.hex.toLowerCase() !== shirtHexOf(p.colours[look.shirt])).at(1)?.hex ?? '#6b7280'
   const shirt = p.colours[look.shirt] ?? p.colours[0]
   const tick = 'flex min-h-10 items-center gap-2 text-sm text-gray-700'
 
@@ -229,6 +243,26 @@ export function JerseyProductForm({ product, events, used, takesCards, usualInst
             </section>
           )}
 
+          {hasNumber && (
+            <section className="rounded-lg border bg-white p-4 sm:p-5">
+              <h2 className="text-sm font-medium text-gray-700">Number outlines</h2>
+              <p className="mb-1 text-xs text-gray-500">What a captain can pick for the numbers. Names stay solid.</p>
+              {NUMBER_OUTLINES.map((o) => (
+                <label key={o} className={tick}>
+                  <input type="checkbox" className="h-4 w-4" checked={p.outlines.includes(o)} onChange={(e) => pickOutline(o, e.target.checked)} />
+                  <span>{OUTLINE_LABEL[o]} {o !== 'none' && <span className="text-gray-500">({o === 'gap' ? 'one print colour' : 'two print colours'})</span>}</span>
+                </label>
+              ))}
+              {p.outlines.includes('second') && (
+                <>
+                  <div className="mt-1 max-w-56"><label htmlFor="jp-outline-extra" className={label}>Extra per shirt for two colours ($)</label>
+                    <input id="jp-outline-extra" inputMode="decimal" value={outlineExtra} onChange={(e) => { setOutlineExtra(e.target.value); setDirty(true) }} placeholder="0" className={field} /></div>
+                  {p.printColours.filter((c) => c.name.trim()).length < 2 && <p className="mt-2 text-sm text-amber-800">Add another print colour above, or captains won’t see this choice.</p>}
+                </>
+              )}
+            </section>
+          )}
+
           <section className="rounded-lg border bg-white p-4 sm:p-5">
             <h2 className="text-sm font-medium text-gray-700">Print sizes</h2>
             <p className="mb-3 text-xs text-gray-500">In inches, on the print shop’s sheet. These are the usual sizes; a long name shrinks to fit.</p>
@@ -296,7 +330,7 @@ export function JerseyProductForm({ product, events, used, takesCards, usualInst
               shirtHex: shirt?.hex ?? '#e5e7eb',
               printHex: p.printColours.find((c) => c.hex.toLowerCase() !== shirt?.hex.toLowerCase())?.hex ?? '#111111',
               logoSpot: p.logoSpots.includes(look.spot) ? look.spot : p.logoSpots[0] ?? null,
-              logoUrl: null, logoUndrawn: true, frontNumber: p.hasFrontNumber, backName: p.hasBackName, backNumber: p.hasBackNumber, lettering: look.lettering, print: printed(inches),
+              logoUrl: null, logoUndrawn: true, frontNumber: p.hasFrontNumber, backName: p.hasBackName, backNumber: p.hasBackNumber, lettering: look.lettering, print: printed(inches), outline: look.outline, outlineHex: secondHex,
             }}
           />
           <div className="mt-3 flex flex-wrap justify-center gap-1.5">

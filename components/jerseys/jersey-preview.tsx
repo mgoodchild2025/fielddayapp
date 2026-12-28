@@ -4,7 +4,7 @@ import { useId } from 'react'
 import { useLettering } from '@/components/jerseys/use-lettering'
 import { artLayout, JERSEY_LETTERING, placeText, plainSize, safeHex, SHIRT, SHIRT_H, SHIRT_W, shirtInk } from '@/lib/jersey-art'
 import type { ArtBox } from '@/lib/jersey-art'
-import type { LogoSpot, PrintSizes } from '@/lib/jersey'
+import type { LogoSpot, NumberOutline, PrintSizes } from '@/lib/jersey'
 import type { Lettering, LetteringId } from '@/lib/jersey-lettering'
 
 export interface JerseyLook {
@@ -20,13 +20,18 @@ export interface JerseyLook {
   backNumber: boolean
   lettering: LetteringId
   print: PrintSizes
+  /** Round the numbers; `outlineHex` is the second colour. */
+  outline: NumberOutline
+  outlineHex: string
 }
 
-function Letters({ font, text, box }: { font: Lettering | null | undefined; text: string; box: ArtBox }) {
+function Letters({ font, text, box, number }: { font: Lettering | null | undefined; text: string; box: ArtBox; number?: JerseyLook }) {
   if (font === undefined) return null // a moment; better than letters that change shape
   if (!font) return <text x={box.cx} y={box.top + box.h / 2} dominantBaseline="central" fontSize={plainSize(text, box)}>{text}</text>
-  const t = placeText(font, text, box)
-  return t && <g transform={`translate(${t.x} ${t.y}) scale(${t.scaleX} ${t.scaleY})`}>{t.glyphs.map((g, i) => <path key={i} d={g.d} transform={`translate(${g.x} 0)`} />)}</g>
+  const t = placeText(font, text, box, number && { kind: number.outline, print: number.print })
+  const letters = t && <g transform={`translate(${t.x} ${t.y}) scale(${t.scaleX} ${t.scaleY})`}>{t.glyphs.map((g, i) => <path key={i} d={g.d} transform={`translate(${g.x} 0)`} />)}</g>
+  if (!t?.outline || !number) return letters
+  return <><path d={t.outline} transform={`translate(${t.x} ${t.y})`} {...(number.outline === 'second' && { fill: safeHex(number.outlineHex, '#111111') })} />{letters}</>
 }
 
 /** One side of the shirt, drawn. */
@@ -78,13 +83,13 @@ export function JerseySide({ side, look, name, number, className }: {
             </>
           )}
           {side === 'front' && look.frontNumber && number && (
-            <Letters font={font} text={number} box={at.frontNumber} />
+            <Letters font={font} text={number} box={at.frontNumber} number={look} />
           )}
           {side === 'back' && look.backName && name && (
             <Letters font={font} text={name} box={at.name} />
           )}
           {side === 'back' && look.backNumber && number && (
-            <Letters font={font} text={number} box={at.backNumber} />
+            <Letters font={font} text={number} box={at.backNumber} number={look} />
           )}
         </g>
       </g>

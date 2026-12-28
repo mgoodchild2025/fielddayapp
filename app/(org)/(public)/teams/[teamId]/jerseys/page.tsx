@@ -13,7 +13,7 @@ import { SingleJersey } from '@/components/jerseys/single-jersey'
 import { TeamSingles } from '@/components/jerseys/open-jersey'
 import { JerseyPayment, JerseyTotal } from '@/components/jerseys/jersey-payment'
 import { teamLogoPath } from '@/lib/team-carryover'
-import { countBySize, dayInTimezone, offeredTo, pastDeadline, asSingle, singlesOpen } from '@/lib/jersey'
+import { countBySize, dayInTimezone, offeredTo, pastDeadline, asSingle, singlesOpen, withOutline } from '@/lib/jersey'
 import { lookOf } from '@/lib/jersey-look'
 import { jerseyAccess, loadJerseyProducts, loadMySingles, loadPayContext, loadTeamJerseyOrder, loadTeamSingles, prefillJersey, type Db, type JerseyOrder } from '@/lib/jersey-store'
 import { JerseyGallery } from '@/components/jerseys/jersey-gallery'
@@ -90,7 +90,7 @@ export default async function TeamJerseysPage({ params, searchParams }: {
   const canOrderOwn = !!order && !!live && a.isMember && singlesOpen(live, order.status, team.league_id)
   const draft = singles.find((o) => o.status === 'collecting') ?? null
   const sent = singles.filter((o) => o.status !== 'collecting')
-  const single = draft?.pay.paidAt ? draft.product : live ? asSingle(live) : null
+  const single = draft?.pay.paidAt ? draft.product : live && order ? asSingle(withOutline(live, order.outline)) : null
   const showForm = !!single && !!order && (!!draft?.pay.paidAt || canOrderOwn)
   const ownPay = singles.length > 0 || showForm ? await loadPayContext(a.db, org.id, single ?? order?.product ?? singles[0].product) : null
   let startWith = { printName: '', number: '', size: '', label: '' }
