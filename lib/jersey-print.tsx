@@ -2,8 +2,10 @@ import { Document, Image, Page, Path, renderToBuffer, StyleSheet, Svg, Text, Vie
 import { countBySize, isSmallSize, LOGO_SPOT_LABEL, outlineReach, type JerseyLine } from '@/lib/jersey'
 import { artLayout, belowNeck, MAX_TEXT_WIDTH } from '@/lib/jersey-art'
 import { JERSEY_FONTS } from '@/lib/jersey-fonts'
-import { letteringName, movePath, setText, undrawable, type SetText } from '@/lib/jersey-lettering'
+import { letteringName, movePath, setText, type SetText } from '@/lib/jersey-lettering'
 import { outlinePath } from '@/lib/jersey-outline'
+import { printShirts, roomFor } from '@/lib/jersey-pieces'
+import { PNG_DPI, PNG_FOLDER } from '@/lib/jersey-png'
 import type { JerseyOrder } from '@/lib/jersey-store'
 
 /**
@@ -36,9 +38,6 @@ function Row({ cells, bold }: { cells: string[]; bold?: boolean }) {
     </View>
   )
 }
-
-/** Room round the letters, as a share of their height: accents rise above the capitals (two deep in Vietnamese) and hang below. */
-const roomFor = (text: string) => (/^[\x20-\x7e]*$/.test(text) ? { up: 0.06, down: 0.3 } : { up: 0.8, down: 0.55 })
 
 /** For the spreadsheets. */
 export const outlineText = (o: Pick<JerseyOrder, 'outline' | 'outlineColour' | 'printColour'>) =>
@@ -96,14 +95,7 @@ export async function printFile({ orgName, order, lines, design, logoName }: {
   if (product.hasBackName) parts.push(['Back name', print.backName, 'tall', where('back', belowNeck('back', at.name), 'Centred')])
   if (product.hasBackNumber) parts.push(['Back number', tall(print.backNumber), 'tall', where('back', belowNeck('back', at.backNumber), 'Centred')])
 
-  const art = !text ? [] : lines.map((l, at) => {
-    const isSmall = smallK < 1 && !!l.size && small.has(l.size), k = isSmall ? smallK : 1
-    const make = (label: string, value: string | null, tall: number) => ({ label, value, set: value ? setText(font, value, tall * k, MAX_TEXT_WIDTH * k, reach * k) : null, odd: undrawable(value) })
-    const pieces = [
-      ...(product.hasBackName ? [make('Back name', l.printName, print.backName)] : []),
-      ...(product.hasBackNumber ? [make('Back number', l.number, print.backNumber)] : []),
-      ...(product.hasFrontNumber ? [make('Front number', l.number, print.frontNumber)] : []),
-    ]
+  const art = printShirts(order, lines).map(({ line: l, isSmall, pieces }, at) => {
     const width = Math.max(8.5, ...pieces.map((p) => (p.set?.width ?? 0) + 1.5))
     // Each piece: its shapes with room for accents, plus a line of notes.
     const height = Math.max(6, 1.9 + pieces.reduce((sum, p) => sum + (p.set && p.value ? p.set.height * (1 + roomFor(p.value).up + roomFor(p.value).down) : 0) + 0.9, 0))
@@ -126,6 +118,7 @@ export async function printFile({ orgName, order, lines, design, logoName }: {
         <Text style={s.h}>Colours and artwork</Text>
         <Text>{plain(`Shirt: ${product.name}, ${order.colour}.${text ? ` Names and numbers: ${inkName}.${second ? ` Number outline: ${second}.` : ''}` : ''} The colours in the picture are only a guide.`)}</Text>
         {text && <Text style={{ marginTop: 2 }}>{plain(`Lettering: ${style.label}. The next pages have every name and number as black shapes at real size${second ? '' : ', one shirt to a page'}. ${second ? 'Each shirt has two pages, one for each colour, laid out in the same places. The outline is a solid shape that goes under the number.' : 'Print them in the colour above.'} No font is needed; the shapes are drawn from ${style.font}. A long name is narrowed, then made smaller, to fit ${MAX_TEXT_WIDTH} in. Grey text is notes, not artwork.`)}</Text>}
+        {text && <Text style={{ marginTop: 2 }}>{`If you print from pictures instead, the “${PNG_FOLDER}” folder has each one as a see-through PNG in colour, at real size (${PNG_DPI} dots per inch).`}</Text>}
         {outline !== 'none' && <Text style={{ marginTop: 2 }}>{plain(outline === 'gap' ? `Number outline: a line ${inch(print.outline)} thick, the same colour as the number, with a ${inch(print.outline)} gap where the shirt shows. It’s part of the shapes.` : `Number outline: reaches ${inch(reach)} past the number all round.`)} Number sizes include the outline.</Text>}
         <Text style={{ marginTop: 2 }}>{logoName ? plain(`Logo: use ${logoName}, sent with this file, in its own colours.`) : 'No logo.'}</Text>
         <Text style={s.h}>{`Shirts: ${lines.length}`}</Text>

@@ -6,6 +6,7 @@ import { canAccess } from '@/lib/features'
 import { countBySize } from '@/lib/jersey'
 import { JERSEY_BUCKET, LOGO_EXT, safeFileName, type LogoType } from '@/lib/jersey-logo'
 import { outlineText, printFile } from '@/lib/jersey-print'
+import { letteringPngs } from '@/lib/jersey-png'
 import { designPicture } from '@/lib/jersey-picture'
 import { loadJerseyOrder, UUID, type JerseyOrder } from '@/lib/jersey-store'
 import { createServiceRoleClient } from '@/lib/supabase/service'
@@ -16,7 +17,7 @@ const MAX = 60
 
 /**
  * Several players' own shirts in one file for the supplier: a row per shirt,
- * totals by size, and a folder per design with its picture, logo and print file. Admins only.
+ * totals by size, and a folder per design with its picture, logo, print file and PNGs. Admins only.
  */
 export async function GET(req: Request) {
   const org = await getCurrentOrg(await headers())
@@ -60,6 +61,7 @@ export async function GET(req: Request) {
     const logoName = original ? `logo.${LOGO_EXT[row.logo_type as LogoType] ?? 'bin'}` : null
     files[`${folder}/design.png`] = design
     files[`${folder}/print file.pdf`] = await printFile({ orgName: org.name, order: first, lines, design, logoName })
+    for (const [name, png] of Object.entries(await letteringPngs(first, lines))) files[`${folder}/${name}`] = png
     if (original && logoName) files[`${folder}/${logoName}`] = original
     for (const o of group) for (const l of o.lines) {
       shirts.push({
