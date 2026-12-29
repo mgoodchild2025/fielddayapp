@@ -74,15 +74,15 @@ export default async function TeamJerseysPage({ params, searchParams }: {
   const mine = order?.lines.find((l) => l.userId === user.id) ?? null
   const declined = order?.declined.find((l) => l.userId === user.id) ?? null
 
-  let notOnOrder: { userId: string; name: string }[] = []
+  let notOnOrder: { userId: string; name: string; isCoach: boolean }[] = []
   if (order && collecting && a.isManager) {
     const { data: members } = await a.db.from('team_members')
-      .select('user_id, profile:profiles!team_members_user_id_fkey(full_name)')
+      .select('user_id, role, profile:profiles!team_members_user_id_fkey(full_name)')
       .eq('team_id', teamId).eq('organization_id', org.id).eq('status', 'active')
     const on = new Set([...order.lines, ...order.declined].map((l) => l.userId))
     notOnOrder = (members ?? []).flatMap((m) => {
       const profile = Array.isArray(m.profile) ? m.profile[0] : m.profile
-      return m.user_id && !on.has(m.user_id) ? [{ userId: m.user_id, name: profile?.full_name ?? 'Player' }] : []
+      return m.user_id && !on.has(m.user_id) ? [{ userId: m.user_id, name: profile?.full_name?.trim() || 'Player', isCoach: m.role === 'coach' }] : []
     })
   }
   // A shirt of their own, in the team's design.

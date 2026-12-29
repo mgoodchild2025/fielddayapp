@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  checkOrder, cleanNumber, cleanPrintName, countBySize, dayInTimezone, defaultPrintName, logoWarnings,
+  checkOrder, cleanNumber, cleanPrintName, countBySize, dayInTimezone, defaultPrintName, guessTypedShirts, logoWarnings,
   makeQuote, matchSize, offeredTo, orderTotalCents, pastDeadline, withQuote,
   type JerseyLine, type JerseyLogo, type JerseyProduct, asSingle, singlesOpen, orderName, USUAL_PRINT } from './jersey'
 
@@ -135,5 +135,23 @@ describe('shirts ordered one at a time', () => {
   it('names the player', () => {
     expect(orderName({ is_single: true, buyer_name: 'Jo Park', team_name: 'Nets' })).toBe('Jo Park (Nets)')
     expect(orderName({ is_single: false, buyer_name: null, team_name: 'Nets' })).toBe('Nets')
+  })
+})
+
+describe('shirts typed in before the player joined', () => {
+  const typed = (id: string, label: string) => ({ id, userId: null, label })
+  const sam = { userId: 'sam', name: 'Sam Lee' }
+  const guess = (labels: string[], people = [sam]) => Object.fromEntries(guessTypedShirts(labels.map((l, i) => typed(String(i), l)), people))
+  it('spots the same person however they were typed', () => {
+    for (const l of ['Sam Lee', 'sam lee ', 'Sam', 'Sam L.', 'Lee', 'Sám']) expect(guess(['Spare', l])).toEqual({ sam: '1' })
+    expect(guess(['Jo S.'], [{ userId: 'jo', name: 'Jo van Smit' }])).toEqual({ jo: '0' })
+  })
+  it('leaves anyone else alone', () => {
+    for (const l of ['Spare', 'Samir', 'Sam Smith', 'Sam Lee Jr', '?']) expect(guess([l])).toEqual({})
+    expect(guessTypedShirts([{ id: '1', userId: 'x', label: 'Sam Lee' }], [sam]).size).toBe(0)
+  })
+  it('doesn’t guess when a name fits two shirts or two people', () => {
+    expect(guess(['Sam', 'Sam L'])).toEqual({})
+    expect(guess(['Sam'], [sam, { userId: 'b', name: 'Sam Roy' }])).toEqual({})
   })
 })

@@ -1,7 +1,7 @@
 'use client'
 
 import { useOptimistic, useState, useTransition } from 'react'
-import { Plus, X } from 'lucide-react'
+import { Check, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   addJerseyLine, askJerseyPlayers, cancelJerseyOrder, copyTeamLogoToJersey, removeJerseyLine, removeJerseyLogo,
@@ -17,7 +17,7 @@ import { confirmAction } from '@/components/ui/confirm-dialog'
 import { Overlay, useRetained } from '@/components/ui/overlay'
 import { useUndoableRemove } from '@/components/ui/use-undoable-remove'
 import { safeAction } from '@/lib/action-errors'
-import { checkOrder, countBySize, outlineColourFor, outlinesOffered, OUTLINE_LABEL, type JerseyColour, type JerseyLine } from '@/lib/jersey'
+import { checkOrder, countBySize, guessTypedShirts, outlineColourFor, outlinesOffered, OUTLINE_LABEL, type JerseyColour, type JerseyLine } from '@/lib/jersey'
 import { letteringName } from '@/lib/jersey-lettering'
 import { LetteringSample } from '@/components/jerseys/jersey-lettering-sample'
 import { lookOf } from '@/lib/jersey-look'
@@ -46,10 +46,21 @@ function Swatches({ title, options, value, onPick, disabled }: { title: string; 
   )
 }
 
-function LineSheet({ order, line, onClose }: { order: JerseyOrder; line: JerseyLine; onClose: () => void }) {
+/** Players without a shirt listed on the page; the rest are in "Add a shirt". */
+const SHOW_MISSING = 4
+
+function LineSheet({ order, line, people, onClose }: {
+  order: JerseyOrder
+  line: JerseyLine
+  /** On the team without a shirt: a shirt typed in by hand may be for one of them. */
+  people: { userId: string; name: string }[]
+  onClose: () => void
+}) {
   const [draft, setDraft] = useState<LineDraft>({ printName: line.printName ?? '', number: line.number ?? '', size: line.size ?? '', label: line.label })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [playerId, setPlayerId] = useState<string | null>(null)
+  const player = people.find((p) => p.userId === playerId) ?? null
   const print = draftPrint(draft)
 
   async function save(e: React.FormEvent) {
@@ -57,11 +68,12 @@ function LineSheet({ order, line, onClose }: { order: JerseyOrder; line: JerseyL
     setError(null)
     setSaving(true)
     const r = await safeAction(saveJerseyLine(order.id, line.id, {
-      printName: draft.printName, number: draft.number, size: draft.size, ...(!line.userId && { label: draft.label.trim() || line.label }),
+      printName: draft.printName, number: draft.number, size: draft.size, ...(!line.userId && { label: draft.label.trim() || line.label }), ...(player && { userId: player.userId }),
     }))
     setSaving(false)
-    if (r.error) setError(r.error)
-    else onClose()
+    if (r.error) return setError(r.error)
+    if (player) toast.success(`This is ${player.name}’s shirt now`)
+    onClose()
   }
   return (
     <form onSubmit={save}>
@@ -71,7 +83,21 @@ function LineSheet({ order, line, onClose }: { order: JerseyOrder; line: JerseyL
       </div>
       <div className="space-y-4 px-5 py-4">
         <JerseyView look={lookOf(order)} name={print.name} number={print.number} className="mx-auto max-w-xs" />
-        <JerseyLineFields id="line" product={order.product} draft={draft} editLabel={!line.userId} onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))} />
+        {!line.userId && people.length > 0 && (
+          <fieldset>
+            <legend className="text-sm font-medium text-gray-700">Is this for someone on the team?</legend>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {people.map((p) => (
+                <button key={p.userId} type="button" aria-pressed={p.userId === playerId} onClick={() => setPlayerId(p.userId === playerId ? null : p.userId)}
+                  className={`press inline-flex min-h-10 items-center gap-1.5 rounded-md border px-3 text-sm font-medium ${p.userId === playerId ? 'border-brand-primary ring-1 ring-brand-primary' : 'hover:bg-gray-50'}`}>
+                  {p.userId === playerId && <Check className="h-4 w-4" />}{p.name}
+                </button>
+              ))}
+            </div>
+            {player && <p className="mt-2 text-sm text-gray-600">{player.name} gets this shirt and can confirm it. What’s filled in below is kept.</p>}
+          </fieldset>
+        )}
+        <JerseyLineFields id="line" product={order.product} draft={draft} editLabel={!line.userId && !player} onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))} />
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
         <button type="submit" disabled={saving} className="press min-h-11 w-full rounded-md bg-brand-primary px-4 text-sm font-semibold text-on-brand disabled:opacity-60">{saving ? 'Saving…' : 'Save shirt'}</button>
       </div>
@@ -83,7 +109,7 @@ function LineSheet({ order, line, onClose }: { order: JerseyOrder; line: JerseyL
 export function JerseyOrderEditor({ order: saved, notOnOrder, viewerId, isAdmin, hasTeamLogo, rates, payBy, deadlineText, closed }: {
   order: JerseyOrder
   /** On the roster without a shirt. */
-  notOnOrder: { userId: string; name: string }[]
+  notOnOrder: { userId: string; name: string; isCoach: boolean }[]
   viewerId: string
   isAdmin: boolean
   hasTeamLogo: boolean
@@ -118,6 +144,9 @@ export function JerseyOrderEditor({ order: saved, notOnOrder, viewerId, isAdmin,
   const named = lines.find((l) => l.printName) ?? lines[0]
   const sample = [product.hasBackName && (named?.printName ?? 'NAME'), (product.hasBackNumber || product.hasFrontNumber) && (named?.number ?? '12')].filter(Boolean).join(' ')
   const look = lookOf(order)
+  // Coaches often don't play, so only players are pointed out.
+  const noShirt = notOnOrder.filter((m) => !m.isCoach)
+  const guesses = guessTypedShirts(lines, notOnOrder)
   const editingLine = lines.find((l) => l.id === editing) ?? null
   const sheetLine = useRetained(editingLine)
 
@@ -164,6 +193,12 @@ export function JerseyOrderEditor({ order: saved, notOnOrder, viewerId, isAdmin,
 
   async function add(who: { userId: string } | { label: string }) {
     if (await run('add', () => addJerseyLine(order.id, who))) setNewName('')
+  }
+
+  /** A shirt typed in by hand becomes this player's, details and all. */
+  async function link(line: JerseyLine, who: { userId: string; name: string }) {
+    const ok = await run('join', () => saveJerseyLine(order.id, line.id, { printName: line.printName ?? '', number: line.number ?? '', size: line.size ?? '', userId: who.userId }))
+    if (ok) toast.success(`“${line.label}” is ${who.name}’s shirt now`)
   }
 
   async function submit(how: 'card' | 'later') {
@@ -292,6 +327,30 @@ export function JerseyOrderEditor({ order: saved, notOnOrder, viewerId, isAdmin,
         )}
         <p className="mt-1 text-sm text-gray-500">Players check their own shirt on this page, or say they don’t want one. Tap one to fill it in for them.</p>
         {problem('ask')}
+        {noShirt.length > 0 && (
+          <div className="mt-3 rounded-md border bg-gray-50 px-3 py-2">
+            <h3 className="text-sm font-medium text-gray-700">On the team, no shirt yet</h3>
+            <ul className="divide-y">
+              {noShirt.slice(0, SHOW_MISSING).map((m) => {
+                const typed = lines.find((l) => l.id === guesses.get(m.userId))
+                return (
+                  <li key={m.userId} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2">
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-medium">{m.name}</span>
+                      {typed && <span className="block text-sm text-gray-600">Is “{typed.label}” their shirt?</span>}
+                    </span>
+                    <span className="flex gap-2">
+                      {typed && <button type="button" disabled={!!busy} onClick={() => link(typed, m)} aria-label={`Yes, “${typed.label}” is ${m.name}’s shirt`} className={quiet}><Check className="h-4 w-4" /> Yes</button>}
+                      <button type="button" disabled={!!busy} onClick={() => run('join', () => addJerseyLine(order.id, { userId: m.userId }))} aria-label={`Add a shirt for ${m.name}`} className={quiet}><Plus className="h-4 w-4" /> Add {typed ? 'another' : 'a shirt'}</button>
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
+            {noShirt.length > SHOW_MISSING && <p className="pb-1 text-sm text-gray-600">And {noShirt.length - SHOW_MISSING} more. Tap “Add a shirt” below to see everyone.</p>}
+          </div>
+        )}
+        {problem('join')}
         <ul className="mt-3 divide-y border-y">
           {lines.map((l) => (
             <li key={l.id} className="flex items-center gap-1">
@@ -365,7 +424,7 @@ export function JerseyOrderEditor({ order: saved, notOnOrder, viewerId, isAdmin,
 
       <Overlay open={!!editingLine} onClose={() => setEditing(null)} variant="sheet" labelledBy="jersey-line-title"
         panelClassName="w-full sm:max-w-md bg-white rounded-t-2xl sm:rounded-2xl shadow-xl max-h-[92dvh] overflow-y-auto">
-        {sheetLine && <LineSheet key={sheetLine.id} order={order} line={sheetLine} onClose={() => setEditing(null)} />}
+        {sheetLine && <LineSheet key={sheetLine.id} order={order} line={sheetLine} people={notOnOrder} onClose={() => setEditing(null)} />}
       </Overlay>
       <Overlay open={adding} onClose={() => setAdding(false)} variant="sheet" labelledBy="jersey-add-title"
         panelClassName="w-full sm:max-w-md bg-white rounded-t-2xl sm:rounded-2xl shadow-xl max-h-[92dvh] overflow-y-auto">
