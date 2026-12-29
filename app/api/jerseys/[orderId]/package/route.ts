@@ -4,6 +4,7 @@ import { countBySize } from '@/lib/jersey'
 import { JERSEY_BUCKET, LOGO_EXT, safeFileName, type LogoType } from '@/lib/jersey-logo'
 import { loadJerseyOrder, orderAccess } from '@/lib/jersey-store'
 import { outlineText, printFile } from '@/lib/jersey-print'
+import { letteringPngs } from '@/lib/jersey-png'
 import { designPicture } from '@/lib/jersey-picture'
 
 export const runtime = 'nodejs'
@@ -11,7 +12,8 @@ export const runtime = 'nodejs'
 /**
  * Everything the supplier needs in one zip: a row per shirt, totals by size,
  * the logo exactly as it was uploaded, a picture of the design, and the print
- * file (spec sheet, then every name and number as shapes at real size). Admins only.
+ * file (spec sheet, then every name and number as shapes at real size), and a
+ * folder with the names and numbers as PNGs. Admins only.
  */
 export async function GET(_req: Request, { params }: { params: Promise<{ orderId: string }> }) {
   const a = await orderAccess((await params).orderId)
@@ -48,6 +50,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ orderId
     'shirts.csv': toCsvBytes(shirts, ['Player', 'Size', 'Shirt colour', 'Print colour']),
     'sizes.csv': toCsvBytes([...sizes.map((s) => ({ Size: s.size, Shirts: s.count })), { Size: 'Total', Shirts: lines.length }]),
     'design.png': design,
+    ...(await letteringPngs(order, lines)),
     ...(original && logoName && { [logoName]: original }),
   })
   const fileName = safeFileName(order.isSingle ? `${order.buyerName ?? 'Player'} ${order.teamName} jersey.zip` : `${order.teamName} jerseys.zip`)
