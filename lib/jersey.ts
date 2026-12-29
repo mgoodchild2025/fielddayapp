@@ -358,3 +358,28 @@ export function nextStatuses(status: JerseyStatus): JerseyStatus[] {
     case 'cancelled': return []
   }
 }
+
+const nameWords = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+
+/** "Sam", "Sam L.", "Lee" or "sam lee" could all be Sam Lee; "Samir" couldn't. */
+function couldBe(typed: string, name: string): boolean {
+  const t = nameWords(typed), n = nameWords(name)
+  if (t.length === 0 || n.length === 0) return false
+  if (t.length === 1) return t[0] === n[0] || t[0] === n[n.length - 1]
+  return t[0] === n[0] && t.length <= n.length && t.slice(1).every((w, i) => n[i + 1].startsWith(w) || (i === t.length - 2 && n[n.length - 1].startsWith(w)))
+}
+
+/**
+ * Shirts the captain typed in by hand that look like someone who has joined the
+ * team since: userId → line id. Only a guess to offer, so a name that fits two
+ * shirts, or a shirt that fits two people, gives none.
+ */
+export function guessTypedShirts(lines: Pick<JerseyLine, 'id' | 'userId' | 'label'>[], people: { userId: string; name: string }[]): Map<string, string> {
+  const typed = lines.filter((l) => !l.userId)
+  const out = new Map<string, string>()
+  for (const p of people) {
+    const fits = typed.filter((l) => couldBe(l.label, p.name))
+    if (fits.length === 1 && people.filter((o) => couldBe(fits[0].label, o.name)).length === 1) out.set(p.userId, fits[0].id)
+  }
+  return out
+}

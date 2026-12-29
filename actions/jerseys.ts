@@ -405,12 +405,18 @@ const lineSchema = z.object({
   label: z.string().trim().min(1).max(80).optional(),
 })
 
-/** The captain saves any shirt; a player saves (and so confirms) their own. */
-export async function saveJerseyLine(orderId: string, lineId: string, input: z.input<typeof lineSchema>): Promise<Result> {
+const saveLineSchema = lineSchema.extend({ userId: z.string().regex(UUID).optional() })
+
+/**
+ * The captain saves any shirt; a player saves (and so confirms) their own.
+ * `userId` (captain only) hands a shirt typed in by hand to someone who has
+ * joined the team since: it keeps what was typed, and they confirm it.
+ */
+export async function saveJerseyLine(orderId: string, lineId: string, input: z.input<typeof saveLineSchema>): Promise<Result> {
   const a = await orderAccess(orderId)
   if ('error' in a) return { error: a.error }
   if (a.row.status !== 'collecting') return { error: LOCKED }
-  const parsed = lineSchema.safeParse(input)
+  const parsed = saveLineSchema.safeParse(input)
   if (!parsed.success || !UUID.test(lineId)) return { error: 'Check the details and try again.' }
   const { data: line } = await a.db.from('team_jersey_lines').select('id, user_id, declined_at').eq('id', lineId).eq('order_id', orderId).eq('organization_id', a.org.id).maybeSingle()
   if (!line) return { error: 'That shirt isn’t on the order any more.' }
@@ -421,16 +427,32 @@ export async function saveJerseyLine(orderId: string, lineId: string, input: z.i
   const d = parsed.data
   const number = cleanNumber(d.number)
   if (d.number.trim() && !number) return { error: 'Use a number from 0 to 99.' }
-  const sizes = (await loadOrderProduct(a.db, a.org.id, a.row))?.sizes ?? []
+  const product = await loadOrderProduct(a.db, a.org.id, a.row)
+  const sizes = product?.sizes ?? []
   if (d.size && !sizes.some((s) => s.label === d.size)) return { error: 'That size isn’t offered any more.' }
   if (own && !d.size) return { error: 'Pick your size.' }
 
-  const { data, error } = await a.db.from('team_jersey_lines').update({
-    print_name: cleanPrintName(d.printName), number, size: d.size || null,
+  // Blanks are filled from what the player has told us, as for anyone on the roster.
+  let player: Awaited<ReturnType<typeof prefillRows>>[number] | null = null
+  if (d.userId) {
+    if (!a.isManager) return { error: NOT_MANAGER }
+    if (line.user_id || a.row.is_single) return { error: 'That shirt already belongs to a player. Reload the page to see it.' }
+    const person = a.row.team_id ? (await rosterOf(a.db, a.org.id, a.row.team_id, null)).find((m) => m.userId === d.userId) : undefined
+    if (!person) return { error: 'That player isn’t on the team any more.' }
+    if (!product) return { error: 'Jersey not found.' }
+    player = (await prefillRows(a.db, a.org.id, product, [person]))[0]
+  }
+
+  let save = a.db.from('team_jersey_lines').update({
+    print_name: cleanPrintName(d.printName) || (player?.print_name ?? null), number: number ?? player?.number ?? null, size: d.size || player?.size || null,
     // A spare's name is the captain's note; a player's comes from their account.
     ...(a.isManager && !line.user_id && d.label !== undefined && { label: d.label }),
+    ...(player && { user_id: player.user_id, label: player.label, confirmed_at: null }),
     ...(own && { confirmed_at: new Date().toISOString() }),
-  }).eq('id', lineId).eq('order_id', orderId).eq('organization_id', a.org.id).select('id')
+  }).eq('id', lineId).eq('order_id', orderId).eq('organization_id', a.org.id)
+  if (player) save = save.is('user_id', null)
+  const { data, error } = await save.select('id')
+  if (error?.code === '23505') return { error: 'They already have a shirt on this order. Reload the page to see it.' }
   if (error) return { error: /locked/.test(error.message) ? LOCKED : FAILED }
   if (!data?.length) return { error: 'That shirt isn’t on the order any more.' }
   refresh(a.row.team_id, orderId)
