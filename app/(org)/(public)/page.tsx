@@ -5,6 +5,7 @@ import { MarketingPage } from '@/components/marketing/marketing-page'
 import { CommunityHome } from '@/components/site-themes/community/community-home'
 import { ClubHome } from '@/components/site-themes/club/club-home'
 import { ProHome } from '@/components/site-themes/pro/pro-home'
+import { getLatestChampions } from '@/lib/latest-champions'
 import { getEventSpotsMap } from '@/lib/event-spots'
 import { getNextSessionMap } from '@/lib/next-session-map'
 import { eventDateLine } from '@/lib/event-date-line'
@@ -91,7 +92,7 @@ async function OrgHomePage({ orgId }: { orgId: string }) {
     (siteContent ?? []).map((r) => [r.section_key, (r.content ?? {}) as Record<string, unknown>])
   )
   const heroContent = (contentMap.get('hero') ?? {}) as {
-    headline?: string; subheadline?: string; cta_label?: string; cta_href?: string
+    headline?: string; subheadline?: string; intro?: string; cta_label?: string; cta_href?: string
   }
   const aboutContent = (contentMap.get('about') ?? {}) as { title?: string; body?: string }
   const sectionLayout = ((contentMap.get('section_layout') ?? {}) as { sections?: { key: string; visible: boolean }[] }).sections ?? null
@@ -139,9 +140,10 @@ async function OrgHomePage({ orgId }: { orgId: string }) {
   const completedEvents = leagueList.filter((l) => l.status === 'completed')
 
   // Unified spots map — consumed by all theme components (shared with /events)
-  const [spotsMap, nextSessions] = await Promise.all([
+  const [spotsMap, nextSessions, champions] = await Promise.all([
     getEventSpotsMap(db, openEvents),
     getNextSessionMap(db, orgId, openEvents),
+    theme === 'community' ? getLatestChampions(db, orgId, timezone) : [],
   ])
   for (const l of openEvents) {
     l.date_line = eventDateLine({ startDate: l.season_start_date, next: nextSessions.get(l.id) ?? null, timeZone: timezone, now: new Date(nowMs) })
@@ -235,6 +237,7 @@ async function OrgHomePage({ orgId }: { orgId: string }) {
           heroContent={heroContent}
           aboutContent={aboutContent}
           photos={photoList}
+          champions={champions}
           staff={staffList}
           openEvents={openEvents}
           inSeasonEvents={inSeasonEvents}

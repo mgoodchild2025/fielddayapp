@@ -5,7 +5,11 @@ import { Footer } from '@/components/layout/footer'
 import { EventAvatar } from '@/components/ui/event-avatar'
 import { HeroSocialLinks } from '@/components/ui/social-links'
 import type { OrgContext } from '@/lib/tenant'
-import { HeroPhoto } from '@/components/site-themes/shared/hero-photo'
+import { HeroPhotoOpen, heroShade } from '@/components/site-themes/shared/hero-photo'
+import { ChampionsStrip } from '@/components/site-themes/shared/champions-strip'
+import { AboutText } from '@/components/site-themes/shared/about-text'
+import { cardColumns, mergeSections } from '@/lib/home-page'
+import type { LatestChampion } from '@/lib/latest-champions'
 import { EventCard } from '@/components/events/event-card'
 import { UpcomingEventsSection } from '@/components/site-themes/shared/upcoming-events-section'
 import { canOptimizeImage } from '@/lib/image-src'
@@ -41,6 +45,7 @@ type League = {
 type HeroContent = {
   headline?: string
   subheadline?: string
+  intro?: string
   cta_label?: string
   cta_href?: string
 }
@@ -62,7 +67,7 @@ interface Branding {
   social_youtube?: string | null
 }
 
-const DEFAULT_SECTION_ORDER = ['events', 'about', 'staff', 'photos']
+const DEFAULT_SECTION_ORDER = ['events', 'champions', 'about', 'staff', 'photos']
 
 interface CommunityHomeProps {
   org: OrgContext & { name: string; slug: string }
@@ -70,6 +75,7 @@ interface CommunityHomeProps {
   heroContent: HeroContent
   aboutContent: AboutContent
   photos: Photo[]
+  champions: LatestChampion[]
   staff: StaffMember[]
   openEvents: League[]
   inSeasonEvents: League[]
@@ -87,23 +93,25 @@ const EVENT_TYPE_LABELS: Record<string, string> = {
   drop_in: 'Drop-in',
 }
 
-function StaffAvatar({ member }: { member: StaffMember }) {
-  const initial = member.name.charAt(0).toUpperCase()
+function StaffCard({ member }: { member: StaffMember }) {
   return (
-    <div className="text-center">
-      <div className="w-20 h-20 rounded-full overflow-hidden mx-auto mb-3 ring-2 ring-white shadow-sm"
-        style={{ backgroundColor: 'var(--brand-secondary)' }}>
-        {member.avatar_url ? (
-          <Image src={member.avatar_url} alt={member.name} width={80} height={80} className="w-full h-full object-cover" unoptimized={!canOptimizeImage(member.avatar_url)} />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center text-2xl font-bold text-white">
-            {initial}
-          </div>
-        )}
+    <div>
+      <div className="flex items-center gap-4">
+        <div className="w-16 h-16 shrink-0 rounded-full overflow-hidden ring-2 ring-white shadow-sm" style={{ backgroundColor: 'var(--brand-secondary)' }}>
+          {member.avatar_url ? (
+            <Image src={member.avatar_url} alt="" width={64} height={64} className="w-full h-full object-cover" unoptimized={!canOptimizeImage(member.avatar_url)} />
+          ) : (
+            <div className="w-full h-full flex items-center justify-center text-2xl font-bold text-white" aria-hidden="true">
+              {member.name.charAt(0).toUpperCase()}
+            </div>
+          )}
+        </div>
+        <div className="min-w-0">
+          <p className="font-semibold text-base">{member.name}</p>
+          {member.role && <p className="text-sm text-gray-600">{member.role}</p>}
+        </div>
       </div>
-      <p className="font-semibold text-sm">{member.name}</p>
-      {member.role && <p className="text-xs text-gray-500 mt-0.5">{member.role}</p>}
-      {member.bio && <p className="text-xs text-gray-500 mt-1 leading-snug max-w-[10rem] mx-auto">{member.bio}</p>}
+      {member.bio && <p className="mt-3 text-sm text-gray-600 leading-relaxed">{member.bio}</p>}
     </div>
   )
 }
@@ -114,6 +122,7 @@ export function CommunityHome({
   heroContent,
   aboutContent,
   photos,
+  champions,
   staff,
   openEvents,
   inSeasonEvents,
@@ -127,19 +136,14 @@ export function CommunityHome({
 
   const headline   = heroContent.headline   || org.name
   const subheadline = heroContent.subheadline || branding?.tagline || null
+  const intro      = heroContent.intro?.trim() || null
   const ctaLabel   = heroContent.cta_label  || 'View Events'
   const ctaHref    = heroContent.cta_href   || '/events'
 
   // Resolve ordered, visible section keys
-  const orderedKeys = (() => {
-    if (!sectionLayout || sectionLayout.length === 0) return DEFAULT_SECTION_ORDER
-    const visible = sectionLayout.filter(s => s.visible).map(s => s.key)
-    // Append any default keys not in stored layout
-    for (const k of DEFAULT_SECTION_ORDER) {
-      if (!sectionLayout.find(s => s.key === k)) visible.push(k)
-    }
-    return visible
-  })()
+  const orderedKeys = mergeSections(sectionLayout, DEFAULT_SECTION_ORDER.map((key) => ({ key, visible: true })))
+    .filter((s) => s.visible)
+    .map((s) => s.key)
 
   function renderSection(key: string) {
     switch (key) {
@@ -152,7 +156,7 @@ export function CommunityHome({
                 <h2 className="text-2xl sm:text-3xl font-bold mb-6 uppercase" style={{ fontFamily: 'var(--brand-heading-font)' }}>
                   Open for Registration
                 </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className={`grid gap-4 ${cardColumns(openEvents.length)}`}>
                   {openEvents.map((league) => (
                     <EventCard key={league.id} league={league} spots={spotsMap.get(league.id)} />
                   ))}
@@ -164,7 +168,7 @@ export function CommunityHome({
                 <h2 className="text-xl sm:text-2xl font-bold mb-4 uppercase" style={{ fontFamily: 'var(--brand-heading-font)' }}>
                   In Season
                 </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className={`grid gap-4 ${cardColumns(inSeasonEvents.length)}`}>
                   {inSeasonEvents.map((league) => {
                     const et = league.event_type ?? 'league'
                     return (
@@ -190,7 +194,7 @@ export function CommunityHome({
                             {(league.skill_level || (league.days_of_week?.length ?? 0) > 0) && (
                               <div className="flex flex-wrap gap-1 mt-1.5">
                                 {league.skill_level && (
-                                  <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-600 capitalize">
+                                  <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-600 capitalize">
                                     {league.skill_level}
                                   </span>
                                 )}
@@ -212,6 +216,9 @@ export function CommunityHome({
           </div>
         ) : null
 
+      case 'champions':
+        return champions.length > 0 ? <ChampionsStrip key="champions" champions={champions} /> : null
+
       case 'about':
         return aboutContent.body ? (
           <section key="about" className="max-w-5xl mx-auto w-full px-6 py-12">
@@ -221,10 +228,8 @@ export function CommunityHome({
             >
               {aboutContent.title || 'About Us'}
             </h2>
-            <div className="bg-white rounded-2xl border border-gray-100 p-8 sm:p-10">
-              <p className="text-gray-600 leading-relaxed whitespace-pre-wrap text-sm sm:text-base">
-                {aboutContent.body}
-              </p>
+            <div className="bg-white rounded-2xl border border-gray-100 p-6 sm:p-10">
+              <AboutText body={aboutContent.body} />
             </div>
           </section>
         ) : null
@@ -238,9 +243,9 @@ export function CommunityHome({
             >
               Meet the Team
             </h2>
-            <div className="flex flex-wrap justify-center gap-8 sm:gap-10">
+            <div className={`grid gap-8 ${cardColumns(staff.length)}`}>
               {staff.map((member) => (
-                <StaffAvatar key={member.id} member={member} />
+                <StaffCard key={member.id} member={member} />
               ))}
             </div>
           </section>
@@ -289,34 +294,60 @@ export function CommunityHome({
     <div className="min-h-dvh flex flex-col" style={{ backgroundColor: 'var(--brand-bg)', color: 'var(--brand-text)' }}>
       <OrgNav org={org} logoUrl={branding?.logo_url ?? null} />
 
-      {/* ── Hero (always first) ── */}
-      <section
-        className="relative overflow-hidden py-24 px-6 text-white"
-        style={{ backgroundColor: 'var(--brand-secondary)' }}
-      >
-        <HeroPhoto url={branding?.hero_image_url} />
-        <div className="relative max-w-4xl mx-auto text-center">
-          {branding?.logo_url && (
-            <div className="mb-6 flex justify-center">
-              <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-full ring-4 ring-white/20 overflow-hidden">
-                <Image src={branding.logo_url} alt={org.name} width={112} height={112} className="w-full h-full object-contain" unoptimized={!canOptimizeImage(branding.logo_url)} />
-              </div>
+      {/* ── Hero (always first): the photo with the text clear of the faces, else a plain centred banner ── */}
+      {branding?.hero_image_url ? (
+        <section
+          className="relative overflow-hidden flex flex-col lg:justify-end text-white lg:min-h-[clamp(30rem,min(42vw,78dvh),47.5rem)]"
+          style={{ backgroundColor: heroShade() }}
+        >
+          <HeroPhotoOpen url={branding.hero_image_url} />
+          <div className="relative max-w-5xl mx-auto w-full px-6 pt-2 pb-9 lg:pb-12">
+            <h1 className="text-5xl md:text-6xl font-bold uppercase tracking-tight" style={{ fontFamily: 'var(--brand-heading-font)' }}>
+              {headline}
+            </h1>
+            {subheadline && <p className="mt-2 text-xl md:text-2xl text-white/90">{subheadline}</p>}
+            {intro && <p className="mt-2 max-w-xl text-base md:text-lg text-white/90">{intro}</p>}
+            <div className="mt-6 flex flex-wrap items-center gap-x-8 gap-y-5">
+              <Link
+                href={ctaHref}
+                className="press inline-block px-8 py-3 rounded-md font-semibold text-lg hover:opacity-90"
+                style={{ backgroundColor: 'var(--brand-primary)', color: 'var(--brand-on-primary)', fontFamily: 'var(--brand-heading-font)' }}
+              >
+                {ctaLabel}
+              </Link>
+              <div className="[&>div]:mt-0"><HeroSocialLinks social={branding} /></div>
             </div>
-          )}
-          <h1 className="text-5xl md:text-7xl font-bold uppercase tracking-tight" style={{ fontFamily: 'var(--brand-heading-font)' }}>
-            {headline}
-          </h1>
-          {subheadline && <p className="mt-4 text-xl md:text-2xl opacity-80">{subheadline}</p>}
-          <Link
-            href={ctaHref}
-            className="inline-block mt-8 px-8 py-3 rounded-md font-semibold text-lg text-white transition-opacity hover:opacity-90 active:opacity-75 active:opacity-80"
-            style={{ backgroundColor: 'var(--brand-primary)', fontFamily: 'var(--brand-heading-font)' }}
-          >
-            {ctaLabel}
-          </Link>
-          <HeroSocialLinks social={branding} align="center" />
-        </div>
-      </section>
+          </div>
+        </section>
+      ) : (
+        <section
+          className="relative overflow-hidden py-24 px-6 text-white"
+          style={{ backgroundColor: 'var(--brand-secondary)' }}
+        >
+          <div className="relative max-w-4xl mx-auto text-center">
+            {branding?.logo_url && (
+              <div className="mb-6 flex justify-center">
+                <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-full ring-4 ring-white/20 overflow-hidden">
+                  <Image src={branding.logo_url} alt={org.name} width={112} height={112} className="w-full h-full object-contain" unoptimized={!canOptimizeImage(branding.logo_url)} />
+                </div>
+              </div>
+            )}
+            <h1 className="text-5xl md:text-7xl font-bold uppercase tracking-tight" style={{ fontFamily: 'var(--brand-heading-font)' }}>
+              {headline}
+            </h1>
+            {subheadline && <p className="mt-4 text-xl md:text-2xl opacity-80">{subheadline}</p>}
+            {intro && <p className="mt-3 max-w-2xl mx-auto text-base md:text-lg text-white/90">{intro}</p>}
+            <Link
+              href={ctaHref}
+              className="inline-block mt-8 px-8 py-3 rounded-md font-semibold text-lg text-white press hover:opacity-90"
+              style={{ backgroundColor: 'var(--brand-primary)', fontFamily: 'var(--brand-heading-font)' }}
+            >
+              {ctaLabel}
+            </Link>
+            <HeroSocialLinks social={branding} align="center" />
+          </div>
+        </section>
+      )}
 
       {/* ── Dynamic sections in stored order ── */}
       {sections}
