@@ -15,7 +15,7 @@ const offenders = (bad: RegExp, fine: RegExp) =>
 
 describe('text people can read', () => {
   it('grey text is gray-500 or darker on light surfaces (gray-400 is for icons)', () => {
-    expect(offenders(/[^:\w-]text-gray-400(?![\w/])/, /\b[wh]-[\d.]+|size-|hover:text-white/)).toEqual([])
+    expect(offenders(/[^:\w-]text-gray-400(?![\w/])/, /\b[wh]-[\d.]+|size-|InlineIcon|colour: |hover:text-white/)).toEqual([])
   })
   it('nothing is smaller than text-xs outside count bubbles and calendar cells', () => {
     expect(offenders(/text-\[(8|9|10)px\]/, /rounded-full|h-4|h-5|calendar|leading-(none|snug|tight)|opacity-0|sm:text-|place-items-center/)).toEqual([])

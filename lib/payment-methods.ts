@@ -1,3 +1,5 @@
+import { Banknote, CreditCard, Mail, Receipt, type LucideIcon } from 'lucide-react'
+
 /**
  * Per-league payment methods (PIPEDA/CASL unrelated — purely billing options).
  *
@@ -25,11 +27,11 @@ export const PAYMENT_METHOD_SHORT: Record<PaymentMethod, string> = {
   cheque: 'Cheque / Other',
 }
 
-export const PAYMENT_METHOD_ICON: Record<PaymentMethod, string> = {
-  card: '💳',
-  etransfer: '📧',
-  cash: '💵',
-  cheque: '🧾',
+export const PAYMENT_METHOD_ICON: Record<PaymentMethod, LucideIcon> = {
+  card: CreditCard,
+  etransfer: Mail,
+  cash: Banknote,
+  cheque: Receipt,
 }
 
 /** An offline method requires manual reconciliation (everything except card). */

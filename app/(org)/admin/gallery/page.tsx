@@ -1,3 +1,5 @@
+import { Star } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { headers } from 'next/headers'
 import { getCurrentOrg } from '@/lib/tenant'
 import { requireOrgMember } from '@/lib/auth'
@@ -39,7 +41,7 @@ export default async function AdminGalleryPage() {
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Gallery</h1>
           <p className="text-sm text-gray-500 mt-1">
-            Upload and manage photos. ⭐ Star photos to feature them on your home page.
+            Upload and manage photos. <InlineIcon icon={Star} />Star photos to feature them on your home page.
           </p>
         </div>
         <Link

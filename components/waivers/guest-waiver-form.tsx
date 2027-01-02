@@ -1,5 +1,7 @@
 'use client'
 
+import { PenLine, TriangleAlert } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { useState, useRef, useEffect } from 'react'
 import { signWaiverAsGuest } from '@/actions/waivers'
 import { RichTextContent } from '@/components/ui/rich-text-content'
@@ -117,7 +119,7 @@ export function GuestWaiverForm({ waiver, leagueId, leagueName, orgId, prefill, 
   if (success) {
     return (
       <div className="bg-white rounded-xl border shadow-sm p-8 text-center">
-        <div className="text-5xl mb-4">{alreadySigned ? '✓' : '🖊'}</div>
+        <div className="text-5xl mb-4">{alreadySigned ? '✓' : <InlineIcon icon={PenLine} alone className="text-green-600" />}</div>
         <h2 className="text-xl font-bold mb-2">
           {alreadySigned ? 'Already signed' : 'Waiver signed!'}
         </h2>
@@ -213,7 +215,7 @@ export function GuestWaiverForm({ waiver, leagueId, leagueName, orgId, prefill, 
         {isMinor && (
           <div className="mt-3 p-4 bg-amber-50 border border-amber-200 rounded-lg space-y-3">
             <p className="text-sm font-medium text-amber-800">
-              ⚠ A parent or legal guardian must sign for players under 18.
+              <InlineIcon icon={TriangleAlert} />A parent or legal guardian must sign for players under 18.
             </p>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Guardian Full Name <span className="text-red-600">*</span></label>

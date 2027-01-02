@@ -1,5 +1,7 @@
 'use client'
 
+import { Medal } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { awardLeagueMedals, revokeMedal } from '@/actions/medals'
@@ -80,7 +82,7 @@ export function AdminMedalsPanel({ medals, leagueId, timeZone = 'America/Toronto
           className="px-3 py-1.5 rounded-lg text-xs font-medium border text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50"
           title="Write medals from the bracket results — runs automatically when the event completes; re-run after a correction"
         >
-          {isAwarding ? 'Awarding…' : '🏅 Award Medals'}
+          {isAwarding ? 'Awarding…' : <><InlineIcon icon={Medal} />Award Medals</>}
         </button>
       </div>
       {err && <p role="alert" className="px-5 py-2 text-xs text-red-600 border-b">{err}</p>}

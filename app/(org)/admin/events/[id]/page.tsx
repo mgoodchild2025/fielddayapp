@@ -1,3 +1,5 @@
+import { CreditCard } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { formatDateOnly } from '@/lib/format-time'
 import { headers } from 'next/headers'
 import { requireEventAdmin } from '@/lib/auth'
@@ -263,7 +265,7 @@ export default async function EventOverviewPage({ params }: { params: Promise<{ 
                 Let players pay their registration fee in instalments over time.
               </p>
               <div className="rounded-md bg-amber-50 border border-amber-200 px-3 py-2.5 text-xs text-amber-800">
-                💳 Payment plans are available on the <strong>Club</strong> plan.{' '}
+                <InlineIcon icon={CreditCard} />Payment plans are available on the <strong>Club</strong> plan.{' '}
                 <a href="/admin/settings/billing" className="underline font-medium">Upgrade to unlock</a>
               </div>
             </div>

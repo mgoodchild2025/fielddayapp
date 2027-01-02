@@ -1,3 +1,5 @@
+import { CalendarDays, Snowflake } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import type { OrgBranding } from '@/types/database'
 
 interface Props {
@@ -34,7 +36,7 @@ export function HibernatePage({ orgName, resumeAt, branding, timezone = 'America
         )}
 
         {/* Snowflake icon */}
-        <div className="text-5xl" aria-hidden="true">❄️</div>
+        <div className="text-5xl" aria-hidden="true"><InlineIcon icon={Snowflake} alone className="text-blue-500" /></div>
 
         {/* Heading */}
         <div className="space-y-2">
@@ -51,7 +53,7 @@ export function HibernatePage({ orgName, resumeAt, branding, timezone = 'America
         {/* Resume date chip */}
         {resumeFormatted && (
           <div className="inline-flex items-center gap-2 rounded-full bg-white border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700 shadow-sm">
-            <span>📅</span>
+            <span><InlineIcon icon={CalendarDays} alone /></span>
             <span>Returns {resumeFormatted}</span>
           </div>
         )}

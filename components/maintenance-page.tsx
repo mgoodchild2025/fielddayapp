@@ -1,3 +1,5 @@
+import { Wrench } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import type { OrgBranding } from '@/types/database'
 
 interface Props {
@@ -31,7 +33,7 @@ export function MaintenancePage({ message, until, branding, timezone = 'America/
         )}
 
         {/* Icon */}
-        <div className="text-5xl">🔧</div>
+        <div className="text-5xl"><InlineIcon icon={Wrench} alone className="text-gray-400" /></div>
 
         {/* Heading */}
         <div className="space-y-2">

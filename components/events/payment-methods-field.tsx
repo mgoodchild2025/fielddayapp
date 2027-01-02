@@ -1,5 +1,6 @@
 'use client'
 
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS, PAYMENT_METHOD_ICON, isOfflineMethod, type PaymentMethod } from '@/lib/payment-methods'
 
 interface Props {
@@ -43,7 +44,7 @@ export function PaymentMethodsField({ value, onChange, instructions, onInstructi
                 active ? 'border-transparent ring-2 ring-[var(--brand-primary,#16a34a)] bg-gray-50' : 'border-gray-200 hover:bg-gray-50'
               }`}
             >
-              <span className="text-base">{PAYMENT_METHOD_ICON[m]}</span>
+              <span className="text-base"><InlineIcon icon={PAYMENT_METHOD_ICON[m]} alone className="text-gray-500" /></span>
               <span className="flex-1 font-medium text-gray-800">{PAYMENT_METHOD_LABELS[m]}</span>
               <span className={`w-4 h-4 rounded border ${active ? 'bg-[var(--brand-primary,#16a34a)] border-transparent' : 'border-gray-300'}`}>
                 {active && (

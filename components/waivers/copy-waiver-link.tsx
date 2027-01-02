@@ -1,7 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { Link, Check, Printer } from 'lucide-react'
+import { Link, Check, Printer, TriangleAlert } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import QRCode from 'react-qr-code'
 import { announce } from '@/lib/announce'
 
@@ -47,7 +48,7 @@ export function CopyWaiverLink({ url, compact = false }: Props) {
         {/* Text + actions */}
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5 mb-1">
-            <span className="text-amber-700 text-sm">⚠</span>
+            <span className="text-amber-700 text-sm"><InlineIcon icon={TriangleAlert} alone /></span>
             <p className="text-sm font-semibold text-amber-900">Last Resort — Waiver Signing Only</p>
           </div>
           <p className="text-xs text-amber-800 mb-1 leading-relaxed">

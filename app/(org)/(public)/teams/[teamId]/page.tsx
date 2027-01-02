@@ -1,3 +1,5 @@
+import { TriangleAlert } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { headers } from 'next/headers'
 import { notFound } from 'next/navigation'
 import { getCurrentOrg } from '@/lib/tenant'
@@ -669,7 +671,7 @@ export default async function TeamDetailPage({
           <div className={`mt-4 rounded-lg border p-4 text-sm ${isPaidStatus(teamPayment?.status) ? 'bg-green-50 border-green-200 text-green-800' : 'bg-amber-50 border-amber-200 text-amber-800'}`}>
             {isPaidStatus(teamPayment?.status)
               ? '✓ Your team payment has been completed. Your registration is confirmed.'
-              : '⚠ Team payment is pending. Your captain needs to complete payment to confirm your registration.'}
+              : <><InlineIcon icon={TriangleAlert} />Team payment is pending. Your captain needs to complete payment to confirm your registration.</>}
           </div>
         )}
 

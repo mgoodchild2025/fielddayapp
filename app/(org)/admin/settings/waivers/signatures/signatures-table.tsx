@@ -1,5 +1,7 @@
 'use client'
 
+import { Medal, Printer, User } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { PrintLink } from '@/components/print/print-link'
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
@@ -72,13 +74,13 @@ export function SignaturesTable({
                         )}
                         {isGuardian && (
                           <span className="inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded-full font-medium bg-amber-100 text-amber-700">
-                            👤 Minor
+                            <InlineIcon icon={User} alone />Minor
                           </span>
                         )}
                       </div>
                       <div className="text-xs text-gray-500 [overflow-wrap:anywhere]">{row.playerEmail || '—'}</div>
                       {row.teamName && (
-                        <div className="text-xs text-gray-500 mt-0.5">🏅 {row.teamName}</div>
+                        <div className="text-xs text-gray-500 mt-0.5"><InlineIcon icon={Medal} />{row.teamName}</div>
                       )}
                       {isGuardian && row.signatureName && (
                         <div className="text-xs text-amber-700 mt-0.5">
@@ -121,7 +123,7 @@ export function SignaturesTable({
                           title="Print / Save as PDF"
                           aria-label="Print / Save as PDF"
                         >
-                          🖨
+                          <InlineIcon icon={Printer} alone />
                         </PrintLink>
                         <Link
                           href={`/admin/settings/waivers/signatures/${row.sigId}`}

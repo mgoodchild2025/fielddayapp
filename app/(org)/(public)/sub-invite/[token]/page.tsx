@@ -1,3 +1,5 @@
+import { Ban, CirclePause, SearchX, Timer } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { headers } from 'next/headers'
 import { getCurrentOrg } from '@/lib/tenant'
 import { createServerClient } from '@/lib/supabase/server'
@@ -40,7 +42,7 @@ export default async function SubInvitePage({
         <OrgNav org={org} logoUrl={logoUrl} />
         <main id="main" tabIndex={-1} className="flex-1 flex flex-col focus:outline-none">
         <div className="max-w-md mx-auto px-4 py-16 text-center space-y-3">
-          <p className="text-4xl">🔍</p>
+          <p className="text-4xl"><InlineIcon icon={SearchX} alone className="text-gray-400" /></p>
           <p className="text-2xl font-bold">Invite Not Found</p>
           <p className="text-gray-500 text-sm">This invitation link is invalid or has expired. Ask whoever sent it for a new one.</p>
           <div className="pt-3 flex flex-wrap items-center justify-center gap-2">
@@ -61,7 +63,7 @@ export default async function SubInvitePage({
         <OrgNav org={org} logoUrl={logoUrl} />
         <main id="main" tabIndex={-1} className="flex-1 flex flex-col focus:outline-none">
         <div className="max-w-md mx-auto px-4 py-16 text-center space-y-3">
-          <p className="text-4xl">⏱</p>
+          <p className="text-4xl"><InlineIcon icon={Timer} alone className="text-gray-400" /></p>
           <p className="text-2xl font-bold">Invite Expired</p>
           <p className="text-gray-500 text-sm">This sub invite has expired. Ask your captain for a new one.</p>
           <div className="pt-3 flex flex-wrap items-center justify-center gap-2">
@@ -87,7 +89,7 @@ export default async function SubInvitePage({
         <OrgNav org={org} logoUrl={logoUrl} />
         <main id="main" tabIndex={-1} className="flex-1 flex flex-col focus:outline-none">
         <div className="max-w-md mx-auto px-4 py-16 text-center space-y-3">
-          <p className="text-4xl">{cancelled ? '🚫' : '⏸'}</p>
+          <p className="text-4xl">{cancelled ? <InlineIcon icon={Ban} alone className="text-red-500" /> : <InlineIcon icon={CirclePause} alone className="text-amber-500" />}</p>
           <p className="text-2xl font-bold">Game {cancelled ? 'Cancelled' : 'Postponed'}</p>
           <p className="text-gray-500 text-sm">
             {invite.teamName}{invite.opponentName ? ` vs ${invite.opponentName}` : ''} on {gameDate} {cancelled ? 'was cancelled, so no sub is needed.' : 'was postponed. Your captain will send a new invite once it’s rescheduled.'}

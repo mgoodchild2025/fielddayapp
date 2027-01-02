@@ -4,7 +4,8 @@ import { getCurrentOrg } from '@/lib/tenant'
 import { createServerClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import Link from 'next/link'
-import { CalendarDays } from 'lucide-react'
+import { CalendarDays, Timer } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { OnboardingChecklist } from '@/components/admin/onboarding-checklist'
 import { ExhibitionBadge } from '@/components/schedule/game-kind-badge'
 import { netRevenueSince, type RevenuePaymentRow } from '@/lib/payment-ledger'
@@ -338,7 +339,7 @@ export default async function AdminDashboardPage() {
           </p>
           <div className="mt-3 grid grid-cols-2 gap-2">
             <Link href="/admin/courtside" className="press flex items-center justify-center gap-1.5 min-h-12 rounded-lg bg-brand-primary text-on-brand text-base font-semibold">
-              ⏱ Courtside
+              <InlineIcon icon={Timer} alone />Courtside
             </Link>
             <Link href={onlyEvent ? `/admin/events/${onlyEvent}/checkin` : '/admin/courtside'} className="press flex items-center justify-center gap-1.5 min-h-12 rounded-lg border text-base font-semibold text-gray-800 hover:bg-gray-50">
               ✓ Check-in
@@ -458,7 +459,7 @@ export default async function AdminDashboardPage() {
             <h2 className="font-semibold">Upcoming Schedule</h2>
             <span className="text-xs text-gray-500">next 7 days</span>
             <a href="/admin/courtside" className="press inline-flex items-center min-h-9 text-xs font-semibold px-3 rounded-md bg-brand-primary text-on-brand">
-              ⏱ Courtside
+              <InlineIcon icon={Timer} />Courtside
             </a>
           </div>
           <Link

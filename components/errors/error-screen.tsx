@@ -1,5 +1,7 @@
 'use client'
 
+import { TriangleAlert } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { startTransition, useEffect } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -51,7 +53,7 @@ export function ErrorScreen({
     <main className="min-h-[60dvh] flex items-center justify-center px-4 py-16">
       <div className="w-full max-w-sm text-center">
         <div className="w-14 h-14 mx-auto mb-5 rounded-full bg-amber-50 flex items-center justify-center text-2xl" aria-hidden="true">
-          {stale ? '↻' : '⚠︎'}
+          {stale ? '↻' : <InlineIcon icon={TriangleAlert} alone className="text-amber-600" />}
         </div>
         <h1 className="text-xl font-bold text-gray-900">
           {stale ? 'This page is out of date' : 'Something went wrong'}

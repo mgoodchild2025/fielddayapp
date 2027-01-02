@@ -1,3 +1,5 @@
+import { TriangleAlert } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { headers } from 'next/headers'
 import { getCurrentOrg } from '@/lib/tenant'
 import { createServiceRoleClient } from '@/lib/supabase/service'
@@ -53,7 +55,7 @@ export default async function SelfCheckInPage({ params }: { params: Promise<{ to
         ) : checkedIn ? (
           <div className="fd-step-in bg-white rounded-2xl border p-8 shadow-sm">
             <div className="w-16 h-16 rounded-full bg-amber-100 flex items-center justify-center mx-auto mb-4">
-              <span className="text-3xl">⚠</span>
+              <span className="text-3xl"><InlineIcon icon={TriangleAlert} alone className="text-amber-500" /></span>
             </div>
             <h1 className="text-xl font-bold text-amber-800 mb-1">Already checked in</h1>
             <p className="text-lg font-semibold mb-1">{playerName}</p>

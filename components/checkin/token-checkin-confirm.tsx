@@ -1,5 +1,7 @@
 'use client'
 
+import { TriangleAlert } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { useState, useTransition } from 'react'
 import { selfCheckIn } from '@/actions/checkin'
 import { formatGameTime } from '@/lib/format-time'
@@ -41,7 +43,7 @@ export function TokenCheckinConfirm({ token, playerName, eventName, timezone }: 
     return (
       <div role="status" className="fd-step-in bg-white rounded-2xl border p-8 shadow-sm">
         <div className={`w-16 h-16 rounded-full ${state.already ? 'bg-amber-100' : 'bg-green-100'} flex items-center justify-center mx-auto mb-4`}>
-          <span className={`${state.already ? '' : 'fd-check-pop'} text-3xl`}>{state.already ? '⚠' : '✓'}</span>
+          <span className={`${state.already ? '' : 'fd-check-pop'} text-3xl`}>{state.already ? <InlineIcon icon={TriangleAlert} alone className="text-amber-500" /> : '✓'}</span>
         </div>
         <h1 className={`text-xl font-bold mb-1 ${state.already ? 'text-amber-800' : 'text-green-800'}`}>
           {state.already ? 'Already checked in' : 'Checked in!'}

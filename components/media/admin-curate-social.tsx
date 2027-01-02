@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { Plus, Trash2 } from 'lucide-react'
+import { Plus, Trash2, Link2 } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { addCuratedSocialPost, removeCuratedSocialPost } from '@/actions/event-social'
 import type { CuratedSocialPost } from '@/actions/event-social'
 
@@ -68,7 +69,7 @@ export function AdminCurateSocial({ leagueId, posts }: { leagueId: string; posts
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={p.thumbnailUrl} alt={p.caption ?? 'Social post'} loading="lazy" className="h-full w-full object-cover" />
                 ) : (
-                  <span className="flex h-full w-full items-center justify-center text-2xl text-gray-300">🔗</span>
+                  <span className="flex h-full w-full items-center justify-center text-2xl text-gray-300"><InlineIcon icon={Link2} alone /></span>
                 )}
               </a>
               <div className="flex items-center justify-between px-2 py-1.5">

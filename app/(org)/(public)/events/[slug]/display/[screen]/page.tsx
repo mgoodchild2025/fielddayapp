@@ -1,3 +1,5 @@
+import { Tv } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { headers } from 'next/headers'
 import { notFound } from 'next/navigation'
 import { createServiceRoleClient } from '@/lib/supabase/service'
@@ -43,7 +45,7 @@ export default async function DisplayPage({
         className="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-6"
         style={{ backgroundColor: isDark ? '#09090b' : '#f9fafb' }}
       >
-        <div className="text-6xl">📺</div>
+        <div className="text-6xl"><InlineIcon icon={Tv} alone className="text-gray-400" /></div>
         <p className={`text-2xl font-bold ${isDark ? 'text-white' : 'text-gray-900'}`}>
           Display is offline
         </p>

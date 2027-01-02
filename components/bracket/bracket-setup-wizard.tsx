@@ -1,5 +1,7 @@
 'use client'
 
+import { ClipboardList } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { useState, useTransition, useEffect, useRef } from 'react'
 import { createBracket, seedBracket, scaffoldBracket, publishBracket, unpublishBracket, deleteBracket } from '@/actions/brackets'
 import type { BracketRecommendation, TeamStanding } from '@/lib/bracket'
@@ -184,7 +186,7 @@ export function BracketSetupWizard({ leagueId, divisionId, recommendation, seede
         {/* Unseeded notice */}
         {!isSeeded && (
           <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-900">
-            <p className="font-semibold mb-1">📋 Template bracket — teams not yet assigned</p>
+            <p className="font-semibold mb-1"><InlineIcon icon={ClipboardList} />Template bracket — teams not yet assigned</p>
             <p>Match slots show placeholder seeds. You can set dates/courts and publish now so the slots appear on the schedule; seed with real teams whenever they&rsquo;re known.</p>
           </div>
         )}

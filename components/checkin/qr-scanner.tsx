@@ -1,5 +1,7 @@
 'use client'
 
+import { TriangleAlert } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { checkInByToken, checkInWalkIn } from '@/actions/checkin'
@@ -295,7 +297,7 @@ export function QRScanner({ leagueId, timezone, checkinSound, sessionId }: Props
               {/* Not in session */}
               {scanState.type === 'not_in_session' && (
                 <div className="fd-result-in absolute inset-0 bg-amber-900/95 flex flex-col items-center justify-center px-6 text-center">
-                  <p className="text-4xl mb-3">⚠</p>
+                  <p className="text-4xl mb-3"><InlineIcon icon={TriangleAlert} alone className="text-amber-500" /></p>
                   <p className="font-bold text-white text-lg">{scanState.playerName}</p>
                   <p className="text-xs text-amber-200 mt-1">Not registered for this session</p>
                   <div className="flex gap-3 mt-5">
@@ -323,7 +325,7 @@ export function QRScanner({ leagueId, timezone, checkinSound, sessionId }: Props
               {/* Already checked in */}
               {scanState.type === 'already_in' && (
                 <div className="fd-result-in absolute inset-0 bg-amber-900/95 flex flex-col items-center justify-center px-6 text-center">
-                  <p className="text-4xl mb-3">⚠</p>
+                  <p className="text-4xl mb-3"><InlineIcon icon={TriangleAlert} alone className="text-amber-500" /></p>
                   <p className="font-bold text-white text-lg">{scanState.playerName}</p>
                   <p className="text-xs text-amber-200 mt-2">
                     Already checked in at {new Date(scanState.checkedInAt).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit', timeZone: timezone })}

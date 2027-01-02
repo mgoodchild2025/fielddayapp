@@ -1,5 +1,7 @@
 'use client'
 
+import { TriangleAlert } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { useState } from 'react'
 import { upsertWaiver, setWaiverActive, deleteWaiver, uploadWaiverPdf, removeWaiverPdf } from '@/actions/waivers'
 import { RichTextEditor } from '@/components/ui/rich-text-editor'
@@ -359,7 +361,7 @@ function DeleteConfirmPanel({
       {signatureCount > 0 ? (
         <>
           <p className="text-red-700">
-            ⚠️ This waiver has been signed by {signatureCount} player{signatureCount !== 1 ? 's' : ''}.
+            <InlineIcon icon={TriangleAlert} />This waiver has been signed by {signatureCount} player{signatureCount !== 1 ? 's' : ''}.
             Deleting it will permanently remove all signature records and cannot be undone.
           </p>
           <label className="flex items-start gap-2 cursor-pointer">

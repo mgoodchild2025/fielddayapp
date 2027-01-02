@@ -1,5 +1,7 @@
 'use client'
 
+import { CircleCheck, Handshake, Ticket, Trophy, UserPlus } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -514,7 +516,7 @@ export function RegistrationFlow({
           {isPerTeam && role && (
             <div className="mb-3">
               <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-gray-100 text-gray-600">
-                {isCaptain ? '🏆 Registering as captain' : isFreeAgent ? '🤝 Registering as a free agent' : '🙋 Registering as player'}
+                {isCaptain ? <><InlineIcon icon={Trophy} alone />Registering as captain</> : isFreeAgent ? <><InlineIcon icon={Handshake} alone />Registering as a free agent</> : <><InlineIcon icon={UserPlus} alone />Registering as player</>}
               </span>
             </div>
           )}
@@ -545,7 +547,7 @@ export function RegistrationFlow({
 
         {playsFree && (
           <p className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900">
-            🎟 <span className="font-semibold">You play free here.</span> No payment needed.
+            <InlineIcon icon={Ticket} /><span className="font-semibold">You play free here.</span> No payment needed.
           </p>
         )}
 
@@ -705,7 +707,7 @@ export function RegistrationFlow({
         {/* Step 3 — Player already on a team (accepted an invite before registering) */}
         {step === 3 && isPerTeam && isPlayer && playerTeamId && !completing && (
           <div className="bg-white rounded-lg border p-6 space-y-4 text-center">
-            <div className="w-14 h-14 rounded-full bg-green-50 flex items-center justify-center mx-auto text-2xl">✅</div>
+            <div className="w-14 h-14 rounded-full bg-green-50 flex items-center justify-center mx-auto text-2xl"><InlineIcon icon={CircleCheck} alone className="text-green-600" /></div>
             <div>
               <h2 className="font-semibold text-lg">You&apos;re on the team!</h2>
               <p className="text-sm text-gray-500 mt-1">

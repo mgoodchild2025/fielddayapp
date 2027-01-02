@@ -1,3 +1,5 @@
+import { Lock } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import Link from 'next/link'
 
 type Tier = 'starter' | 'pro' | 'club'
@@ -30,7 +32,7 @@ const TIER_COLORS: Record<Tier, string> = {
 export function UpgradePrompt({ feature, requiredTier, className = '' }: Props) {
   return (
     <div className={`flex items-center gap-3 rounded-lg border px-4 py-3 ${TIER_COLORS[requiredTier]} ${className}`}>
-      <span className="text-lg shrink-0" aria-hidden="true">🔒</span>
+      <span className="text-lg shrink-0" aria-hidden="true"><InlineIcon icon={Lock} alone className="text-gray-500" /></span>
       <div className="flex-1 min-w-0">
         <p className="text-sm font-medium">
           {feature} requires the <strong>{TIER_LABELS[requiredTier]}</strong> plan
@@ -56,7 +58,7 @@ export function UpgradeBadge({ requiredTier }: { requiredTier: Tier }) {
       title={`Upgrade to ${TIER_LABELS[requiredTier]} to unlock`}
       className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold transition-opacity hover:opacity-80 text-gray-600 bg-gray-100 border-gray-200"
     >
-      🔒 {TIER_LABELS[requiredTier]}
+      <InlineIcon icon={Lock} alone />{TIER_LABELS[requiredTier]}
     </Link>
   )
 }

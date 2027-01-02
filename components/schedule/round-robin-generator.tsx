@@ -1,5 +1,7 @@
 'use client'
 
+import { Zap } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { useState, useTransition, useMemo } from 'react'
 import { generateRoundRobinSchedule, generateWeeklyLeagueSchedule, generatePickupSchedule } from '@/actions/schedule'
 import { useRouter } from 'next/navigation'
@@ -382,7 +384,7 @@ export function RoundRobinGenerator({
         onClick={() => setOpen(o => !o)}
         className="w-full flex items-center justify-between text-sm font-semibold"
       >
-        <span>⚡ Schedule Generator</span>
+        <span><InlineIcon icon={Zap} />Schedule Generator</span>
         <span className="text-gray-500">{open ? '▲' : '▼'}</span>
       </button>
 

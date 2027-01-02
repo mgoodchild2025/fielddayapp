@@ -15,21 +15,8 @@ import { AlertsNudge } from '@/components/pwa/alerts-nudge'
 import type { BioCardData } from '@/components/bios/player-bio-card'
 import type { PlayerCareer } from '@/lib/career'
 import Link from 'next/link'
-import {
-  CalendarDays,
-  Clock,
-  MapPin,
-  Trophy,
-  Shirt,
-  Ticket,
-  ShoppingBag,
-  ClipboardList,
-  Calendar,
-  ChevronRight,
-  BarChart3,
-  Users,
-  AlertCircle,
-} from 'lucide-react'
+import { CalendarDays, Clock, MapPin, Trophy, Shirt, Ticket, ShoppingBag, ClipboardList, Calendar, ChevronRight, BarChart3, Users, AlertCircle } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { upsertRsvp } from '@/actions/rsvp'
 import { RsvpChoice } from '@/components/schedule/rsvp-choice'
 import { streakLine, type AttendanceStreak } from '@/lib/attendance-streak'
@@ -325,7 +312,7 @@ function GameHero({
         <span className="flex items-center gap-2 min-w-0">
           <span className="text-xs font-bold uppercase tracking-widest text-white/75 truncate">
             {item.isPlayoff
-              ? `🏆 ${[item.leagueName, item.playoffLabel].filter(Boolean).join(' · ')}`
+              ? <><InlineIcon icon={Trophy} />{[item.leagueName, item.playoffLabel].filter(Boolean).join(' · ')}</>
               : item.weekNumber ? `Week ${item.weekNumber} · ${item.leagueName}` : item.leagueName}
           </span>
           <ExhibitionBadge isExhibition={item.isExhibition} className="shrink-0" />

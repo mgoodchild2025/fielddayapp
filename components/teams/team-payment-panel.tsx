@@ -1,5 +1,6 @@
 'use client'
 
+import { InlineIcon } from '@/components/ui/inline-icon'
 import Link from 'next/link'
 import { useState } from 'react'
 import { selectOfflineTeamPayment } from '@/actions/payments'
@@ -349,7 +350,7 @@ export function TeamPaymentPanel({
                         }`}
                         style={active ? { boxShadow: '0 0 0 2px var(--brand-primary)' } : {}}
                       >
-                        <span className="text-xl">{PAYMENT_METHOD_ICON[m]}</span>
+                        <span className="text-xl"><InlineIcon icon={PAYMENT_METHOD_ICON[m]} alone className="text-gray-500" /></span>
                         <span className="flex-1">
                           <span className="block text-sm font-medium text-gray-900">{PAYMENT_METHOD_LABELS[m]}</span>
                           <span className="block text-xs text-gray-500">

@@ -1,7 +1,8 @@
 import { headers } from 'next/headers'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { QrCode } from 'lucide-react'
+import { QrCode, Link2, Lock } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { getCurrentOrg } from '@/lib/tenant'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getAdminScope } from '@/lib/admin-scope'
@@ -253,7 +254,7 @@ export default async function AdminSessionsPage({ params }: { params: Promise<{ 
 
       {joinPolicy === 'private' ? (
         <div className="rounded-lg border bg-white px-4 py-3 text-sm text-gray-600 flex flex-wrap items-center gap-2">
-          <span>🔒 This event is <strong>invite only</strong> — registration is restricted to people you invite individually.</span>
+          <span><InlineIcon icon={Lock} />This event is <strong>invite only</strong> — registration is restricted to people you invite individually.</span>
           <Link href={`/admin/events/${id}/invites`} className="font-semibold hover:underline" style={{ color: 'var(--brand-primary-ink, var(--brand-primary))' }}>
             Manage invites →
           </Link>
@@ -262,7 +263,7 @@ export default async function AdminSessionsPage({ params }: { params: Promise<{ 
         <>
           {joinPolicy === 'link' && (
             <div className="rounded-lg border border-blue-100 bg-blue-50 px-4 py-2.5 text-xs text-blue-800">
-              🔗 <strong>Group link</strong> — only people with the link below can register. Share it with your group; it includes a private access key.
+              <InlineIcon icon={Link2} /><strong>Group link</strong> — only people with the link below can register. Share it with your group; it includes a private access key.
             </div>
           )}
           <div className="flex flex-wrap items-start gap-3">

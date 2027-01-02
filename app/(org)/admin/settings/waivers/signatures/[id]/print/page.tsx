@@ -1,3 +1,5 @@
+import { TriangleAlert } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { headers } from 'next/headers'
 import { notFound } from 'next/navigation'
 import { getCurrentOrg } from '@/lib/tenant'
@@ -134,7 +136,7 @@ export default async function WaiverSignaturePrintPage({
         {/* Guardian notice */}
         {isGuardian && (
           <div className="mb-6 rounded border border-gray-300 px-4 py-3 bg-gray-50">
-            <p className="text-sm font-semibold text-gray-800">⚠ Guardian-Signed Waiver</p>
+            <p className="text-sm font-semibold text-gray-800"><InlineIcon icon={TriangleAlert} />Guardian-Signed Waiver</p>
             <p className="text-xs text-gray-600 mt-1">
               {player.full_name ?? 'This player'} was under 18 at the time of registration.
               This waiver was signed by their {guardianLabel.toLowerCase()}.

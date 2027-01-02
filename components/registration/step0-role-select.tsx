@@ -1,5 +1,7 @@
 'use client'
 
+import { Handshake, Lock, Trophy, UserPlus } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { formatDollars } from '@/lib/money'
 
 interface Props {
@@ -47,13 +49,13 @@ export function Step0RoleSelect({ leagueName, priceCents, teamsAtCapacity = fals
                 className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 text-white text-lg mt-0.5"
                 style={{ backgroundColor: teamsAtCapacity ? '#9ca3af' : 'var(--brand-primary)' }}
               >
-                🏆
+                <InlineIcon icon={Trophy} alone />
               </div>
               <div>
                 <p className="font-semibold">I&apos;m a captain</p>
                 {teamsAtCapacity ? (
                   <p className="text-sm text-amber-700 mt-0.5 font-medium">
-                    🔒 Teams are full — no new teams are being accepted
+                    <InlineIcon icon={Lock} />Teams are full — no new teams are being accepted
                   </p>
                 ) : (
                   <p className="text-sm text-gray-500 mt-0.5">
@@ -73,7 +75,7 @@ export function Step0RoleSelect({ leagueName, priceCents, teamsAtCapacity = fals
           >
             <div className="flex items-start gap-3">
               <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center shrink-0 text-lg mt-0.5">
-                🙋
+                <InlineIcon icon={UserPlus} alone className="text-brand-ink" />
               </div>
               <div>
                 <p className="font-semibold">I&apos;m a player</p>
@@ -97,7 +99,7 @@ export function Step0RoleSelect({ leagueName, priceCents, teamsAtCapacity = fals
             >
               <div className="flex items-start gap-3">
                 <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center shrink-0 text-lg mt-0.5">
-                  🤝
+                  <InlineIcon icon={Handshake} alone className="text-brand-ink" />
                 </div>
                 <div>
                   <p className="font-semibold">I&apos;m a free agent <span className="font-normal text-gray-600">· {freeAgentPrice}</span></p>
