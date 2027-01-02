@@ -58,10 +58,10 @@ export function BioFlipCard({ bio, career }: { bio: BioCardData; career: PlayerC
         {/* Front */}
         <div
           aria-hidden={flipped}
-          className={`bio-flip-face relative rounded-2xl bg-gray-900 p-5 ${isFoil ? 'bio-foil' : ''}`}
+          className={`bio-flip-face relative flex flex-col rounded-2xl bg-gray-900 p-5 ${isFoil ? 'bio-foil' : ''}`}
           style={{ transform: flipped ? 'rotateY(180deg)' : 'rotateY(0deg)' }}
         >
-          <PlayerBioCard bio={bio} />
+          <PlayerBioCard bio={bio} fill />
           <p className="mt-3 text-right font-mono text-xs uppercase tracking-widest text-white/70">↻ tap to flip</p>
           {/* Rookie ribbon: on the PHOTO corner (hockey-card convention), never
               over text — the old top-right spot collided with the chyron on

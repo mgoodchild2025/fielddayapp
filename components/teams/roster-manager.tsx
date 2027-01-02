@@ -8,6 +8,7 @@ import { setTeamMemberPosition } from '@/actions/positions'
 import { PlayerAvatar } from '@/components/ui/player-avatar'
 import { Copy, Check } from 'lucide-react'
 import { confirmAction } from '@/components/ui/confirm-dialog'
+import { Collapse } from '@/components/ui/collapse'
 import { Overlay, useRetained } from '@/components/ui/overlay'
 import { toast } from 'sonner'
 import { safeAction } from '@/lib/action-errors'
@@ -81,6 +82,8 @@ export function RosterManager({
   const router = useRouter()
   const [members, setMembers] = useState(initialMembers)
   const [invites, setInvites] = useState(initialInvites)
+  /** The one row open for editing: every row's dropdowns and ✕ always showing made six players two screens of things to mis-tap. */
+  const [editingId, setEditingId] = useState<string | null>(null)
   const [copiedInviteId, setCopiedInviteId] = useState<string | null>(null)
   const [copiedField, setCopiedField] = useState<'code' | 'link' | null>(null)
 
@@ -316,7 +319,11 @@ export function RosterManager({
                           {m.name || m.email}
                           {m.isMe && <span className="ml-1.5 text-xs text-gray-500">(you)</span>}
                         </p>
-                        {m.email && <p className="text-xs text-gray-500 truncate">{m.email}</p>}
+                        {(m.role !== 'player' || m.position) && (
+                          <p className="text-xs text-gray-600 truncate">
+                            {[m.role !== 'player' && (ROLES.find((x) => x.value === m.role)?.label ?? m.role), m.position].filter(Boolean).join(' · ')}
+                          </p>
+                        )}
                         {/* Status pills */}
                         {leagueId && (
                           <div className="flex flex-wrap gap-1 mt-1">
@@ -342,27 +349,26 @@ export function RosterManager({
                             Remind
                           </button>
                         )}
-                        {!m.isMe && (
-                          <button
-                            onClick={() => handleRemoveMember(m.id, m.name || m.email)}
-                            disabled={actionPending}
-                            className="press inline-flex items-center justify-center min-h-10 min-w-10 -my-2 rounded-full text-sm text-red-600 hover:text-red-700 hover:bg-red-50"
-                            title="Remove from team"
-                            aria-label={`Remove ${m.name || m.email} from team`}
-                          >
-                            ✕
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => setEditingId(editingId === m.id ? null : m.id)}
+                          aria-expanded={editingId === m.id}
+                          aria-label={`${editingId === m.id ? 'Done editing' : 'Edit'} ${m.name || m.email}`}
+                          className="press text-xs px-3 min-h-10 rounded border border-gray-200 text-gray-600 hover:bg-gray-50"
+                        >
+                          {editingId === m.id ? 'Done' : 'Edit'}
+                        </button>
                       </div>
                     </div>
-                    {/* Role + position selects */}
-                    <div className="flex gap-2 mt-2 pl-10">
+                    <Collapse open={editingId === m.id} className="pt-3 sm:pl-11">
+                    {m.email && <p className="mb-2 text-sm text-gray-600 [overflow-wrap:anywhere]">{m.email}</p>}
+                    <div className="flex gap-2">
                       {positions.length > 0 && (
                         <select
                           aria-label={`Position for ${m.name || m.email}`}
                           value={m.position ?? ''}
                           onChange={(e) => handlePositionChange(m.id, e.target.value)}
-                          className="flex-1 min-w-0 text-base md:text-xs border rounded px-2 py-1 bg-white"
+                          className="flex-1 min-w-0 min-h-10 text-base md:text-sm border rounded px-2 bg-white"
                           title="Position"
                         >
                           <option value="">Position…</option>
@@ -375,13 +381,24 @@ export function RosterManager({
                         aria-label={`Role for ${m.name || m.email}`}
                         value={m.role}
                         onChange={(e) => handleRoleChange(m.id, e.target.value as Role)}
-                        className={`text-base md:text-xs border rounded px-2 py-1 bg-white ${positions.length > 0 ? 'w-24 shrink-0' : 'flex-1'}`}
+                        className={`min-h-10 text-base md:text-sm border rounded px-2 bg-white ${positions.length > 0 ? 'w-28 shrink-0' : 'flex-1'}`}
                       >
                         {ROLES.map((r) => (
                           <option key={r.value} value={r.value}>{r.label}</option>
                         ))}
                       </select>
                     </div>
+                    {!m.isMe && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveMember(m.id, m.name || m.email)}
+                        disabled={actionPending}
+                        className="press mt-2 inline-flex items-center min-h-10 -ml-2 px-2 rounded text-sm font-medium text-red-600 hover:bg-red-50"
+                      >
+                        Remove from team
+                      </button>
+                    )}
+                    </Collapse>
                   </li>
                 )
               })}

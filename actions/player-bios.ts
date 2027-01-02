@@ -244,7 +244,7 @@ export async function nudgeTeamCards(teamId: string): Promise<{ error: string | 
     type: 'card_nudge',
     title: `🃏 ${from} wants your player card`,
     body: `Add ${describeGaps(t.gaps)} to finish the ${team.name} card binder.`,
-    data: { href: '/profile#bio', link_label: 'Finish my card', league_id: team.league_id, team_id: team.id },
+    data: { href: '/profile?tab=card', link_label: 'Finish my card', league_id: team.league_id, team_id: team.id },
   })))
   if (error) return { error: "Couldn't send the nudges. Try again.", sent: 0, alreadyNudged: 0 }
   return { error: null, sent: fresh.length, alreadyNudged: targets.length - fresh.length }

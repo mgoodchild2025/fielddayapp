@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useRef, useTransition } from 'react'
-import { useForm, useWatch } from 'react-hook-form'
+import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { updateProfile } from '@/actions/auth'
@@ -18,16 +18,10 @@ type PlayerDetails = Database['public']['Tables']['player_details']['Row']
 const schema = z.object({
   full_name: z.string().min(2),
   phone: optionalPhone,
-  email_reminders_enabled: z.boolean().optional(),
-  sms_opted_in: z.boolean().optional(),
-  sms_game_day_enabled: z.boolean().optional(),
-  push_reminders_enabled: z.boolean().optional(),
-  sms_also_when_push: z.boolean().optional(),
   skill_level: z.enum(['beginner', 'intermediate', 'competitive']).optional(),
   t_shirt_size: z.enum(['XS', 'S', 'M', 'L', 'XL', 'XXL']).optional(),
   emergency_contact_name: z.string().optional(),
   emergency_contact_phone: optionalPhone,
-  show_contact_info: z.boolean().optional(),
 })
 
 type FormData = z.infer<typeof schema>
@@ -53,27 +47,17 @@ export function ProfileForm({
   // Display name for avatar fallback — may update live if user edits full_name
   const displayName = profile?.full_name ?? ''
 
-  const { register, control, handleSubmit, formState: { errors } } = useForm<FormData>({
+  const { register, handleSubmit, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema),
     defaultValues: {
       full_name: profile?.full_name ?? '',
       phone: profile?.phone ?? '',
-      email_reminders_enabled: (profile as any)?.email_reminders_enabled ?? true,
-      sms_opted_in: profile?.sms_opted_in ?? true,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      sms_game_day_enabled: (profile as any)?.sms_game_day_enabled ?? true,
-      push_reminders_enabled: profile?.push_reminders_enabled ?? true,
-      sms_also_when_push: profile?.sms_also_when_push ?? false,
       skill_level: (playerDetails?.skill_level as FormData['skill_level']) ?? undefined,
       t_shirt_size: (playerDetails?.t_shirt_size as FormData['t_shirt_size']) ?? undefined,
       emergency_contact_name: playerDetails?.emergency_contact_name ?? '',
       emergency_contact_phone: playerDetails?.emergency_contact_phone ?? '',
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      show_contact_info: (profile as any)?.show_contact_info ?? false,
     },
   })
-
-  const smsOptedIn = useWatch({ control, name: 'sms_opted_in' })
 
   async function onSubmit(data: FormData) {
     setLoading(true)
@@ -81,7 +65,7 @@ export function ProfileForm({
     try {
       const result = await updateProfile({ ...data, orgId })
       if (result.error) setServerError(result.error)
-      else toast.success('Profile saved')
+      else toast.success('Details saved')
     } catch {
       setServerError("Couldn't reach the server — your changes aren't saved yet. Check your connection and try again.")
     } finally {
@@ -187,41 +171,6 @@ export function ProfileForm({
             <label htmlFor="profile-phone" className="block text-sm font-medium text-gray-700 mb-1">Phone</label>
             <input {...register('phone')} id="profile-phone" type="tel" autoComplete="tel" aria-invalid={errors.phone ? true : undefined} aria-describedby={errors.phone ? 'profile-phone-error' : undefined} className="w-full border rounded-md px-3 py-2 text-base" />
             {errors.phone && <p id="profile-phone-error" role="alert" className="text-red-600 text-xs mt-1">{errors.phone.message}</p>}
-            <div className="mt-2 space-y-1.5">
-              <label className="flex items-center gap-2 cursor-pointer select-none">
-                <input {...register('email_reminders_enabled')} type="checkbox" className="rounded" />
-                <span className="text-xs text-gray-600">Receive game reminder emails</span>
-              </label>
-              <label className="flex items-start gap-2 cursor-pointer select-none">
-                <input {...register('push_reminders_enabled')} type="checkbox" className="rounded mt-0.5" />
-                <span className="text-xs text-gray-600">
-                  Game reminders as phone alerts
-                  <span className="block text-xs text-gray-500">In the app&rsquo;s notification bell, and as a push notification on phones where you&rsquo;ve turned alerts on.</span>
-                </span>
-              </label>
-              <label className="flex items-start gap-2 cursor-pointer select-none">
-                <input {...register('sms_opted_in')} type="checkbox" className="rounded mt-0.5" />
-                <span className="text-xs text-gray-600">
-                  Game &amp; schedule text alerts
-                  <span className="block text-xs text-gray-500">On by default — reminders, RSVPs, and schedule changes. Reply STOP any time to opt out.</span>
-                </span>
-              </label>
-              {smsOptedIn && (
-                <>
-                  <label className="flex items-center gap-2 cursor-pointer select-none pl-5">
-                    <input {...register('sms_game_day_enabled')} type="checkbox" className="rounded" />
-                    <span className="text-xs text-gray-500">Game Day — morning reminder on days I have a game</span>
-                  </label>
-                  <label className="flex items-start gap-2 cursor-pointer select-none pl-5">
-                    <input {...register('sms_also_when_push')} type="checkbox" className="rounded mt-0.5" />
-                    <span className="text-xs text-gray-500">
-                      Text me reminders even when phone alerts are on
-                      <span className="block text-xs text-gray-500">Off by default: once a phone of yours gets push alerts, reminders arrive there instead of by text.</span>
-                    </span>
-                  </label>
-                </>
-              )}
-            </div>
           </div>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -278,21 +227,6 @@ export function ProfileForm({
         </div>
       </div>
 
-      {/* ── Privacy ── */}
-      <div className="bg-white rounded-lg border p-5 space-y-3">
-        <h2 className="font-semibold">Privacy</h2>
-        <label className="flex items-start gap-3 cursor-pointer select-none">
-          <input {...register('show_contact_info')} type="checkbox" className="rounded mt-0.5" />
-          <div>
-            <span className="text-sm font-medium text-gray-700">Show my contact info to teammates</span>
-            <p className="text-xs text-gray-500 mt-0.5">
-              When enabled, your email and phone number are visible to players on the same team.
-              Org admins can always see your contact info.
-            </p>
-          </div>
-        </label>
-      </div>
-
       {/* By the Save button: at the top of this long form it was off-screen. */}
       {serverError && (
         <div role="alert" className="fd-fade-in bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded text-sm">
@@ -305,7 +239,7 @@ export function ProfileForm({
         disabled={loading}
         className="press min-h-11 px-6 rounded-md font-semibold bg-brand-primary text-on-brand disabled:opacity-60"
       >
-        {loading ? 'Saving…' : 'Save Profile'}
+        {loading ? 'Saving…' : 'Save details'}
       </button>
     </form>
   )

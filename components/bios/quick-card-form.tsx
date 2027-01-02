@@ -50,7 +50,7 @@ export function QuickCardForm({
           <span className="fd-check-pop inline-block text-emerald-600" aria-hidden="true">✓</span> Saved to your player card
         </p>
         {needsPhoto && (
-          <Link href="/profile#bio" className="press mt-1 inline-flex items-center min-h-10 text-sm font-medium text-brand-ink hover:underline">
+          <Link href="/profile?tab=card" className="press mt-1 inline-flex items-center min-h-10 text-sm font-medium text-brand-ink hover:underline">
             Add a photo →
           </Link>
         )}

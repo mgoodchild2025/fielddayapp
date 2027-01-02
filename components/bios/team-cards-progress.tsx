@@ -82,7 +82,7 @@ export function TeamCardsProgress({
         <div className="h-full rounded-full bg-brand-primary" style={{ width: `${pct}%` }} />
       </div>
       {myGapText && (
-        <Link href="/profile#bio" className="press mt-2 inline-flex items-center min-h-10 -mb-2 text-sm font-medium text-brand-ink hover:underline">
+        <Link href="/profile?tab=card" className="press mt-2 inline-flex items-center min-h-10 -mb-2 text-sm font-medium text-brand-ink hover:underline">
           Yours needs {myGapText}. Finish it →
         </Link>
       )}
