@@ -1180,7 +1180,7 @@ export function NewEventForm({ waivers, ruleTemplates, hasEarlyBird = false }: P
               <p className="text-xs text-amber-600 mt-1">
                 No waivers set up yet.{' '}
                 <a href="/admin/settings/waivers" className="underline">
-                  Create one in Settings → Waivers
+                  Create one in Settings → Waiver text
                 </a>{' '}
                 first.
               </p>

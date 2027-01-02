@@ -437,26 +437,13 @@ export function WebsiteSettingsForm({ currentTheme, orgSlug, heroContent, aboutC
       <SaveBar dirty={dirty} saving={loading} error={saveError} label="Save website settings" />
     </form>
 
-      {/* Separate pages with their own saves — kept outside the form (and
-          below its Save) so "Manage →" never looks like it saves this one. */}
-      {/* ── Content sub-pages ── */}
-      <div className="bg-white rounded-lg border divide-y">
-        {[
-          { href: '/admin/gallery',                     label: 'Photo Gallery',      desc: 'Upload photos and star the ones to feature on the home page.' },
-          { href: '/admin/settings/website/staff',     label: 'Staff & Volunteers', desc: 'Feature the people who run your league.' },
-        ].map(({ href, label, desc }) => (
-          <div key={href} className="flex items-center justify-between px-5 py-4">
-            <div>
-              <p className="font-semibold text-sm">{label}</p>
-              <p className="text-xs text-gray-500 mt-0.5">{desc}</p>
-            </div>
-            <Link href={href} className="press shrink-0 inline-flex items-center min-h-10 px-4 text-sm font-medium border rounded-md hover:bg-gray-50">
-              Manage →
-            </Link>
-          </div>
-        ))}
-      </div>
-
+      {/* Separate pages with their own saves, so these links sit outside the form. */}
+      <p className="text-sm text-gray-500">
+        What goes in these sections has its own pages in the admin menu:{' '}
+        <Link href="/admin/gallery" className="underline hover:text-gray-800">Gallery</Link>,{' '}
+        <Link href="/admin/staff" className="underline hover:text-gray-800">Staff &amp; Volunteers</Link> and{' '}
+        <Link href="/admin/sponsors" className="underline hover:text-gray-800">Sponsors</Link>.
+      </p>
     </div>
   )
 }
