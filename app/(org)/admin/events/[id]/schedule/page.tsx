@@ -69,7 +69,7 @@ export default async function AdminSchedulePage({ params, searchParams }: { para
 
     db
       .from('leagues')
-      .select('sport, max_participants, schedule_published, event_type')
+      .select('sport, max_participants, schedule_published, event_type, status')
       .eq('id', id)
       .eq('organization_id', org.id)
       .single(),
@@ -184,6 +184,8 @@ export default async function AdminSchedulePage({ params, searchParams }: { para
   const todayKey = new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(new Date())
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const playsToday = (mappedGames as any[]).some((g: any) => g.dateKey === todayKey)
+  // Finished events have nothing left to push back.
+  const isFinished = ['completed', 'archived'].includes(league?.status ?? '')
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -192,7 +194,7 @@ export default async function AdminSchedulePage({ params, searchParams }: { para
         {isOrgAdmin && (
           <div className="md:hidden mb-4 space-y-3">
             <AddGameSheetButton leagueId={id} sport={sport} teams={teams ?? []} pools={pools ?? []} timezone={timezone} />
-            {playsToday && <DelayScheduleControl leagueId={id} mode="games" collapsible />}
+            {playsToday && !isFinished && <DelayScheduleControl leagueId={id} mode="games" collapsible />}
           </div>
         )}
         {weekPhaseList.length > 0 && (
@@ -225,9 +227,11 @@ export default async function AdminSchedulePage({ params, searchParams }: { para
           <div className={isOrgAdmin ? 'max-md:hidden' : undefined}>
             <AddGameForm leagueId={id} sport={sport} teams={teams ?? []} pools={pools ?? []} timezone={timezone} />
           </div>
-          <div className={playsToday ? 'max-md:hidden' : undefined}>
-            <DelayScheduleControl leagueId={id} mode="games" />
-          </div>
+          {!isFinished && (
+            <div className={playsToday ? 'max-md:hidden' : undefined}>
+              <DelayScheduleControl leagueId={id} mode="games" />
+            </div>
+          )}
           {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
           <InsertBreakForm leagueId={id} timezone={timezone} gameTimes={(mappedGames as any[]).map((g: any) => g.scheduledAt as string).filter(Boolean)} />
           {canImportCsv

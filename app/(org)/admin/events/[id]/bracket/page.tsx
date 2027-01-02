@@ -281,6 +281,9 @@ export default async function AdminBracketPage({ params }: { params: Promise<{ i
       .map((e, i) => ({ ...e.team, seed: i + 1 }))
   }
 
+  // Finished events have nothing left to push back.
+  const isFinished = ['completed', 'archived'].includes(league?.status ?? '')
+
   return (
     <div>
       <div className="flex items-start justify-between mb-6">
@@ -290,7 +293,7 @@ export default async function AdminBracketPage({ params }: { params: Promise<{ i
         </div>
       </div>
 
-      {scope.isOrgAdmin && existingConfig && (
+      {scope.isOrgAdmin && existingConfig && !isFinished && (
         <div className="max-w-sm mb-6">
           <DelayScheduleControl leagueId={leagueId} mode="bracket" />
         </div>
