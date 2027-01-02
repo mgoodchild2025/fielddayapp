@@ -40,6 +40,10 @@ const brandingSchema = z.object({
   text_color: hexColor,
   heading_font: fontName,
   body_font: fontName,
+})
+
+const clubDetailsSchema = z.object({
+  orgId: z.string().uuid(),
   tagline: z.string().max(200).optional(),
   contact_email: z.string().email('Enter a valid contact email').optional().or(z.literal('')),
   custom_domain: z.string().max(253).optional(),
@@ -48,7 +52,10 @@ const brandingSchema = z.object({
   social_x: socialLink('X'),
   social_tiktok: socialLink('TikTok'),
   social_youtube: socialLink('YouTube'),
-  timezone: z.string().max(64).optional(),
+  // Every game time is shown in it, so never store one the formatter rejects.
+  timezone: z.string().max(64).refine((tz) => {
+    try { new Intl.DateTimeFormat('en-CA', { timeZone: tz }); return true } catch { return false }
+  }, 'Pick a time zone from the list'),
 })
 
 const PLATFORM_DOMAIN = process.env.NEXT_PUBLIC_PLATFORM_DOMAIN ?? 'fielddayapp.ca'
@@ -63,11 +70,41 @@ function normalizeCustomDomain(input: string | undefined): { domain: string | nu
   return { domain: raw, error: null }
 }
 
-export async function updateBranding(input: z.input<typeof brandingSchema>) {
+/** Colours and fonts only. Everything else about the club is updateClubDetails: sent from here it would be blanked. */
+export async function updateBranding(input: z.input<typeof brandingSchema>): Promise<{ error: string | null }> {
   const parsed = brandingSchema.safeParse(input)
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Invalid input' }
+
+  const org = await getCurrentOrg(await headers())
+  const { orgId, ...look } = parsed.data
+  if (orgId !== org.id) return { error: 'Unauthorized' }
+  const caller = await assertOrgAdmin(org, ['org_admin'])
+  if (caller.error) return { error: caller.error }
+  const { data: { user } } = await (await createServerClient()).auth.getUser()
+
+  const db = createServiceRoleClient()
+  const { error } = await db.from('org_branding').upsert({ organization_id: org.id, ...look }, { onConflict: 'organization_id' })
+  if (error) return { error: error.message }
+  invalidateOrgCache(org.id)
+  await recordAuditLog({
+    orgId: org.id,
+    actorUserId: caller.userId ?? null,
+    actorLabel: user?.email ?? null,
+    action: AUDIT_ACTIONS.BRANDING_UPDATED,
+    targetType: 'organization',
+    targetId: org.id,
+  })
+  revalidatePath('/admin/settings/branding')
+  revalidatePath('/', 'layout')
+  return { error: null }
+}
+
+/** Tagline, contact, time zone, links and the custom domain (registered with the host when it changes). */
+export async function updateClubDetails(input: z.input<typeof clubDetailsSchema>) {
+  const parsed = clubDetailsSchema.safeParse(input)
   if (!parsed.success) return { data: null, error: parsed.error.issues[0]?.message ?? 'Invalid input' }
 
-  const { orgId, ...brandingData } = parsed.data
+  const { orgId, ...details } = parsed.data
 
   // Verify the caller is an admin of this org
   const supabase = await createServerClient()
@@ -96,7 +133,8 @@ export async function updateBranding(input: z.input<typeof brandingSchema>) {
     .eq('organization_id', orgId)
     .maybeSingle() as { data: { custom_domain: string | null; railway_domain_id: string | null } | null }
 
-  const normalized = normalizeCustomDomain(brandingData.custom_domain)
+  // Only an emptied box takes the domain off; a missing one leaves it as it is.
+  const normalized = normalizeCustomDomain(details.custom_domain ?? existing?.custom_domain ?? undefined)
   if (normalized.error) return { data: null, error: normalized.error }
   const newDomain  = normalized.domain
   const oldDomain  = existing?.custom_domain ?? null
@@ -144,21 +182,21 @@ export async function updateBranding(input: z.input<typeof brandingSchema>) {
     }
   }
 
-  // ── Save branding (without railway_domain_id — separate step below) ─────────
+  // ── Save the details (without railway_domain_id — separate step below) ─────────
   const { error } = await service
     .from('org_branding')
     .upsert({
       organization_id: orgId,
-      ...brandingData,
-      tagline: brandingData.tagline || null,
-      contact_email: brandingData.contact_email || null,
+      ...details,
+      tagline: details.tagline || null,
+      contact_email: details.contact_email || null,
       custom_domain: newDomain,
-      social_instagram: brandingData.social_instagram || null,
-      social_facebook: brandingData.social_facebook || null,
-      social_x: brandingData.social_x || null,
-      social_tiktok: brandingData.social_tiktok || null,
-      social_youtube: brandingData.social_youtube || null,
-      timezone: brandingData.timezone || 'America/Toronto',
+      social_instagram: details.social_instagram || null,
+      social_facebook: details.social_facebook || null,
+      social_x: details.social_x || null,
+      social_tiktok: details.social_tiktok || null,
+      social_youtube: details.social_youtube || null,
+      timezone: details.timezone,
     }, { onConflict: 'organization_id' })
   invalidateOrgCache(orgId)
 
@@ -183,7 +221,7 @@ export async function updateBranding(input: z.input<typeof brandingSchema>) {
 
   // ── Persist Railway domain ID + DNS records (separate, non-blocking) ───────
   // Done separately so that missing columns (migrations not yet applied) never
-  // prevent the branding fields above from saving.
+  // prevent the details above from saving.
   if (needsRailwayRegistration && newRailwayId !== railwayId) {
 
     await service
@@ -220,7 +258,7 @@ export async function updateBranding(input: z.input<typeof brandingSchema>) {
     })
   }
 
-  revalidatePath('/admin/settings/branding')
+  revalidatePath('/admin/settings/club-details')
   revalidatePath('/', 'layout')
 
   // Return domain warning as a non-fatal advisory (settings were saved)
@@ -229,7 +267,7 @@ export async function updateBranding(input: z.input<typeof brandingSchema>) {
 
 /**
  * Re-query Railway for the latest DNS record statuses for the org's custom domain.
- * Called by the "Check DNS" button in the branding form.
+ * Called by the "Check DNS" button on Club details.
  */
 export async function refreshDnsStatus(orgId: string): Promise<{ records: RailwayDnsRecord[] | null; error: string | null }> {
   const supabase = await createServerClient()

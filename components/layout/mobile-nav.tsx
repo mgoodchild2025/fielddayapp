@@ -19,7 +19,7 @@ interface Props {
   showGallery?: boolean
   showChampions?: boolean
   showShop?: boolean
-  /** The org's public contact email (Branding settings): players' "help" is the organizer. */
+  /** The org's public contact email (Settings → Club details): players' "help" is the organizer. */
   contactEmail?: string | null
   orgName?: string
 }

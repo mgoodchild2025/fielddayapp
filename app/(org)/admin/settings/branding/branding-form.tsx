@@ -7,12 +7,10 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { updateBranding, uploadOrgLogo } from '@/actions/branding'
 import { FontPicker, HEADING_FONTS, BODY_FONTS } from '@/components/branding/font-picker'
-import { DnsRecordsPanel } from '@/components/branding/dns-records-panel'
-import { UpgradeBadge } from '@/components/ui/upgrade-prompt'
-import type { RailwayDnsRecord } from '@/lib/railway'
 import { UploadStatus, Spinner } from '@/components/ui/upload-status'
 import { checkContrast, readableTextOn } from '@/lib/contrast'
 import { toast } from 'sonner'
+import { safeAction } from '@/lib/action-errors'
 import { SaveBar } from '@/components/ui/save-bar'
 import { useUnsavedChanges } from '@/components/ui/use-unsaved-changes'
 
@@ -25,34 +23,8 @@ type OrgBranding = {
   text_color?: string | null
   heading_font?: string | null
   body_font?: string | null
-  tagline?: string | null
-  contact_email?: string | null
-  custom_domain?: string | null
-  social_instagram?: string | null
-  social_facebook?: string | null
-  social_x?: string | null
-  social_tiktok?: string | null
-  social_youtube?: string | null
-  timezone?: string | null
   logo_url?: string | null
 }
-
-const TIMEZONES = [
-  'America/Toronto',
-  'America/New_York',
-  'America/Chicago',
-  'America/Denver',
-  'America/Los_Angeles',
-  'America/Vancouver',
-  'America/Edmonton',
-  'America/Winnipeg',
-  'America/Halifax',
-  'America/St_Johns',
-  'Europe/London',
-  'Europe/Paris',
-  'Australia/Sydney',
-  'Pacific/Auckland',
-]
 
 const schema = z.object({
   primary_color: z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'Must be a hex color'),
@@ -61,15 +33,6 @@ const schema = z.object({
   text_color: z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'Must be a hex color'),
   heading_font: z.string().min(1),
   body_font: z.string().min(1),
-  tagline: z.string().optional(),
-  contact_email: z.string().email().optional().or(z.literal('')),
-  custom_domain: z.string().optional(),
-  social_instagram: z.string().optional(),
-  social_facebook: z.string().optional(),
-  social_x: z.string().optional(),
-  social_tiktok: z.string().optional(),
-  social_youtube: z.string().optional(),
-  timezone: z.string(),
 })
 
 type FormData = z.infer<typeof schema>
@@ -113,19 +76,11 @@ function ColorField({
 export function BrandingForm({
   branding,
   orgId,
-  initialDnsRecords,
-  canCustomDomain = true,
-  canFavicon = true,
 }: {
   branding: OrgBranding | null
   orgId: string
-  initialDnsRecords: RailwayDnsRecord[]
-  canCustomDomain?: boolean
-  canFavicon?: boolean
 }) {
   const [saveError, setSaveError] = useState<string | null>(null)
-  const [domainWarning, setDomainWarning] = useState<string | null>(null)
-  const [dnsRecords, setDnsRecords] = useState<RailwayDnsRecord[]>(initialDnsRecords)
   const [loading, setLoading] = useState(false)
   // The logo uploads (and saves) on its own, so its file input doesn't count.
   const [dirty, setDirty] = useState(false)
@@ -152,7 +107,7 @@ export function BrandingForm({
     })
   }
 
-  const { register, control, handleSubmit, watch, setValue, formState: { errors } } = useForm<FormData>({
+  const { control, handleSubmit, watch, setValue, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema),
     defaultValues: {
       primary_color: branding?.primary_color ?? '#FF5C00',
@@ -161,15 +116,6 @@ export function BrandingForm({
       text_color: branding?.text_color ?? '#1A1A1A',
       heading_font: branding?.heading_font ?? 'Barlow Condensed',
       body_font: branding?.body_font ?? 'DM Sans',
-      tagline: branding?.tagline ?? '',
-      contact_email: branding?.contact_email ?? '',
-      custom_domain: branding?.custom_domain ?? '',
-      social_instagram: branding?.social_instagram ?? '',
-      social_facebook: branding?.social_facebook ?? '',
-      social_x: branding?.social_x ?? '',
-      social_tiktok: branding?.social_tiktok ?? '',
-      social_youtube: branding?.social_youtube ?? '',
-      timezone: branding?.timezone ?? 'America/Toronto',
     },
   })
 
@@ -200,20 +146,13 @@ export function BrandingForm({
   async function onSubmit(data: FormData) {
     setLoading(true)
     setSaveError(null)
-    setDomainWarning(null)
-    const result = await updateBranding({ ...data, orgId })
+    const result = await safeAction(updateBranding({ ...data, orgId }))
     setLoading(false)
     if (result.error) {
       setSaveError(result.error)
     } else {
       setDirty(false)
       toast.success('Branding saved')
-      if ('domainWarning' in result && result.domainWarning) {
-        setDomainWarning(result.domainWarning as string)
-      }
-      if ('dnsRecords' in result && Array.isArray(result.dnsRecords) && result.dnsRecords.length > 0) {
-        setDnsRecords(result.dnsRecords as RailwayDnsRecord[])
-      }
     }
   }
 
@@ -225,13 +164,6 @@ export function BrandingForm({
       onClick={(e) => { if ((e.target as Element).closest('button[type="button"]:not([data-no-dirty])')) setDirty(true) }}
       className="space-y-6"
     >
-      {domainWarning && (
-        <div className="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 rounded text-sm space-y-1">
-          <p className="font-semibold">Custom domain saved — manual step required</p>
-          <p>{domainWarning}</p>
-        </div>
-      )}
-
       <div className="bg-white rounded-lg border p-5 space-y-4">
         <h2 className="font-semibold">Logo</h2>
 
@@ -290,10 +222,10 @@ export function BrandingForm({
       <div className="bg-white rounded-lg border p-5 space-y-4">
         <h2 className="font-semibold">Colours</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <ColorField label="Primary Color" name="primary_color" control={control} errors={errors} />
-          <ColorField label="Secondary Color" name="secondary_color" control={control} errors={errors} />
-          <ColorField label="Background Color" name="bg_color" control={control} errors={errors} />
-          <ColorField label="Text Color" name="text_color" control={control} errors={errors} />
+          <ColorField label="Primary colour" name="primary_color" control={control} errors={errors} />
+          <ColorField label="Secondary colour" name="secondary_color" control={control} errors={errors} />
+          <ColorField label="Background colour" name="bg_color" control={control} errors={errors} />
+          <ColorField label="Text colour" name="text_color" control={control} errors={errors} />
         </div>
 
         {contrastFailures.length > 0 ? (
@@ -374,73 +306,6 @@ export function BrandingForm({
               </p>
             </div>
           </div>
-        </div>
-      </div>
-
-      <div className="bg-white rounded-lg border p-5 space-y-4">
-        <h2 className="font-semibold">Content & Contact</h2>
-        <div className="space-y-3">
-          {[
-            { label: 'Tagline', name: 'tagline' as keyof FormData },
-            { label: 'Contact Email', name: 'contact_email' as keyof FormData },
-          ].map(({ label, name }) => (
-            <div key={name}>
-              <label className="block text-sm font-medium text-gray-700 mb-1">{label}</label>
-              <input {...register(name)} type="text" className="w-full border rounded-md px-3 py-2 text-sm" />
-            </div>
-          ))}
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <label className="block text-sm font-medium text-gray-700">Custom Domain</label>
-              {!canCustomDomain && <UpgradeBadge requiredTier="club" />}
-            </div>
-            {canCustomDomain ? (
-              <>
-                <input {...register('custom_domain')} type="text" placeholder="www.yourclub.com" className="w-full border rounded-md px-3 py-2 text-sm font-mono" />
-                <p className="text-xs text-gray-400 mt-1">
-                  Save this form to register the domain automatically. DNS records will appear below.
-                  Leave blank to use your free <code className="bg-gray-100 px-1 rounded">{'{slug}'}.fielddayapp.ca</code> subdomain.
-                </p>
-                {/* DNS records panel — shown once domain is saved and records are available */}
-                <DnsRecordsPanel
-                  orgId={orgId}
-                  domain={watch('custom_domain') ?? ''}
-                  initialRecords={dnsRecords}
-                />
-              </>
-            ) : (
-              <p className="text-xs text-gray-400">
-                Serve your org site from a custom domain like <code className="bg-gray-100 px-1 rounded">www.yourclub.com</code>. Upgrade to Club to enable this.
-              </p>
-            )}
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Timezone</label>
-            <select aria-label="Timezone" {...register('timezone')} className="w-full border rounded-md px-3 py-2 text-sm">
-              {TIMEZONES.map((tz) => (
-                <option key={tz} value={tz}>{tz.replace('_', ' ')}</option>
-              ))}
-            </select>
-            <p className="text-xs text-gray-400 mt-1">Used for displaying game times in schedules.</p>
-          </div>
-        </div>
-      </div>
-
-      <div className="bg-white rounded-lg border p-5 space-y-4">
-        <h2 className="font-semibold">Social Links</h2>
-        <div className="space-y-3">
-          {[
-            { label: 'Instagram', name: 'social_instagram' as keyof FormData },
-            { label: 'Facebook', name: 'social_facebook' as keyof FormData },
-            { label: 'X (Twitter)', name: 'social_x' as keyof FormData },
-            { label: 'TikTok', name: 'social_tiktok' as keyof FormData },
-            { label: 'YouTube', name: 'social_youtube' as keyof FormData },
-          ].map(({ label, name }) => (
-            <div key={name}>
-              <label className="block text-sm font-medium text-gray-700 mb-1">{label}</label>
-              <input {...register(name)} type="text" placeholder="URL" className="w-full border rounded-md px-3 py-2 text-sm" />
-            </div>
-          ))}
         </div>
       </div>
 

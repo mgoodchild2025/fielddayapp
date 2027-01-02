@@ -385,7 +385,7 @@ export function WebsiteSettingsForm({ currentTheme, orgSlug, orgName, heroConten
               placeholder="e.g. Competitive and recreational leagues for all levels"
               className="w-full border rounded-md px-3 py-2 text-sm"
             />
-            <p className="text-xs text-gray-400 mt-1">Defaults to your tagline from Branding settings if blank.</p>
+            <p className="text-xs text-gray-400 mt-1">Defaults to your tagline in Settings → Club details if blank.</p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>

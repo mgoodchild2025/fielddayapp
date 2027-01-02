@@ -24,9 +24,9 @@ const STEPS = [
   {
     key: 'brand',
     title: 'Set up your brand',
-    // The time zone lives on the branding page; it defaults to Toronto, and a
-    // wrong one shifts every game time players see — so say which is set.
-    description: 'Upload your logo, set your brand colours, and check your time zone.',
+    // The time zone defaults to Toronto, and a wrong one shifts every game
+    // time players see, so say where to check it.
+    description: 'Upload your logo and set your brand colours. Then check your time zone in Settings → Club details.',
     href: '/admin/settings/branding',
   },
   {
