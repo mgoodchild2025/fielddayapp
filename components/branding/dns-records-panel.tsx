@@ -133,7 +133,7 @@ export function DnsRecordsPanel({ orgId, domain, initialRecords }: Props) {
 
       {records.length === 0 ? (
         <p className="text-xs text-blue-700">
-          No DNS records on file — save the branding form to register the domain and generate records.
+          No DNS records on file — save this page to register the domain and generate records.
         </p>
       ) : (
         <div className="space-y-2">
