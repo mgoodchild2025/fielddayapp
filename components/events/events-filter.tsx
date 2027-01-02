@@ -20,6 +20,9 @@ export interface EventItem {
   drop_in_price_cents: number | null
   currency: string
   season_start_date: string | null
+  /** "Next: Sunday, Jan 3 · 4 spots left" / "Starts Jan 8, 2027", worded on the server. */
+  date_line?: string | null
+  has_next_session?: boolean
   max_teams: number | null
   spots?: EventSpots | null
   payment_mode: string | null
@@ -151,13 +154,15 @@ function EventRow({ event, variant }: { event: EventItem; variant: 'inseason' | 
               {event.skill_level ? event.skill_level.charAt(0).toUpperCase() + event.skill_level.slice(1) : ''}
             </p>
           )}
-          {event.season_start_date && (
+          {variant === 'inseason' && event.has_next_session ? (
+            <p className="text-xs text-gray-500 mt-0.5">{event.date_line}</p>
+          ) : event.season_start_date && (
             <p className="sm:hidden text-xs text-gray-500 mt-0.5">{formatDate(event.season_start_date)}</p>
           )}
         </div>
       </div>
       <div className="flex items-center gap-3 shrink-0">
-        {(event.season_start_date || formatTimeRange(event.game_start_time, event.game_end_time)) && (
+        {!(variant === 'inseason' && event.has_next_session) && (event.season_start_date || formatTimeRange(event.game_start_time, event.game_end_time)) && (
           <span className="text-xs text-gray-500 hidden sm:block text-right">
             {event.season_start_date && (
               <span>{variant === 'past' ? formatYear(event.season_start_date) : formatDate(event.season_start_date)}</span>

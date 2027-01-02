@@ -6,6 +6,8 @@ import { CommunityHome } from '@/components/site-themes/community/community-home
 import { ClubHome } from '@/components/site-themes/club/club-home'
 import { ProHome } from '@/components/site-themes/pro/pro-home'
 import { getEventSpotsMap } from '@/lib/event-spots'
+import { getNextSessionMap } from '@/lib/next-session-map'
+import { eventDateLine } from '@/lib/event-date-line'
 import { createServerClient } from '@/lib/supabase/server'
 
 async function OrgHomePage({ orgId }: { orgId: string }) {
@@ -101,7 +103,7 @@ async function OrgHomePage({ orgId }: { orgId: string }) {
   type League = {
     id: string; name: string; slug: string; event_type: string | null; status: string
     sport: string | null; logo_url: string | null
-    season_start_date: string | null; price_cents: number; drop_in_price_cents: number | null; currency: string | null
+    season_start_date: string | null; date_line?: string | null; price_cents: number; drop_in_price_cents: number | null; currency: string | null
     max_teams: number | null; max_participants: number | null; payment_mode: string | null; skill_level: string | null
     days_of_week: string[] | null
     game_start_time: string | null
@@ -137,7 +139,13 @@ async function OrgHomePage({ orgId }: { orgId: string }) {
   const completedEvents = leagueList.filter((l) => l.status === 'completed')
 
   // Unified spots map — consumed by all theme components (shared with /events)
-  const spotsMap = await getEventSpotsMap(db, openEvents)
+  const [spotsMap, nextSessions] = await Promise.all([
+    getEventSpotsMap(db, openEvents),
+    getNextSessionMap(db, orgId, openEvents),
+  ])
+  for (const l of openEvents) {
+    l.date_line = eventDateLine({ startDate: l.season_start_date, next: nextSessions.get(l.id) ?? null, timeZone: timezone, now: new Date(nowMs) })
+  }
 
   // Process recent results for Pro theme (field names match ProHome's RecentResult type)
   const recentResults = (recentResultsRaw ?? [])

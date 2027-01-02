@@ -18,7 +18,7 @@ export default async function WebsiteSettingsPage() {
 
     db
       .from('org_branding')
-      .select('site_theme')
+      .select('site_theme, hero_image_url')
       .eq('organization_id', org.id)
       .single(),
 
@@ -49,6 +49,8 @@ export default async function WebsiteSettingsPage() {
         currentTheme={currentTheme}
         orgSlug={org.slug}
         heroContent={heroContent}
+        heroImageUrl={branding?.hero_image_url ?? null}
+        orgName={org.name}
         aboutContent={aboutContent}
         savedSections={sectionLayoutContent.sections ?? null}
       />

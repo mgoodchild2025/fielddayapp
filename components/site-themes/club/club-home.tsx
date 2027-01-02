@@ -1,4 +1,3 @@
-import { formatDateOnly } from '@/lib/format-time'
 import Image from 'next/image'
 import Link from 'next/link'
 import { OrgNav } from '@/components/layout/org-nav'
@@ -6,6 +5,7 @@ import { Footer } from '@/components/layout/footer'
 import { EventAvatar } from '@/components/ui/event-avatar'
 import { HeroSocialLinks } from '@/components/ui/social-links'
 import type { OrgContext } from '@/lib/tenant'
+import { HeroPhoto } from '@/components/site-themes/shared/hero-photo'
 import { formatEventPrice } from '@/lib/event-price'
 import { UpcomingEventsSection } from '@/components/site-themes/shared/upcoming-events-section'
 import { canOptimizeImage } from '@/lib/image-src'
@@ -14,7 +14,7 @@ import { safeHttpUrl } from '@/lib/safe-url'
 type League = {
   id: string; name: string; slug: string; event_type: string | null; status: string
   sport: string | null; logo_url: string | null
-  season_start_date: string | null; price_cents: number; drop_in_price_cents: number | null; currency: string | null
+  season_start_date: string | null; date_line?: string | null; price_cents: number; drop_in_price_cents: number | null; currency: string | null
   max_teams: number | null; payment_mode: string | null; skill_level: string | null
   days_of_week: string[] | null; game_start_time: string | null; game_end_time: string | null
   registration_opens_at?: string | null; teaser_text?: string | null; featured?: boolean | null
@@ -178,10 +178,10 @@ export function ClubHome({ org, branding, heroContent, aboutContent, sponsors, s
                             <EventAvatar logoUrl={league.logo_url} name={league.name} sport={league.sport} size="sm" />
                             <h3 className="font-bold text-base leading-snug" style={{ fontFamily: 'var(--brand-heading-font)' }}>{league.name}</h3>
                           </div>
-                          {(league.season_start_date || timeRangeClub(league.game_start_time, league.game_end_time)) && (
-                            <p className="text-xs text-gray-400 mt-1">
-                              {league.season_start_date && formatDateOnly(league.season_start_date, { month: 'short', day: 'numeric', year: 'numeric' })}
-                              {league.season_start_date && timeRangeClub(league.game_start_time, league.game_end_time) && ' · '}
+                          {(league.date_line || timeRangeClub(league.game_start_time, league.game_end_time)) && (
+                            <p className="text-xs text-gray-500 mt-1">
+                              {league.date_line}
+                              {league.date_line && timeRangeClub(league.game_start_time, league.game_end_time) && ' · '}
                               {timeRangeClub(league.game_start_time, league.game_end_time)}
                             </p>
                           )}
@@ -254,8 +254,9 @@ export function ClubHome({ org, branding, heroContent, aboutContent, sponsors, s
       <OrgNav org={org} logoUrl={branding?.logo_url ?? null} />
 
       {/* ── Hero ── */}
-      <section className="relative py-16 sm:py-20 px-6" style={{ backgroundColor: 'var(--brand-primary)' }}>
-        <div className="max-w-4xl mx-auto flex flex-col sm:flex-row items-center gap-8">
+      <section className="relative overflow-hidden py-16 sm:py-20 px-6" style={{ backgroundColor: 'var(--brand-primary)' }}>
+        <HeroPhoto url={branding?.hero_image_url} tint="var(--brand-primary)" />
+        <div className="relative max-w-4xl mx-auto flex flex-col sm:flex-row items-center gap-8">
           {branding?.logo_url && (
             <div className="shrink-0 w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-white/10 overflow-hidden">
               <Image src={branding.logo_url} alt={org.name} width={96} height={96} className="w-full h-full object-contain" unoptimized={!canOptimizeImage(branding.logo_url)} />

@@ -1,3 +1,5 @@
+import { formatDollars } from '@/lib/money'
+
 /**
  * Headline price to display for an event. Returns cents.
  *
@@ -33,5 +35,5 @@ export function formatEventPrice(league: {
   const unit = isSessionPrice ? ' / session'
     : league.payment_mode === 'per_team' ? ' / team'
     : league.payment_mode ? ' / player' : ''
-  return `$${(cents / 100).toFixed(0)} ${(league.currency ?? 'CAD').toUpperCase()}${unit}`
+  return `${formatDollars(cents)} ${(league.currency ?? 'CAD').toUpperCase()}${unit}`
 }

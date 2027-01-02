@@ -5,6 +5,7 @@ import { Footer } from '@/components/layout/footer'
 import { EventAvatar } from '@/components/ui/event-avatar'
 import { HeroSocialLinks } from '@/components/ui/social-links'
 import type { OrgContext } from '@/lib/tenant'
+import { HeroPhoto } from '@/components/site-themes/shared/hero-photo'
 import { EventCard } from '@/components/events/event-card'
 import { UpcomingEventsSection } from '@/components/site-themes/shared/upcoming-events-section'
 import { canOptimizeImage } from '@/lib/image-src'
@@ -20,7 +21,7 @@ type League = {
   status: string
   logo_url: string | null
   sport: string | null
-  season_start_date: string | null
+  season_start_date: string | null; date_line?: string | null
   price_cents: number
   drop_in_price_cents: number | null
   currency: string | null
@@ -290,15 +291,10 @@ export function CommunityHome({
 
       {/* ── Hero (always first) ── */}
       <section
-        className="relative py-24 px-6 text-white"
+        className="relative overflow-hidden py-24 px-6 text-white"
         style={{ backgroundColor: 'var(--brand-secondary)' }}
       >
-        {branding?.hero_image_url && (
-          <div
-            className="absolute inset-0 bg-cover bg-center opacity-25"
-            style={{ backgroundImage: `url(${branding.hero_image_url})` }}
-          />
-        )}
+        <HeroPhoto url={branding?.hero_image_url} />
         <div className="relative max-w-4xl mx-auto text-center">
           {branding?.logo_url && (
             <div className="mb-6 flex justify-center">
