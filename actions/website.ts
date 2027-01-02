@@ -15,6 +15,7 @@ const websiteSettingsSchema = z.object({
   site_theme: z.enum(['community', 'club', 'pro']),
   hero_headline: z.string().max(120).optional(),
   hero_subheadline: z.string().max(200).optional(),
+  hero_intro: z.string().max(200).optional(),
   hero_cta_label: z.string().max(40).optional(),
   hero_cta_href: z.string().max(200).optional(),
   about_title: z.string().max(80).optional(),
@@ -58,6 +59,7 @@ export async function saveWebsiteSettings(input: z.infer<typeof websiteSettingsS
     upsert('hero', {
       headline:    parsed.data.hero_headline    ?? '',
       subheadline: parsed.data.hero_subheadline ?? '',
+      intro:       parsed.data.hero_intro       ?? '',
       cta_label:   parsed.data.hero_cta_label   ?? '',
       cta_href:    parsed.data.hero_cta_href     ?? '',
     }),

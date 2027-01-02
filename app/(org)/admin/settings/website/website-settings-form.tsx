@@ -10,6 +10,7 @@ import { Home, Trophy, Zap, ChevronUp, ChevronDown } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { SaveBar } from '@/components/ui/save-bar'
+import { mergeSections } from '@/lib/home-page'
 import { HeroPhotoField } from './hero-photo-field'
 import { useUnsavedChanges } from '@/components/ui/use-unsaved-changes'
 
@@ -20,6 +21,7 @@ const schema = z.object({
   site_theme: z.enum(['community', 'club', 'pro']),
   hero_headline: z.string().max(120).optional(),
   hero_subheadline: z.string().max(200).optional(),
+  hero_intro: z.string().max(200).optional(),
   hero_cta_label: z.string().max(40).optional(),
   hero_cta_href: z.string().max(200).optional(),
   about_title: z.string().max(80).optional(),
@@ -55,6 +57,7 @@ const THEMES: { id: Theme; label: string; description: string; available: boolea
 const THEME_SECTIONS: Record<Theme, SectionItem[]> = {
   community: [
     { key: 'events',   label: 'Events (Open & In Season)', visible: true },
+    { key: 'champions', label: 'Latest Champions',         visible: true },
     { key: 'about',    label: 'About',                     visible: true },
     { key: 'staff',    label: 'Meet the Team',             visible: true },
     { key: 'photos',   label: 'Photo Gallery',             visible: true },
@@ -75,34 +78,19 @@ const THEME_SECTIONS: Record<Theme, SectionItem[]> = {
 
 /** Merge stored order/visibility with theme defaults.
  *  - Use stored order for keys that exist in both
- *  - Append any new defaults not yet in stored
+ *  - Put sections added since then where they sit by default
  *  - Drop keys from stored that don't belong to this theme */
 function resolveLayout(
   stored: { key: string; visible: boolean }[] | null,
   theme: Theme
 ): SectionItem[] {
-  const defaults = THEME_SECTIONS[theme]
-  if (!stored || stored.length === 0) return defaults.map(s => ({ ...s }))
-
-  const result: SectionItem[] = []
-  // Stored order, filtered to valid keys for this theme
-  for (const s of stored) {
-    const def = defaults.find(d => d.key === s.key)
-    if (def) result.push({ ...def, visible: s.visible })
-  }
-  // Append any new defaults not in stored
-  for (const def of defaults) {
-    if (!result.find(r => r.key === def.key)) {
-      result.push({ ...def })
-    }
-  }
-  return result
+  return mergeSections(stored, THEME_SECTIONS[theme])
 }
 
 interface Props {
   currentTheme: Theme
   orgSlug: string
-  heroContent: { headline?: string; subheadline?: string; cta_label?: string; cta_href?: string }
+  heroContent: { headline?: string; subheadline?: string; intro?: string; cta_label?: string; cta_href?: string }
   heroImageUrl: string | null
   orgName: string
   aboutContent: { title?: string; body?: string }
@@ -121,6 +109,7 @@ export function WebsiteSettingsForm({ currentTheme, orgSlug, orgName, heroConten
       site_theme: currentTheme,
       hero_headline: heroContent.headline ?? '',
       hero_subheadline: heroContent.subheadline ?? '',
+      hero_intro: heroContent.intro ?? '',
       hero_cta_label: heroContent.cta_label ?? '',
       hero_cta_href: heroContent.cta_href ?? '',
       about_title: aboutContent.title ?? '',
@@ -366,6 +355,7 @@ export function WebsiteSettingsForm({ currentTheme, orgSlug, orgName, heroConten
             initialUrl={heroImageUrl}
             tint={selectedTheme === 'club' ? 'var(--brand-primary)' : 'var(--brand-secondary)'}
             title={watch('hero_headline') || orgName}
+            open={selectedTheme === 'community'}
           />
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Headline</label>
@@ -387,6 +377,19 @@ export function WebsiteSettingsForm({ currentTheme, orgSlug, orgName, heroConten
             />
             <p className="text-xs text-gray-500 mt-1">Defaults to your tagline in Settings → Club details if blank.</p>
           </div>
+          {selectedTheme === 'community' && (
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">What you offer</label>
+              <input aria-label="What you offer"
+                {...register('hero_intro')}
+                type="text"
+                maxLength={200}
+                placeholder="e.g. Indoor and beach volleyball leagues, tournaments and drop-ins in Ottawa"
+                className="w-full border rounded-md px-3 py-2 text-sm"
+              />
+              <p className="text-xs text-gray-500 mt-1">One line for newcomers: what you run and where.</p>
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">CTA Button Label</label>

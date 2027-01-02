@@ -3,13 +3,13 @@
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { removeHeroPhoto, uploadHeroPhoto } from '@/actions/website'
-import { HeroPhoto } from '@/components/site-themes/shared/hero-photo'
+import { HeroPhoto, HeroPhotoOpen } from '@/components/site-themes/shared/hero-photo'
 import { UploadStatus } from '@/components/ui/upload-status'
 import { undoableRemove } from '@/components/ui/use-undoable-remove'
 import { safeAction } from '@/lib/action-errors'
 
 /** Saves by itself, as soon as a photo is picked — it isn't part of the form around it. */
-export function HeroPhotoField({ initialUrl, tint, title }: { initialUrl: string | null; tint: string; title: string }) {
+export function HeroPhotoField({ initialUrl, tint, title, open = false }: { initialUrl: string | null; tint: string; title: string; open?: boolean }) {
   const [url, setUrl] = useState(initialUrl)
   const [file, setFile] = useState<File | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -42,9 +42,9 @@ export function HeroPhotoField({ initialUrl, tint, title }: { initialUrl: string
   return (
     <div onInput={stop}>
       <p className="text-sm font-medium text-gray-700 mb-1">Photo</p>
-      <div className="relative overflow-hidden rounded-lg aspect-[16/7] flex items-center justify-center" style={{ backgroundColor: tint }}>
-        <HeroPhoto url={url} tint={tint} />
-        <p className="relative px-4 text-center text-xl sm:text-2xl font-bold uppercase text-white" style={{ fontFamily: 'var(--brand-heading-font)' }}>{title}</p>
+      <div className={`relative overflow-hidden rounded-lg aspect-[16/7] flex ${open && url ? 'items-end justify-start' : 'items-center justify-center'}`} style={{ backgroundColor: tint }}>
+        {open && url ? <HeroPhotoOpen url={url} preview /> : <HeroPhoto url={url} tint={tint} />}
+        <p className="relative p-4 text-center text-xl sm:text-2xl font-bold uppercase text-white" style={{ fontFamily: 'var(--brand-heading-font)' }}>{title}</p>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <input
@@ -63,7 +63,9 @@ export function HeroPhotoField({ initialUrl, tint, title }: { initialUrl: string
         <UploadStatus active={!!file} label="Uploading photo" file={file ?? undefined} />
       </div>
       {error && <p role="alert" className="mt-1 text-sm text-red-600">{error}</p>}
-      <p className="text-xs text-gray-500 mt-1">A wide photo works best, with people near the middle: phones crop the sides. Up to 10 MB. Saves right away.</p>
+      <p className="text-xs text-gray-500 mt-1">{open
+        ? 'A wide photo works best, with faces in the top half: the words go along the bottom.'
+        : 'A wide photo works best, with people near the middle: phones crop the sides.'} Up to 10 MB. Saves right away.</p>
     </div>
   )
 }

@@ -35,7 +35,7 @@ export default async function WebsiteSettingsPage() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const currentTheme = ((branding as any)?.site_theme ?? 'community') as 'community' | 'club' | 'pro'
   const heroContent = (contentMap.get('hero') ?? {}) as {
-    headline?: string; subheadline?: string; cta_label?: string; cta_href?: string
+    headline?: string; subheadline?: string; intro?: string; cta_label?: string; cta_href?: string
   }
   const aboutContent = (contentMap.get('about') ?? {}) as { title?: string; body?: string }
   const sectionLayoutContent = (contentMap.get('section_layout') ?? {}) as {
