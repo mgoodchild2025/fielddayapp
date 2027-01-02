@@ -26,7 +26,12 @@ function ordinalSeason(n: number): string {
   return `${n}${suffix} season`
 }
 
-export function PlayerBioCard({ bio, size = 'md' }: { bio: BioCardData; size?: 'md' | 'tv' }) {
+export function PlayerBioCard({ bio, size = 'md', fill = false }: {
+  bio: BioCardData
+  size?: 'md' | 'tv'
+  /** Stretch to the parent's height, the photo with it (the flip card is as tall as its back). */
+  fill?: boolean
+}) {
   const tv = size === 'tv'
   const chyronBits = [bio.teamName, bio.position, bio.jerseyNumber ? `#${bio.jerseyNumber}` : null]
     .filter(Boolean)
@@ -37,16 +42,16 @@ export function PlayerBioCard({ bio, size = 'md' }: { bio: BioCardData; size?: '
   ].filter(Boolean)
 
   return (
-    <div className={`flex items-end gap-4 text-white ${tv ? 'gap-8' : ''}`}>
+    <div className={`flex items-end gap-4 text-white ${tv ? 'gap-8' : ''} ${fill ? 'flex-1' : ''}`}>
       {/* Photo */}
       <div
         className={`shrink-0 overflow-hidden rounded-lg border border-white/10 bg-gradient-to-b from-gray-700 to-gray-900 ${
-          tv ? 'h-[22rem] w-[17rem]' : 'h-36 w-28'
+          tv ? 'h-[22rem] w-[17rem]' : fill ? 'relative min-h-36 w-28 self-stretch sm:w-36' : 'h-36 w-28'
         }`}
       >
         {bio.photoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={bio.photoUrl} alt={bio.name} className="h-full w-full object-cover" />
+          <img src={bio.photoUrl} alt={bio.name} className={`h-full w-full object-cover ${fill ? 'absolute inset-0' : ''}`} />
         ) : (
           <div className={`flex h-full w-full items-center justify-center font-bold text-white/40 ${tv ? 'text-8xl' : 'text-4xl'}`}>
             {bio.name.charAt(0).toUpperCase()}

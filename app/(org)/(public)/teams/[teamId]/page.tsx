@@ -33,7 +33,6 @@ import { getRosterNotes } from '@/actions/roster-notes'
 import { maskEmail } from '@/lib/past-players'
 import { TeamTutorial } from '@/components/teams/team-tutorial'
 import Link from 'next/link'
-import { CalendarDays, BarChart3 } from 'lucide-react'
 import { redirectToLogin } from '@/lib/auth'
 import { BackLink } from '@/components/ui/back-link'
 import type { Metadata } from 'next'
@@ -444,15 +443,6 @@ export default async function TeamDetailPage({
             )}
           </div>
           <div className="shrink-0 flex items-center gap-1">
-            {/* Stats link — all team members */}
-            <Link
-              href={`/teams/${teamId}/stats`}
-              className="press inline-flex items-center justify-center min-h-10 min-w-10 rounded-md text-gray-500 hover:text-gray-700 hover:bg-gray-100"
-              aria-label="View team stats"
-              title="Team stats"
-            >
-              <BarChart3 className="w-5 h-5" />
-            </Link>
             {/* Edit team details — managers and org admins only */}
             {isManager && (
               <AdminEditTeamForm
@@ -472,23 +462,6 @@ export default async function TeamDetailPage({
           </div>
         )}
 
-        {/* Team schedule + calendar subscription — all team members */}
-        <div className="mt-4 flex gap-2">
-          <Link
-            href={`/teams/${teamId}/schedule`}
-            className="press flex-1 min-h-11 rounded-md text-sm font-medium border hover:bg-gray-50 text-gray-700 flex items-center justify-center gap-2"
-          >
-            <CalendarDays className="w-4 h-4" />
-            Team Schedule
-          </Link>
-          <Link
-            href={`/teams/${teamId}/cards`}
-            className="press flex-1 min-h-11 rounded-md text-sm font-medium border hover:bg-gray-50 text-gray-700 flex items-center justify-center gap-2"
-            title="The roster as flippable player cards"
-          >
-            🃏 Card Binder
-          </Link>
-        </div>
         {calendarToken && (
           <CalendarSubscribeButton
             teamId={teamId}

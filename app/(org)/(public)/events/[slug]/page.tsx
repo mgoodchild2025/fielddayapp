@@ -1814,7 +1814,7 @@ export default async function EventDetailPage({
 
         {showDisplayCardNudge && (
           <CardNudge storageKey={`fd-display-card-${league.id}`} className="mb-5 rounded-xl border bg-white px-4 py-3">
-            <Link href="/profile#bio" className="block">
+            <Link href="/profile?tab=card" className="block">
               <p className="text-sm font-semibold text-gray-900">
                 📺 Player cards play on the screens{league.venue_name ? ` at ${league.venue_name}` : ' at this event'}
               </p>

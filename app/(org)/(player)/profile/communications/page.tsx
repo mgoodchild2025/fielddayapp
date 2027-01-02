@@ -39,7 +39,7 @@ export default async function CommunicationsPage() {
     <OrgNav org={org} logoUrl={(branding as { logo_url?: string | null } | null)?.logo_url ?? null} />
     <main id="main" tabIndex={-1} className="flex-1 flex flex-col focus:outline-none">
     <div className="max-w-2xl mx-auto px-4 sm:px-6 py-8">
-      <BackLink fallbackHref="/profile" fallbackLabel="Profile" />
+      <BackLink fallbackHref="/profile?tab=notifications" fallbackLabel="Profile" />
       <h1 className="text-2xl font-bold mt-2 mb-6">Communication Preferences</h1>
 
       <section className="mb-8">

@@ -20,6 +20,7 @@ import {
   Clock,
   MapPin,
   Trophy,
+  Shirt,
   Ticket,
   ShoppingBag,
   ClipboardList,
@@ -38,6 +39,7 @@ import { ExhibitionBadge } from '@/components/schedule/game-kind-badge'
 import { toast } from 'sonner'
 import { EmptyState } from '@/components/ui/empty-state'
 import { readableTextOn } from '@/lib/contrast'
+import { lastSeason } from '@/lib/season-start'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -136,7 +138,7 @@ export type DashboardTeam = {
 }
 
 export type PendingAction = {
-  type: 'waiver' | 'pending_registration' | 'pending_payment'
+  type: 'waiver' | 'pending_registration' | 'pending_payment' | 'jersey'
   label: string
   sublabel: string
   href: string
@@ -146,7 +148,16 @@ export type PendingAction = {
   contactEmail?: string | null
 }
 
+/** An event the player is in that hasn't started and has nothing scheduled yet. */
+export type SeasonStart = {
+  name: string
+  slug: string
+  /** "Starts Friday, Jan 8", worded on the server. */
+  line: string
+}
+
 interface Props {
+  seasonStarts?: SeasonStart[]
   /** The org has the shop — otherwise the Shop tile would 404. */
   showShop?: boolean
   firstName: string
@@ -578,8 +589,8 @@ function MyCardSection({ myCardBio, myCareer, myCardHref, hasCardBio, myCardGaps
   if (!myCardBio) return null
   if (!hasCardBio) {
     return (
-      <CardNudge storageKey="fd-card-setup-dismissed" className="mt-4 max-w-md rounded-xl border-2 border-dashed border-gray-300 bg-white/60 px-5 py-4">
-        <Link href="/profile#bio" className="block">
+      <CardNudge storageKey="fd-card-setup-dismissed" className="max-w-md rounded-xl border-2 border-dashed border-gray-300 bg-white/60 px-5 py-4">
+        <Link href="/profile?tab=card" className="block">
           <p className="text-sm font-semibold text-gray-700">Set up your player card →</p>
           <p className="mt-1 text-xs text-gray-500">
             Add {describeGaps(myCardGaps) || 'your number and position'}. It takes about 30 seconds, and teammates see it when they tap your name.
@@ -589,11 +600,11 @@ function MyCardSection({ myCardBio, myCareer, myCardHref, hasCardBio, myCardGaps
     )
   }
   return (
-    <div className="mt-4 max-w-md">
+    <div className="max-w-md">
       <div className="mb-2 flex items-baseline justify-between">
         <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">My card</p>
         <span className="flex items-center gap-3">
-          <Link href="/profile#bio" className="inline-flex items-center min-h-10 -my-3 text-xs font-medium text-gray-600 hover:text-gray-800">
+          <Link href="/profile?tab=card" className="inline-flex items-center min-h-10 -my-3 text-xs font-medium text-gray-600 hover:text-gray-800">
             Edit →
           </Link>
           {/* The card is right here, so no "View": the link is for sending. */}
@@ -602,7 +613,7 @@ function MyCardSection({ myCardBio, myCareer, myCardHref, hasCardBio, myCardGaps
       </div>
       {myCardGaps.length > 0 && (
         <CardNudge storageKey="fd-card-finish-dismissed" className="mb-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-1.5">
-          <Link href="/profile#bio" className="inline-flex items-center min-h-8 text-xs font-medium text-amber-900 hover:underline">
+          <Link href="/profile?tab=card" className="inline-flex items-center min-h-8 text-xs font-medium text-amber-900 hover:underline">
             Your card is missing {describeGaps(myCardGaps)}. Finish it →
           </Link>
         </CardNudge>
@@ -618,13 +629,13 @@ function MyCardSection({ myCardBio, myCareer, myCardHref, hasCardBio, myCardGaps
   )
 }
 
-export function DashboardClient({ firstName, orgName = 'this site', timezone, nextItem, callOffs = [], scorekeeping = [], nextSessions = [], sameDayGames = [], teams, pendingActions, medals = [], myCardBio = null, myCareer = null, milestonesSeen = null, myCardHref = null, hasCardBio = false, myCardGaps = [], askToShowCard = false, showShop = false, streak = null, streakNextDay = null, birthdayToday = false, kudosPrompt = null }: Props) {
+export function DashboardClient({ firstName, orgName = 'this site', timezone, nextItem, seasonStarts = [], callOffs = [], scorekeeping = [], nextSessions = [], sameDayGames = [], teams, pendingActions, medals = [], myCardBio = null, myCareer = null, milestonesSeen = null, myCardHref = null, hasCardBio = false, myCardGaps = [], askToShowCard = false, showShop = false, streak = null, streakNextDay = null, birthdayToday = false, kudosPrompt = null }: Props) {
   // The medal celebration nudges a photo onto the card the medal now sits on.
   const milestoneStrip = myCareer?.milestoneStats
     ? <MilestoneStrip stats={myCareer.milestoneStats} orgName={orgName} storageKey={`fd-milestones-seen:${orgName}`} serverSeen={milestonesSeen} />
     : null
   const medalCardNudge = myCardGaps.includes('photo')
-    ? { text: "It's on your player card now. Add a photo?", href: '/profile#bio' }
+    ? { text: "It's on your player card now. Add a photo?", href: '/profile?tab=card' }
     : null
   const [activeIdx, setActiveIdx] = useState(0)
   // Which event's next session is showing. Defaults to the soonest (index 0);
@@ -652,6 +663,10 @@ export function DashboardClient({ firstName, orgName = 'this site', timezone, ne
   )
 
   const team = teams[activeIdx] ?? null
+  // Before the first game every box would read 0: show last season instead,
+  // and bring the medals and card up.
+  const beforeFirstGame = !!team && team.record.played === 0 && team.recentResults.length === 0
+  const last = beforeFirstGame ? lastSeason(myCareer?.seasons ?? [], teams.map((t) => t.leagueId)) : null
 
   function transitionRsvp(s: RsvpState, status: 'in' | 'out'): RsvpState {
     const prev = s.myRsvp
@@ -725,6 +740,38 @@ export function DashboardClient({ firstName, orgName = 'this site', timezone, ne
         </Link>
   ) : null
 
+  // Side by side on a computer, stacked on a phone.
+  const hasAwards = medals.length > 0 || !!milestoneStrip
+  const careerSection = (
+    <section className={hasAwards ? 'grid gap-6 md:grid-cols-2 [&>*]:min-w-0' : undefined}>
+      {hasAwards && (
+        <div>
+          {medals.length > 0 && <MedalCase medals={medals} isOwner title="Your trophy case" cardNudge={medalCardNudge} />}
+          {milestoneStrip}
+        </div>
+      )}
+      <MyCardSection myCardBio={myCardBio} myCareer={myCareer} myCardHref={myCardHref} hasCardBio={hasCardBio} myCardGaps={myCardGaps} askToShowCard={askToShowCard} />
+    </section>
+  )
+  const seasonStartCards = seasonStarts.length > 0 ? (
+    <section>
+      <h2 className="text-xs font-bold uppercase tracking-widest text-gray-500 mb-3">Coming up</h2>
+      <div className="space-y-2">
+        {seasonStarts.map((ev) => (
+          <Link key={ev.slug} href={`/events/${ev.slug}`} className="press flex items-center gap-4 rounded-xl border bg-white px-5 py-4 hover:bg-gray-50">
+            <CalendarDays className="w-6 h-6 shrink-0 text-gray-400" aria-hidden />
+            <div className="flex-1 min-w-0">
+              <p className="text-lg font-bold leading-snug text-gray-900">{ev.line}</p>
+              <p className="text-sm text-gray-700">{ev.name}</p>
+              <p className="text-sm text-gray-500 mt-1">Your schedule will show here once it&rsquo;s posted.</p>
+            </div>
+            <ChevronRight className="w-4 h-4 shrink-0 text-gray-400" aria-hidden />
+          </Link>
+        ))}
+      </div>
+    </section>
+  ) : null
+
   if (teams.length === 0 && !nextItem && nextSessions.length === 0) {
     return (
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 pb-24 space-y-8">
@@ -736,17 +783,15 @@ export function DashboardClient({ firstName, orgName = 'this site', timezone, ne
           {streakText && <StreakLine text={streakText} />}
         {birthdayToday && <BirthdayBanner firstName={firstName} orgName={orgName} storageKey={`fd-birthday:${orgName}`} />}
         {kudosPrompt && <KudosPromptLine prompt={kudosPrompt} />}
-          {medals.length > 0 && (
-            <div className="mt-3">
-              <MedalCase medals={medals} isOwner title="Your trophy case" cardNudge={medalCardNudge} />
-            </div>
-          )}
-          {milestoneStrip}
-          <MyCardSection myCardBio={myCardBio} myCareer={myCareer} myCardHref={myCardHref} hasCardBio={hasCardBio} myCardGaps={myCardGaps} askToShowCard={askToShowCard} />
         </div>
+
+        {seasonStartCards}
+
+        {careerSection}
 
         {scorekeepingCard}
 
+        {!seasonStartCards && (
         <div className="rounded-xl border bg-white px-6 py-12 text-center">
           <div className="w-16 h-16 rounded-2xl mx-auto mb-4 flex items-center justify-center bg-gray-100">
             <Trophy className="w-8 h-8 text-gray-400" />
@@ -762,6 +807,7 @@ export function DashboardClient({ firstName, orgName = 'this site', timezone, ne
             <ChevronRight className="w-4 h-4" />
           </Link>
         </div>
+        )}
       </div>
     )
   }
@@ -786,12 +832,13 @@ export function DashboardClient({ firstName, orgName = 'this site', timezone, ne
 
       {/* ── Action banners ── */}
       {pendingActions.map((action) => (
-        <div key={action.href} className="bg-amber-50 border border-amber-200 rounded-xl overflow-hidden">
+        <div key={`${action.type}:${action.href}`} className="bg-amber-50 border border-amber-200 rounded-xl overflow-hidden">
         <Link
           href={action.href}
           className="flex items-center gap-3 px-4 py-3.5 hover:bg-amber-100 transition-colors"
         >
-          {action.type === 'pending_payment'
+          {action.type === 'jersey' ? <Shirt className="w-5 h-5 text-amber-500 shrink-0" />
+            : action.type === 'pending_payment'
             ? <AlertCircle className="w-5 h-5 text-amber-500 shrink-0" />
             : <ClipboardList className="w-5 h-5 text-amber-500 shrink-0" />
           }
@@ -800,7 +847,7 @@ export function DashboardClient({ firstName, orgName = 'this site', timezone, ne
             <p className="text-xs text-amber-700 mt-0.5">{action.sublabel}</p>
           </div>
           <span className="text-xs font-bold text-amber-700 shrink-0 flex items-center gap-0.5">
-            {action.type === 'pending_payment' ? 'View' : 'Complete'} <ChevronRight className="w-3.5 h-3.5" />
+            {action.type === 'pending_payment' || action.type === 'jersey' ? 'View' : 'Complete'} <ChevronRight className="w-3.5 h-3.5" />
           </span>
         </Link>
         {/* Outside the link so an e-transfer address can be selected and copied. */}
@@ -926,11 +973,13 @@ export function DashboardClient({ firstName, orgName = 'this site', timezone, ne
         </section>
       )}
 
+      {seasonStartCards}
+
       {/* ── Phone alerts nudge (mobile, from 2nd visit; install → enable push) ── */}
       <AlertsNudge orgName={orgName} />
 
       {/* ── Nothing coming up ── */}
-      {nextItem?.kind !== 'game' && !selectedSession && (
+      {nextItem?.kind !== 'game' && !selectedSession && !seasonStartCards && (
         <section>
           <div className="flex items-baseline justify-between mb-3">
             <h2 className="text-xs font-bold uppercase tracking-widest text-gray-500">Next Game</h2>
@@ -946,6 +995,8 @@ export function DashboardClient({ firstName, orgName = 'this site', timezone, ne
             />
         </section>
       )}
+
+      {beforeFirstGame && careerSection}
 
       {/* ── Team tabs (only when multiple active teams) ── */}
       {teams.length > 1 && (
@@ -978,7 +1029,20 @@ export function DashboardClient({ firstName, orgName = 'this site', timezone, ne
       {/* ── Per-team stats + results (only when user has active teams) ── */}
       {team && (
         <>
-          {/* Season stats */}
+          {beforeFirstGame ? last && (
+            <section>
+              <h2 className="text-xs font-bold uppercase tracking-widest text-gray-500 mb-3">Last season</h2>
+              <div className="flex items-center gap-4 rounded-xl border bg-white px-5 py-4">
+                <p className="text-2xl font-extrabold tracking-tight tabular-nums shrink-0" style={{ color: 'var(--brand-secondary)' }}>
+                  <span className="sr-only">Record </span>{last.record?.replace(/-/g, '–')}
+                </p>
+                <div className="min-w-0">
+                  <p className="font-semibold text-gray-900 truncate">{last.teamName} {last.medal}</p>
+                  <p className="text-sm text-gray-500 truncate">{last.leagueName}</p>
+                </div>
+              </div>
+            </section>
+          ) : (
           <section>
             <h2 className="text-xs font-bold uppercase tracking-widest text-gray-500 mb-3">
               Season Stats · {team.teamName}
@@ -1031,12 +1095,13 @@ export function DashboardClient({ firstName, orgName = 'this site', timezone, ne
               </Link>
             </div>
           </section>
+          )}
 
           {/* Two-column: Recent results + team card + quick links */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+          <div className={beforeFirstGame ? undefined : 'grid grid-cols-1 sm:grid-cols-2 gap-6'}>
 
             {/* Recent Results */}
-            <section>
+            {!beforeFirstGame && <section>
               <div className="flex items-baseline justify-between mb-3">
                 <h2 className="text-xs font-bold uppercase tracking-widest text-gray-500">Recent Results</h2>
                 <Link href="/schedule" className="inline-flex items-center min-h-10 -my-3 text-xs font-semibold" style={{ color: 'var(--brand-primary-ink, var(--brand-primary))' }}>
@@ -1075,7 +1140,7 @@ export function DashboardClient({ firstName, orgName = 'this site', timezone, ne
                   ))}
                 </div>
               )}
-            </section>
+            </section>}
 
             {/* Team card + quick links */}
             <section>
@@ -1110,7 +1175,7 @@ export function DashboardClient({ firstName, orgName = 'this site', timezone, ne
                 <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-gray-400 transition-colors shrink-0" />
               </Link>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className={`grid grid-cols-2 gap-2 ${beforeFirstGame ? 'md:grid-cols-4' : ''}`}>
                 {([
                   { href: '/events',    Icon: Ticket,       label: 'Browse Events' },
                   { href: '/standings', Icon: BarChart3,    label: 'Standings'     },
@@ -1134,11 +1199,7 @@ export function DashboardClient({ firstName, orgName = 'this site', timezone, ne
       )}
 
       {/* ── Trophy case + player card ── */}
-      <section>
-        {medals.length > 0 && <MedalCase medals={medals} isOwner title="Your trophy case" cardNudge={medalCardNudge} />}
-        {milestoneStrip}
-        <MyCardSection myCardBio={myCardBio} myCareer={myCareer} myCardHref={myCardHref} hasCardBio={hasCardBio} myCardGaps={myCardGaps} askToShowCard={askToShowCard} />
-      </section>
+      {!beforeFirstGame && careerSection}
 
       {/* ── Quick links for session-only players (no active team) ── */}
       {!team && nextItem && (

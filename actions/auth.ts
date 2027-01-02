@@ -279,7 +279,7 @@ export async function updatePassword(newPassword: string): Promise<{ error: stri
 }
 
 const updateProfileSchema = z.object({
-  full_name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100, 'Name must be 100 characters or fewer'),
+  full_name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100, 'Name must be 100 characters or fewer').optional(),
   phone: optionalPhone,
   email_reminders_enabled: z.boolean().optional(),
   sms_opted_in: z.boolean().optional(),
@@ -308,7 +308,8 @@ export async function updateProfile(input: z.infer<typeof updateProfileSchema>) 
   // fields; filling the rest with defaults turned email reminders back on,
   // hid the player's contact info and re-opted them into texts on every
   // registration. (CLAUDE.md: never write keys the caller didn't send.)
-  const profileUpdate: Database['public']['Tables']['profiles']['Update'] = { full_name: d.full_name }
+  const profileUpdate: Database['public']['Tables']['profiles']['Update'] = {}
+  if (d.full_name !== undefined) profileUpdate.full_name = d.full_name
   if (d.phone !== undefined) profileUpdate.phone = d.phone ? toE164(d.phone) : null
   for (const key of ['email_reminders_enabled', 'sms_opted_in', 'sms_game_day_enabled', 'push_reminders_enabled', 'sms_also_when_push', 'show_contact_info'] as const) {
     if (d[key] !== undefined) profileUpdate[key] = d[key] as boolean
@@ -320,8 +321,13 @@ export async function updateProfile(input: z.infer<typeof updateProfileSchema>) 
   if (d.emergency_contact_phone !== undefined) detailsUpdate.emergency_contact_phone = d.emergency_contact_phone || null
 
   const [profileRes, detailsRes] = await Promise.all([
-    db.from('profiles').update(profileUpdate).eq('id', user.id),
-    db.from('player_details').upsert(detailsUpdate, { onConflict: 'organization_id,user_id' }),
+    Object.keys(profileUpdate).length > 0
+      ? db.from('profiles').update(profileUpdate).eq('id', user.id)
+      : Promise.resolve({ error: null }),
+    // Two keys = only whose row it is: nothing to save.
+    Object.keys(detailsUpdate).length > 2
+      ? db.from('player_details').upsert(detailsUpdate, { onConflict: 'organization_id,user_id' })
+      : Promise.resolve({ error: null }),
   ])
 
   if (profileRes.error) return { data: null, error: profileRes.error.message }

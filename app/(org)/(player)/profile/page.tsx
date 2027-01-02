@@ -11,6 +11,9 @@ import { BioEditor } from '@/components/bios/bio-editor'
 import { OrgNav } from '@/components/layout/org-nav'
 import { Footer } from '@/components/layout/footer'
 import { ProfileForm } from './profile-form'
+import { ProfileTabs } from './profile-tabs'
+import { profileTab } from './tabs'
+import { ProfileSwitches } from '@/components/profile/profile-switches'
 import { MfaSettings } from '@/components/profile/mfa-settings'
 import { PushSettingsCard } from '@/components/pwa/push-settings-card'
 import { BirthdayCard } from '@/components/profile/birthday-card'
@@ -21,7 +24,7 @@ import type { Metadata } from 'next'
 
 export const metadata: Metadata = { title: 'Me' }
 
-export default async function ProfilePage() {
+export default async function ProfilePage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const headersList = await headers()
   const org = await getCurrentOrg(headersList)
   const supabase = await createServerClient()
@@ -74,16 +77,22 @@ export default async function ProfilePage() {
     <div className="min-h-dvh" style={{ backgroundColor: 'var(--brand-bg)' }}>
       <OrgNav org={org} logoUrl={branding?.logo_url ?? null} />
       <main id="main" tabIndex={-1} className="flex-1 flex flex-col focus:outline-none">
-      <div className="max-w-2xl mx-auto px-6 py-10">
-        <h1 className="text-3xl font-bold uppercase mb-6" style={{ fontFamily: 'var(--brand-heading-font)' }}>
+      <div className="w-full max-w-2xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
+        <h1 className="text-3xl font-bold uppercase mb-4" style={{ fontFamily: 'var(--brand-heading-font)' }}>
           My Profile
         </h1>
-        <ProfileForm profile={profile} playerDetails={playerDetails} orgId={org.id} />
-
-        {/* Bio card editor — the broadcast lower-third, previewed live.
-            id="bio": the dashboard's "Edit" / "Set up your player card" links
-            deep-link here. scroll-mt keeps the heading clear of the nav. */}
-        <div id="bio" className="mt-8 scroll-mt-20">
+        <ProfileTabs
+          initial={profileTab((await searchParams).tab)}
+          panels={{
+            details: (
+              <>
+                <ProfileForm profile={profile} playerDetails={playerDetails} orgId={org.id} />
+                <BirthdayCard month={profile?.birthday_month ?? null} day={profile?.birthday_day ?? null} />
+              </>
+            ),
+            // The card's editor with its live preview, then every medal by year.
+            card: (
+              <>
           <BioEditor
             initial={{
               jerseyNumber: myBio?.jersey_number ?? null,
@@ -100,11 +109,8 @@ export default async function ProfilePage() {
             positions={[]}
             career={myCareer}
           />
-        </div>
-
-        {/* Trophy case — every medal earned in this org, grouped by year */}
         {medalsByYear.length > 0 && (
-          <div className="mt-8 bg-white rounded-xl border p-5">
+          <div className="bg-white rounded-xl border p-5">
             <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-3">Trophy Case</p>
             <div className="space-y-4">
               {medalsByYear.map(([year, yearMedals]) => (
@@ -116,21 +122,56 @@ export default async function ProfilePage() {
             </div>
           </div>
         )}
-
-        {/* Birthday shout-out — optional month + day */}
-        <div className="mt-6">
-          <BirthdayCard month={profile?.birthday_month ?? null} day={profile?.birthday_day ?? null} />
-        </div>
-
-        {/* Phone alerts — per-device Web Push switch */}
-        <div className="mt-6">
-          <PushSettingsCard />
-        </div>
-
-        {/* Security — optional MFA for all players */}
-        <div className="mt-6">
-          <MfaSettings isEnrolled={mfa.hasTotp} factorId={mfa.factorId} />
-        </div>
+              </>
+            ),
+            notifications: (
+              <>
+                <PushSettingsCard />
+                <ProfileSwitches
+                  title="Reminders"
+                  orgId={org.id}
+                  switches={[
+                    { key: 'push_reminders_enabled', label: 'Phone alerts', hint: 'In the app’s notification bell, and as a push notification on phones where you’ve turned alerts on.', on: profile?.push_reminders_enabled ?? true },
+                    { key: 'email_reminders_enabled', label: 'Game reminder emails', on: profile?.email_reminders_enabled ?? true },
+                    { key: 'sms_opted_in', label: 'Game and schedule texts', hint: 'Reminders, RSVPs and schedule changes. Reply STOP any time to opt out.', on: profile?.sms_opted_in ?? true },
+                    { key: 'sms_game_day_enabled', under: 'sms_opted_in', label: 'Game day text', hint: 'In the morning on days you have a game.', on: profile?.sms_game_day_enabled ?? true },
+                    { key: 'sms_also_when_push', under: 'sms_opted_in', label: 'Text me even when phone alerts are on', hint: 'Off by default: once a phone of yours gets alerts, reminders arrive there instead of by text.', on: profile?.sms_also_when_push ?? false },
+                  ]}
+                />
+          <Link
+            href="/profile/communications"
+            className="press inline-flex items-center gap-2 min-h-11 text-sm text-gray-600 hover:text-gray-800"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+            </svg>
+            Communication Preferences
+          </Link>
+              </>
+            ),
+            privacy: (
+              <>
+                <ProfileSwitches
+                  title="Who sees your contact info"
+                  orgId={org.id}
+                  switches={[
+                    { key: 'show_contact_info', label: 'Show my contact info to teammates', hint: 'Players on your teams can see your email and phone number. Organizers always can.', on: profile?.show_contact_info ?? false },
+                  ]}
+                />
+                <MfaSettings isEnrolled={mfa.hasTotp} factorId={mfa.factorId} />
+          <Link
+            href="/profile/privacy"
+            className="press inline-flex items-center gap-2 min-h-11 text-sm text-gray-600 hover:text-gray-800"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+            </svg>
+            Privacy &amp; Your Data
+          </Link>
+              </>
+            ),
+          }}
+        />
 
         {/* Account links. The Me tab covers My Teams, so it's reachable here —
             not only through the ☰ drawer — and so is signing out. */}
@@ -143,24 +184,6 @@ export default async function ProfilePage() {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
             </svg>
             My Teams
-          </Link>
-          <Link
-            href="/profile/communications"
-            className="press inline-flex items-center gap-2 min-h-11 text-sm text-gray-600 hover:text-gray-800"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-            </svg>
-            Communication Preferences
-          </Link>
-          <Link
-            href="/profile/privacy"
-            className="press inline-flex items-center gap-2 min-h-11 text-sm text-gray-600 hover:text-gray-800"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-            </svg>
-            Privacy &amp; Your Data
           </Link>
           <SignOutButton className="press inline-flex items-center gap-2 min-h-11 text-sm font-medium text-red-600 hover:text-red-700" />
         </div>

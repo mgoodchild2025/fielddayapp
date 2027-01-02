@@ -316,13 +316,14 @@ export function MyGamesClient({
   return (
     <>
       {/* Filter pills + view mode toggle */}
-      <div className="flex items-center gap-2 mb-5 flex-wrap">
+      <div className="flex items-center gap-2 mb-5">
         {leagues.length > 1 && (
-          <>
+          // One row that scrolls sideways on phones: wrapped, a few events took three rows.
+          <div className="flex min-w-0 flex-1 gap-2 max-sm:overflow-x-auto max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden sm:flex-wrap max-sm:[mask-image:linear-gradient(to_right,#000_calc(100%-24px),transparent)] max-sm:pr-6">
             <button
               onClick={() => setActiveLeague(null)}
               aria-pressed={!activeLeague}
-              className={`press min-h-10 px-4 rounded-full text-sm font-medium ${
+              className={`press shrink-0 whitespace-nowrap min-h-10 px-4 rounded-full text-sm font-medium ${
                 !activeLeague ? 'bg-brand-primary text-on-brand' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
               }`}
             >
@@ -333,19 +334,17 @@ export function MyGamesClient({
                 key={slug}
                 onClick={() => setActiveLeague(activeLeague === slug ? null : slug)}
                 aria-pressed={activeLeague === slug}
-                className={`press min-h-10 px-4 rounded-full text-sm font-medium ${
+                className={`press shrink-0 whitespace-nowrap min-h-10 px-4 rounded-full text-sm font-medium ${
                   activeLeague === slug ? 'bg-brand-primary text-on-brand' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
                 }`}
               >
                 {name}
               </button>
             ))}
-          </>
+          </div>
         )}
-        {/* Spacer */}
-        <div className="flex-1" />
         {/* View mode toggle */}
-        <div className="flex items-center gap-0.5 bg-gray-100 rounded-lg p-0.5 shrink-0">
+        <div className="flex items-center gap-0.5 bg-gray-100 rounded-lg p-0.5 shrink-0 ml-auto self-start">
           <button
             onClick={() => setViewMode('list')}
             aria-pressed={viewMode === 'list'}

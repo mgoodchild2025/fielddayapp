@@ -23,7 +23,10 @@ import type {
   NextGameItem,
   NextSessionItem,
   CallOffItem,
+  SeasonStart,
 } from '@/components/dashboard/dashboard-client'
+import { jerseyTodos } from '@/lib/jersey-team-status'
+import { seasonStartLine } from '@/lib/season-start'
 import { nextSessionPerEvent } from '@/lib/next-sessions'
 import { redirectToLogin } from '@/lib/auth'
 import { getOrgBrandingCached } from '@/lib/org-cache'
@@ -90,7 +93,7 @@ export default async function DashboardPage() {
       id, role,
       team:teams!team_members_team_id_fkey(
         id, name, color, logo_url,
-        league:leagues!teams_league_id_fkey(id, name, slug, status, sport, standings_pts_method, volleyball_standings_mode)
+        league:leagues!teams_league_id_fkey(id, name, slug, status, sport, season_start_date, standings_pts_method, volleyball_standings_mode)
       )
     `)
       .eq('organization_id', org.id)
@@ -130,7 +133,7 @@ export default async function DashboardPage() {
 
     // Session path 3: season-pass registrations (league-level, not session-level)
 
-    db.from('registrations').select('league_id')
+    db.from('registrations').select('league_id, league:leagues!registrations_league_id_fkey(id, name, slug, status, season_start_date)')
       .eq('user_id', user.id)
       .eq('organization_id', org.id)
       .is('session_id', null)
@@ -203,6 +206,27 @@ export default async function DashboardPage() {
     })
     .filter((m) => m.team && m.league && ['active', 'registration_open'].includes(m.league.status ?? ''))
 
+  // ── Seasons about to start ────────────────────────────────────────────────
+  // Before the schedule is posted there's no game to show, which is when a
+  // player most wants to know it's coming. From teams and from registrations
+  // (a player may not have a team yet); dropped once a game or session exists.
+  const seasonStartsExcept = (scheduled: Set<string>): SeasonStart[] => {
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(new Date(now))
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const regLeagues = ((seasonPassRegs ?? []) as any[]).map((r) => (Array.isArray(r.league) ? r.league[0] : r.league))
+    const byId = new Map<string, SeasonStart & { date: string }>()
+    for (const l of [...activeTeams.map((m) => m.league), ...regLeagues]) {
+      if (!l || scheduled.has(l.id) || !['active', 'registration_open'].includes(l.status ?? '')) continue
+      const line = seasonStartLine(l.season_start_date, today)
+      if (line) byId.set(l.id, { name: l.name, slug: l.slug, line, date: l.season_start_date })
+    }
+    return [...byId.values()].sort((a, b) => (a.date < b.date ? -1 : 1)).map(({ name, slug, line }) => ({ name, slug, line }))
+  }
+  const sessionLeagueIds = upcomingSessions.map((x) => x.league?.id as string)
+  const jerseyTodosPromise = jerseyTodos({ db, orgId: org.id, userId: user.id, timezone }, activeTeams.map((m) => ({
+    teamId: m.team.id, teamName: m.team.name, leagueId: m.league.id, isManager: m.role === 'captain' || m.role === 'coach',
+  })))
+
   // ── Identity: trophy case + card — rendered in BOTH paths. A player with
   // nothing scheduled still has a career; the off-season dashboard keeps it.
   const [myMedals, { data: myBioRow }, myCareer, milestonesSeen] = await identityPromise
@@ -258,6 +282,7 @@ export default async function DashboardPage() {
           streak={await streakPromise}
           birthdayToday={birthdayToday}
           nextItem={null}
+          seasonStarts={seasonStartsExcept(new Set(sessionLeagueIds))}
           sameDayGames={[]}
           teams={[]}
           pendingActions={[]}
@@ -858,6 +883,10 @@ export default async function DashboardPage() {
     })
   }
 
+  for (const j of await jerseyTodosPromise) {
+    pendingActions.push({ type: 'jersey', label: `Team jerseys · ${j.teamName}`, sublabel: j.text, href: `/teams/${j.teamId}/jerseys` })
+  }
+
   // Where to send it: the event's instructions, else the org's (the same
   // fallback the payment step and success page use). With neither, the
   // banner tells them to contact the organizer.
@@ -896,6 +925,7 @@ export default async function DashboardPage() {
           timezone={timezone}
           scorekeeping={scorekeeping}
           nextItem={nextItem}
+          seasonStarts={seasonStartsExcept(new Set([...sessionLeagueIds, ...upcomingGames.map((g) => g.league_id as string)]))}
           streak={await streakPromise}
           streakNextDay={streakNextDay}
           birthdayToday={birthdayToday}
