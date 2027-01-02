@@ -1865,7 +1865,7 @@ export default async function EventDetailPage({
         {/* ──────────────── OVERVIEW TAB ──────────────── */}
         {activeTab === 'overview' && (
           <div className="space-y-5">
-            <EventFacts facts={league.registration_closes_at && isRegOpen
+            <EventFacts facts={league.registration_closes_at && isRegOpen && new Date(league.registration_closes_at) > new Date()
               ? [...facts, { kind: 'deadline', label: 'Register by', main: `Register by ${new Date(league.registration_closes_at).toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: 'numeric', timeZone: timezone })}` }]
               : facts} />
 
