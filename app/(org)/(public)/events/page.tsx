@@ -6,6 +6,8 @@ import { Footer } from '@/components/layout/footer'
 import { EventsFilter } from '@/components/events/events-filter'
 import type { EventItem } from '@/components/events/events-filter'
 import { getEventSpotsMap } from '@/lib/event-spots'
+import { getNextSessionMap } from '@/lib/next-session-map'
+import { eventDateLine } from '@/lib/event-date-line'
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = { title: 'Events' }
@@ -54,6 +56,8 @@ export default async function EventsPage() {
 
   // Live capacity for open events — same computation the home page cards use.
   const openLeagues = visibleLeagues.filter((l: { status: string }) => l.status === 'registration_open')
+  const nextSessionsP = getNextSessionMap(db, org.id, visibleLeagues.filter((l) => ['registration_open', 'active'].includes(l.status)))
+  nextSessionsP.catch(() => {})
   const spotsMap = await getEventSpotsMap(db, openLeagues.map((l) => ({
     id: l.id,
     payment_mode: l.payment_mode ?? null,
@@ -61,6 +65,9 @@ export default async function EventsPage() {
     max_teams: l.max_teams ?? null,
     max_participants: l.max_participants ?? null,
   })))
+
+  const nextSessions = await nextSessionsP
+  const timeZone = branding?.timezone ?? 'America/Toronto'
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const events: EventItem[] = visibleLeagues.map((l: any) => ({
@@ -75,6 +82,8 @@ export default async function EventsPage() {
     drop_in_price_cents: l.drop_in_price_cents ?? null,
     currency: l.currency ?? 'cad',
     season_start_date: l.season_start_date ?? null,
+    date_line: eventDateLine({ startDate: l.season_start_date ?? null, next: nextSessions.get(l.id) ?? null, timeZone, now: new Date(nowMs) }),
+    has_next_session: nextSessions.has(l.id),
     max_teams: l.max_teams ?? null,
     spots: spotsMap.get(l.id) ?? null,
     payment_mode: l.payment_mode ?? 'per_player',

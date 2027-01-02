@@ -6,10 +6,13 @@ export function StickyRegisterBar({
   href,
   label,
   price,
+  note,
 }: {
   href: string
   label: string
   price?: string | null
+  /** Currency and tax, e.g. "CAD · incl. HST 13%". */
+  note?: string | null
 }) {
   return (
     // data-above-tab-bar: when the logged-in tab bar is also on screen,
@@ -19,10 +22,8 @@ export function StickyRegisterBar({
       <div className="fd-register-bar__inner flex items-center gap-4 px-4 pt-3 max-w-3xl mx-auto">
         {price && (
           <div className="flex-1 min-w-0">
-            <p className="text-[10px] text-gray-500 uppercase tracking-widest font-medium">
-              Registration open
-            </p>
-            <p className="text-sm font-semibold text-gray-900 truncate">{price}</p>
+            <p className="text-base font-bold leading-tight text-gray-900">{price}</p>
+            {note && <p className="text-xs leading-tight text-gray-600">{note}</p>}
           </div>
         )}
         <Link

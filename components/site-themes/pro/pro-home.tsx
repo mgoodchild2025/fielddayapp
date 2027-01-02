@@ -5,6 +5,7 @@ import { Footer } from '@/components/layout/footer'
 import { EventAvatar } from '@/components/ui/event-avatar'
 import { HeroSocialLinks } from '@/components/ui/social-links'
 import type { OrgContext } from '@/lib/tenant'
+import { HeroPhoto } from '@/components/site-themes/shared/hero-photo'
 import { formatEventPrice } from '@/lib/event-price'
 import { UpcomingEventsSection } from '@/components/site-themes/shared/upcoming-events-section'
 import { ExhibitionBadge } from '@/components/schedule/game-kind-badge'
@@ -14,7 +15,7 @@ import { safeHttpUrl } from '@/lib/safe-url'
 type League = {
   id: string; name: string; slug: string; event_type: string | null; status: string
   sport: string | null; logo_url: string | null
-  season_start_date: string | null; price_cents: number; drop_in_price_cents: number | null; currency: string | null
+  season_start_date: string | null; date_line?: string | null; price_cents: number; drop_in_price_cents: number | null; currency: string | null
   max_teams: number | null; payment_mode: string | null; skill_level: string | null
   days_of_week: string[] | null; game_start_time: string | null; game_end_time: string | null
   registration_opens_at?: string | null; teaser_text?: string | null; featured?: boolean | null
@@ -174,6 +175,7 @@ export function ProHome({ org, branding, heroContent, sponsors, staff, recentRes
                                 ? <span className="text-amber-500 font-medium">Only {spotsLeft} {spots?.unit} spot{spotsLeft !== 1 ? 's' : ''} left</span>
                                 : null}
                           </div>
+                          {league.date_line && <p className="text-xs text-gray-500 mt-1">{league.date_line}</p>}
                           <p className="mt-3 text-sm font-bold" style={{ color: 'var(--brand-primary-ink, var(--brand-primary))' }}>
                             {atCapacity
                               ? (spots?.unit === 'team' ? 'Join a team →' : 'Full')
@@ -284,9 +286,7 @@ export function ProHome({ org, branding, heroContent, sponsors, staff, recentRes
 
       {/* ── Dark dramatic hero (always first) ── */}
       <section className="relative py-20 sm:py-28 px-6 text-white overflow-hidden" style={{ backgroundColor: 'var(--brand-secondary)' }}>
-        {branding?.hero_image_url && (
-          <div className="absolute inset-0 bg-cover bg-center opacity-20" style={{ backgroundImage: `url(${branding.hero_image_url})` }} />
-        )}
+        <HeroPhoto url={branding?.hero_image_url} />
         <div className="absolute left-0 top-0 bottom-0 w-1" style={{ backgroundColor: 'var(--brand-primary)' }} />
         <div className="relative max-w-4xl mx-auto flex flex-col sm:flex-row items-start gap-8">
           {branding?.logo_url && (

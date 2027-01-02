@@ -1,4 +1,3 @@
-import { formatDateOnly } from '@/lib/format-time'
 import Link from 'next/link'
 import { EventAvatar } from '@/components/ui/event-avatar'
 import { formatEventPrice } from '@/lib/event-price'
@@ -15,7 +14,8 @@ export type EventCardLeague = {
   event_type: string | null
   sport: string | null
   logo_url: string | null
-  season_start_date: string | null
+  /** Worded on the server: lib/event-date-line.ts. */
+  date_line?: string | null
   skill_level: string | null
   days_of_week: string[] | null
   game_start_time: string | null
@@ -94,13 +94,7 @@ export function EventCard({ league, spots }: { league: EventCardLeague; spots: E
           {league.name}
         </h3>
       </div>
-      {league.season_start_date && (
-        <p className="text-sm text-gray-500 mt-1">
-          Starts {formatDateOnly(league.season_start_date, {
-            month: 'short', day: 'numeric', year: 'numeric',
-          })}
-        </p>
-      )}
+      {league.date_line && <p className="text-sm text-gray-600 mt-1">{league.date_line}</p>}
       {(league.skill_level || (league.days_of_week?.length ?? 0) > 0 || league.game_start_time || league.game_end_time) && (
         <div className="flex flex-wrap gap-1.5 mt-2">
           {league.skill_level && (

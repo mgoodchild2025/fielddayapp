@@ -35,6 +35,8 @@ import type { BracketData, BracketMatchData } from '@/components/bracket/bracket
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { MapLink } from '@/components/ui/map-link'
+import { EventFacts, type EventFact } from '@/components/events/event-facts'
+import { eventDateLine, sessionOccupancy, weeklyTimes } from '@/lib/event-date-line'
 import { BackLink } from '@/components/ui/back-link'
 import { formatGameTime, formatDateOnly } from '@/lib/format-time'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -946,24 +948,23 @@ export default async function EventDetailPage({
   // compared every registration in the league (all sessions summed) against
   // max_participants, which on a session-based event is the PER-SESSION cap —
   // so three half-full sessions read as "Event Full".
-  const sessionOccupancy = new Map<string, { registeredCount: number; capacity: number | null; isFull: boolean }>()
+  const sessionOccupancyById = new Map<string, ReturnType<typeof sessionOccupancy>>()
   if (isSessionBased) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     for (const s of (sessions ?? []) as any[]) {
-      const registeredCount = fullPass
-        + (sessionRegistrationMode === 'season' ? 0 : (s.session_registrations?.[0]?.count ?? 0))
-        + (dropInCountBySession.get(s.id) ?? 0)
-      const capacity = s.capacity ?? (sessionRegistrationMode === 'season' ? maxParticipants : null)
-      sessionOccupancy.set(s.id, {
-        registeredCount,
-        capacity,
-        isFull: capacity !== null && registeredCount >= capacity,
-      })
+      sessionOccupancyById.set(s.id, sessionOccupancy({
+        fullPass,
+        sessionSignUps: s.session_registrations?.[0]?.count ?? 0,
+        dropIns: dropInCountBySession.get(s.id) ?? 0,
+        registrationMode: sessionRegistrationMode,
+        sessionCapacity: s.capacity,
+        eventCapacity: maxParticipants,
+      }))
     }
   }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const openSessions = ((sessions ?? []) as any[]).filter((s) => s.status !== 'cancelled')
-  const allSessionsFull = openSessions.length > 0 && openSessions.every((s) => sessionOccupancy.get(s.id)?.isFull === true)
+  const allSessionsFull = openSessions.length > 0 && openSessions.every((s) => sessionOccupancyById.get(s.id)?.isFull === true)
 
   // A session-based event is "full" only when every upcoming session is full;
   // otherwise per-player events close at max_participants.
@@ -988,6 +989,64 @@ export default async function EventDetailPage({
   const playerSpotsLeft = (!isSessionBased && maxParticipants !== null) ? maxParticipants - (registeredPlayerCount ?? 0) : null
   const teamUrgent   = !teamsAtCapacity  && teamSpotsLeft   !== null && maxTeams        !== null && teamSpotsLeft   <= Math.ceil(maxTeams        * 0.30)
   const playerUrgent = !isFull           && playerSpotsLeft !== null && maxParticipants !== null && playerSpotsLeft <= Math.ceil(maxParticipants * 0.30)
+
+  // ── The facts at the top of the overview ──────────────────────────────────
+  const shortDate = (d: string, year = true) => formatDateOnly(d, { month: 'short', day: 'numeric', ...(year ? { year: 'numeric' } : {}) })
+  const nextOpen = openSessions[0]
+  const nextOcc = nextOpen ? sessionOccupancyById.get(nextOpen.id) : undefined
+  // A drop-in is about its next night, not the day it first ran.
+  const nextSessionLine = nextOpen
+    ? eventDateLine({
+        startDate: null,
+        next: { startsAt: nextOpen.scheduled_at, spotsLeft: nextOcc?.capacity == null ? null : Math.max(0, nextOcc.capacity - nextOcc.registeredCount) },
+        timeZone: timezone, now: new Date(),
+      })
+    : null
+  const datesLine = league.season_start_date
+    ? endDate ? `${shortDate(league.season_start_date, league.season_start_date.slice(0, 4) !== endDate.slice(0, 4))} – ${shortDate(endDate)}` : shortDate(league.season_start_date)
+    : null
+  const weekly = weeklyTimes(league.days_of_week, league.game_start_time, league.game_end_time)
+  const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1).replace(/_/g, ' ')
+  const levelParts = [
+    league.skill_level && capital(league.skill_level),
+    league.age_group,
+    league.officiated && (league.officiated === 'referee' ? 'Refereed' : 'Self-officiated'),
+  ].filter((p): p is string => !!p)
+  const teamSize = isTeamBased && league.min_team_size && league.max_team_size
+    ? league.min_team_size === league.max_team_size ? `${league.max_team_size} players a team` : `${league.min_team_size}–${league.max_team_size} players a team`
+    : null
+  const facts: EventFact[] = []
+  const whenLines = [nextSessionLine, weekly, nextSessionLine ? null : datesLine].filter((l): l is string => !!l)
+  if (whenLines.length) facts.push({ kind: 'when', label: 'When', main: whenLines[0], more: whenLines.slice(1) })
+  if (league.venue_name || league.venue_address) {
+    facts.push({
+      kind: 'where', label: 'Where',
+      main: league.venue_name ?? league.venue_address,
+      more: [league.venue_name && league.venue_address, [league.venue_type && capital(league.venue_type), league.venue_surface].filter(Boolean).join(' · ')],
+      address: league.venue_address,
+    })
+  }
+  if (levelParts.length) facts.push({ kind: 'level', label: 'Level', main: levelParts.join(' · ') })
+  if (isTeamBased && paymentMode === 'per_team' && maxTeams !== null) {
+    facts.push({
+      kind: 'spots', label: 'Teams', urgent: teamsAtCapacity || teamUrgent,
+      main: teamsAtCapacity ? `All ${maxTeams} team spots are taken`
+        : teamUrgent ? `Only ${teamSpotsLeft} team spot${teamSpotsLeft === 1 ? '' : 's'} left`
+        : `${teamSpotsLeft ?? maxTeams} of ${maxTeams} team spots left`,
+      more: [teamsAtCapacity && 'Players can still join a team', teamSize],
+    })
+  } else if (paymentMode !== 'per_team' && maxParticipants !== null && !hasMultipleSessions && nextOcc?.capacity == null) {
+    // (A session with its own cap shows its spots on the When line.)
+    facts.push({
+      kind: 'spots', label: 'Players', urgent: isFull || playerUrgent,
+      main: isFull ? 'Event full'
+        : playerUrgent ? `Only ${playerSpotsLeft} spot${playerSpotsLeft === 1 ? '' : 's'} left`
+        : `${playerSpotsLeft ?? maxParticipants} of ${maxParticipants} spots left`,
+      more: [teamSize],
+    })
+  } else if (teamSize) {
+    facts.push({ kind: 'spots', label: 'Team size', main: teamSize })
+  }
 
   // Teams list (for open-registration team events)
   const canJoinTeam = isTeamBased && league.team_join_policy !== 'admin_only'
@@ -1129,6 +1188,8 @@ export default async function EventDetailPage({
   const withTax = (label: string) => regTaxSuffix ? `${label} ${regTaxSuffix}` : label
   const priceUnit = paymentMode === 'per_team' ? ' / team' : ' / player'
   const price = effectiveRegPrice === 0 ? 'Free' : withTax(`${formatDollars(effectiveRegPrice)} ${league.currency?.toUpperCase()}${priceUnit}${earlyBirdActive ? ' (Early Bird)' : ''}`)
+  // The phone bar has room for the amount; currency and tax go on the line under it.
+  const priceOnly = effectiveRegPrice === 0 ? 'Free' : `${formatDollars(effectiveRegPrice)}${priceUnit}`
   const freeAgentFee = freeAgentFeeCents(league)
   const freeAgentPrice = freeAgentFee > 0 ? withTax(`${formatDollars(freeAgentFee)} ${league.currency?.toUpperCase()}`) : null
   const dropInPriceLabel = dropInPriceCents !== null
@@ -1637,12 +1698,7 @@ export default async function EventDetailPage({
             {league.sport && (
               <span className="text-sm opacity-70 capitalize">{league.sport.replace(/_/g, ' ')}</span>
             )}
-            {league.season_start_date && (
-              <span className="text-sm opacity-70">
-                {formatDateOnly(league.season_start_date, endDate ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' })}
-                {endDate ? ` – ${formatDateOnly(endDate, { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}
-              </span>
-            )}
+            {(nextSessionLine ?? datesLine) && <span className="text-sm opacity-70">{nextSessionLine ?? datesLine}</span>}
             {((league.status === 'registration_open' && !teamsAtCapacity) || isOrgAdmin) && (
               <>
                 <span className="text-sm font-semibold" style={{ color: 'var(--brand-primary-ink, var(--brand-primary))' }}>{price}</span>
@@ -1808,175 +1864,10 @@ export default async function EventDetailPage({
 
         {/* ──────────────── OVERVIEW TAB ──────────────── */}
         {activeTab === 'overview' && (
-          <div className="space-y-5 bg-gray-900 rounded-xl p-4 sm:p-6">
-            {/* Info grid */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {league.age_group && (
-                <div className="bg-white rounded-lg border p-4">
-                  <p className="text-xs text-gray-500 uppercase tracking-wide">Age Group</p>
-                  <p className="font-semibold mt-1">{league.age_group}</p>
-                </div>
-              )}
-              {league.season_start_date && (
-                <div className="bg-white rounded-lg border p-4">
-                  <p className="text-xs text-gray-500 uppercase tracking-wide">
-                    {league.event_type === 'league' ? 'Season Start' : 'Event Date'}
-                  </p>
-                  <p className="font-semibold mt-1">
-                    {formatDateOnly(league.season_start_date, { month: 'short', day: 'numeric', year: 'numeric' })}
-                  </p>
-                </div>
-              )}
-              {endDate && (
-                <div className="bg-white rounded-lg border p-4">
-                  <p className="text-xs text-gray-500 uppercase tracking-wide">Season End</p>
-                  <p className="font-semibold mt-1">
-                    {formatDateOnly(endDate, { month: 'short', day: 'numeric', year: 'numeric' })}
-                  </p>
-                </div>
-              )}
-              {league.registration_closes_at && isRegOpen && (
-                <div className="bg-white rounded-lg border p-4">
-                  <p className="text-xs text-gray-500 uppercase tracking-wide">Reg. Closes</p>
-                  <p className="font-semibold mt-1">
-                    {new Date(league.registration_closes_at).toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: 'numeric', timeZone: timezone })}
-                  </p>
-                </div>
-              )}
-              {/* Live capacity card — per-team */}
-              {isTeamBased && paymentMode === 'per_team' && maxTeams !== null && (
-                <div className={`rounded-lg border p-4 ${teamsAtCapacity ? 'bg-amber-50 border-amber-200' : teamUrgent ? 'bg-amber-50 border-amber-200' : 'bg-white'}`}>
-                  <p className="text-xs text-gray-500 uppercase tracking-wide">Teams</p>
-                  {teamsAtCapacity ? (
-                    <>
-                      <p className="font-semibold mt-1 text-amber-700">{registeredTeamCount ?? 0} / {maxTeams} 🔒</p>
-                      <p className="text-xs text-amber-600 mt-0.5">Players can still join existing teams</p>
-                    </>
-                  ) : teamUrgent ? (
-                    <>
-                      <p className="font-semibold mt-1 text-amber-700">Only {teamSpotsLeft} team spot{teamSpotsLeft === 1 ? '' : 's'} left!</p>
-                      <p className="text-xs text-amber-600 mt-0.5">out of {maxTeams} total</p>
-                    </>
-                  ) : (
-                    <p className="font-semibold mt-1">{teamSpotsLeft ?? maxTeams} of {maxTeams} team spots left</p>
-                  )}
-                </div>
-              )}
-              {/* Live capacity card — per-player (hidden when sessions carry their own spots-left) */}
-              {paymentMode !== 'per_team' && maxParticipants !== null && !hasMultipleSessions && (
-                <div className={`rounded-lg border p-4 ${isFull ? 'bg-red-50 border-red-200' : playerUrgent ? 'bg-amber-50 border-amber-200' : 'bg-white'}`}>
-                  <p className="text-xs text-gray-500 uppercase tracking-wide">Players</p>
-                  {isFull ? (
-                    <p className="font-semibold mt-1 text-red-600">🔒 Event Full</p>
-                  ) : playerUrgent ? (
-                    <>
-                      <p className="font-semibold mt-1 text-amber-700">Only {playerSpotsLeft} spot{playerSpotsLeft === 1 ? '' : 's'} left!</p>
-                      <p className="text-xs text-amber-600 mt-0.5">out of {maxParticipants} total</p>
-                    </>
-                  ) : (
-                    <p className="font-semibold mt-1">{playerSpotsLeft ?? maxParticipants} of {maxParticipants} spots left</p>
-                  )}
-                </div>
-              )}
-              {isTeamBased && league.min_team_size && league.max_team_size && (
-                <div className="bg-white rounded-lg border p-4">
-                  <p className="text-xs text-gray-500 uppercase tracking-wide">Team Size</p>
-                  <p className="font-semibold mt-1">{league.min_team_size}–{league.max_team_size} players</p>
-                </div>
-              )}
-              {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-              {(league as any).days_of_week?.length > 0 && (
-                <div className="bg-white rounded-lg border p-4 col-span-2 sm:col-span-1">
-                  <p className="text-xs text-gray-500 uppercase tracking-wide mb-2">Days</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    { }
-                    {(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const)
-                      .filter((d) => (league as any).days_of_week.includes(d))
-                      .map((d) => {
-                        const label = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' }[d]
-                        return (
-                          <span
-                            key={d}
-                            className="px-2.5 py-0.5 rounded-full text-xs font-semibold text-white"
-                            style={{ backgroundColor: 'var(--brand-primary)' }}
-                          >
-                            {label}
-                          </span>
-                        )
-                      })}
-                  </div>
-                </div>
-              )}
-              {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-              {((league as any).game_start_time || (league as any).game_end_time) && (() => {
-                const fmtT = (t: string) => {
-                  const [h, m] = t.split(':').map(Number)
-                  const period = h >= 12 ? 'PM' : 'AM'
-                  const hr = h % 12 || 12
-                  return `${hr}${m ? `:${String(m).padStart(2, '0')}` : ''} ${period}`
-                }
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                const s = (league as any).game_start_time as string | null
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                const e = (league as any).game_end_time as string | null
-                const label = s && e ? `${fmtT(s)} – ${fmtT(e)}` : s ? `From ${fmtT(s)}` : `Until ${fmtT(e!)}`
-                return (
-                  <div className="bg-white rounded-lg border p-4">
-                    <p className="text-xs text-gray-500 uppercase tracking-wide">Time</p>
-                    <p className="font-semibold mt-1">{label}</p>
-                  </div>
-                )
-              })()}
-              {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-              {(league as any).skill_level && (
-                <div className="bg-white rounded-lg border p-4">
-                  <p className="text-xs text-gray-500 uppercase tracking-wide">Skill Level</p>
-                  {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-                  <p className="font-semibold mt-1 capitalize">{((league as any).skill_level as string).replace('_', ' ')}</p>
-                </div>
-              )}
-              {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-              {(league as any).officiated && (
-                <div className="bg-white rounded-lg border p-4">
-                  <p className="text-xs text-gray-500 uppercase tracking-wide">Officiated</p>
-                  {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-                  <p className="font-semibold mt-1">{(league as any).officiated === 'referee' ? 'Referee' : 'Self-officiated'}</p>
-                </div>
-              )}
-            </div>
-
-            {/* Venue */}
-            {(league.venue_name || league.venue_address) && (
-              <div className="bg-white rounded-lg border p-5">
-                <p className="text-xs text-gray-500 uppercase tracking-wide mb-2">Location</p>
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex-1 min-w-0">
-                    {league.venue_name && <p className="font-semibold">{league.venue_name}</p>}
-                    {league.venue_address && <p className="text-sm text-gray-600 mt-0.5">{league.venue_address}</p>}
-                    {(league.venue_type || league.venue_surface) && (
-                      <div className="flex items-center gap-2 mt-1.5 text-sm text-gray-500">
-                        {league.venue_type && <span className="capitalize">{league.venue_type}</span>}
-                        {league.venue_type && league.venue_surface && <span>·</span>}
-                        {league.venue_surface && <span>{league.venue_surface}</span>}
-                      </div>
-                    )}
-                  </div>
-                  {league.venue_address && (
-                    <MapLink
-                      address={league.venue_address}
-                      className="shrink-0 flex items-center justify-center w-10 h-10 rounded-full border hover:bg-gray-50 transition-colors"
-                      style={{ color: 'var(--brand-primary-ink, var(--brand-primary))' }}
-                      title="Open in maps"
-                    >
-                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-                      </svg>
-                    </MapLink>
-                  )}
-                </div>
-              </div>
-            )}
+          <div className="space-y-5">
+            <EventFacts facts={league.registration_closes_at && isRegOpen
+              ? [...facts, { kind: 'deadline', label: 'Register by', main: `Register by ${new Date(league.registration_closes_at).toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: 'numeric', timeZone: timezone })}` }]
+              : facts} />
 
             {/* Description after the facts: date, spots and venue come first so a
                 long write-up doesn't push them a screen down. */}
@@ -2110,16 +2001,16 @@ export default async function EventDetailPage({
                         {offersBoth ? 'Get a Season Pass' : 'Register for the Season'}
                       </Link>
                       {seasonPassQuote && (
-                        <p className="text-center text-sm text-gray-300 mt-2">
+                        <p className="text-center text-sm text-gray-600 mt-2">
                           {seasonPassQuote.prorated ? (
                             <>
                               <s className="text-gray-500">{formatDollars(seasonPassQuote.fullPriceCents)}</s>{' '}
-                              <span className="font-semibold text-white">${(seasonPassQuote.priceCents / 100).toFixed(seasonPassQuote.priceCents % 100 === 0 ? 0 : 2)}</span>
+                              <span className="font-semibold text-gray-900">{formatDollars(seasonPassQuote.priceCents)}</span>
                               {' — covers the remaining '}{seasonPassQuote.remainingSessions} of {seasonPassQuote.totalSessions} sessions{regTaxSuffix ? ` · ${regTaxSuffix}` : ''}
                             </>
                           ) : (
                             <>
-                              <span className="font-semibold text-white">{formatDollars(seasonPassQuote.fullPriceCents)}</span>
+                              <span className="font-semibold text-gray-900">{formatDollars(seasonPassQuote.fullPriceCents)}</span>
                               {seasonPassQuote.totalSessions > 0 && <>{' — covers all '}{seasonPassQuote.totalSessions} sessions</>}{regTaxSuffix ? ` · ${regTaxSuffix}` : ''}
                             </>
                           )}
@@ -2184,7 +2075,7 @@ export default async function EventDetailPage({
             {isSessionBased && (
               <div>
                 <div className="flex items-center gap-3 mb-3">
-                  <h2 className="font-bold text-lg text-white" style={{ fontFamily: 'var(--brand-heading-font)' }}>Upcoming Sessions</h2>
+                  <h2 className="font-bold text-lg" style={{ fontFamily: 'var(--brand-heading-font)' }}>Upcoming Sessions</h2>
                   {isSeasonPickup && (
                     <span className="text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-medium">Season pass</span>
                   )}
@@ -2207,7 +2098,7 @@ export default async function EventDetailPage({
                       // Match the admin Sessions page exactly: full-pass holders +
                       // per-session sign-ups (session_registrations, except in season
                       // mode) + drop-in registrations.
-                      const occ = sessionOccupancy.get(s.id)
+                      const occ = sessionOccupancyById.get(s.id)
                       const registeredCount = occ?.registeredCount ?? 0
                       const capacity = occ?.capacity ?? null
                       const isFull = occ?.isFull === true
@@ -2349,7 +2240,7 @@ export default async function EventDetailPage({
             {/* Teams list (open registration) */}
             {canJoinTeam && teams && teams.length > 0 && (
               <div>
-                <h2 className="font-bold text-lg mb-3 text-white" style={{ fontFamily: 'var(--brand-heading-font)' }}>Teams</h2>
+                <h2 className="font-bold text-lg mb-3" style={{ fontFamily: 'var(--brand-heading-font)' }}>Teams</h2>
                 <div className="space-y-2">
                   {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
                   {(teams as any[]).map((team: any) => {
@@ -2614,7 +2505,8 @@ export default async function EventDetailPage({
         <StickyRegisterBar
           href={stickyBar.href}
           label={stickyBar.label}
-          price={(league.status === 'registration_open' && !teamsAtCapacity) || isOrgAdmin ? price : null}
+          price={(league.status === 'registration_open' && !teamsAtCapacity) || isOrgAdmin ? priceOnly : null}
+          note={effectiveRegPrice === 0 ? null : [league.currency?.toUpperCase(), earlyBirdActive && 'early bird', regTaxSuffix].filter(Boolean).join(' · ')}
         />
       )}
 
