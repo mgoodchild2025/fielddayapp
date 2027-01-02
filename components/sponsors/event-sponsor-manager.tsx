@@ -81,7 +81,7 @@ export function EventSponsorManager({ leagueId, showOrgSponsors, links, orgSpons
         <div>
           <p className="text-sm font-medium text-gray-900">Show all organization sponsors on this event</p>
           <p className="text-xs text-gray-500 mt-0.5">
-            When on, every sponsor from Settings &rarr; Website &rarr; Sponsors appears here too. Turn off to feature only the sponsors you add below.
+            When on, every club sponsor (Sponsors in the admin menu) appears here too. Turn off to feature only the sponsors you add below.
           </p>
         </div>
       </label>

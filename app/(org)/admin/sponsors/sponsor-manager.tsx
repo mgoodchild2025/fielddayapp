@@ -141,7 +141,7 @@ export function SponsorManager({ initialSponsors }: { initialSponsors: Sponsor[]
           {editingId === sponsor.id ? (
             <SponsorForm initial={sponsor} onSave={handleSaved} onCancel={() => setEditingId(null)} />
           ) : (
-            <div className="bg-white border rounded-xl px-5 py-4 flex items-center gap-4">
+            <div className="bg-white border rounded-xl px-5 py-4 flex max-sm:flex-wrap items-center gap-x-4 gap-y-2">
               {/* Logo */}
               <div className="shrink-0 w-14 h-10 bg-gray-50 border rounded flex items-center justify-center overflow-hidden">
                 {uploadingId === sponsor.id ? (
@@ -159,12 +159,12 @@ export function SponsorManager({ initialSponsors }: { initialSponsors: Sponsor[]
                   <TierBadge tier={sponsor.tier} />
                 </div>
                 {sponsor.website_url && (
-                  <p className="text-xs text-gray-400 truncate mt-0.5">{sponsor.website_url}</p>
+                  <p className="text-xs text-gray-500 truncate mt-0.5">{sponsor.website_url}</p>
                 )}
                 <UploadStatus active={uploadingId === sponsor.id} label="Uploading logo" className="mt-1" />
               </div>
 
-              <div className="shrink-0 flex items-center gap-2">
+              <div className="shrink-0 flex items-center gap-2 max-sm:w-full max-sm:-ml-2.5">
                 <input
                   ref={el => { fileRefs.current[sponsor.id] = el }}
                   type="file" accept="image/jpeg,image/png,image/webp,image/svg+xml" className="hidden"

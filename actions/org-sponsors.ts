@@ -36,7 +36,7 @@ export async function upsertSponsor(
       .eq('id', id)
       .eq('organization_id', org.id)
     if (error) return { id: null, error: error.message }
-    revalidatePath('/'); revalidatePath('/admin/settings/website/sponsors')
+    revalidatePath('/'); revalidatePath('/admin/sponsors')
     return { id, error: null }
   }
 
@@ -52,7 +52,7 @@ export async function upsertSponsor(
     .insert({ organization_id: org.id, ...parsed.data, website_url: parsed.data.website_url || null, display_order })
     .select('id').single()
   if (error) return { id: null, error: error.message }
-  revalidatePath('/'); revalidatePath('/admin/settings/website/sponsors')
+  revalidatePath('/'); revalidatePath('/admin/sponsors')
   return { id: (data as { id: string }).id, error: null }
 }
 
@@ -78,7 +78,7 @@ export async function deleteSponsor(sponsorId: string): Promise<{ error: string 
 
   const { error } = await db.from('org_sponsors').delete().eq('id', sponsorId).eq('organization_id', org.id)
   if (error) return { error: error.message }
-  revalidatePath('/'); revalidatePath('/admin/settings/website/sponsors')
+  revalidatePath('/'); revalidatePath('/admin/sponsors')
   return { error: null }
 }
 
@@ -111,6 +111,6 @@ export async function uploadSponsorLogo(
 
 
   await db.from('org_sponsors').update({ logo_url: url }).eq('id', sponsorId).eq('organization_id', org.id)
-  revalidatePath('/'); revalidatePath('/admin/settings/website/sponsors')
+  revalidatePath('/'); revalidatePath('/admin/sponsors')
   return { url, error: null }
 }
