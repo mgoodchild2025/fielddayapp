@@ -75,7 +75,7 @@ export function SignaturesFilterBar({
   return (
     <div className="mb-5 space-y-3">
       {/* Row 1: search + filters */}
-      <div className="flex flex-col sm:flex-row gap-2 flex-wrap">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2">
         {/* Search */}
         <div className="relative flex-1 min-w-[180px]">
           <svg
@@ -98,6 +98,7 @@ export function SignaturesFilterBar({
         {/* Event filter */}
         {events.length > 0 && (
           <select
+            aria-label="Event"
             value={currentEvent}
             onChange={(e) => {
               // Changing event clears any stale team selection
@@ -125,6 +126,7 @@ export function SignaturesFilterBar({
         {/* Team filter */}
         {teams.length > 0 && (
           <select
+            aria-label="Team"
             value={currentTeam}
             onChange={(e) => update('team', e.target.value)}
             className={selectClass}
@@ -140,6 +142,7 @@ export function SignaturesFilterBar({
         {/* Waiver filter */}
         {waivers.length > 1 && (
           <select
+            aria-label="Waiver"
             value={currentWaiver}
             onChange={(e) => update('waiver', e.target.value)}
             className={selectClass}
@@ -154,6 +157,7 @@ export function SignaturesFilterBar({
 
         {/* Sort */}
         <select
+          aria-label="Sort"
           value={currentSort || 'signed_desc'}
           onChange={(e) => update('sort', e.target.value)}
           className={selectClass}
