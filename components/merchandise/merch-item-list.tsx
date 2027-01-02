@@ -102,7 +102,7 @@ export function MerchItemList({ items: initialItems }: Props) {
           </div>
           <div>
             <p className="font-medium text-gray-700">No merchandise items yet</p>
-            <p className="text-sm text-gray-400 mt-0.5">Create items like jerseys, hats, or bags to sell during registration.</p>
+            <p className="text-sm text-gray-500 mt-0.5">Create items like jerseys, hats, or bags to sell during registration.</p>
           </div>
           <button
             type="button"
@@ -150,7 +150,7 @@ export function MerchItemList({ items: initialItems }: Props) {
                           ${(item.price_cents / 100).toFixed(2)} {item.currency.toUpperCase()}
                         </span>
                         {item.shop_enabled && (
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
                             Shop
                           </span>
                         )}
@@ -160,7 +160,7 @@ export function MerchItemList({ items: initialItems }: Props) {
                           return (
                             <span
                               title={`Cost $${(item.cost_cents / 100).toFixed(2)} · ${margin}% margin`}
-                              className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium border ${neg ? 'bg-red-50 text-red-600 border-red-200' : 'bg-gray-50 text-gray-600 border-gray-200'}`}
+                              className={`inline-flex items-center px-1.5 py-0.5 rounded text-xs font-medium border ${neg ? 'bg-red-50 text-red-600 border-red-200' : 'bg-gray-50 text-gray-600 border-gray-200'}`}
                             >
                               {margin}% margin
                             </span>
@@ -170,7 +170,7 @@ export function MerchItemList({ items: initialItems }: Props) {
                           const { label, color } = getStockStatus(item)
                           if (!label || !color) return null
                           return (
-                            <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium ${stockBadgeClasses[color]}`}>
+                            <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-xs font-medium ${stockBadgeClasses[color]}`}>
                               {label}
                             </span>
                           )
@@ -199,7 +199,7 @@ export function MerchItemList({ items: initialItems }: Props) {
                               >
                                 {v.label}
                                 {v.stock_quantity != null && (
-                                  <span className={isOut || isLow ? '' : 'text-gray-400'}>
+                                  <span className={isOut || isLow ? '' : 'text-gray-500'}>
                                     · {v.stock_quantity === 0 ? 'out' : `${v.stock_quantity} left`}
                                   </span>
                                 )}
@@ -210,7 +210,7 @@ export function MerchItemList({ items: initialItems }: Props) {
                       )}
 
                       {item.variants.length === 0 && (
-                        <p className="text-xs text-gray-400 mt-1">
+                        <p className="text-xs text-gray-500 mt-1">
                           No size/variant options
                           {item.stock_quantity != null && (
                             <span className="ml-1">· {item.stock_quantity} in stock</span>
@@ -260,7 +260,7 @@ export function MerchItemList({ items: initialItems }: Props) {
       {/* Archived items */}
       {archivedItems.length > 0 && (
         <details className="group">
-          <summary className="text-xs font-medium text-gray-400 cursor-pointer hover:text-gray-600 transition-colors select-none list-none flex items-center gap-1">
+          <summary className="text-xs font-medium text-gray-500 cursor-pointer hover:text-gray-700 transition-colors select-none list-none flex items-center gap-1">
             <svg className="w-3.5 h-3.5 transition-transform group-open:rotate-90" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
             </svg>
@@ -271,8 +271,8 @@ export function MerchItemList({ items: initialItems }: Props) {
               <div key={item.id} className="bg-gray-50 rounded-lg border p-4 opacity-60">
                 <div className="flex items-center gap-3">
                   <span className="font-medium text-gray-700 text-sm">{item.name}</span>
-                  <span className="text-xs text-gray-400">${(item.price_cents / 100).toFixed(2)}</span>
-                  <span className="ml-auto text-xs bg-gray-200 text-gray-500 px-2 py-0.5 rounded-full">Archived</span>
+                  <span className="text-xs text-gray-500">${(item.price_cents / 100).toFixed(2)}</span>
+                  <span className="ml-auto text-xs bg-gray-200 text-gray-600 px-2 py-0.5 rounded-full">Archived</span>
                 </div>
               </div>
             ))}

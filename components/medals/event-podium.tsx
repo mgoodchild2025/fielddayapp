@@ -72,7 +72,7 @@ export function EventPodium({ medals }: { medals: PodiumMedal[] }) {
                   <TeamAvatar logoUrl={m.logoUrl ?? null} color={m.color ?? null} name={m.teamName} size="xs" />
                   <span className="truncate">{m.teamName}</span>
                 </p>
-                <p className={`text-[11px] font-semibold uppercase tracking-widest ${m.placement === 'silver' ? 'text-gray-500' : 'text-orange-700'}`}>{m.label}</p>
+                <p className={`text-xs font-semibold uppercase tracking-widest ${m.placement === 'silver' ? 'text-gray-500' : 'text-orange-700'}`}>{m.label}</p>
                 <Recipients names={m.recipients} />
               </div>
             ))}
@@ -87,7 +87,7 @@ export function EventPodium({ medals }: { medals: PodiumMedal[] }) {
                   <TeamAvatar logoUrl={m.logoUrl ?? null} color={m.color ?? null} name={m.teamName} size="xs" />
                   <span className="truncate">{m.teamName}</span>
                 </p>
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-purple-700">{m.label}</p>
+                <p className="text-xs font-semibold uppercase tracking-widest text-purple-700">{m.label}</p>
                 <Recipients names={m.recipients} />
               </div>
             ))}

@@ -43,7 +43,7 @@ function StandingsTable({
   const sorted = sortStandings(teams, sport, mode, method)
 
   if (sorted.length === 0) {
-    return <p className="text-gray-400 text-sm py-6 text-center">No results yet.</p>
+    return <p className="text-gray-500 text-sm py-6 text-center">No results yet.</p>
   }
 
   if (isVolleyball && mode === 'set_based') {
@@ -259,7 +259,7 @@ export default async function AdminStandingsPage({
               {regularTeams.filter((t) => !t.division_id && (record.get(t.id)?.matchesPlayed ?? 0) > 0).length > 0 && (
                 <div className="bg-white rounded-lg border overflow-hidden">
                   <div className="px-4 py-3 border-b bg-gray-50">
-                    <p className="text-xs font-semibold uppercase tracking-widest text-gray-400">Unassigned</p>
+                    <p className="text-xs font-semibold uppercase tracking-widest text-gray-500">Unassigned</p>
                   </div>
                   <StandingsTable
                     teams={regularTeams.filter((t) => !t.division_id)}
@@ -292,7 +292,7 @@ export default async function AdminStandingsPage({
           <p className="text-xs text-gray-500 mb-4">Rankings are within each pool. Overall ranking across all pools is shown below.</p>
 
           {!hasPoolPlay ? (
-            <p className="text-gray-400 text-sm py-6 text-center">No pool play results recorded yet.</p>
+            <p className="text-gray-500 text-sm py-6 text-center">No pool play results recorded yet.</p>
           ) : (
             <div className="grid gap-6 md:grid-cols-2">
               {pools.map((pool) => {
@@ -324,7 +324,7 @@ export default async function AdminStandingsPage({
           <h2 className="text-base font-semibold mb-1">Overall</h2>
           <p className="text-xs text-gray-500 mb-4">All teams ranked together across pool play results — used for seeding playoffs.</p>
           {!hasPoolPlay ? (
-            <p className="text-gray-400 text-sm py-6 text-center">No pool play results recorded yet.</p>
+            <p className="text-gray-500 text-sm py-6 text-center">No pool play results recorded yet.</p>
           ) : (
             <div className="bg-white rounded-lg border overflow-hidden">
               <StandingsTable
@@ -341,7 +341,7 @@ export default async function AdminStandingsPage({
 
       {/* ── Empty state ─────────────────────────────────────────────────────── */}
       {!hasRegular && !hasPoolPlay && (
-        <p className="text-gray-400 text-center py-16">No confirmed results yet. Standings will appear once scores are submitted and confirmed.</p>
+        <p className="text-gray-500 text-center py-16">No confirmed results yet. Standings will appear once scores are submitted and confirmed.</p>
       )}
 
     </div>

@@ -538,7 +538,7 @@ export function ScheduleTable({ games, teams, pools = [], leagueId, sport, event
                           {game.status === 'postponed' && <span className="text-xs font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700">Postponed</span>}
                         </div>
                         {game.cancellationReason && (game.status === 'cancelled' || game.status === 'postponed') && (
-                          <p className="text-[11px] text-gray-500 italic mt-0.5">{game.cancellationReason}</p>
+                          <p className="text-xs text-gray-500 italic mt-0.5">{game.cancellationReason}</p>
                         )}
                       </div>
                       <div className="shrink-0 text-right">
@@ -562,7 +562,7 @@ export function ScheduleTable({ games, teams, pools = [], leagueId, sport, event
                             )}
                           </div>
                         ) : (
-                          <span className="text-xs font-medium text-orange-600">No score</span>
+                          <span className="text-xs font-medium text-orange-700">No score</span>
                         )}
                       </div>
                     </div>
@@ -676,7 +676,7 @@ export function ScheduleTable({ games, teams, pools = [], leagueId, sport, event
                         </td>
                         <td className="px-4 py-3 font-medium">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className={game.status === 'cancelled' || game.status === 'postponed' ? 'line-through text-gray-400' : ''}>
+                            <span className={game.status === 'cancelled' || game.status === 'postponed' ? 'line-through text-gray-500' : ''}>
                               {game.homeTeamName}{' '}
                               <span className="text-gray-500 font-normal text-xs">vs</span>{' '}
                               {game.awayTeamName}
@@ -686,7 +686,7 @@ export function ScheduleTable({ games, teams, pools = [], leagueId, sport, event
                             {game.status === 'postponed' && <span className="text-xs font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700">Postponed</span>}
                           </div>
                           {game.cancellationReason && (game.status === 'cancelled' || game.status === 'postponed') && (
-                            <p className="text-[11px] text-gray-500 italic mt-0.5">{game.cancellationReason}</p>
+                            <p className="text-xs text-gray-500 italic mt-0.5">{game.cancellationReason}</p>
                           )}
                         </td>
                         <td className="px-4 py-3 text-gray-500">{game.court ?? '—'}</td>

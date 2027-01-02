@@ -54,7 +54,7 @@ export function StatsEntryTable({ leagueId, games, teams, statDefs, allGameStats
               <p className="text-xs text-gray-500 mb-0.5">{game.label}</p>
               <p className="text-sm font-semibold">
                 {game.homeTeamName}
-                <span className="text-gray-400 font-normal mx-1.5">vs</span>
+                <span className="text-gray-500 font-normal mx-1.5">vs</span>
                 {game.awayTeamName}
               </p>
             </div>

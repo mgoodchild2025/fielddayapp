@@ -351,10 +351,10 @@ export default async function AdminDashboardPage() {
       <div className="mb-6 rounded-xl border bg-white overflow-hidden">
         <div className="px-4 py-2.5 border-b bg-gray-50 flex items-center justify-between">
           <p className="text-sm font-semibold text-gray-700">Needs your attention</p>
-          {actionItems.length === 0 && <span className="text-xs font-medium text-green-600">All clear ✓</span>}
+          {actionItems.length === 0 && <span className="text-xs font-medium text-green-700">All clear ✓</span>}
         </div>
         {actionItems.length === 0 ? (
-          <p className="px-4 py-3 text-sm text-gray-400">No pending scores, approvals, payments, or waivers.</p>
+          <p className="px-4 py-3 text-sm text-gray-500">No pending scores, approvals, payments, or waivers.</p>
         ) : (
           <ul className="divide-y divide-gray-50">
             {actionItems.map((a) => (
@@ -366,7 +366,7 @@ export default async function AdminDashboardPage() {
                   <span className="flex-1 min-w-0">
                     <span className="block text-sm font-medium text-gray-800">{a.label}</span>
                     {a.detail.length > 0 && (
-                      <span className="block text-xs text-gray-400 truncate">{a.detail.slice(0, 3).join(', ')}{a.detail.length > 3 ? ` +${a.detail.length - 3} more` : ''}</span>
+                      <span className="block text-xs text-gray-500 truncate">{a.detail.slice(0, 3).join(', ')}{a.detail.length > 3 ? ` +${a.detail.length - 3} more` : ''}</span>
                     )}
                   </span>
                   <span className="text-gray-300">→</span>
@@ -386,7 +386,7 @@ export default async function AdminDashboardPage() {
       <div className="grid grid-cols-3 gap-2 sm:gap-4 mb-6 sm:mb-8">
         {stats.map((s) => (
           <Link key={s.label} href={s.href} className="bg-white rounded-lg border p-3 sm:p-5 hover:shadow-sm transition-shadow">
-            <p className="text-[10px] sm:text-sm text-gray-500 leading-tight">
+            <p className="text-xs sm:text-sm text-gray-500 leading-tight">
               <span className="sm:hidden">{s.shortLabel}</span>
               <span className="hidden sm:inline">{s.label}</span>
             </p>
@@ -414,7 +414,7 @@ export default async function AdminDashboardPage() {
               </Link>
             ))}
             {(!activeLeagues || activeLeagues.length === 0) && (
-              <p className="text-sm text-gray-400 py-4 text-center">No active leagues</p>
+              <p className="text-sm text-gray-500 py-4 text-center">No active leagues</p>
             )}
           </div>
         </div>
@@ -444,7 +444,7 @@ export default async function AdminDashboardPage() {
               )
             })}
             {(!recentPayments || recentPayments.length === 0) && (
-              <p className="text-sm text-gray-400 py-4 text-center">No payments yet</p>
+              <p className="text-sm text-gray-500 py-4 text-center">No payments yet</p>
             )}
           </div>
         </div>
@@ -471,7 +471,7 @@ export default async function AdminDashboardPage() {
         </div>
 
         {upcomingDates.length === 0 ? (
-          <p className="text-sm text-gray-400 py-8 text-center">
+          <p className="text-sm text-gray-500 py-8 text-center">
             No games or sessions in the next 7 days.
           </p>
         ) : (
@@ -500,7 +500,7 @@ export default async function AdminDashboardPage() {
                       {dayLabel}
                     </Link>
                     <span className="text-xs text-gray-300">·</span>
-                    <span className="text-xs text-gray-400">{items.length} event{items.length !== 1 ? 's' : ''}</span>
+                    <span className="text-xs text-gray-500">{items.length} event{items.length !== 1 ? 's' : ''}</span>
                   </div>
                   <div className="space-y-1.5">
                     {items.slice(0, 3).map((item) => (
@@ -515,12 +515,12 @@ export default async function AdminDashboardPage() {
                             <span className="truncate group-hover:underline">{item.label}</span>
                             <ExhibitionBadge isExhibition={item.isExhibition} className="shrink-0" />
                           </p>
-                          <p className="text-xs text-gray-400 truncate">{item.sub}</p>
+                          <p className="text-xs text-gray-500 truncate">{item.sub}</p>
                         </div>
                       </Link>
                     ))}
                     {items.length > 3 && (
-                      <Link href={calLink} className="text-xs text-gray-400 hover:underline pl-4">
+                      <Link href={calLink} className="text-xs text-gray-500 hover:underline pl-4">
                         +{items.length - 3} more on this day →
                       </Link>
                     )}

@@ -109,7 +109,7 @@ export function EventsTable({ leagues }: { leagues: League[] }) {
       </div>
 
       {hasFilters && (
-        <p className="text-xs text-gray-400 mb-3">
+        <p className="text-xs text-gray-500 mb-3">
           {filtered.length} of {leagues.length} event{leagues.length !== 1 ? 's' : ''}
         </p>
       )}
@@ -163,7 +163,7 @@ export function EventsTable({ leagues }: { leagues: League[] }) {
               ))}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-4 py-12 text-center text-gray-400">
+                  <td colSpan={7} className="px-4 py-12 text-center text-gray-500">
                     {hasFilters ? 'No events match your search.' : (
                       <>No events yet. <Link href="/admin/events/new" className="underline" style={{ color: 'var(--brand-primary-ink, var(--brand-primary))' }}>Create your first event</Link></>
                     )}
@@ -178,7 +178,7 @@ export function EventsTable({ leagues }: { leagues: League[] }) {
       {/* ── Mobile cards (below md) ── */}
       <div className="md:hidden space-y-3">
         {filtered.length === 0 ? (
-          <div className="bg-white rounded-lg border p-10 text-center text-gray-400 text-sm">
+          <div className="bg-white rounded-lg border p-10 text-center text-gray-500 text-sm">
             {hasFilters ? 'No events match your search.' : (
               <>No events yet. <Link href="/admin/events/new" className="underline" style={{ color: 'var(--brand-primary-ink, var(--brand-primary))' }}>Create your first event</Link></>
             )}

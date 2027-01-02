@@ -254,7 +254,7 @@ export function PlayerCalendar({ dots = [], bands = [], timezone }: Props) {
             })}
           </p>
           {selectedItems.length === 0 ? (
-            <p className="text-sm text-gray-400 py-1">No events on this day.</p>
+            <p className="text-sm text-gray-500 py-1">No events on this day.</p>
           ) : (
             <div className="space-y-1.5">
               {selectedItems.map(item => (

@@ -213,7 +213,7 @@ export function StepAddons({ items, onContinue, onSkip, onBack }: Props) {
                         {formatDollars(item.effective_price_cents)}
                       </span>
                       {item.price_cents !== item.effective_price_cents && (
-                        <p className="text-xs text-gray-400 line-through">
+                        <p className="text-xs text-gray-500 line-through">
                           {formatDollars(item.price_cents)}
                         </p>
                       )}
@@ -229,7 +229,7 @@ export function StepAddons({ items, onContinue, onSkip, onBack }: Props) {
                 const colour = sel.colour ?? (axes.colours.length === 1 ? axes.colours[0] : null)
                 const size = sel.size ?? (axes.sizes.length === 1 ? axes.sizes[0] : null)
                 const chip = (on: boolean, out: boolean) => `press min-h-10 px-3.5 rounded-md text-sm font-medium border ${
-                  out ? 'opacity-40 cursor-not-allowed line-through text-gray-400 border-gray-200 bg-gray-50'
+                  out ? 'opacity-40 cursor-not-allowed line-through text-gray-500 border-gray-200 bg-gray-50'
                   : on ? 'bg-brand-primary text-on-brand border-brand-primary'
                   : 'text-gray-700 border-gray-200 bg-white hover:border-gray-400'}`
                 const picked = item.variants.find((v) => v.id === sel.variantId)
@@ -297,7 +297,7 @@ export function StepAddons({ items, onContinue, onSkip, onBack }: Props) {
                           className={`
                             press min-h-10 px-3.5 rounded-md text-sm font-medium border
                             ${outOfStock
-                              ? 'opacity-40 cursor-not-allowed line-through text-gray-400 border-gray-200 bg-gray-50'
+                              ? 'opacity-40 cursor-not-allowed line-through text-gray-500 border-gray-200 bg-gray-50'
                               : selected
                                 ? 'text-white border-transparent'
                                 : 'text-gray-700 border-gray-200 bg-white hover:border-gray-400'

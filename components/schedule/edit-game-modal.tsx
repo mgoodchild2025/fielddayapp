@@ -158,7 +158,7 @@ export function EditGameModal({ game, teams, pools = [], sport, onClose, onDelet
               <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">Postponed</span>
             )}
           </div>
-          <button onClick={onClose} className="w-10 h-10 -mr-3 -mt-2 flex items-center justify-center text-gray-400 hover:text-gray-600 text-xl leading-none" aria-label="Close">×</button>
+          <button onClick={onClose} className="w-10 h-10 -mr-3 -mt-2 flex items-center justify-center text-gray-500 hover:text-gray-700 text-xl leading-none" aria-label="Close">×</button>
         </div>
 
         <form onSubmit={handleSave} className="space-y-3">
@@ -260,7 +260,7 @@ export function EditGameModal({ game, teams, pools = [], sport, onClose, onDelet
             <input type="checkbox" checked={isExhibition} onChange={(e) => setIsExhibition(e.target.checked)} className="rounded mt-0.5" />
             <span>
               <span className="font-medium">Exhibition game</span>
-              <span className="block text-[11px] text-gray-400">Scores are recorded and shown, but the result doesn&rsquo;t count toward standings.</span>
+              <span className="block text-xs text-gray-500">Scores are recorded and shown, but the result doesn&rsquo;t count toward standings.</span>
             </span>
           </label>
 

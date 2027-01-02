@@ -308,7 +308,7 @@ export function BillingPageClient({ org, subscription, successRedirect, canceled
           <div className="px-5 py-4">
             <div className="flex items-center justify-between mb-2">
               <span className="text-sm text-gray-600">Trial period</span>
-              <span className={`text-sm font-semibold ${trialDays <= 3 ? 'text-red-600' : trialDays <= 7 ? 'text-amber-600' : 'text-gray-900'}`}>
+              <span className={`text-sm font-semibold ${trialDays <= 3 ? 'text-red-600' : trialDays <= 7 ? 'text-amber-700' : 'text-gray-900'}`}>
                 {trialDays === 0 ? 'Expires today' : `${trialDays} day${trialDays !== 1 ? 's' : ''} remaining`}
               </span>
             </div>
@@ -318,7 +318,7 @@ export function BillingPageClient({ org, subscription, successRedirect, canceled
                 style={{ width: `${Math.max(2, Math.min(100, (trialDays / 15) * 100))}%` }}
               />
             </div>
-            <p className="mt-1.5 text-xs text-gray-400">Expires {formatDate(subscription?.trial_end ?? null)}</p>
+            <p className="mt-1.5 text-xs text-gray-500">Expires {formatDate(subscription?.trial_end ?? null)}</p>
           </div>
         )}
 
@@ -330,7 +330,7 @@ export function BillingPageClient({ org, subscription, successRedirect, canceled
               <span className="text-gray-900 font-medium">{formatDate(subscription.current_period_end)}</span>
             </div>
             {subscription.cancel_at_period_end && !pendingTier && (
-              <p className="mt-1 text-xs text-amber-600">
+              <p className="mt-1 text-xs text-amber-700">
                 ⚠ Your subscription will cancel on {formatDate(subscription.current_period_end)} and will not renew.
               </p>
             )}
@@ -422,7 +422,7 @@ export function BillingPageClient({ org, subscription, successRedirect, canceled
                   <ul className="space-y-1.5 flex-1 mb-5">
                     {plan.features.map((f) => (
                       <li key={f} className="flex items-start gap-1.5 text-xs text-gray-600">
-                        <span className="text-green-500 mt-0.5 shrink-0">✓</span>
+                        <span className="text-green-700 mt-0.5 shrink-0">✓</span>
                         {f}
                       </li>
                     ))}
@@ -496,7 +496,7 @@ export function BillingPageClient({ org, subscription, successRedirect, canceled
                           disabled={isPending || isCurrent}
                           className={`w-full rounded-lg py-2 text-sm font-semibold transition-colors disabled:opacity-50 ${
                             isCurrent
-                              ? 'bg-gray-100 text-gray-400 cursor-default'
+                              ? 'bg-gray-100 text-gray-600 cursor-default'
                               : downgrade
                               ? 'bg-white border border-gray-300 text-gray-700 hover:bg-gray-50'
                               : plan.tier === 'pro'
@@ -521,7 +521,7 @@ export function BillingPageClient({ org, subscription, successRedirect, canceled
               )
             })}
           </div>
-          <p className="mt-3 text-xs text-gray-400 text-center">
+          <p className="mt-3 text-xs text-gray-500 text-center">
             Paid plans billed monthly · Cancel anytime · Secure checkout via Stripe
           </p>
         </div>
@@ -542,7 +542,7 @@ export function BillingPageClient({ org, subscription, successRedirect, canceled
           >
             {pendingAction === 'portal' ? 'Opening portal…' : 'Open billing portal →'}
           </button>
-          <p className="mt-3 text-xs text-gray-400">
+          <p className="mt-3 text-xs text-gray-500">
             To cancel, open the billing portal and select <strong className="text-gray-500">Cancel plan</strong>. Your subscription stays active until the end of the current billing period.
           </p>
         </div>
@@ -572,7 +572,7 @@ export function BillingPageClient({ org, subscription, successRedirect, canceled
             <div className="space-y-4 border border-gray-200 rounded-lg p-4 bg-gray-50">
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1.5">
-                  Auto-resume date <span className="text-gray-400 font-normal">(optional — leave blank to resume manually)</span>
+                  Auto-resume date <span className="text-gray-500 font-normal">(optional — leave blank to resume manually)</span>
                 </label>
                 <input aria-label="Auto-resume date (optional — leave blank to resume manually)"
                   type="date"
@@ -663,7 +663,7 @@ export function BillingPageClient({ org, subscription, successRedirect, canceled
             {/* Optional reason */}
             <div>
               <label className="block text-xs font-medium text-gray-700 mb-1.5">
-                Reason for leaving <span className="text-gray-400 font-normal">(optional — helps us improve)</span>
+                Reason for leaving <span className="text-gray-500 font-normal">(optional — helps us improve)</span>
               </label>
               <textarea aria-label="Reason for leaving (optional — helps us improve)"
                 value={closeReason}

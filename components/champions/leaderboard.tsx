@@ -100,9 +100,9 @@ export function Leaderboard({ title, sub, kind, rows, noun, capped, viewerRow }:
     // min-w-0: a grid item must not grow past its column on a phone.
     <div className="min-w-0 rounded-xl border bg-white p-4 sm:p-5">
       <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">{title}</p>
-      <p className="text-[11px] text-gray-500">{sub}</p>
+      <p className="text-xs text-gray-500">{sub}</p>
       {kind === 'medals' && (
-        <p aria-hidden="true" className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-500">
+        <p aria-hidden="true" className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500">
           <Legend dot="bg-amber-400" label="Gold" />
           <Legend dot="bg-gray-400" label="Silver" />
           <Legend dot="bg-orange-700" label="Bronze" />
@@ -119,7 +119,7 @@ export function Leaderboard({ title, sub, kind, rows, noun, capped, viewerRow }:
             {rest.map((r) => row(r))}
           </ol>
           {capped && capped > rows.length && (
-            <p className="pt-2 text-[11px] text-gray-500">Top {rows.length} of {capped} shown.</p>
+            <p className="pt-2 text-xs text-gray-500">Top {rows.length} of {capped} shown.</p>
           )}
         </Collapse>
       )}

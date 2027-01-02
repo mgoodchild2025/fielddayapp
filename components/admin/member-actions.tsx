@@ -33,7 +33,7 @@ export function MemberActions({ memberId, memberName, status }: Props) {
         </button>
         <button
           onClick={() => setConfirmDelete(false)}
-          className="text-xs text-gray-400 hover:text-gray-600"
+          className="text-xs text-gray-500 hover:text-gray-700"
         >
           Cancel
         </button>
@@ -52,7 +52,7 @@ export function MemberActions({ memberId, memberName, status }: Props) {
             })
           }
           disabled={isPending}
-          className="text-xs text-green-600 font-medium hover:underline disabled:opacity-50"
+          className="text-xs text-green-700 font-medium hover:underline disabled:opacity-50"
         >
           {isPending ? '…' : 'Reinstate'}
         </button>
@@ -87,7 +87,7 @@ export function MemberActions({ memberId, memberName, status }: Props) {
         <span className="text-gray-300">|</span>
         <button
           onClick={() => setConfirmSuspend(false)}
-          className="text-xs text-gray-400 hover:text-gray-600"
+          className="text-xs text-gray-500 hover:text-gray-700"
         >
           Cancel
         </button>
@@ -100,7 +100,7 @@ export function MemberActions({ memberId, memberName, status }: Props) {
     <span className="flex items-center gap-2">
       <button
         onClick={() => setConfirmSuspend(true)}
-        className="text-xs text-gray-400 hover:text-red-500 transition-colors"
+        className="text-xs text-gray-500 hover:text-red-500 transition-colors"
         title={`Suspend ${memberName}`}
       >
         Suspend
@@ -108,7 +108,7 @@ export function MemberActions({ memberId, memberName, status }: Props) {
       <span className="text-gray-200">|</span>
       <button
         onClick={() => setConfirmDelete(true)}
-        className="text-xs text-gray-400 hover:text-red-700 transition-colors font-medium"
+        className="text-xs text-gray-500 hover:text-red-700 transition-colors font-medium"
         title={`Permanently delete ${memberName}`}
       >
         Delete

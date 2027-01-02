@@ -66,7 +66,7 @@ export function PrintQrCode({ checkinUrl, eventName, sessionLabel, orgName }: Pr
           </div>
 
           {/* URL hint */}
-          <p className="text-xs text-gray-300 break-all">{checkinUrl}</p>
+          <p className="text-xs text-gray-500 break-all">{checkinUrl}</p>
         </div>
       </div>
     </>

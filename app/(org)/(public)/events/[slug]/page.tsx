@@ -171,7 +171,7 @@ function DateGroup({
 }) {
   return (
     <div>
-      <p className={`text-sm font-semibold mb-2 ${isPast ? 'text-gray-500' : 'text-gray-100'}`}>{date}</p>
+      <p className={`text-sm font-semibold mb-2 ${isPast ? 'text-gray-300' : 'text-gray-100'}`}>{date}</p>
       <div className="space-y-2">
         {games.map((game) => {
           const homeTeam = Array.isArray(game.home_team) ? game.home_team[0] : game.home_team
@@ -271,13 +271,13 @@ function DateGroup({
                     ) : (game.status !== 'scheduled' || isPast) ? (
                       // An upcoming game needs no "Scheduled" badge on every row.
                       <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${
-                        game.status === 'completed' ? 'bg-gray-100 text-gray-500' : 'bg-blue-50 text-blue-600'
+                        game.status === 'completed' ? 'bg-gray-100 text-gray-600' : 'bg-blue-50 text-blue-600'
                       }`}>
                         {gameStatusLabel(game.status)}
                       </span>
                     ) : null}
                     {game.cancellation_reason && (game.status === 'cancelled' || game.status === 'postponed') && (
-                      <span className="text-[11px] text-gray-500 italic">{game.cancellation_reason}</span>
+                      <span className="text-xs text-gray-500 italic">{game.cancellation_reason}</span>
                     )}
                   </div>
                 )}
@@ -354,7 +354,7 @@ function DateGroup({
                       {mayGoLiveSoon(game.scheduled_at) && <LiveScoreBadgeWhenLive leagueId={leagueId} gameId={game.id} scheduledAt={game.scheduled_at} />}
                       {(game.status !== 'scheduled' || isPast) && (
                         <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${
-                          game.status === 'completed' ? 'bg-gray-100 text-gray-500' : 'bg-blue-50 text-blue-600'
+                          game.status === 'completed' ? 'bg-gray-100 text-gray-600' : 'bg-blue-50 text-blue-600'
                         }`}>
                           {gameStatusLabel(game.status)}
                         </span>
@@ -1978,7 +1978,7 @@ export default async function EventDetailPage({
                   <div className="w-full text-center px-8 py-4 rounded-md font-bold text-lg uppercase tracking-wide bg-green-50 border border-green-200 text-green-700" style={{ fontFamily: 'var(--brand-heading-font)' }}>
                     ✓ You&apos;re enrolled for the season
                     {mySeasonRegistration.status === 'pending' && (
-                      <span className="block text-sm font-normal normal-case text-green-600 mt-1">Your registration is pending approval</span>
+                      <span className="block text-sm font-normal normal-case text-green-700 mt-1">Your registration is pending approval</span>
                     )}
                   </div>
                   {myPendingPayment && (
@@ -2126,7 +2126,7 @@ export default async function EventDetailPage({
                               {!isCancelled && (remaining === null
                                 ? <span>{registeredCount} registered</span>
                                 : isFull
-                                  ? <span className={`font-medium ${isSeasonPickup ? 'text-amber-600' : 'text-red-600'}`}>Full ({capacity} spots)</span>
+                                  ? <span className={`font-medium ${isSeasonPickup ? 'text-amber-700' : 'text-red-600'}`}>Full ({capacity} spots)</span>
                                   : <span className="text-green-700 font-medium">{remaining} of {capacity} spots left</span>
                               )}
                             </div>
@@ -2183,7 +2183,7 @@ export default async function EventDetailPage({
                   <div className="w-full text-center px-8 py-4 rounded-md font-bold text-lg uppercase tracking-wide bg-green-50 border border-green-200 text-green-700" style={{ fontFamily: 'var(--brand-heading-font)' }}>
                     ✓ You&apos;re registered
                     {myRegistration.status === 'pending' && (
-                      <span className="block text-sm font-normal normal-case text-green-600 mt-1">Your registration is pending approval</span>
+                      <span className="block text-sm font-normal normal-case text-green-700 mt-1">Your registration is pending approval</span>
                     )}
                   </div>
                   {myPendingPayment && (
@@ -2258,7 +2258,7 @@ export default async function EventDetailPage({
                         </div>
                         {isMember && (
                           <div className="flex items-center gap-1 shrink-0">
-                            <span className="text-xs text-green-600 font-medium">✓ Your team</span>
+                            <span className="text-xs text-green-700 font-medium">✓ Your team</span>
                             <ChevronRight className="w-4 h-4 text-gray-400" />
                           </div>
                         )}
@@ -2396,7 +2396,7 @@ export default async function EventDetailPage({
               ) : activeView === 'overall' ? (
                 /* Overall standings across all pools — mirrors the admin standings tab */
                 <div>
-                  <p className="text-xs text-gray-500 mb-3">All teams ranked together across pool play — used for playoff seeding.</p>
+                  <p className="text-xs text-gray-300 mb-3">All teams ranked together across pool play — used for playoff seeding.</p>
                   <StandingsTable teams={overallStandingsTeams} sport={league.sport ?? null} ptsMethod={standingsPtsMethod} volleyballMode={standingsVolleyballMode} />
                 </div>
               ) : activeView === 'pool' ? (
@@ -2428,7 +2428,7 @@ export default async function EventDetailPage({
                     })}
                     {standingsTeams.filter((t) => !t.division_id).length > 0 && (
                       <div>
-                        <p className="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-2">Unassigned</p>
+                        <p className="text-xs font-semibold uppercase tracking-widest text-gray-300 mb-2">Unassigned</p>
                         <StandingsTable teams={standingsTeams.filter((t) => !t.division_id)} sport={league.sport ?? null} ptsMethod={standingsPtsMethod} volleyballMode={standingsVolleyballMode} />
                       </div>
                     )}
@@ -2445,7 +2445,7 @@ export default async function EventDetailPage({
         {activeTab === 'bracket' && (
           <div className="space-y-10">
             {allBracketData.length === 0 ? (
-              <p className="text-gray-500 text-center py-16">Playoffs not available yet.</p>
+              <p className="text-gray-300 text-center py-16">Playoffs not available yet.</p>
             ) : (
               allBracketData.map((bracket) => (
                 <div key={bracket.id}>

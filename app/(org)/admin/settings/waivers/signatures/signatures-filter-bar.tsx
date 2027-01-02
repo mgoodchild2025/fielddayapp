@@ -176,7 +176,7 @@ export function SignaturesFilterBar({
 
       {/* Result count */}
       {hasFilters && (
-        <p className="text-xs text-gray-400">
+        <p className="text-xs text-gray-500">
           Showing {filtered} of {total} signature{total !== 1 ? 's' : ''}
         </p>
       )}

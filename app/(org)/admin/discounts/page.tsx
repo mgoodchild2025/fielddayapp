@@ -71,7 +71,7 @@ export default async function AdminDiscountsPage() {
       </div>
 
       {(codes ?? []).length === 0 ? (
-        <p className="text-sm text-gray-400 text-center py-8">No discount codes yet.</p>
+        <p className="text-sm text-gray-500 text-center py-8">No discount codes yet.</p>
       ) : (
         <div className="bg-white rounded-lg border sm:overflow-x-auto">
           <table className="min-w-full divide-y divide-gray-100 max-sm:block">

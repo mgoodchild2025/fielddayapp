@@ -103,7 +103,7 @@ function StaffAvatar({ member }: { member: StaffMember }) {
       </div>
       <p className="font-semibold text-sm">{member.name}</p>
       {member.role && <p className="text-xs text-gray-500 mt-0.5">{member.role}</p>}
-      {member.bio && <p className="text-xs text-gray-400 mt-1 leading-snug max-w-[10rem] mx-auto">{member.bio}</p>}
+      {member.bio && <p className="text-xs text-gray-500 mt-1 leading-snug max-w-[10rem] mx-auto">{member.bio}</p>}
     </div>
   )
 }
@@ -190,12 +190,12 @@ export function CommunityHome({
                             {(league.skill_level || (league.days_of_week?.length ?? 0) > 0) && (
                               <div className="flex flex-wrap gap-1 mt-1.5">
                                 {league.skill_level && (
-                                  <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-blue-50 text-blue-600 capitalize">
+                                  <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-600 capitalize">
                                     {league.skill_level}
                                   </span>
                                 )}
                                 {league.days_of_week?.map((d) => (
-                                  <span key={d} className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-gray-100 text-gray-500 capitalize">
+                                  <span key={d} className="px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-600 capitalize">
                                     {d}
                                   </span>
                                 ))}
@@ -324,8 +324,8 @@ export function CommunityHome({
       {/* Empty state only when events section is visible but both lists are empty */}
       {hasNoEvents && orderedKeys.includes('events') && (
         <section className="max-w-5xl mx-auto w-full px-6 py-20 text-center">
-          <p className="text-gray-400 text-lg">No events currently open.</p>
-          <p className="text-gray-300 text-sm mt-1">Check back soon or contact the organizer.</p>
+          <p className="text-gray-500 text-lg">No events currently open.</p>
+          <p className="text-gray-500 text-sm mt-1">Check back soon or contact the organizer.</p>
         </section>
       )}
 

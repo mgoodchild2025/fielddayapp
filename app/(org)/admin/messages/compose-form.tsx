@@ -151,7 +151,7 @@ export function ComposeMessageForm({
         {audienceType === 'team' && (
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
-              Filter by League <span className="text-gray-400 font-normal">(optional)</span>
+              Filter by League <span className="text-gray-500 font-normal">(optional)</span>
             </label>
             <select aria-label="Filter by League (optional)"
               value={teamLeagueFilter}
@@ -180,7 +180,7 @@ export function ComposeMessageForm({
             ))}
           </select>
           {filteredTeams.length === 0 && (
-            <p className="text-xs text-gray-400 mt-1">No active teams in this league.</p>
+            <p className="text-xs text-gray-500 mt-1">No active teams in this league.</p>
           )}
         </div>
       )}
@@ -190,7 +190,7 @@ export function ComposeMessageForm({
         <div>
           <div className="flex items-center justify-between mb-1">
             <label className="block text-sm font-medium text-gray-700">Players</label>
-            <span className="text-xs text-gray-400">
+            <span className="text-xs text-gray-500">
               {selectedPlayers.size} selected
             </span>
           </div>
@@ -206,7 +206,7 @@ export function ComposeMessageForm({
           />
           <div className="border rounded-md max-h-64 overflow-y-auto divide-y">
             {filteredPlayers.length === 0 ? (
-              <p className="text-sm text-gray-400 text-center py-6">No players found.</p>
+              <p className="text-sm text-gray-500 text-center py-6">No players found.</p>
             ) : (
               filteredPlayers.map((p) => (
                 <label
@@ -221,7 +221,7 @@ export function ComposeMessageForm({
                   />
                   <span className="flex-1 min-w-0">
                     <span className="text-sm font-medium text-gray-800 block truncate">{p.name}</span>
-                    {p.email && <span className="text-xs text-gray-400 block truncate">{p.email}</span>}
+                    {p.email && <span className="text-xs text-gray-500 block truncate">{p.email}</span>}
                   </span>
                 </label>
               ))
@@ -231,7 +231,7 @@ export function ComposeMessageForm({
             <button
               type="button"
               onClick={() => setSelectedPlayers(new Set())}
-              className="mt-1.5 text-xs text-gray-400 hover:text-gray-600"
+              className="mt-1.5 text-xs text-gray-500 hover:text-gray-700"
             >
               Clear selection
             </button>
@@ -302,7 +302,7 @@ export function ComposeMessageForm({
           </button>
         </div>
         {messageClass === 'commercial' && (
-          <p className="text-xs text-amber-600 mt-1.5">
+          <p className="text-xs text-amber-700 mt-1.5">
             Promotional messages are delivered only to members who have opted in to marketing. Recipients
             without consent are automatically skipped.
           </p>
@@ -374,10 +374,10 @@ export function ComposeMessageForm({
           </label>
         </div>
         {(channel === 'sms' || channel === 'both') && canSms ? (
-          <p className="text-xs text-gray-400 mt-1.5">SMS is sent only to members who have opted in and have a phone number on file.</p>
+          <p className="text-xs text-gray-500 mt-1.5">SMS is sent only to members who have opted in and have a phone number on file.</p>
         ) : null}
         {!canSms && (
-          <p className="text-xs text-gray-400 mt-1.5">Upgrade to Pro to send SMS notifications.</p>
+          <p className="text-xs text-gray-500 mt-1.5">Upgrade to Pro to send SMS notifications.</p>
         )}
       </div>
 

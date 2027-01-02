@@ -73,7 +73,7 @@ export default async function FinancesPage() {
               them — an unlabelled total reads as lifetime and understates the
               business. The dated report covers any other range. */}
           <p className="text-xs text-gray-500">
-            {pnl.periodLabel} <span className="text-gray-400">(since {pnl.periodStart})</span>
+            {pnl.periodLabel} <span className="text-gray-500">(since {pnl.periodStart})</span>
             {' · '}
             <Link href="/admin/finances/report" className="underline underline-offset-2 hover:text-gray-700">
               Run a dated report
@@ -85,24 +85,24 @@ export default async function FinancesPage() {
           <div className="bg-white rounded-xl border p-4">
             <p className="text-xs text-gray-500">Total revenue</p>
             <p className="text-xl font-bold text-gray-900 mt-1">{money(pnl.revenueCents)}</p>
-            <p className="text-[11px] text-gray-400 mt-1">
+            <p className="text-xs text-gray-500 mt-1">
               registrations + merch{pnl.jerseyRevenueCents > 0 ? ' + jerseys' : ''}{pnl.refundedCents > 0 ? ` − ${money(pnl.refundedCents)} refunds` : ''}
             </p>
           </div>
           <div className="bg-white rounded-xl border p-4">
             <p className="text-xs text-gray-500">Total costs</p>
             <p className="text-xl font-bold text-gray-900 mt-1">{money(pnl.costCents)}</p>
-            <p className="text-[11px] text-gray-400 mt-1">expenses + COGS + overhead</p>
+            <p className="text-xs text-gray-500 mt-1">expenses + COGS + overhead</p>
           </div>
           <div className="bg-white rounded-xl border p-4">
             <p className="text-xs text-gray-500">Net profit</p>
-            <p className={`text-xl font-bold mt-1 ${pnl.profitCents < 0 ? 'text-red-600' : 'text-green-600'}`}>{money(pnl.profitCents)}</p>
-            <p className="text-[11px] text-gray-400 mt-1">{pct(pnl.marginPct)} margin</p>
+            <p className={`text-xl font-bold mt-1 ${pnl.profitCents < 0 ? 'text-red-600' : 'text-green-700'}`}>{money(pnl.profitCents)}</p>
+            <p className="text-xs text-gray-500 mt-1">{pct(pnl.marginPct)} margin</p>
           </div>
           <div className="bg-white rounded-xl border p-4">
             <p className="text-xs text-gray-500">Overhead</p>
             <p className="text-xl font-bold text-gray-900 mt-1">{money(pnl.overheadCents)}</p>
-            <p className="text-[11px] text-gray-400 mt-1">org-wide</p>
+            <p className="text-xs text-gray-500 mt-1">org-wide</p>
           </div>
         </div>
 
@@ -112,8 +112,8 @@ export default async function FinancesPage() {
               <table className="min-w-full divide-y divide-gray-100 text-sm">
                 <thead>
                   <tr className="bg-gray-50 text-left">
-                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-gray-400">Event</th>
-                    <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-gray-400">Revenue</th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-gray-500">Event</th>
+                    <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-gray-500">Revenue</th>
                     <th className="max-sm:hidden px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-gray-500">Costs</th>
                     <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-gray-500">Profit</th>
                   </tr>
@@ -130,7 +130,7 @@ export default async function FinancesPage() {
                       </td>
                       <td className="px-4 py-3 text-right text-gray-700">{money(e.revenueCents)}</td>
                       <td className="max-sm:hidden px-4 py-3 text-right text-gray-500">{money(e.costCents)}</td>
-                      <td className={`px-4 py-3 text-right font-medium ${e.profitCents < 0 ? 'text-red-600' : 'text-green-600'}`}>{money(e.profitCents)}</td>
+                      <td className={`px-4 py-3 text-right font-medium ${e.profitCents < 0 ? 'text-red-600' : 'text-green-700'}`}>{money(e.profitCents)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -145,7 +145,7 @@ export default async function FinancesPage() {
                     <td className="px-4 py-3">Net</td>
                     <td className="px-4 py-3 text-right">{money(pnl.revenueCents)}</td>
                     <td className="max-sm:hidden px-4 py-3 text-right">{money(pnl.costCents)}</td>
-                    <td className={`px-4 py-3 text-right ${pnl.profitCents < 0 ? 'text-red-600' : 'text-green-600'}`}>{money(pnl.profitCents)}</td>
+                    <td className={`px-4 py-3 text-right ${pnl.profitCents < 0 ? 'text-red-600' : 'text-green-700'}`}>{money(pnl.profitCents)}</td>
                   </tr>
                 </tfoot>
               </table>
@@ -167,7 +167,7 @@ export default async function FinancesPage() {
         {shop.orderCount === 0 ? (
           <div className="bg-white rounded-lg border border-dashed p-8 text-center space-y-1">
             <p className="text-sm font-medium text-gray-600">No shop sales yet</p>
-            <p className="text-xs text-gray-400">Profit appears here once items sell from the standalone shop.</p>
+            <p className="text-xs text-gray-500">Profit appears here once items sell from the standalone shop.</p>
           </div>
         ) : (
           <>
@@ -176,24 +176,24 @@ export default async function FinancesPage() {
               <div className="bg-white rounded-xl border p-4">
                 <p className="text-xs text-gray-500">Revenue</p>
                 <p className="text-xl font-bold text-gray-900 mt-1">{money(shop.revenueCents)}</p>
-                <p className="text-[11px] text-gray-400 mt-1">{shop.orderCount} order{shop.orderCount !== 1 ? 's' : ''}</p>
+                <p className="text-xs text-gray-500 mt-1">{shop.orderCount} order{shop.orderCount !== 1 ? 's' : ''}</p>
               </div>
               <div className="bg-white rounded-xl border p-4">
                 <p className="text-xs text-gray-500">Cost of goods</p>
                 <p className="text-xl font-bold text-gray-900 mt-1">{money(shop.cogsCents)}</p>
-                <p className="text-[11px] text-gray-400 mt-1">tracked items only</p>
+                <p className="text-xs text-gray-500 mt-1">tracked items only</p>
               </div>
               <div className="bg-white rounded-xl border p-4">
                 <p className="text-xs text-gray-500">Profit</p>
-                <p className={`text-xl font-bold mt-1 ${shop.profitCents < 0 ? 'text-red-600' : 'text-green-600'}`}>
+                <p className={`text-xl font-bold mt-1 ${shop.profitCents < 0 ? 'text-red-600' : 'text-green-700'}`}>
                   {money(shop.profitCents)}
                 </p>
-                <p className="text-[11px] text-gray-400 mt-1">revenue − COGS</p>
+                <p className="text-xs text-gray-500 mt-1">revenue − COGS</p>
               </div>
               <div className="bg-white rounded-xl border p-4">
                 <p className="text-xs text-gray-500">Margin</p>
                 <p className="text-xl font-bold text-gray-900 mt-1">{pct(shop.margin)}</p>
-                <p className="text-[11px] text-gray-400 mt-1">on tracked sales</p>
+                <p className="text-xs text-gray-500 mt-1">on tracked sales</p>
               </div>
             </div>
 
@@ -211,11 +211,11 @@ export default async function FinancesPage() {
                 <table className="min-w-full divide-y divide-gray-100 text-sm">
                   <thead>
                     <tr className="bg-gray-50 text-left">
-                      <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-gray-400">Item</th>
-                      <th className="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wider text-gray-400">Units</th>
-                      <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-gray-400">Revenue</th>
+                      <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-gray-500">Item</th>
+                      <th className="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wider text-gray-500">Units</th>
+                      <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-gray-500">Revenue</th>
                       <th className="max-sm:hidden px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-gray-500">COGS</th>
-                      <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-gray-400">Profit</th>
+                      <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-gray-500">Profit</th>
                       <th className="max-sm:hidden px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-gray-500">Margin</th>
                     </tr>
                   </thead>
@@ -228,7 +228,7 @@ export default async function FinancesPage() {
                         <td className="max-sm:hidden px-4 py-3 text-right text-gray-500">
                           {it.costCents === null ? <span className="text-gray-300">—</span> : money(it.costCents)}
                         </td>
-                        <td className={`px-4 py-3 text-right font-medium ${it.profitCents === null ? 'text-gray-300' : it.profitCents < 0 ? 'text-red-600' : 'text-green-600'}`}>
+                        <td className={`px-4 py-3 text-right font-medium ${it.profitCents === null ? 'text-gray-300' : it.profitCents < 0 ? 'text-red-600' : 'text-green-700'}`}>
                           {it.profitCents === null ? 'no cost' : money(it.profitCents)}
                         </td>
                         <td className="max-sm:hidden px-4 py-3 text-right text-gray-700">{pct(it.margin)}</td>
@@ -241,7 +241,7 @@ export default async function FinancesPage() {
                       <td />
                       <td className="px-4 py-3 text-right">{money(shop.revenueCents)}</td>
                       <td className="max-sm:hidden px-4 py-3 text-right">{money(shop.cogsCents)}</td>
-                      <td className={`px-4 py-3 text-right ${shop.profitCents < 0 ? 'text-red-600' : 'text-green-600'}`}>{money(shop.profitCents)}</td>
+                      <td className={`px-4 py-3 text-right ${shop.profitCents < 0 ? 'text-red-600' : 'text-green-700'}`}>{money(shop.profitCents)}</td>
                       <td className="max-sm:hidden px-4 py-3 text-right">{pct(shop.margin)}</td>
                     </tr>
                   </tfoot>

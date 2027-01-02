@@ -54,7 +54,7 @@ export function UpgradeBadge({ requiredTier }: { requiredTier: Tier }) {
     <Link
       href="/admin/settings/billing"
       title={`Upgrade to ${TIER_LABELS[requiredTier]} to unlock`}
-      className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-opacity hover:opacity-80 text-gray-600 bg-gray-100 border-gray-200"
+      className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold transition-opacity hover:opacity-80 text-gray-600 bg-gray-100 border-gray-200"
     >
       🔒 {TIER_LABELS[requiredTier]}
     </Link>

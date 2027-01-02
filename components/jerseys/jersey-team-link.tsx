@@ -17,7 +17,7 @@ export async function JerseyTeamLink(props: JerseyStatusInput) {
         <span className="block text-sm font-medium text-gray-900">Team jerseys</span>
         <span className={`block text-sm ${urgent ? 'font-medium text-brand-ink' : 'text-gray-500'}`}>{text}</span>
       </span>
-      <span aria-hidden="true" className="text-gray-400">→</span>
+      <span aria-hidden="true" className="text-gray-500">→</span>
     </Link>
   )
 }

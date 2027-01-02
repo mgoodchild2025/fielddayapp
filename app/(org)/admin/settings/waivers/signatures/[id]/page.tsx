@@ -66,7 +66,7 @@ export default async function WaiverSignaturePage({ params }: { params: Promise<
     <div className="max-w-3xl">
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
-          <Link href="/admin/settings/waivers/signatures" className="text-sm text-gray-400 hover:text-gray-600">
+          <Link href="/admin/settings/waivers/signatures" className="text-sm text-gray-500 hover:text-gray-700">
             ← Signed Waivers
           </Link>
           <h1 className="text-2xl font-bold mt-1">{waiver?.title ?? 'Waiver'}</h1>
@@ -83,7 +83,7 @@ export default async function WaiverSignaturePage({ params }: { params: Promise<
       {/* Guardian notice banner */}
       {isGuardian && (
         <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 flex gap-3">
-          <span className="text-amber-500 text-lg leading-none mt-0.5">⚠</span>
+          <span className="text-amber-700 text-lg leading-none mt-0.5">⚠</span>
           <div className="text-sm text-amber-800">
             <p className="font-semibold">Guardian-signed waiver</p>
             <p className="mt-0.5 text-amber-700">
@@ -99,10 +99,10 @@ export default async function WaiverSignaturePage({ params }: { params: Promise<
         <h2 className="font-semibold text-sm uppercase tracking-wide text-gray-500">Signature Record</h2>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
           <div>
-            <dt className="text-xs text-gray-400 font-medium uppercase tracking-wide mb-0.5">
+            <dt className="text-xs text-gray-500 font-medium uppercase tracking-wide mb-0.5">
               Player
               {isGuestSig && (
-                <span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-gray-100 text-gray-500 normal-case tracking-normal">
+                <span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-600 normal-case tracking-normal">
                   Guest
                 </span>
               )}
@@ -112,7 +112,7 @@ export default async function WaiverSignaturePage({ params }: { params: Promise<
             {player.phone && <dd className="text-gray-500 text-xs">{player.phone}</dd>}
           </div>
           <div>
-            <dt className="text-xs text-gray-400 font-medium uppercase tracking-wide mb-0.5">Event</dt>
+            <dt className="text-xs text-gray-500 font-medium uppercase tracking-wide mb-0.5">Event</dt>
             <dd>
               {league ? (
                 <Link
@@ -125,18 +125,18 @@ export default async function WaiverSignaturePage({ params }: { params: Promise<
               ) : eventName ? (
                 <span className="font-medium">{eventName}</span>
               ) : (
-                <span className="text-gray-400">—</span>
+                <span className="text-gray-500">—</span>
               )}
             </dd>
           </div>
           {teamName && (
             <div>
-              <dt className="text-xs text-gray-400 font-medium uppercase tracking-wide mb-0.5">Team</dt>
+              <dt className="text-xs text-gray-500 font-medium uppercase tracking-wide mb-0.5">Team</dt>
               <dd className="font-medium">{teamName}</dd>
             </div>
           )}
           <div>
-            <dt className="text-xs text-gray-400 font-medium uppercase tracking-wide mb-0.5">Signed At</dt>
+            <dt className="text-xs text-gray-500 font-medium uppercase tracking-wide mb-0.5">Signed At</dt>
             <dd className="font-medium">
               {new Date(sig.signed_at ?? Date.now()).toLocaleDateString('en-CA', {
                 weekday: 'long',
@@ -157,7 +157,7 @@ export default async function WaiverSignaturePage({ params }: { params: Promise<
             </dd>
           </div>
           <div>
-            <dt className="text-xs text-gray-400 font-medium uppercase tracking-wide mb-0.5">
+            <dt className="text-xs text-gray-500 font-medium uppercase tracking-wide mb-0.5">
               {isGuardian ? 'Guardian Signature' : 'Signature'}
             </dt>
             <dd className="font-medium italic text-lg" style={{ fontFamily: 'Georgia, serif' }}>
@@ -169,13 +169,13 @@ export default async function WaiverSignaturePage({ params }: { params: Promise<
           </div>
           {sig.ip_address && (
             <div>
-              <dt className="text-xs text-gray-400 font-medium uppercase tracking-wide mb-0.5">IP Address</dt>
+              <dt className="text-xs text-gray-500 font-medium uppercase tracking-wide mb-0.5">IP Address</dt>
               <dd className="text-gray-600 font-mono text-xs">{sig.ip_address}</dd>
             </div>
           )}
           {waiver?.version && (
             <div>
-              <dt className="text-xs text-gray-400 font-medium uppercase tracking-wide mb-0.5">Waiver Version</dt>
+              <dt className="text-xs text-gray-500 font-medium uppercase tracking-wide mb-0.5">Waiver Version</dt>
               <dd className="text-gray-600">v{waiver.version}</dd>
             </div>
           )}
@@ -199,7 +199,7 @@ export default async function WaiverSignaturePage({ params }: { params: Promise<
         </div>
         <div className="mt-4 pt-4 border-t flex items-center justify-between">
           <div>
-            <p className="text-xs text-gray-400 uppercase tracking-wide font-medium">
+            <p className="text-xs text-gray-500 uppercase tracking-wide font-medium">
               {isGuardian ? `Agreed & signed by ${guardianLabel}` : 'Agreed & signed by'}
             </p>
             <p className="font-semibold italic text-base mt-0.5" style={{ fontFamily: 'Georgia, serif' }}>
@@ -209,7 +209,7 @@ export default async function WaiverSignaturePage({ params }: { params: Promise<
               <p className="text-xs text-gray-500 mt-0.5">on behalf of {player.full_name}</p>
             )}
           </div>
-          <div className="text-right text-xs text-gray-400">
+          <div className="text-right text-xs text-gray-500">
             <p>{new Date(sig.signed_at ?? Date.now()).toLocaleDateString('en-CA', { year: 'numeric', month: 'long', day: 'numeric', timeZone: timezone })}</p>
             <p>{new Date(sig.signed_at ?? Date.now()).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit', timeZone: timezone })}</p>
           </div>

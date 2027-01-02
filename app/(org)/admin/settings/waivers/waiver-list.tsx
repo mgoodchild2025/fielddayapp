@@ -65,7 +65,7 @@ export function WaiverList({ waivers: initial, timeZone = 'America/Toronto' }: P
       )}
 
       {waivers.length === 0 && !creating && (
-        <div className="bg-white rounded-lg border p-12 text-center text-gray-400">
+        <div className="bg-white rounded-lg border p-12 text-center text-gray-500">
           No waivers yet. Create one above.
         </div>
       )}
@@ -108,7 +108,7 @@ function WaiverCard({ waiver, editingId, setEditingId, onUpdated, onDeleted, onA
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="font-semibold">{waiver.title}</span>
-            <span className="text-xs text-gray-400">v{waiver.version}</span>
+            <span className="text-xs text-gray-500">v{waiver.version}</span>
             {waiver.is_active && (
               <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700">Active</span>
             )}
@@ -118,7 +118,7 @@ function WaiverCard({ waiver, editingId, setEditingId, onUpdated, onDeleted, onA
               </span>
             )}
           </div>
-          <p className="text-xs text-gray-400 mt-0.5">
+          <p className="text-xs text-gray-500 mt-0.5">
             Created {new Date(waiver.created_at).toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: 'numeric', timeZone })}
           </p>
         </div>
@@ -235,7 +235,7 @@ function WaiverForm({ waiver, onSaved, onCancel }: FormProps) {
 
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-1">Waiver Text</label>
-        <p className="text-xs text-gray-400 mb-1">Players must scroll to the bottom before they can sign.</p>
+        <p className="text-xs text-gray-500 mb-1">Players must scroll to the bottom before they can sign.</p>
         <RichTextEditor
           content={content}
           onChange={setContent}
@@ -244,8 +244,8 @@ function WaiverForm({ waiver, onSaved, onCancel }: FormProps) {
       </div>
 
       <div>
-        <label className="block text-sm font-medium text-gray-700 mb-1">Waiver PDF <span className="text-gray-400 font-normal">(optional)</span></label>
-        <p className="text-xs text-gray-400 mb-1">Attach a PDF version that players can view or print. The text box above is still required for signing.</p>
+        <label className="block text-sm font-medium text-gray-700 mb-1">Waiver PDF <span className="text-gray-500 font-normal">(optional)</span></label>
+        <p className="text-xs text-gray-500 mb-1">Attach a PDF version that players can view or print. The text box above is still required for signing.</p>
         {waiver ? (
           <PdfUploadField
             label="Waiver"
@@ -262,7 +262,7 @@ function WaiverForm({ waiver, onSaved, onCancel }: FormProps) {
             }}
           />
         ) : (
-          <p className="text-xs text-gray-400 italic">Save the waiver first, then you can attach a PDF.</p>
+          <p className="text-xs text-gray-500 italic">Save the waiver first, then you can attach a PDF.</p>
         )}
       </div>
 
@@ -319,7 +319,7 @@ function ActivateButton({ waiverId, onActivated }: { waiverId: string; onActivat
     <button
       onClick={handle}
       disabled={loading}
-      className="text-xs text-green-600 hover:text-green-700 font-medium px-2 py-1 rounded hover:bg-green-50 disabled:opacity-50"
+      className="text-xs text-green-700 hover:text-green-700 font-medium px-2 py-1 rounded hover:bg-green-50 disabled:opacity-50"
     >
       {loading ? '…' : 'Set active'}
     </button>

@@ -140,7 +140,7 @@ export function DeleteAccountSection({ otherOrgNames = [], captainOf = [] }: {
                 <li>Payment records (7-year retention)</li>
                 <li>Registration and waiver records</li>
               </ul>
-              <p className="text-xs mt-2 text-amber-600">These retained records are anonymized — they will no longer be linked to your name or email.</p>
+              <p className="text-xs mt-2 text-amber-700">These retained records are anonymized — they will no longer be linked to your name or email.</p>
             </div>
 
             <label className="block mb-1 text-sm font-medium text-gray-700">

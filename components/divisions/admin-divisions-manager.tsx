@@ -97,7 +97,7 @@ export function AdminDivisionsManager({ leagueId, initialDivisions, initialTeams
       {formError && <p role="alert" className="text-red-600 text-xs -mt-4">{formError}</p>}
 
       {divisions.length === 0 && (
-        <div className="bg-white border rounded-lg px-6 py-10 text-center text-gray-400 text-sm">
+        <div className="bg-white border rounded-lg px-6 py-10 text-center text-gray-500 text-sm">
           No divisions yet. Add one above to start organising teams.
         </div>
       )}
@@ -124,14 +124,14 @@ export function AdminDivisionsManager({ leagueId, initialDivisions, initialTeams
                   <button
                     onClick={() => handleAssign(t.id, null)}
                     disabled={isPending}
-                    className="text-xs text-gray-400 hover:text-red-500 disabled:opacity-40"
+                    className="text-xs text-gray-500 hover:text-red-500 disabled:opacity-40"
                   >
                     Remove
                   </button>
                 </li>
               ))}
               {divTeams.length === 0 && (
-                <li className="px-5 py-4 text-xs text-gray-400">No teams assigned yet.</li>
+                <li className="px-5 py-4 text-xs text-gray-500">No teams assigned yet.</li>
               )}
             </ul>
           </div>
@@ -143,7 +143,7 @@ export function AdminDivisionsManager({ leagueId, initialDivisions, initialTeams
         <div className="bg-white border rounded-lg overflow-hidden">
           <div className="px-5 py-3 border-b bg-amber-50">
             <p className="font-semibold text-sm text-amber-800">
-              Unassigned Teams <span className="font-normal text-amber-600">({unassigned.length})</span>
+              Unassigned Teams <span className="font-normal text-amber-700">({unassigned.length})</span>
             </p>
           </div>
           <ul className="divide-y">
@@ -172,7 +172,7 @@ export function AdminDivisionsManager({ leagueId, initialDivisions, initialTeams
       )}
 
       {teams.length === 0 && (
-        <p className="text-sm text-gray-400 text-center py-4">
+        <p className="text-sm text-gray-500 text-center py-4">
           No teams in this event yet.
         </p>
       )}

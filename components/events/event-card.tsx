@@ -98,17 +98,17 @@ export function EventCard({ league, spots }: { league: EventCardLeague; spots: E
       {(league.skill_level || (league.days_of_week?.length ?? 0) > 0 || league.game_start_time || league.game_end_time) && (
         <div className="flex flex-wrap gap-1.5 mt-2">
           {league.skill_level && (
-            <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-gray-100 text-gray-500 capitalize">
+            <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-600 capitalize">
               {league.skill_level}
             </span>
           )}
           {league.days_of_week?.map((d) => (
-            <span key={d} className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-gray-100 text-gray-500 capitalize">
+            <span key={d} className="px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-600 capitalize">
               {d}
             </span>
           ))}
           {timeRange(league.game_start_time, league.game_end_time) && (
-            <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-gray-100 text-gray-500">
+            <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-600">
               {timeRange(league.game_start_time, league.game_end_time)}
             </span>
           )}

@@ -336,11 +336,11 @@ function NoteRow({
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-sm font-medium text-gray-700">{note.name}</span>
-            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-500 uppercase tracking-wide">
+            <span className="text-xs font-medium px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-600 uppercase tracking-wide">
               Unregistered
             </span>
             {note.linked && (
-              <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 uppercase tracking-wide">
+              <span className="text-xs font-medium px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 uppercase tracking-wide">
                 Returning
               </span>
             )}
@@ -352,7 +352,7 @@ function NoteRow({
             <p className="text-xs text-gray-500 mt-0.5 italic">{note.note}</p>
           )}
           {inviteSuccess && (
-            <p className="fd-fade-in text-xs text-green-600 mt-0.5 font-medium">✓ Invite sent to {note.email}</p>
+            <p className="fd-fade-in text-xs text-green-700 mt-0.5 font-medium">✓ Invite sent to {note.email}</p>
           )}
           {inviteError && (
             <p role="alert" className="text-xs text-red-600 mt-0.5">{inviteError}</p>

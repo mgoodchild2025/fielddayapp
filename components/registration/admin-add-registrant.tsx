@@ -125,7 +125,7 @@ export function AdminAddRegistrant({
                   <option key={s.id} value={s.id}>{s.label}</option>
                 ))}
               </select>
-              <p className="text-[11px] text-gray-400 mt-1">
+              <p className="text-xs text-gray-500 mt-1">
                 {sessionId
                   ? 'Counts toward this session only.'
                   : 'Counts toward every session — including ones you add later.'}
@@ -135,15 +135,15 @@ export function AdminAddRegistrant({
 
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="block text-xs font-medium text-gray-500 mb-1">Email <span className="text-gray-400">(optional)</span></label>
+              <label className="block text-xs font-medium text-gray-500 mb-1">Email <span className="text-gray-500">(optional)</span></label>
               <input aria-label="Email (optional)" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" autoCapitalize="none" className="w-full min-h-10 border rounded-md px-3 text-sm" placeholder="—" />
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-500 mb-1">Phone <span className="text-gray-400">(optional)</span></label>
+              <label className="block text-xs font-medium text-gray-500 mb-1">Phone <span className="text-gray-500">(optional)</span></label>
               <input aria-label="Phone (optional)" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="off" className="w-full min-h-10 border rounded-md px-3 text-sm" placeholder="—" />
             </div>
           </div>
-          <p className="text-[11px] text-gray-400 -mt-1">
+          <p className="text-xs text-gray-500 -mt-1">
             With an email, we create them a claimable account. Without one, they&rsquo;re added as a guest.
           </p>
 
@@ -160,9 +160,9 @@ export function AdminAddRegistrant({
           {canRecordPayment && (<>
           <div className="grid grid-cols-2 gap-2 pt-1 border-t">
             <div>
-              <label className="block text-xs font-medium text-gray-500 mb-1 mt-2">Amount paid <span className="text-gray-400">(optional)</span></label>
+              <label className="block text-xs font-medium text-gray-500 mb-1 mt-2">Amount paid <span className="text-gray-500">(optional)</span></label>
               <div className="relative">
-                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-gray-400">$</span>
+                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-gray-500">$</span>
                 <input type="number" inputMode="decimal" step="0.01" min="0" value={amount} onChange={(e) => setAmount(e.target.value)} className="w-full border rounded-md pl-6 pr-3 py-2 text-sm" placeholder="0.00" />
               </div>
             </div>
@@ -179,7 +179,7 @@ export function AdminAddRegistrant({
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1">Notes <span className="text-gray-400">(optional)</span></label>
+            <label className="block text-xs font-medium text-gray-500 mb-1">Notes <span className="text-gray-500">(optional)</span></label>
             <input aria-label="Notes (optional)" value={notes} onChange={(e) => setNotes(e.target.value)} className="w-full border rounded-md px-3 py-2 text-sm" placeholder="e.g. paid cash at the desk" />
           </div>
           </>)}

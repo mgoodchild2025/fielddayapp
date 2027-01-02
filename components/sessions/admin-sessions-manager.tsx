@@ -77,7 +77,7 @@ function SpotsLabel({ count, capacity }: { count: number; capacity: number | nul
   if (capacity === null) return <span className="text-gray-500 text-xs">{count} registered</span>
   const remaining = capacity - count
   return (
-    <span className={`text-xs font-medium ${remaining === 0 ? 'text-red-600' : remaining <= 3 ? 'text-amber-600' : 'text-gray-500'}`}>
+    <span className={`text-xs font-medium ${remaining === 0 ? 'text-red-600' : remaining <= 3 ? 'text-amber-700' : 'text-gray-500'}`}>
       {remaining === 0 ? 'Full' : `${remaining} / ${capacity} spots`}
     </span>
   )
@@ -90,10 +90,10 @@ const LABEL = 'block text-xs font-medium text-gray-700 mb-1'
 
 function PaymentBadge({ payment }: { payment: RosterEntry['payment'] }) {
   if (payment === 'paid') {
-    return <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-green-100 text-green-700">Paid</span>
+    return <span className="text-xs font-medium px-1.5 py-0.5 rounded-full bg-green-100 text-green-700">Paid</span>
   }
   if (payment === 'owed') {
-    return <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700">Owes at venue</span>
+    return <span className="text-xs font-medium px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700">Owes at venue</span>
   }
   return null
 }
@@ -131,7 +131,7 @@ function MoveControl({
             router.refresh()
           })
         }}
-        className="border rounded-md px-1.5 py-0.5 text-[11px] bg-white text-gray-600 focus:outline-none disabled:opacity-50"
+        className="border rounded-md px-1.5 py-0.5 text-xs bg-white text-gray-600 focus:outline-none disabled:opacity-50"
         title="Move to another session"
       >
         <option value="">{pending ? 'Moving…' : 'Move to…'}</option>
@@ -139,7 +139,7 @@ function MoveControl({
           <option key={s.id} value={s.id}>{s.label}</option>
         ))}
       </select>
-      {error && <span role="alert" className="text-[10px] text-red-600">{error}</span>}
+      {error && <span role="alert" className="text-xs text-red-600">{error}</span>}
     </span>
   )
 }
@@ -160,7 +160,7 @@ function RosterPanel({
   return (
     <div className="bg-gray-50 border border-t-0 rounded-b-lg px-4 py-3">
       <div className="flex items-center justify-between mb-2">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+        <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
           Registered ({roster.length})
         </p>
         <AdminAddRegistrant
@@ -169,21 +169,21 @@ function RosterPanel({
           defaultSessionId={sessionId}
           canRecordPayment={canRecordPayment}
           triggerLabel="Add player"
-          triggerClassName="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--brand-primary)] hover:underline"
+          triggerClassName="inline-flex items-center gap-1 text-xs font-medium text-[var(--brand-primary)] hover:underline"
         />
       </div>
       {roster.length === 0 ? (
-        <p className="text-xs text-gray-400">No one has registered for this session yet.</p>
+        <p className="text-xs text-gray-500">No one has registered for this session yet.</p>
       ) : (
         <ul className="divide-y divide-gray-200">
           {roster.map((r, i) => (
             <li key={r.registrationId ?? i} className="flex items-center gap-2 py-1.5 text-sm">
               <span className="text-gray-800">{r.name}</span>
               {r.isGuest && (
-                <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-gray-200 text-gray-600">Guest</span>
+                <span className="text-xs font-medium px-1.5 py-0.5 rounded-full bg-gray-200 text-gray-600">Guest</span>
               )}
               {r.allSessions && (
-                <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-700">All sessions</span>
+                <span className="text-xs font-medium px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-700">All sessions</span>
               )}
               <span className="ml-auto flex items-center gap-2">
                 <PaymentBadge payment={r.payment} />
@@ -501,7 +501,7 @@ export function AdminSessionsManager({ leagueId, initialSessions, timezone, regi
                 <div className={`bg-white border px-4 py-3 flex flex-wrap items-center gap-x-6 gap-y-1 ${expandedId === s.id ? 'rounded-t-lg border-b-0' : 'rounded-lg'} ${s.status === 'cancelled' ? 'opacity-50' : ''}`}>
                   <div className="min-w-[180px]">
                     <p className="font-medium text-sm">{formatDateTime(s.scheduled_at, timezone)}</p>
-                    <p className="text-xs text-gray-400">{s.duration_minutes} min</p>
+                    <p className="text-xs text-gray-500">{s.duration_minutes} min</p>
                   </div>
 
                   {(() => {
@@ -533,7 +533,7 @@ export function AdminSessionsManager({ leagueId, initialSessions, timezone, regi
                   )}
 
                   {s.notes && (
-                    <span className="text-xs text-gray-400 italic truncate max-w-xs">{s.notes}</span>
+                    <span className="text-xs text-gray-500 italic truncate max-w-xs">{s.notes}</span>
                   )}
 
                   <div className="ml-auto flex flex-wrap items-center gap-x-1 gap-y-1">
@@ -613,7 +613,7 @@ export function AdminSessionsManager({ leagueId, initialSessions, timezone, regi
       )}
 
       {sessions.length === 0 && !showCreate && (
-        <div className="bg-white border rounded-lg px-6 py-12 text-center text-gray-400 text-sm">
+        <div className="bg-white border rounded-lg px-6 py-12 text-center text-gray-500 text-sm">
           No sessions scheduled yet. Add the first one above.
         </div>
       )}
@@ -626,7 +626,7 @@ export function AdminSessionsManager({ leagueId, initialSessions, timezone, regi
       )}
 
       {sessions.length > 0 && upcoming.length === 0 && !showCreate && (
-        <div className="bg-white border rounded-lg px-6 py-8 text-center text-gray-400 text-sm">
+        <div className="bg-white border rounded-lg px-6 py-8 text-center text-gray-500 text-sm">
           No upcoming sessions.
         </div>
       )}

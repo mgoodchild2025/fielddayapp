@@ -25,9 +25,9 @@ export function PlayerCardBack({ bio, career }: { bio: BioCardData; career: Play
         <p className="text-lg font-bold uppercase leading-none" style={{ fontFamily: 'var(--brand-heading-font)' }}>
           {bio.name}
         </p>
-        {bio.jerseyNumber && <span className="font-mono text-sm text-white/60">№ {bio.jerseyNumber}</span>}
+        {bio.jerseyNumber && <span className="font-mono text-sm text-white/70">№ {bio.jerseyNumber}</span>}
       </div>
-      {vitals && <p className="mt-0.5 text-[11px] uppercase tracking-wide text-white/60">{vitals}</p>}
+      {vitals && <p className="mt-0.5 text-[11px] uppercase tracking-wide text-white/70">{vitals}</p>}
 
       {career.seasonCount === 0 ? (
         <p className="mt-4 text-sm italic text-white/70">Rookie season — the record starts here. 🏒</p>
@@ -54,7 +54,7 @@ export function PlayerCardBack({ bio, career }: { bio: BioCardData; career: Play
                       {row.teamName}
                       {/* Team record rides in the cell when the columns are stats, so a
                           stat-tracking league doesn't hide the season result. */}
-                      {!table.recordColumns && row.record && <span className="text-white/50"> · {row.record}</span>}
+                      {!table.recordColumns && row.record && <span className="text-white/70"> · {row.record}</span>}
                       {row.medal ? ` ${row.medal}` : ''}
                     </td>
                     {table.columns.map((c) => (
@@ -69,7 +69,7 @@ export function PlayerCardBack({ bio, career }: { bio: BioCardData; career: Play
                 {table.columns.length > 0 && (
                   <tr className="border-t-2 border-red-400/70 font-medium text-white">
                     <td className="px-1.5 py-1">CAREER</td>
-                    <td className="px-1.5 py-1 text-white/60">{table.rows.length} season{table.rows.length !== 1 ? 's' : ''}</td>
+                    <td className="px-1.5 py-1 text-white/70">{table.rows.length} season{table.rows.length !== 1 ? 's' : ''}</td>
                     {table.columns.map((c) => (
                       <td key={c.key} className="px-1.5 py-1 text-right">{table.totals[c.key]}</td>
                     ))}

@@ -89,13 +89,13 @@ function NotifBadges({ transactional, promo, channel }: { transactional: boolean
     <span className="inline-flex items-center gap-1">
       <span
         title={transactional ? `Transactional ${channel} on — game & schedule alerts` : `Transactional ${channel} off (or no ${reach})`}
-        className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${transactional ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-400'}`}
+        className={`text-xs px-1.5 py-0.5 rounded font-medium ${transactional ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'}`}
       >
         Txn
       </span>
       <span
         title={promo ? `Opted in to promotional ${channel}` : `Not opted in to promotional ${channel}`}
-        className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${promo ? 'bg-violet-100 text-violet-700' : 'bg-gray-100 text-gray-400'}`}
+        className={`text-xs px-1.5 py-0.5 rounded font-medium ${promo ? 'bg-violet-100 text-violet-700' : 'bg-gray-100 text-gray-600'}`}
       >
         Promo
       </span>
@@ -204,7 +204,7 @@ export function PlayersClient({ players, leagues, currentLeague, unregisteredOnl
 
         {/* Result count + clear */}
         <div className="flex items-center justify-between mt-2">
-          <p className="text-xs text-gray-400">
+          <p className="text-xs text-gray-500">
             {hasFilters
               ? `${filtered.length} of ${players.length} players`
               : `${players.length} player${players.length !== 1 ? 's' : ''}`}
@@ -241,15 +241,15 @@ export function PlayersClient({ players, leagues, currentLeague, unregisteredOnl
                 <p className="font-semibold text-sm text-gray-900 truncate">
                   {player.fullName ?? '—'}
                 </p>
-                <p className="text-xs text-gray-400 truncate mt-0.5">
+                <p className="text-xs text-gray-500 truncate mt-0.5">
                   {player.email ?? '—'}
                 </p>
               </div>
               <div className="flex flex-col items-end gap-1 shrink-0">
-                <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${ROLE_COLORS[player.role] ?? 'bg-gray-100 text-gray-600'}`}>
+                <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${ROLE_COLORS[player.role] ?? 'bg-gray-100 text-gray-600'}`}>
                   {player.role.replace(/_/g, ' ')}
                 </span>
-                <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
+                <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
                   player.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-600'
                 }`}>
                   {player.status}
@@ -292,7 +292,7 @@ export function PlayersClient({ players, leagues, currentLeague, unregisteredOnl
         ))}
 
         {filtered.length === 0 && (
-          <div className="bg-white rounded-lg border px-4 py-12 text-center text-sm text-gray-400">
+          <div className="bg-white rounded-lg border px-4 py-12 text-center text-sm text-gray-500">
             {hasFilters ? 'No players match your search.' : 'No players found.'}
           </div>
         )}
@@ -349,11 +349,11 @@ export function PlayersClient({ players, leagues, currentLeague, unregisteredOnl
                   <td className="px-4 py-3">
                     <div className="flex flex-col gap-1">
                       <span className="flex items-center gap-1.5">
-                        <span className="text-[10px] w-9 text-gray-400">Email</span>
+                        <span className="text-xs w-9 text-gray-500">Email</span>
                         <NotifBadges transactional={player.emailTransactional} promo={player.emailPromo} channel="Email" />
                       </span>
                       <span className="flex items-center gap-1.5">
-                        <span className="text-[10px] w-9 text-gray-400">SMS</span>
+                        <span className="text-xs w-9 text-gray-500">SMS</span>
                         <NotifBadges transactional={player.smsTransactional} promo={player.smsPromo} channel="SMS" />
                       </span>
                     </div>
@@ -401,7 +401,7 @@ export function PlayersClient({ players, leagues, currentLeague, unregisteredOnl
               ))}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-4 py-12 text-center text-gray-400">
+                  <td colSpan={7} className="px-4 py-12 text-center text-gray-500">
                     {hasFilters ? 'No players match your search.' : 'No players found.'}
                   </td>
                 </tr>

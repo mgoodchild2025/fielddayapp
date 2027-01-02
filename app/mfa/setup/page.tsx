@@ -48,7 +48,7 @@ export default async function MfaSetupPage({ searchParams }: Props) {
           <MfaSetupClient redirect={safeRedirect} />
         </div>
 
-        <p className="mt-6 text-center text-xs text-gray-400">
+        <p className="mt-6 text-center text-xs text-gray-500">
           Need help?{' '}
           <a href="mailto:support@fielddayapp.ca" className="underline underline-offset-2">
             Contact support

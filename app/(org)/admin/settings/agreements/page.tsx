@@ -112,14 +112,14 @@ export default async function AgreementsSettingsPage() {
                       </p>
                     </div>
                   ) : (
-                    <p className="mt-1 text-xs text-gray-400">No acceptance on record</p>
+                    <p className="mt-1 text-xs text-gray-500">No acceptance on record</p>
                   )}
                 </div>
 
                 <Link
                   href={`/legal/${slug}`}
                   target="_blank"
-                  className="shrink-0 text-xs text-gray-400 hover:text-gray-600 transition-colors"
+                  className="shrink-0 text-xs text-gray-500 hover:text-gray-700 transition-colors"
                 >
                   View current ↗
                 </Link>

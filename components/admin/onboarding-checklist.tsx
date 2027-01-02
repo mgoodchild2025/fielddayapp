@@ -113,7 +113,7 @@ export function OnboardingChecklist({ data }: { data: OnboardingChecklistData })
         <div className="flex-1 min-w-0">
           <div className="flex items-center justify-between gap-2 mb-2">
             <h2 className="font-semibold text-gray-900">Getting started</h2>
-            <span className="text-xs text-gray-400 tabular-nums shrink-0">
+            <span className="text-xs text-gray-500 tabular-nums shrink-0">
               {completedCount} of {STEPS.length}
             </span>
           </div>
@@ -128,7 +128,7 @@ export function OnboardingChecklist({ data }: { data: OnboardingChecklistData })
         {/* Dismiss */}
         <button
           onClick={handleDismiss}
-          className="press shrink-0 w-10 h-10 -mt-2 -mr-2 rounded-full flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100"
+          className="press shrink-0 w-10 h-10 -mt-2 -mr-2 rounded-full flex items-center justify-center text-gray-500 hover:text-gray-700 hover:bg-gray-100"
           aria-label="Dismiss checklist"
         >
           <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
@@ -171,7 +171,7 @@ export function OnboardingChecklist({ data }: { data: OnboardingChecklistData })
               <div className="flex-1 min-w-0">
                 <p className={[
                   'text-sm leading-snug',
-                  complete    ? 'text-gray-400 line-through' : '',
+                  complete    ? 'text-gray-500 line-through' : '',
                   isCurrent   ? 'font-semibold text-gray-900' : 'font-medium text-gray-600',
                 ].join(' ')}>
                   {step.title}
@@ -191,7 +191,7 @@ export function OnboardingChecklist({ data }: { data: OnboardingChecklistData })
                   className={[
                     'press shrink-0 inline-flex items-center min-h-10 text-xs font-semibold px-3 rounded-full',
                     isCurrent
-                      ? 'bg-orange-50 text-orange-600 hover:bg-orange-100'
+                      ? 'bg-orange-50 text-orange-700 hover:bg-orange-100'
                       : 'text-gray-500 hover:text-gray-700',
                   ].join(' ')}
                   style={isCurrent ? { color: 'var(--brand-primary-ink, var(--brand-primary))', backgroundColor: 'color-mix(in srgb, var(--brand-primary, #f97316) 8%, white)' } : {}}

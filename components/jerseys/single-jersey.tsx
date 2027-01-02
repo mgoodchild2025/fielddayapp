@@ -45,7 +45,7 @@ export function SingleJersey({ teamId, orderId, product, look, start, rates, pay
           <span className="block text-sm font-medium text-gray-900">Order my own shirt</span>
           <span className="block text-sm text-gray-500">{formatDollars(product.priceCents)}, in the team’s design. You pay for it yourself.</span>
         </span>
-        <span aria-hidden="true" className="text-gray-400">→</span>
+        <span aria-hidden="true" className="text-gray-500">→</span>
       </button>
     )
   }

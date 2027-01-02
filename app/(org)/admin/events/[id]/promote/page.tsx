@@ -87,7 +87,7 @@ export default async function PromoteEventPage({ params }: { params: Promise<{ i
       <div className="border-t pt-6 space-y-3">
         <h3 className="text-base font-semibold text-gray-900">Recent promotions</h3>
         {promos.length === 0 ? (
-          <div className="bg-white border rounded-lg px-6 py-8 text-center text-gray-400 text-sm">
+          <div className="bg-white border rounded-lg px-6 py-8 text-center text-gray-500 text-sm">
             No promotions sent yet — messages you send above will appear here.
           </div>
         ) : (
@@ -100,11 +100,11 @@ export default async function PromoteEventPage({ params }: { params: Promise<{ i
                 <div key={p.id} className="bg-white border rounded-lg p-4">
                   <div className="flex items-start justify-between gap-3 flex-wrap">
                     <p className="font-semibold text-sm text-gray-900">{p.title}</p>
-                    <span className="text-xs text-gray-400 shrink-0">{when}</span>
+                    <span className="text-xs text-gray-500 shrink-0">{when}</span>
                   </div>
                   <div className="flex items-center gap-1.5 mt-1.5">
-                    <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">{AUDIENCE_LABEL[p.audience_type] ?? p.audience_type}</span>
-                    <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 capitalize">{p.channel}</span>
+                    <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">{AUDIENCE_LABEL[p.audience_type] ?? p.audience_type}</span>
+                    <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 capitalize">{p.channel}</span>
                   </div>
                   <p className="mt-2 text-sm text-gray-600 whitespace-pre-wrap max-h-40 overflow-auto">{p.body}</p>
                 </div>

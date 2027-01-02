@@ -208,9 +208,9 @@ export function SessionCostsManager({ leagueId, costs, legacy, defaultTaxPct = 0
 function Stat({ label, value, sub, tone, muted }: { label: string; value: string; sub: string; tone?: 'amber'; muted?: boolean }) {
   return (
     <div className="px-2 py-3">
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">{label}</p>
+      <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">{label}</p>
       <p className={`mt-0.5 text-base font-bold tabular-nums ${tone === 'amber' ? 'text-amber-700' : muted ? 'text-gray-500' : 'text-gray-900'}`}>{value}</p>
-      <p className="text-[11px] text-gray-500">{sub}</p>
+      <p className="text-xs text-gray-500">{sub}</p>
     </div>
   )
 }

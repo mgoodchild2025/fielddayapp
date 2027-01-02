@@ -195,7 +195,7 @@ export function AdminCreateTeamForm({ leagueId, registeredPlayers = [], slotLabe
         {slotLabels.length > 0 && (
           <div>
             <label className="block text-xs font-medium text-gray-600 mb-1">
-              Map to schedule slot <span className="text-gray-400 font-normal">(optional)</span>
+              Map to schedule slot <span className="text-gray-500 font-normal">(optional)</span>
             </label>
             <select aria-label="Map to schedule slot (optional)"
               value={slotLabel}
@@ -216,7 +216,7 @@ export function AdminCreateTeamForm({ leagueId, registeredPlayers = [], slotLabe
         {(registeredPlayers.length > 0 || pastCaptain) && (
           <div>
             <label className="block text-xs font-medium text-gray-600 mb-1">
-              Captain <span className="text-gray-400 font-normal">(optional)</span>
+              Captain <span className="text-gray-500 font-normal">(optional)</span>
             </label>
             <select aria-label="Captain (optional)"
               value={captainUserId}

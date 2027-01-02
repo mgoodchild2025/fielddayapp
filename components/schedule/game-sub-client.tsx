@@ -216,7 +216,7 @@ export function GameSubClient({ token, invite, gameDate, gameTime, waiver, hasEx
   if (stage === 'waiver' && waiver) {
     const minorBanner = isMinor ? (
       <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 flex gap-3">
-        <span className="text-amber-500 text-lg leading-none mt-0.5">⚠</span>
+        <span className="text-amber-700 text-lg leading-none mt-0.5">⚠</span>
         <div className="text-sm text-amber-800">
           <p className="font-semibold">Parent or guardian signature required</p>
           <p className="mt-0.5 text-amber-700">You are under 18. A parent or legal guardian must sign on your behalf.</p>

@@ -57,7 +57,7 @@ function formatPaymentMethod(method: string | null | undefined): string {
 function SourceBadge({ order }: { order: MerchOrder }) {
   if (order.league_name) {
     return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs text-gray-500 bg-gray-100 max-w-[140px] truncate" title={order.league_name}>
+      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs text-gray-600 bg-gray-100 max-w-[140px] truncate" title={order.league_name}>
         {order.league_name}
       </span>
     )
@@ -238,7 +238,7 @@ export function MerchandiseOrdersTable({ fulfillAllTarget, orders: initialOrders
     return (
       <div className="bg-white rounded-lg border border-dashed p-8 text-center space-y-1">
         <p className="text-sm font-medium text-gray-600">No merchandise orders yet</p>
-        <p className="text-xs text-gray-400">Orders will appear here once players purchase items.</p>
+        <p className="text-xs text-gray-500">Orders will appear here once players purchase items.</p>
       </div>
     )
   }
@@ -327,16 +327,16 @@ export function MerchandiseOrdersTable({ fulfillAllTarget, orders: initialOrders
             <thead className="max-sm:hidden">
               <tr className="bg-gray-50">
                 {showSource && (
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-400">Source</th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500">Source</th>
                 )}
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-400">Player</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-400">Item</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-400">Size</th>
-                <th className="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wider text-gray-400">Qty</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-gray-400">Price</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-400">Discount</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-400">Status</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-gray-400">Action</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500">Player</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500">Item</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500">Size</th>
+                <th className="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wider text-gray-500">Qty</th>
+                <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-gray-500">Price</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500">Discount</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500">Status</th>
+                <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-gray-500">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-50 max-sm:block">
@@ -353,14 +353,14 @@ export function MerchandiseOrdersTable({ fulfillAllTarget, orders: initialOrders
                         {order.player_name ?? 'Unknown'}
                       </p>
                       {order.player_email && (
-                        <p className="text-xs text-gray-400 truncate max-w-[160px] max-sm:max-w-none">{order.player_email}</p>
+                        <p className="text-xs text-gray-500 truncate max-w-[160px] max-sm:max-w-none">{order.player_email}</p>
                       )}
                     </div>
                   </td>
                   <td className="px-4 py-3 max-sm:p-0 max-sm:w-full">
                     <p className="text-sm text-gray-800 max-w-[180px] max-sm:max-w-none truncate">{order.item_name}</p>
                     {order.notes && (
-                      <p className="text-xs text-gray-400 italic max-w-[180px] max-sm:max-w-none truncate" title={order.notes}>
+                      <p className="text-xs text-gray-500 italic max-w-[180px] max-sm:max-w-none truncate" title={order.notes}>
                         📝 {order.notes}
                       </p>
                     )}
@@ -375,19 +375,19 @@ export function MerchandiseOrdersTable({ fulfillAllTarget, orders: initialOrders
                     {order.amount_paid_cents !== null && order.amount_paid_cents !== undefined ? (
                       // Admin collected a custom amount — show override with strikethrough standard
                       <div className="flex flex-col items-end gap-0.5">
-                        <span className="text-xs text-gray-400 line-through">
+                        <span className="text-xs text-gray-500 line-through">
                           ${(standardCents(order) / 100).toFixed(2)}
                         </span>
                         <span className="text-sm font-medium text-gray-800">
                           ${(order.amount_paid_cents / 100).toFixed(2)}
                         </span>
-                        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+                        <span className="text-xs font-medium px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
                           Adjusted
                         </span>
                       </div>
                     ) : (order.discount_cents ?? 0) > 0 ? (
                       <div className="flex flex-col items-end gap-0.5">
-                        <span className="text-xs text-gray-400 line-through">
+                        <span className="text-xs text-gray-500 line-through">
                           ${((order.unit_price_cents * order.quantity) / 100).toFixed(2)}
                         </span>
                         <span className="text-sm font-medium text-gray-800">
@@ -446,19 +446,19 @@ export function MerchandiseOrdersTable({ fulfillAllTarget, orders: initialOrders
                           <span>Paid {formatShortDate(order.paid_at, timeZone)}</span>
                         </div>
                         {order.payment_method && (
-                          <span className="text-xs text-gray-400">{formatPaymentMethod(order.payment_method)}</span>
+                          <span className="text-xs text-gray-500">{formatPaymentMethod(order.payment_method)}</span>
                         )}
                         {order.paid_by_name && (
-                          <span className="text-xs text-gray-400">by {order.paid_by_name}</span>
+                          <span className="text-xs text-gray-500">by {order.paid_by_name}</span>
                         )}
                       </div>
                     )}
                     {order.status === 'fulfilled' && order.fulfilled_at && !order.paid_at && (
                       <div className="flex flex-col items-end gap-0.5">
-                        <span className="text-xs text-gray-400">
+                        <span className="text-xs text-gray-500">
                           Fulfilled {formatShortDate(order.fulfilled_at, timeZone)}
                         </span>
-                        <span className="text-xs font-medium text-amber-600">Payment outstanding</span>
+                        <span className="text-xs font-medium text-amber-700">Payment outstanding</span>
                       </div>
                     )}
                   </td>

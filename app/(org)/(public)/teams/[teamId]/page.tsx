@@ -583,7 +583,7 @@ export default async function TeamDetailPage({
                             return (
                               <span
                                 key={def.key}
-                                className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-gray-100 text-gray-600 tabular-nums"
+                                className="text-xs font-semibold px-1.5 py-0.5 rounded bg-gray-100 text-gray-600 tabular-nums"
                                 title={def.label}
                               >
                                 {Number.isInteger(val) ? val : val.toFixed(1)} {def.label.slice(0, 3)}

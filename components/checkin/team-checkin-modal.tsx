@@ -186,9 +186,9 @@ function TeamCheckinContent({ teamId, leagueId, timezone, onClose }: Props) {
                   <p className="text-sm font-medium text-gray-900 truncate">{member.fullName}</p>
                   <div className="flex items-center gap-2 mt-0.5">
                     {member.waiverSigned ? (
-                      <span className="text-xs text-green-600 font-medium">✓ Waiver</span>
+                      <span className="text-xs text-green-700 font-medium">✓ Waiver</span>
                     ) : (
-                      <span className="text-xs text-amber-600 font-medium">⚠ No waiver</span>
+                      <span className="text-xs text-amber-700 font-medium">⚠ No waiver</span>
                     )}
                     {checkedIn && member.checkedInAt && (
                       <span className="text-xs text-gray-500">
@@ -209,7 +209,7 @@ function TeamCheckinContent({ teamId, leagueId, timezone, onClose }: Props) {
                   className={`press shrink-0 flex items-center gap-1.5 min-h-11 px-4 rounded-full text-sm font-semibold ${
                     checkedIn
                       ? 'bg-green-100 text-green-700 hover:bg-green-200'
-                      : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                      : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
                   }`}
                 >
                   <span className={`w-2 h-2 rounded-full ${checkedIn ? 'bg-green-500' : 'bg-gray-400'}`} />

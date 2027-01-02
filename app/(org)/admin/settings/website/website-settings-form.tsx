@@ -248,7 +248,7 @@ export function WebsiteSettingsForm({ currentTheme, orgSlug, orgName, heroConten
                 ].join(' ')}
               >
                 {!theme.available && (
-                  <span className="absolute top-2 right-2 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-500 uppercase tracking-wide">
+                  <span className="absolute top-2 right-2 text-xs font-semibold px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-600 uppercase tracking-wide">
                     Coming soon
                   </span>
                 )}
@@ -283,8 +283,8 @@ export function WebsiteSettingsForm({ currentTheme, orgSlug, orgName, heroConten
           {/* Hero — always pinned, not draggable */}
           <div className="flex items-center gap-3 px-3 py-2.5 rounded-lg border border-gray-100 bg-gray-50 select-none">
             <span className="text-gray-300 w-4 text-center text-lg leading-none">⠿</span>
-            <span className="flex-1 text-sm font-medium text-gray-400">Hero (always first)</span>
-            <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-gray-200 text-gray-400 uppercase tracking-wide">Pinned</span>
+            <span className="flex-1 text-sm font-medium text-gray-500">Hero (always first)</span>
+            <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-gray-200 text-gray-600 uppercase tracking-wide">Pinned</span>
           </div>
 
           {sections.map((section, idx) => (
@@ -304,7 +304,7 @@ export function WebsiteSettingsForm({ currentTheme, orgSlug, orgName, heroConten
               ].join(' ')}
             >
               {/* Drag handle */}
-              <span className="text-gray-400 w-4 text-center text-lg leading-none">⠿</span>
+              <span className="text-gray-500 w-4 text-center text-lg leading-none">⠿</span>
 
               {/* Label */}
               <span className={`flex-1 min-w-0 truncate text-sm font-medium ${section.visible ? 'text-gray-700' : 'text-gray-500 line-through'}`}>
@@ -375,7 +375,7 @@ export function WebsiteSettingsForm({ currentTheme, orgSlug, orgName, heroConten
               placeholder="e.g. Ottawa Summer Volleyball"
               className="w-full border rounded-md px-3 py-2 text-sm"
             />
-            <p className="text-xs text-gray-400 mt-1">Defaults to your org name if blank.</p>
+            <p className="text-xs text-gray-500 mt-1">Defaults to your org name if blank.</p>
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Sub-headline</label>
@@ -385,7 +385,7 @@ export function WebsiteSettingsForm({ currentTheme, orgSlug, orgName, heroConten
               placeholder="e.g. Competitive and recreational leagues for all levels"
               className="w-full border rounded-md px-3 py-2 text-sm"
             />
-            <p className="text-xs text-gray-400 mt-1">Defaults to your tagline in Settings → Club details if blank.</p>
+            <p className="text-xs text-gray-500 mt-1">Defaults to your tagline in Settings → Club details if blank.</p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
@@ -405,7 +405,7 @@ export function WebsiteSettingsForm({ currentTheme, orgSlug, orgName, heroConten
                 placeholder="/events"
                 className="w-full border rounded-md px-3 py-2 text-sm font-mono"
               />
-              <p className="text-xs text-gray-400 mt-1">Path like <code>/events</code> or a full URL.</p>
+              <p className="text-xs text-gray-500 mt-1">Path like <code>/events</code> or a full URL.</p>
             </div>
           </div>
         </div>
@@ -437,7 +437,7 @@ export function WebsiteSettingsForm({ currentTheme, orgSlug, orgName, heroConten
               placeholder="Tell players and visitors who you are, what sports you offer, and what makes your league great…"
               className="w-full border rounded-md px-3 py-2 text-sm resize-y"
             />
-            <p className="text-xs text-gray-400 mt-1">{aboutBody.length} / 2000 characters</p>
+            <p className="text-xs text-gray-500 mt-1">{aboutBody.length} / 2000 characters</p>
           </div>
         </div>
       </div>

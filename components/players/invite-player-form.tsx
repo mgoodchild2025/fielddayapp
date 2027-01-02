@@ -53,7 +53,7 @@ export function InvitePlayerButton({ orgSlug }: Props) {
               <h2 id="add-player-title" className="text-lg font-semibold text-gray-900">Add Player</h2>
               <button
                 onClick={handleClose}
-                className="w-10 h-10 -mr-2 flex items-center justify-center text-gray-400 hover:text-gray-600 transition-colors"
+                className="w-10 h-10 -mr-2 flex items-center justify-center text-gray-500 hover:text-gray-700 transition-colors"
                 aria-label="Close"
               >
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -135,7 +135,7 @@ export function InvitePlayerButton({ orgSlug }: Props) {
                   <p role="alert" className="text-sm text-red-600">{result.error}</p>
                 )}
 
-                <p className="text-xs text-gray-400">
+                <p className="text-xs text-gray-500">
                   If they already have an account, they&apos;ll be added immediately.
                   Otherwise you&apos;ll get a signup link to share with them.
                 </p>

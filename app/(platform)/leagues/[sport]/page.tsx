@@ -118,12 +118,12 @@ export default async function SportPage({ params }: { params: Promise<{ sport: s
               </details>
             ))}
           </div>
-          <p className="text-center text-sm text-gray-400 mt-8">
+          <p className="text-center text-sm text-gray-500 mt-8">
             Also on Fieldday:{' '}
             {SPORT_PAGES.filter((s) => s.slug !== page.slug).map((s, i) => (
               <span key={s.slug}>
                 {i > 0 && ' · '}
-                <Link href={`/leagues/${s.slug}`} className="text-emerald-600 hover:underline font-medium">
+                <Link href={`/leagues/${s.slug}`} className="text-emerald-700 hover:underline font-medium">
                   {s.sport} leagues
                 </Link>
               </span>
@@ -132,7 +132,7 @@ export default async function SportPage({ params }: { params: Promise<{ sport: s
             {COMPARISONS.map((c, i) => (
               <span key={c.slug}>
                 {i > 0 && ' · '}
-                <Link href={`/compare/${c.slug}`} className="text-emerald-600 hover:underline font-medium">
+                <Link href={`/compare/${c.slug}`} className="text-emerald-700 hover:underline font-medium">
                   vs {c.competitor}
                 </Link>
               </span>

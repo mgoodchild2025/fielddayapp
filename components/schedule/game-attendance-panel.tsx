@@ -90,10 +90,10 @@ export function GameAttendancePanel({ gameId, teamId, initialCounts, isCaptain, 
                     <span
                       className={`shrink-0 text-sm font-bold w-4 text-center ${
                         p.rsvp === 'in'
-                          ? 'text-green-600'
+                          ? 'text-green-700'
                           : p.rsvp === 'out'
                           ? 'text-red-600'
-                          : 'text-gray-400'
+                          : 'text-gray-500'
                       }`}
                     >
                       {p.rsvp === 'in' ? '✓' : p.rsvp === 'out' ? '✗' : '?'}
@@ -108,7 +108,7 @@ export function GameAttendancePanel({ gameId, teamId, initialCounts, isCaptain, 
                     </span>
                     {/* Captain marker */}
                     {p.role === 'captain' && (
-                      <span className="shrink-0 text-[11px] font-semibold text-gray-500 bg-gray-100 px-1 py-0.5 rounded">
+                      <span className="shrink-0 text-xs font-semibold text-gray-600 bg-gray-100 px-1 py-0.5 rounded">
                         C
                       </span>
                     )}

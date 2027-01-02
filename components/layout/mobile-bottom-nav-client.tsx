@@ -77,7 +77,7 @@ export function MobileBottomNavClient({ signedIn, area = 'site' }: { signedIn: b
         aria-current={isCurrent(tab) ? 'page' : undefined}
       >
         <tab.Icon className="w-5 h-5" strokeWidth={active ? 2.5 : 1.75} />
-        <span className="text-[10px] font-medium leading-tight">{tab.label}</span>
+        <span className="text-[11px] font-medium leading-tight">{tab.label}</span>
       </Link>
     )
   }
@@ -92,7 +92,7 @@ export function MobileBottomNavClient({ signedIn, area = 'site' }: { signedIn: b
       aria-label={inAdmin ? 'Open admin menu' : 'Open menu'}
     >
       <Menu className="w-5 h-5" strokeWidth={inAdmin ? 2.5 : 1.75} />
-      <span className="text-[10px] font-medium leading-tight">{inAdmin ? 'Admin' : 'Menu'}</span>
+      <span className="text-[11px] font-medium leading-tight">{inAdmin ? 'Admin' : 'Menu'}</span>
     </button>
   )
 
@@ -114,7 +114,7 @@ export function MobileBottomNavClient({ signedIn, area = 'site' }: { signedIn: b
           </span>
         )}
       </button>
-      <span className="text-[10px] font-medium leading-tight text-gray-500 mt-0.5" aria-hidden="true">Alerts</span>
+      <span className="text-[11px] font-medium leading-tight text-gray-500 mt-0.5" aria-hidden="true">Alerts</span>
     </div>
   )
 

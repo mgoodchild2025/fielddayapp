@@ -87,7 +87,7 @@ export function RegistrationPaymentForm({ mode, instructions }: Props) {
             placeholder="e.g. Send e-transfer to treasurer@myclub.ca with your name and league name in the message. Cash accepted at the first game."
             className="w-full border border-gray-300 rounded-lg px-3 py-2.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-transparent resize-y"
           />
-          <p className="text-xs text-gray-400 mt-1">
+          <p className="text-xs text-gray-500 mt-1">
             Shown to players after they complete registration.
           </p>
         </div>
@@ -122,7 +122,7 @@ export function RegistrationPaymentForm({ mode, instructions }: Props) {
           {isPending ? 'Saving…' : 'Save'}
         </button>
         {saved && (
-          <span className="fd-fade-in text-sm text-green-600 font-medium flex items-center gap-1">
+          <span className="fd-fade-in text-sm text-green-700 font-medium flex items-center gap-1">
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
             </svg>

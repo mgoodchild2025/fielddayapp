@@ -73,7 +73,7 @@ function ActiveUploadStatus({ label, file, className }: {
         <span className="truncate">
           {label}
           {detail ? ` ${detail}` : ''}…
-          {seconds >= 3 && <span className="ml-1 tabular-nums text-gray-400">{seconds}s</span>}
+          {seconds >= 3 && <span className="ml-1 tabular-nums text-gray-500">{seconds}s</span>}
         </span>
       </div>
       {slow && (

@@ -127,7 +127,7 @@ export default async function FinancialReportPage({
               </a>
             ))}
           </div>
-          <p className="text-xs text-gray-400 mt-2">
+          <p className="text-xs text-gray-500 mt-2">
             Raw rows for the selected period — the payments file includes a
             &ldquo;counted in report&rdquo; column so its totals reconcile to the statement.
           </p>
@@ -214,7 +214,7 @@ export default async function FinancialReportPage({
                 </tr>
               )}
               {report.costCents === 0 && (
-                <tr><td className="py-1.5 text-gray-400" colSpan={2}>No costs recorded in this period.</td></tr>
+                <tr><td className="py-1.5 text-gray-500" colSpan={2}>No costs recorded in this period.</td></tr>
               )}
               <tr className="border-t-2 border-gray-200 font-semibold">
                 <td className="py-2 text-gray-900">Total costs</td>
@@ -244,7 +244,7 @@ export default async function FinancialReportPage({
                 </tr>
               </tbody>
             </table>
-            <p className="text-xs text-gray-400 mt-2">
+            <p className="text-xs text-gray-500 mt-2">
               Tax paid counts only what was entered as recoverable on each expense (HST/GST/QST — not
               provincial PST). Expenses are dated by the date incurred, matching how credits are claimed by period.
             </p>
@@ -277,9 +277,9 @@ export default async function FinancialReportPage({
                   <div key={label} className="rounded-xl border bg-white p-3 print:border-gray-300">
                     <p className="text-xs text-gray-500">{label}</p>
                     <p className="text-lg font-bold tabular-nums text-gray-900">{money(cur)}</p>
-                    <p className="text-xs text-gray-400 tabular-nums">
+                    <p className="text-xs text-gray-500 tabular-nums">
                       was {money(prev)}
-                      <span className={`ml-1 font-medium ${delta > 0 ? 'text-green-700' : delta < 0 ? 'text-red-600' : 'text-gray-400'}`}>
+                      <span className={`ml-1 font-medium ${delta > 0 ? 'text-green-700' : delta < 0 ? 'text-red-600' : 'text-gray-500'}`}>
                         {delta > 0 ? '▲' : delta < 0 ? '▼' : '·'} {money(Math.abs(delta))}{pctChange !== null ? ` (${Math.abs(pctChange)}%)` : ''}
                       </span>
                     </p>
@@ -306,7 +306,7 @@ export default async function FinancialReportPage({
                     return (
                       <div key={m.month} className="flex flex-1 min-w-[2.5rem] flex-col items-center justify-end gap-1 self-stretch"
                         title={`${monthLabel(m.month)}: ${money(m.revenueCents)}`}>
-                        <span className="text-[10px] tabular-nums text-gray-500 leading-none">
+                        <span className="text-xs tabular-nums text-gray-500 leading-none">
                           {m.revenueCents !== 0 ? `$${Math.round(Math.abs(m.revenueCents) / 100)}${m.revenueCents < 0 ? ' −' : ''}` : ''}
                         </span>
                         <div
@@ -316,13 +316,13 @@ export default async function FinancialReportPage({
                             backgroundColor: m.revenueCents < 0 ? undefined : 'var(--brand-primary)',
                           }}
                         />
-                        <span className="text-[10px] text-gray-400 leading-none whitespace-nowrap">{monthLabel(m.month)}</span>
+                        <span className="text-xs text-gray-500 leading-none whitespace-nowrap">{monthLabel(m.month)}</span>
                       </div>
                     )
                   })}
                 </div>
               </div>
-              <p className="text-xs text-gray-400 mt-2">
+              <p className="text-xs text-gray-500 mt-2">
                 Registrations net of refunds, merch, and other income, bucketed by the month each was
                 paid / issued / received. Negative months (refund-heavy) shown in red with a − marker.
               </p>
@@ -336,7 +336,7 @@ export default async function FinancialReportPage({
             <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-500 mb-2">By event</h3>
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-left text-xs uppercase tracking-wide text-gray-400 border-b">
+                <tr className="text-left text-xs uppercase tracking-wide text-gray-500 border-b">
                   <th className="py-1.5 font-medium">Event</th>
                   <th className="py-1.5 font-medium text-right">Revenue</th>
                   <th className="py-1.5 font-medium text-right">Direct costs</th>
@@ -354,14 +354,14 @@ export default async function FinancialReportPage({
                 ))}
               </tbody>
             </table>
-            <p className="text-xs text-gray-400 mt-2">
+            <p className="text-xs text-gray-500 mt-2">
               Direct costs are event expenses and merchandise cost of goods; org overhead is reported
               above and not split per event here. Sales tax collected is included in revenue figures.
             </p>
           </section>
         )}
 
-        <p className="text-xs text-gray-400 border-t pt-3">
+        <p className="text-xs text-gray-500 border-t pt-3">
           Payments are dated by when they were paid; refunds by when they were issued; expenses and
           overhead by their incurred date; other income by its received date. Registration revenue counts team fees once per team and
           excludes payments whose registration was removed.

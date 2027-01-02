@@ -49,7 +49,7 @@ function SidebarContent({ org, role, onClose }: { org: OrgContext; role: string;
     <div className="flex flex-col h-full">
       <div className="p-5 border-b border-white/10 flex items-center justify-between">
         <div>
-          <p className="text-xs uppercase tracking-widest opacity-50 mb-1">
+          <p className="text-xs uppercase tracking-widest opacity-75 mb-1">
             {role === 'league_admin' ? 'League Admin' : 'Admin'}
           </p>
           <p className="font-bold text-sm leading-tight" style={{ fontFamily: 'var(--brand-heading-font)' }}>{org.name}</p>
@@ -67,7 +67,7 @@ function SidebarContent({ org, role, onClose }: { org: OrgContext; role: string;
         {menu.map((group, gi) => (
           <div key={group.title ?? 'top'} role="group" aria-label={group.title ?? undefined} className={cn('space-y-0.5', gi > 0 && 'mt-3 lg:mt-2')}>
             {group.title && (
-              <p aria-hidden="true" className="px-3 pt-1 pb-0.5 text-xs font-semibold opacity-60">{group.title}</p>
+              <p aria-hidden="true" className="px-3 pt-1 pb-0.5 text-xs font-semibold opacity-75">{group.title}</p>
             )}
             {group.items.map((item) => {
               const active = item.href === currentHref

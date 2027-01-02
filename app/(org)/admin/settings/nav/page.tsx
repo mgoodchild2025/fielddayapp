@@ -19,7 +19,7 @@ export default async function NavLinksPage() {
 
   return (
     <div className="max-w-2xl">
-      <div className="flex items-center gap-2 mb-1 text-sm text-gray-400">
+      <div className="flex items-center gap-2 mb-1 text-sm text-gray-500">
         <Link href="/admin/settings" className="hover:text-gray-600 transition-colors">Settings</Link>
         <span>/</span>
         <span className="text-gray-700 font-medium">Navigation</span>

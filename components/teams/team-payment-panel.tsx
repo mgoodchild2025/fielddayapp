@@ -155,7 +155,7 @@ export function TeamPaymentPanel({
     return (
       <div className="mt-6 bg-white rounded-lg border overflow-hidden">
         <div className="px-5 py-4 border-b flex items-center gap-3">
-          <span className="flex items-center justify-center w-8 h-8 rounded-full bg-green-100 text-green-600 shrink-0">
+          <span className="flex items-center justify-center w-8 h-8 rounded-full bg-green-100 text-green-700 shrink-0">
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
             </svg>
@@ -258,7 +258,7 @@ export function TeamPaymentPanel({
                 <div className="flex flex-wrap justify-between items-center gap-x-3 gap-y-1 px-4 py-3 bg-green-50">
                   <div className="flex flex-wrap items-center gap-2 min-w-0">
                     <span className="text-sm font-medium text-green-800">Discount: {appliedDiscount.code}</span>
-                    <span className="text-xs text-green-600 bg-green-100 rounded px-1.5 py-0.5">
+                    <span className="text-xs text-green-700 bg-green-100 rounded px-1.5 py-0.5">
                       {appliedDiscount.type === 'percent' ? `${appliedDiscount.value}% off` : `$${appliedDiscount.value} off`}
                     </span>
                     <button type="button" onClick={() => { setAppliedDiscount(null); setDiscountInput('') }} className="press inline-flex items-center min-h-10 text-sm text-green-700 hover:text-red-600 underline">

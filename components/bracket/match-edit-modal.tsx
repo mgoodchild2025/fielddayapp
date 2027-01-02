@@ -216,13 +216,13 @@ function MatchEditContent({ match, bracketId, leagueId, allTeams, onClose }: Pro
               <h3 id="match-edit-title" className="font-semibold text-base text-gray-900">Edit Match</h3>
               <p className="text-sm text-gray-500 mt-0.5 truncate">{team1Label} vs {team2Label}</p>
             </div>
-            <button onClick={onClose} className="w-10 h-10 -mr-2 -mt-2 flex items-center justify-center text-gray-400 hover:text-gray-600 text-xl leading-none" aria-label="Close">×</button>
+            <button onClick={onClose} className="w-10 h-10 -mr-2 -mt-2 flex items-center justify-center text-gray-500 hover:text-gray-700 text-xl leading-none" aria-label="Close">×</button>
           </div>
 
           {/* Team overrides */}
           {canEditTeams && (
             <div className="space-y-3">
-              <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">Teams</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Teams</p>
 
               <div>
                 <label className="block text-xs text-gray-500 mb-1">Slot 1 (currently: {team1Label})</label>
@@ -257,14 +257,14 @@ function MatchEditContent({ match, bracketId, leagueId, allTeams, onClose }: Pro
           )}
 
           {match.status === 'completed' && (
-            <p className="text-xs text-amber-600 bg-amber-50 border border-amber-100 rounded px-3 py-2">
+            <p className="text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded px-3 py-2">
               Teams cannot be changed after a score has been recorded. Clear the result below first, then reseat and re-enter the score.
             </p>
           )}
 
           {/* Schedule */}
           <div className="space-y-3">
-            <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">Schedule</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Schedule</p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
@@ -306,8 +306,8 @@ function MatchEditContent({ match, bracketId, leagueId, allTeams, onClose }: Pro
           {routingTargets.length > 0 && (
             <div className="space-y-3">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">Routing</p>
-                <p className="text-[11px] text-gray-400 mt-0.5">
+                <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Routing</p>
+                <p className="text-xs text-gray-500 mt-0.5">
                   Send the winner or loser into any match — including another tier (e.g. a Gold loser dropping into Silver).
                 </p>
               </div>
@@ -414,7 +414,7 @@ function MatchEditContent({ match, bracketId, leagueId, allTeams, onClose }: Pro
           )}
 
           {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
-          {saved && <p className="fd-fade-in text-sm text-green-600">✓ Saved</p>}
+          {saved && <p className="fd-fade-in text-sm text-green-700">✓ Saved</p>}
 
           <div className="flex gap-2 pt-1">
             <button

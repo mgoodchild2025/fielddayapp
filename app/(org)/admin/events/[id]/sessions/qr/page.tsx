@@ -45,7 +45,7 @@ export default async function SessionsQrPage({
   return (
     <div className="py-6">
       <div className="mb-6 print:hidden">
-        <Link href={`/admin/events/${id}/sessions`} className="text-sm text-gray-400 hover:text-gray-600">← Sessions</Link>
+        <Link href={`/admin/events/${id}/sessions`} className="text-sm text-gray-500 hover:text-gray-700">← Sessions</Link>
         <p className="text-sm text-gray-500 mt-1">
           Print this and post it at the venue, or display it fullscreen on your phone for players to scan.
         </p>

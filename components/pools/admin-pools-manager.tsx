@@ -82,7 +82,7 @@ function PoolScheduleForm({ pool, leagueId, teamCount }: { pool: Pool; leagueId:
   }
 
   if (teamCount < 2) {
-    return <p className="text-xs text-gray-400 px-5 pb-3">Add at least 2 teams to generate a schedule.</p>
+    return <p className="text-xs text-gray-500 px-5 pb-3">Add at least 2 teams to generate a schedule.</p>
   }
 
   const rounds = teamCount % 2 === 0 ? teamCount - 1 : teamCount
@@ -107,7 +107,7 @@ function PoolScheduleForm({ pool, leagueId, teamCount }: { pool: Pool; leagueId:
           </p>
           {result?.error && <p role="alert" className="text-xs text-red-600">{result.error}</p>}
           {result?.count != null && !result.error && (
-            <p className="text-xs text-green-600">Generated {result.count} games!</p>
+            <p className="text-xs text-green-700">Generated {result.count} games!</p>
           )}
           <div className="grid grid-cols-2 gap-2">
             <div>
@@ -133,7 +133,7 @@ function PoolScheduleForm({ pool, leagueId, teamCount }: { pool: Pool; leagueId:
                 onChange={(e) => setDaysBetween(e.target.value)}
                 className="w-full border rounded-md px-2 py-1.5 text-xs focus:outline-none"
               />
-              <p className="text-[10px] text-gray-400 mt-0.5">0 = same day</p>
+              <p className="text-xs text-gray-500 mt-0.5">0 = same day</p>
             </div>
             <div>
               <label className="block text-xs text-gray-500 mb-0.5">Courts</label>
@@ -142,7 +142,7 @@ function PoolScheduleForm({ pool, leagueId, teamCount }: { pool: Pool; leagueId:
                 onChange={(e) => setCourts(e.target.value)}
                 className="w-full border rounded-md px-2 py-1.5 text-xs focus:outline-none"
               />
-              <p className="text-[10px] text-gray-400 mt-0.5">games running simultaneously</p>
+              <p className="text-xs text-gray-500 mt-0.5">games running simultaneously</p>
             </div>
             <div>
               <label className="block text-xs text-gray-500 mb-0.5">Game Duration (min)</label>
@@ -154,7 +154,7 @@ function PoolScheduleForm({ pool, leagueId, teamCount }: { pool: Pool; leagueId:
             </div>
             <div className="col-span-2">
               <label className="block text-xs text-gray-500 mb-0.5">
-                Court Names <span className="text-gray-400 font-normal">(optional — comma-separated, e.g. &quot;Court A, Court B&quot;)</span>
+                Court Names <span className="text-gray-500 font-normal">(optional — comma-separated, e.g. &quot;Court A, Court B&quot;)</span>
               </label>
               <input
                 type="text" value={courtNamesRaw}
@@ -165,7 +165,7 @@ function PoolScheduleForm({ pool, leagueId, teamCount }: { pool: Pool; leagueId:
             </div>
             <div className="col-span-2">
               <label className="block text-xs text-gray-500 mb-0.5">
-                Max Rounds <span className="text-gray-400 font-normal">(optional — leave blank for full round-robin)</span>
+                Max Rounds <span className="text-gray-500 font-normal">(optional — leave blank for full round-robin)</span>
               </label>
               <input aria-label="Max Rounds (optional — leave blank for full round-robin)"
                 type="number" inputMode="numeric" min={1} max={rounds} value={maxRounds}
@@ -243,9 +243,9 @@ function SeedFromStandings({
       >
         <div>
           <p className="text-sm font-semibold">Seed pools from standings</p>
-          <p className="text-xs text-gray-400 mt-0.5">Auto-assign teams based on current regular-season record</p>
+          <p className="text-xs text-gray-500 mt-0.5">Auto-assign teams based on current regular-season record</p>
         </div>
-        <span className="text-gray-400 text-lg leading-none">{open ? '▲' : '▼'}</span>
+        <span className="text-gray-500 text-lg leading-none">{open ? '▲' : '▼'}</span>
       </button>
 
       {open && (
@@ -280,9 +280,9 @@ function SeedFromStandings({
                 <div className="space-y-0.5">
                   {pool.teams.map((t, ti) => (
                     <p key={t.id} className="text-sm text-gray-700">
-                      <span className="text-gray-400 text-xs w-5 inline-block">{pi * Math.ceil(standings.length / poolCount) + ti + 1}.</span>
+                      <span className="text-gray-500 text-xs w-5 inline-block">{pi * Math.ceil(standings.length / poolCount) + ti + 1}.</span>
                       {t.name}
-                      <span className="text-xs text-gray-400 ml-2">
+                      <span className="text-xs text-gray-500 ml-2">
                         {setBased
                           ? `${t.setWins}SW–${t.setLosses}SL`
                           : `${t.wins}W–${t.losses}L${t.ties > 0 ? `–${t.ties}T` : ''}`}
@@ -441,7 +441,7 @@ export function AdminPoolsManager({ leagueId, initialPools, initialTeams, standi
       {formError && <p role="alert" className="text-red-600 text-xs -mt-4">{formError}</p>}
 
       {pools.length === 0 && (
-        <div className="bg-white border rounded-lg px-6 py-10 text-center text-gray-400 text-sm">
+        <div className="bg-white border rounded-lg px-6 py-10 text-center text-gray-500 text-sm">
           No pools yet. Add one above to start seeding teams.
         </div>
       )}
@@ -470,7 +470,7 @@ export function AdminPoolsManager({ leagueId, initialPools, initialTeams, standi
                   <button
                     type="button"
                     onClick={() => setEditingPoolId(null)}
-                    className="text-xs text-gray-400 hover:text-gray-600"
+                    className="text-xs text-gray-500 hover:text-gray-700"
                   >
                     Cancel
                   </button>
@@ -536,7 +536,7 @@ export function AdminPoolsManager({ leagueId, initialPools, initialTeams, standi
                 </li>
               ))}
               {poolTeams.length === 0 && (
-                <li className="px-5 py-4 text-xs text-gray-400">No teams assigned yet.</li>
+                <li className="px-5 py-4 text-xs text-gray-500">No teams assigned yet.</li>
               )}
             </ul>
             <PoolScheduleForm pool={pool} leagueId={leagueId} teamCount={poolTeams.length} />
@@ -549,7 +549,7 @@ export function AdminPoolsManager({ leagueId, initialPools, initialTeams, standi
         <div className="bg-white border rounded-lg overflow-hidden">
           <div className="px-5 py-3 border-b bg-amber-50">
             <p className="font-semibold text-sm text-amber-800">
-              Unassigned Teams <span className="font-normal text-amber-600">({unassigned.length})</span>
+              Unassigned Teams <span className="font-normal text-amber-700">({unassigned.length})</span>
             </p>
           </div>
           <ul className="divide-y">
@@ -576,7 +576,7 @@ export function AdminPoolsManager({ leagueId, initialPools, initialTeams, standi
       )}
 
       {teams.length === 0 && (
-        <p className="text-sm text-gray-400 text-center py-4">
+        <p className="text-sm text-gray-500 text-center py-4">
           No teams in this event yet.
         </p>
       )}

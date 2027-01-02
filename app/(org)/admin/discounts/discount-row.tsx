@@ -49,7 +49,7 @@ export function DiscountRow({ code, timeZone = 'America/Toronto' }: { code: Disc
       <td className="px-4 py-3 font-mono text-sm font-bold max-sm:p-0 max-sm:w-full">{code.code}</td>
       <td data-label="Discount" className="px-4 py-3 text-sm text-gray-700 max-sm:p-0 max-sm:flex max-sm:items-center max-sm:gap-1.5 max-sm:before:content-[attr(data-label)] max-sm:before:text-xs max-sm:before:text-gray-500">
         {discountLabel}
-        <span className="ml-1.5 text-xs text-gray-400">· {scopeLabel}</span>
+        <span className="ml-1.5 text-xs text-gray-500">· {scopeLabel}</span>
       </td>
       <td data-label="Uses" className="px-4 py-3 text-sm text-gray-600 max-sm:p-0 max-sm:flex max-sm:items-center max-sm:gap-1.5 max-sm:before:content-[attr(data-label)] max-sm:before:text-xs max-sm:before:text-gray-500">
         <DiscountUsesButton discountId={code.id} code={code.code} label={`${code.use_count}${code.max_uses ? ` / ${code.max_uses}` : ''}`} />

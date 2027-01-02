@@ -75,7 +75,7 @@ export function DiscountForm({ leagues }: { leagues: League[] }) {
       {(appliesTo === 'all' || appliesTo === 'leagues') && leagues.length > 0 && (
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">
-            Specific Event <span className="text-gray-400 font-normal">(optional — leave blank to apply to all events)</span>
+            Specific Event <span className="text-gray-500 font-normal">(optional — leave blank to apply to all events)</span>
           </label>
           <select aria-label="Specific Event (optional — leave blank to apply to all events)"
             value={leagueId}
@@ -116,7 +116,7 @@ export function DiscountForm({ leagues }: { leagues: League[] }) {
             className={`${inputClass} w-full`}
             placeholder={type === 'percent' ? '20' : '10.00'}
           />
-          <p className="text-[10px] text-gray-400 mt-0.5">
+          <p className="text-xs text-gray-500 mt-0.5">
             {type === 'percent' ? 'Enter percentage (e.g. 20 = 20% off)' : 'Enter dollars (e.g. 10 = $10 off)'}
           </p>
         </div>

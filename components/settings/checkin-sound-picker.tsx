@@ -45,7 +45,7 @@ export function CheckinSoundPicker({ currentSound, orgId }: Props) {
     <div className="bg-white rounded-lg border p-5 space-y-4">
       <div>
         <h2 className="font-semibold">Check-In Sound</h2>
-        <p className="text-xs text-gray-400 mt-0.5">
+        <p className="text-xs text-gray-500 mt-0.5">
           Plays when a player is successfully checked in via QR scanner. Off by default.
         </p>
       </div>
@@ -64,7 +64,7 @@ export function CheckinSoundPicker({ currentSound, orgId }: Props) {
               />
               <div className="min-w-0">
                 <p className="text-sm font-medium text-gray-800">{s.label}</p>
-                <p className="text-xs text-gray-400">{s.description}</p>
+                <p className="text-xs text-gray-500">{s.description}</p>
               </div>
             </label>
 
@@ -100,7 +100,7 @@ export function CheckinSoundPicker({ currentSound, orgId }: Props) {
           {isPending ? 'Saving…' : 'Save Sound'}
         </button>
         {saved && (
-          <span className="fd-fade-in text-sm text-green-600 font-medium">✓ Saved</span>
+          <span className="fd-fade-in text-sm text-green-700 font-medium">✓ Saved</span>
         )}
       </div>
     </div>

@@ -333,7 +333,7 @@ export default async function RegistrationsPage({ params, searchParams }: {
                     <div className="font-medium flex items-center gap-1.5">
                       {profile?.full_name ?? guestMap.get(reg.id)?.name ?? '—'}
                       {!reg.user_id && (
-                        <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-gray-100 text-gray-500 border">Guest</span>
+                        <span className="px-1.5 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-600 border">Guest</span>
                       )}
                       {freeAgent && (
                         <span className="px-1.5 py-0.5 rounded text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">Free agent</span>
@@ -342,11 +342,11 @@ export default async function RegistrationsPage({ params, searchParams }: {
                     <div className="text-xs text-gray-500 break-all">{profile?.email ?? guestMap.get(reg.id)?.email ?? '—'}</div>
                     {isDropIn && (
                       <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                        <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-medium bg-purple-50 text-purple-700 border border-purple-200">
+                        <span className="inline-block px-1.5 py-0.5 rounded text-xs font-medium bg-purple-50 text-purple-700 border border-purple-200">
                           Drop-in
                         </span>
                         {sessionDate && (
-                          <span className="text-[10px] text-gray-400">{sessionDate}</span>
+                          <span className="text-xs text-gray-500">{sessionDate}</span>
                         )}
                       </div>
                     )}
@@ -376,7 +376,7 @@ export default async function RegistrationsPage({ params, searchParams }: {
                           ))}
                         </div>
                       ) : (
-                        <span className="text-xs text-gray-400">No team</span>
+                        <span className="text-xs text-gray-500">No team</span>
                       )}
                     </td>
                   )}
@@ -386,7 +386,7 @@ export default async function RegistrationsPage({ params, searchParams }: {
                   <td className="px-4 py-3 max-sm:p-0">
                     {showTeamPayment && !freeAgent ? (() => {
                       const tp = teamPaymentByUserId.get(reg.user_id)
-                      if (!tp) return <span className="text-xs text-gray-400">No team yet</span>
+                      if (!tp) return <span className="text-xs text-gray-500">No team yet</span>
                       const paid = tp.status === 'paid' || tp.status === 'manual'
                       return (
                         <span
@@ -407,7 +407,7 @@ export default async function RegistrationsPage({ params, searchParams }: {
                             : undefined}
                         />
                       ) : (
-                        <span className="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-500 border border-dashed border-gray-300">{freeAgent ? 'unpaid' : 'free'}</span>
+                        <span className="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-600 border border-dashed border-gray-300">{freeAgent ? 'unpaid' : 'free'}</span>
                       )
                       if (!isOrgAdmin) return badge
                       const defaultStatus: PaymentEditStatus =
@@ -438,7 +438,7 @@ export default async function RegistrationsPage({ params, searchParams }: {
                         ✓ Signed
                       </Link>
                     ) : (
-                      <span className="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-500">
+                      <span className="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-600">
                         —
                       </span>
                     )}
@@ -451,7 +451,7 @@ export default async function RegistrationsPage({ params, searchParams }: {
                         ✓ {new Date((reg as any).checked_in_at).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit', timeZone: timezone })}
                       </span>
                     ) : (
-                      <span className="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-400">
+                      <span className="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-600">
                         —
                       </span>
                     )}

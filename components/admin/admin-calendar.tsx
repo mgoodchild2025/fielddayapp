@@ -333,7 +333,7 @@ export function AdminCalendar({ leagues, year, month, timezone, currentYM, initi
         {/* Day-of-week headers */}
         <div className="grid grid-cols-7 border-b bg-gray-50">
           {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
-            <div key={d} className="py-2 text-center text-[10px] sm:text-xs font-semibold text-gray-400 uppercase tracking-wider">
+            <div key={d} className="py-2 text-center text-[10px] sm:text-xs font-semibold text-gray-500 uppercase tracking-wider">
               <span className="hidden sm:inline">{d}</span>
               <span className="sm:hidden">{d.charAt(0)}</span>
             </div>
@@ -521,7 +521,7 @@ export function AdminCalendar({ leagues, year, month, timezone, currentYM, initi
           <div className="flex items-start justify-between gap-3 px-4 py-3 border-b">
             <div>
               <p className="font-semibold text-gray-900 text-sm leading-snug">{labelDate(selectedDate)}</p>
-              <p className="text-xs text-gray-400 mt-0.5">
+              <p className="text-xs text-gray-500 mt-0.5">
                 {selectedLeagues.length === 0
                   ? 'No events on this day'
                   : `${selectedLeagues.length} event${selectedLeagues.length !== 1 ? 's' : ''} on this day`}
@@ -537,7 +537,7 @@ export function AdminCalendar({ leagues, year, month, timezone, currentYM, initi
           </div>
 
           {selectedLeagues.length === 0 ? (
-            <p className="text-sm text-gray-400 px-4 py-8 text-center">
+            <p className="text-sm text-gray-500 px-4 py-8 text-center">
               No events are scheduled on this day.
             </p>
           ) : (
@@ -573,10 +573,10 @@ export function AdminCalendar({ leagues, year, month, timezone, currentYM, initi
                         <StatusBadge status={l.status} />
                       </div>
                       {dateRange && (
-                        <p className="text-xs text-gray-400 mt-0.5">{dateRange}</p>
+                        <p className="text-xs text-gray-500 mt-0.5">{dateRange}</p>
                       )}
                       {isSession && (
-                        <p className="text-xs text-gray-400 mt-0.5">Drop-in session</p>
+                        <p className="text-xs text-gray-500 mt-0.5">Drop-in session</p>
                       )}
                       {(l.gameStartTime || l.gameEndTime) && (
                         <p className="text-xs text-gray-500 mt-0.5">

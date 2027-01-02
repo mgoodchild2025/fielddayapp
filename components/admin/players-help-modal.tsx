@@ -39,7 +39,7 @@ const ACTIONS = [
   },
   {
     label: 'Reinstate',
-    color: 'text-green-600',
+    color: 'text-green-700',
     description: 'Restores a suspended member to Active status. All previous access is immediately restored.',
   },
   {

@@ -204,7 +204,7 @@ export function RecordSaleModal({ items }: Props) {
                 </div>
                 <div className="flex items-center gap-3 shrink-0">
                   <span className="font-medium text-gray-800">${((l.unitPriceCents * l.quantity) / 100).toFixed(2)}</span>
-                  <button type="button" onClick={() => removeLine(idx)} className="text-gray-400 hover:text-red-600" aria-label="Remove">
+                  <button type="button" onClick={() => removeLine(idx)} className="text-gray-500 hover:text-red-600" aria-label="Remove">
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
@@ -250,7 +250,7 @@ export function RecordSaleModal({ items }: Props) {
                 />
                 <label className="text-xs text-gray-500">Price</label>
                 <div className="relative flex-1">
-                  <span className="absolute left-2 top-1/2 -translate-y-1/2 text-xs text-gray-400">$</span>
+                  <span className="absolute left-2 top-1/2 -translate-y-1/2 text-xs text-gray-500">$</span>
                   <input
                     type="number" inputMode="decimal" step="0.01" min="0" value={draftPrice}
                     onChange={(e) => setDraftPrice(e.target.value)}
@@ -261,7 +261,7 @@ export function RecordSaleModal({ items }: Props) {
             )}
 
             {draftItem && draftAvailable !== null && draftQty > draftAvailable && (
-              <p className="text-xs text-amber-600">Only {draftAvailable} in stock — recording this will take stock to 0.</p>
+              <p className="text-xs text-amber-700">Only {draftAvailable} in stock — recording this will take stock to 0.</p>
             )}
 
             <button

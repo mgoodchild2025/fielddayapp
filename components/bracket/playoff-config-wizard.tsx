@@ -225,7 +225,7 @@ function TierRow({
       {/* 3rd place — available for single_elimination and all_play; not for
           double_elimination, and meaningless on hand-built shapes */}
       {tier.bracketType === 'double_elimination' || tier.bracketType === 'custom' ? (
-        <span className="text-xs text-gray-400 whitespace-nowrap max-sm:order-2">3rd place</span>
+        <span className="text-xs text-gray-500 whitespace-nowrap max-sm:order-2">3rd place</span>
       ) : (
         <label className="flex items-center gap-1.5 min-h-10 text-xs text-gray-600 cursor-pointer whitespace-nowrap max-sm:order-2">
           <input
@@ -250,7 +250,7 @@ function TierRow({
         <button
           type="button"
           onClick={onRemove}
-          className="press w-10 h-10 inline-flex items-center justify-center rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 text-xl leading-none max-sm:order-1"
+          className="press w-10 h-10 inline-flex items-center justify-center rounded-md text-gray-500 hover:text-red-600 hover:bg-red-50 text-xl leading-none max-sm:order-1"
           aria-label={`Remove ${tier.name || 'tier'}`}
         >×</button>
       ) : <span className="w-10 max-sm:hidden" />}
@@ -258,7 +258,7 @@ function TierRow({
       {/* Cross-tier drop-down settings (flexible brackets Phase 2) */}
       {tier.bracketType === 'single_elimination' && dropDownSources.length > 0 && (
         <div className="col-span-full basis-full max-sm:order-3 flex flex-wrap items-center gap-2 pb-2 -mt-0.5 text-xs text-gray-500">
-          <span className="text-gray-400">↳</span>
+          <span className="text-gray-500">↳</span>
           <span>Receives losers from</span>
           <select
             value={hasInflow ? String(tier.inflowFromTierIndex) : ''}
@@ -377,7 +377,7 @@ function TierBracketCard({
   const tierColors: Record<string, string> = {
     'Gold': 'text-yellow-600 bg-yellow-50 border-yellow-200',
     'Silver': 'text-gray-500 bg-gray-50 border-gray-200',
-    'Bronze': 'text-orange-600 bg-orange-50 border-orange-200',
+    'Bronze': 'text-orange-700 bg-orange-50 border-orange-200',
     'Championship': 'text-blue-600 bg-blue-50 border-blue-200',
   }
   const colorClass = tierColors[tier.name] ?? 'text-purple-600 bg-purple-50 border-purple-200'
@@ -479,7 +479,7 @@ function TierBracketCard({
               {tier.bracketId && (
                 <PrintLink
                   href={`/admin/events/${leagueId}/bracket/print?bracketId=${tier.bracketId}&type=scoresheets`}
-                  className="flex items-center gap-1 px-2 py-1.5 rounded-lg border text-gray-500 hover:bg-gray-50 hover:text-gray-700 transition-colors text-[11px] font-medium"
+                  className="flex items-center gap-1 px-2 py-1.5 rounded-lg border text-gray-500 hover:bg-gray-50 hover:text-gray-700 transition-colors text-xs font-medium"
                   title="Print individual score sheets for each match">
                   <Printer className="w-3 h-3" />
                   Score sheets
@@ -496,7 +496,7 @@ function TierBracketCard({
                 </PrintLink>
               )}
               {losersOnly && !isSeeded && (
-                <span className="text-[11px] text-gray-500 self-center">
+                <span className="text-xs text-gray-500 self-center">
                   Fills as {sourceName} plays its first round
                 </span>
               )}
@@ -512,7 +512,7 @@ function TierBracketCard({
                 </button>
               )}
               {isCustomBracket && (
-                <span className="text-[11px] text-gray-400 self-center" title="Seat teams and set routes from each match's edit modal">
+                <span className="text-xs text-gray-500 self-center" title="Seat teams and set routes from each match's edit modal">
                   ✎ Hand-built — edit matches directly
                 </span>
               )}
@@ -538,7 +538,7 @@ function TierBracketCard({
                 </button>
               )}
               {isScaffold && (
-                <span className="text-[11px] text-gray-400 self-center">Publish to show slots on the schedule</span>
+                <span className="text-xs text-gray-500 self-center">Publish to show slots on the schedule</span>
               )}
               {hasBestLoserPending && (
                 <button
@@ -556,7 +556,7 @@ function TierBracketCard({
                   type="button"
                   onClick={() => setConfirmClearSeed(true)}
                   disabled={isPending}
-                  className="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-amber-200 text-amber-600 hover:bg-amber-50 transition-colors disabled:opacity-60"
+                  className="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-amber-200 text-amber-700 hover:bg-amber-50 transition-colors disabled:opacity-60"
                   title="Remove seeding — clear all team assignments from bracket slots"
                 >
                   Clear seeding
@@ -603,12 +603,12 @@ function TierBracketCard({
           </span>
           {tier.bracket ? (
             <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${
-              tier.bracket.status === 'active' ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-500'
+              tier.bracket.status === 'active' ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-600'
             }`}>
               {tier.bracket.status === 'active' ? '✓ Published' : 'Draft'}
             </span>
           ) : (
-            <span className="text-xs text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full">No bracket yet</span>
+            <span className="text-xs text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full">No bracket yet</span>
           )}
         </div>
       </div>
@@ -666,7 +666,7 @@ function TierBracketCard({
       )}
 
       {expanded && !tier.bracket && (
-        <div className="border-t px-5 py-6 text-center text-sm text-gray-400">
+        <div className="border-t px-5 py-6 text-center text-sm text-gray-500">
           No bracket generated yet. Use &ldquo;Generate All Brackets&rdquo; to create it.
         </div>
       )}
@@ -732,7 +732,7 @@ function ManageHeader({
             }
           </span>
         </p>
-        <p className="text-xs text-gray-400 mt-0.5">
+        <p className="text-xs text-gray-500 mt-0.5">
           Seeds 1–{maxSeed} · {seededTeams.length} team{seededTeams.length !== 1 ? 's' : ''} registered
           {existingConfig.roster.excluded.length > 0 &&
             ` · ${existingConfig.roster.excluded.length} sitting out`}
@@ -1284,7 +1284,7 @@ export function PlayoffConfigWizard({
                         <span className="text-xs text-gray-500">No teams in this range</span>
                       ) : tierTeams.map((t, ti) => (
                         <span key={t.teamId} className="text-xs text-gray-600">
-                          <span className="text-gray-400">{tier.seedFrom + ti}.</span> {t.teamName}
+                          <span className="text-gray-500">{tier.seedFrom + ti}.</span> {t.teamName}
                         </span>
                       ))}
                     </div>
@@ -1363,7 +1363,7 @@ export function PlayoffConfigWizard({
                     }`}
                   >
                     <p className="font-semibold text-xs">{opt.label}</p>
-                    <p className="text-xs font-normal text-gray-400 mt-0.5 leading-snug">{opt.desc}</p>
+                    <p className="text-xs font-normal text-gray-500 mt-0.5 leading-snug">{opt.desc}</p>
                   </button>
                 ))}
               </div>
@@ -1394,7 +1394,7 @@ export function PlayoffConfigWizard({
                       </label>
                     ))}
                   </div>
-                  <p className="text-xs text-gray-400">
+                  <p className="text-xs text-gray-500">
                     Total advancing: {advancePerPool.reduce((a, b) => a + (b || 0), 0)} teams
                   </p>
                 </div>
@@ -1520,7 +1520,7 @@ export function PlayoffConfigWizard({
             ))}
           </div>
           {totalTeams > 0 && seededTeams.length > 0 && totalTeams < seededTeams.length && (
-            <p className="text-xs text-gray-400 mt-1.5">
+            <p className="text-xs text-gray-500 mt-1.5">
               {seededTeams.length - totalTeams} team{seededTeams.length - totalTeams !== 1 ? 's' : ''} will not participate in playoffs
             </p>
           )}
@@ -1549,7 +1549,7 @@ export function PlayoffConfigWizard({
             ))}
           </div>
           {tierCount > 1 && (
-            <p className="text-xs text-gray-400 mt-1.5">
+            <p className="text-xs text-gray-500 mt-1.5">
               All {totalTeams} teams are split across {tierCount} separate brackets — every team plays in a meaningful playoff.
             </p>
           )}
@@ -1568,7 +1568,7 @@ export function PlayoffConfigWizard({
       {totalTeams >= 2 && (
         <div className="bg-white rounded-xl border p-5">
           <p className="text-sm font-semibold text-gray-700 mb-1">Or start from a format</p>
-          <p className="text-xs text-gray-400 mb-3">
+          <p className="text-xs text-gray-500 mb-3">
             Ready-made playoff shapes for {totalTeams} teams — including cross-tier drop-downs. You can fine-tune everything on the next step.
           </p>
           <div className="grid gap-2 sm:grid-cols-2">
@@ -1580,8 +1580,8 @@ export function PlayoffConfigWizard({
                 className="text-left border rounded-lg px-3.5 py-3 hover:border-blue-400 hover:bg-blue-50/40 transition-colors"
               >
                 <p className="text-sm font-semibold text-gray-800">{template.name}</p>
-                <p className="text-[11px] text-gray-500 mt-0.5">{template.description}</p>
-                <p className="text-[11px] font-medium text-blue-700 mt-1.5">{describeTiers(tmplTiers)}</p>
+                <p className="text-xs text-gray-500 mt-0.5">{template.description}</p>
+                <p className="text-xs font-medium text-blue-700 mt-1.5">{describeTiers(tmplTiers)}</p>
               </button>
             ))}
             {savedTemplates.map((t) => (
@@ -1591,13 +1591,13 @@ export function PlayoffConfigWizard({
               >
                 <button type="button" onClick={() => applyTemplate(t.tiers)} className="text-left w-full">
                   <p className="text-sm font-semibold text-gray-800">{t.name}</p>
-                  <p className="text-[11px] text-gray-400 mt-0.5">Saved template · built for {t.teamCount} teams</p>
-                  <p className="text-[11px] font-medium text-blue-700 mt-1.5">{describeTiers(t.tiers)}</p>
+                  <p className="text-xs text-gray-500 mt-0.5">Saved template · built for {t.teamCount} teams</p>
+                  <p className="text-xs font-medium text-blue-700 mt-1.5">{describeTiers(t.tiers)}</p>
                 </button>
                 <button
                   type="button"
                   onClick={() => handleDeleteTemplate(t.id, t.name)}
-                  className="press absolute top-0 right-0 w-10 h-10 inline-flex items-center justify-center rounded-md text-gray-400 hover:text-red-600 text-lg leading-none"
+                  className="press absolute top-0 right-0 w-10 h-10 inline-flex items-center justify-center rounded-md text-gray-500 hover:text-red-600 text-lg leading-none"
                   aria-label={`Delete template ${t.name}`}
                 >×</button>
               </div>

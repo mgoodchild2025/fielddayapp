@@ -76,7 +76,7 @@ export default async function MyTeamsPage() {
           <div className="flex items-center gap-2 flex-wrap">
             <p className="font-semibold text-gray-900 truncate">{team.name}</p>
             {role && role !== 'player' && (
-              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-500 shrink-0">
+              <span className="text-xs font-semibold px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-600 shrink-0">
                 {ROLE_LABEL[role] ?? role}
               </span>
             )}

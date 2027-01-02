@@ -96,7 +96,7 @@ export function FontPicker({ label, value, onChange, fonts, linkId }: FontPicker
                 Aa
               </span>
               <span
-                className="text-[10px] leading-tight text-center text-gray-500 line-clamp-2"
+                className="text-xs leading-tight text-center text-gray-500 line-clamp-2"
                 style={{ fontFamily: `'${font}', sans-serif` }}
               >
                 {font}

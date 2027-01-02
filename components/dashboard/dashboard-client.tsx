@@ -480,7 +480,7 @@ function SameDayGameRow({
             {item.isExhibition && <ExhibitionBadge isExhibition className="ml-1.5 align-middle" />}
             {item.isPlayoff && item.playoffLabel && <><span className="text-gray-300"> · </span>{item.playoffLabel}</>}
             <span className="text-gray-300"> · </span>
-            <span className="text-emerald-600">{rsvpIn} in</span>
+            <span className="text-emerald-700">{rsvpIn} in</span>
             <span className="text-gray-300"> / </span>
             <span className="text-red-400">{rsvpOut} out</span>
           </p>
@@ -905,7 +905,7 @@ export function DashboardClient({ firstName, orgName = 'this site', timezone, ne
           />
           {sameDayGames.length > 0 && (
             <div className="mt-3 space-y-2">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500 px-1">
+              <p className="text-xs font-bold uppercase tracking-wider text-gray-500 px-1">
                 Later that day <span className="text-gray-500 normal-case font-medium tracking-normal">· your RSVP above applies to these too</span>
               </p>
               {sameDayGames.map((g) => {
@@ -1049,7 +1049,7 @@ export function DashboardClient({ firstName, orgName = 'this site', timezone, ne
             </h2>
             <div className="grid grid-cols-3 gap-3">
               <Link href={`/teams/${team.teamId}/stats`} className="bg-white rounded-xl border p-4 hover:shadow-sm transition-shadow block">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">Record</p>
+                <p className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-1">Record</p>
                 <p className="text-2xl font-extrabold tracking-tight leading-none" style={{ color: 'var(--brand-secondary)' }}>
                   <span>{team.record.wins}</span>
                   <span className="text-sm font-bold text-gray-500 ml-0.5">W</span>
@@ -1068,7 +1068,7 @@ export function DashboardClient({ firstName, orgName = 'this site', timezone, ne
               </Link>
 
               <Link href={`/teams/${team.teamId}/stats`} className="bg-white rounded-xl border p-4 hover:shadow-sm transition-shadow block">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">Standing</p>
+                <p className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-1">Standing</p>
                 {team.record.standing !== null ? (
                   <>
                     <p className="text-2xl font-extrabold tracking-tight leading-none">
@@ -1087,7 +1087,7 @@ export function DashboardClient({ firstName, orgName = 'this site', timezone, ne
               </Link>
 
               <Link href={`/teams/${team.teamId}/stats`} className="bg-white rounded-xl border p-4 hover:shadow-sm transition-shadow block">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">{team.record.pointsLabel}</p>
+                <p className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-1">{team.record.pointsLabel}</p>
                 <p className="text-2xl font-extrabold tracking-tight leading-none" style={{ color: 'var(--brand-primary-ink, var(--brand-primary))' }}>
                   {team.record.points}
                 </p>
@@ -1118,9 +1118,9 @@ export function DashboardClient({ firstName, orgName = 'this site', timezone, ne
                   {team.recentResults.map((r) => (
                     <Link key={r.gameId} href={`/games/${r.gameId}`} prefetch={false} className="press flex items-center gap-3 bg-white border rounded-xl px-4 py-3 hover:bg-gray-50">
                       <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-extrabold shrink-0 ${
-                        r.outcome === 'W' ? 'bg-emerald-50 text-emerald-600' :
+                        r.outcome === 'W' ? 'bg-emerald-50 text-emerald-700' :
                         r.outcome === 'L' ? 'bg-red-50 text-red-600' :
-                        'bg-amber-50 text-amber-600'
+                        'bg-amber-50 text-amber-700'
                       }`}>
                         {r.outcome}
                       </div>

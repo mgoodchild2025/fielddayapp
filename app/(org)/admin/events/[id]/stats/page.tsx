@@ -148,7 +148,7 @@ export default async function AdminStatsPage({
               Tracking: {statDefs.map(d => d.label).join(', ')}
             </p>
           ) : (
-            <p className="text-sm text-amber-600 mt-0.5">
+            <p className="text-sm text-amber-700 mt-0.5">
               No stat categories defined for{' '}
               <span className="font-medium capitalize">{sport || 'this sport'}</span>.
               Contact support to add stats for your sport.

@@ -141,10 +141,10 @@ function PricingCard({
         ) : (
           <>
             <span className="text-4xl font-extrabold text-gray-900">${plan.price}</span>
-            <span className="text-gray-400 text-sm ml-1">{plan.period}</span>
+            <span className="text-gray-500 text-sm ml-1">{plan.period}</span>
           </>
         )}
-        <p className="text-xs text-emerald-600 font-medium mt-1.5">
+        <p className="text-xs text-emerald-700 font-medium mt-1.5">
           {plan.price === 0 ? 'No credit card required · Free forever' : '15-day free trial — no credit card required'}
         </p>
       </div>
@@ -277,7 +277,7 @@ function SignupForm({
               }`}
             >
               {p.name}
-              <span className={`block text-xs font-normal ${selectedPlan === p.id ? 'text-emerald-100' : 'text-gray-400'}`}>
+              <span className={`block text-xs font-normal ${selectedPlan === p.id ? 'text-emerald-100' : 'text-gray-500'}`}>
                 ${p.price}/mo
               </span>
             </button>
@@ -324,9 +324,9 @@ function SignupForm({
         <div className="mt-1.5 h-4">
           {slug.length >= 2 && (
             <p aria-live="polite" className={`text-xs font-medium ${
-              slugStatus === 'available' ? 'text-emerald-600' :
+              slugStatus === 'available' ? 'text-emerald-700' :
               slugStatus === 'taken' ? 'text-red-600' :
-              'text-gray-400'
+              'text-gray-500'
             }`}>
               {slugStatus === 'checking' && 'Checking availability…'}
               {slugStatus === 'available' && `✓ ${slug}.${PLATFORM_DOMAIN} is available`}
@@ -390,7 +390,7 @@ function SignupForm({
           <button
             type="button"
             onClick={() => setShowPassword((v) => !v)}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs"
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700 text-xs"
             tabIndex={-1}
           >
             {showPassword ? 'Hide' : 'Show'}
@@ -416,7 +416,7 @@ function SignupForm({
                 >
                   {doc.title}
                 </a>
-                <span className="text-gray-400 ml-2 shrink-0">
+                <span className="text-gray-500 ml-2 shrink-0">
                   v{doc.version}
                   {doc.effectiveDate ? ` · Effective ${new Date(doc.effectiveDate + 'T00:00:00').toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}
                 </span>
@@ -453,7 +453,7 @@ function SignupForm({
         {pending ? 'Creating your account…' : `Accept and create organization`}
       </button>
 
-      <p className="text-xs text-center text-gray-400">
+      <p className="text-xs text-center text-gray-500">
         No credit card required · 15-day free trial
       </p>
     </form>
@@ -490,7 +490,7 @@ function SuccessScreen({ email, slug }: { email: string; slug: string }) {
             <p className="text-sm font-mono text-emerald-700 font-semibold break-all">{orgUrl}</p>
           </div>
 
-          <p className="text-xs text-gray-400 mt-6">
+          <p className="text-xs text-gray-500 mt-6">
             Didn&apos;t get the email? Check your spam folder, or{' '}
             <a href="/signup" className="underline hover:text-gray-600">try again</a>.
           </p>
@@ -590,7 +590,7 @@ export function SignupPage({
 
           <p className="text-center text-sm text-gray-500 mt-6">
             Already have an account?{' '}
-            <Link href="/login" className="text-emerald-600 hover:underline font-medium">
+            <Link href="/login" className="text-emerald-700 hover:underline font-medium">
               Sign in
             </Link>
           </p>
@@ -598,7 +598,7 @@ export function SignupPage({
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-gray-100 px-6 py-8 text-center text-sm text-gray-400">
+      <footer className="border-t border-gray-100 px-6 py-8 text-center text-sm text-gray-500">
         <p>© {new Date().getFullYear()} Fieldday Sports Technology Inc. All rights reserved.</p>
       </footer>
     </div>

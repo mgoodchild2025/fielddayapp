@@ -85,7 +85,7 @@ export function OrgDataControls({
             </p>
 
             {exportWindowStatus === 'open' && exportWindowEndsAt && (
-              <p className="text-xs text-amber-600 mb-3">
+              <p className="text-xs text-amber-700 mb-3">
                 Export available until{' '}
                 {new Date(exportWindowEndsAt).toLocaleDateString('en-CA', { dateStyle: 'long' })}.
               </p>
@@ -113,7 +113,7 @@ export function OrgDataControls({
                 {downloadError && (
                   <p role="alert" className="mt-2 text-sm text-red-600">{downloadError}</p>
                 )}
-                <p className="mt-2 text-xs text-gray-400">
+                <p className="mt-2 text-xs text-gray-500">
                   The export includes all data Fieldday holds about your players and is suitable for import into spreadsheet or database tools.
                 </p>
               </div>
@@ -184,7 +184,7 @@ export function OrgDataControls({
                     {log.player_count != null && ` · ${log.player_count} player${log.player_count !== 1 ? 's' : ''}`}
                   </p>
                   {log.notes && (
-                    <p className="text-xs text-gray-400 truncate mt-0.5">{log.notes}</p>
+                    <p className="text-xs text-gray-500 truncate mt-0.5">{log.notes}</p>
                   )}
                 </div>
               </div>

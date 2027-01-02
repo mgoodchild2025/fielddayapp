@@ -199,7 +199,7 @@ export function MyGamesClient({
                   {g.status === 'postponed' ? 'Postponed' : 'Cancelled'}
                 </span>
               ) : g.week_number != null && league?.event_type !== 'tournament' ? (
-                <span className="text-xs font-medium text-gray-500 bg-gray-100 rounded px-1.5 py-0.5 leading-tight">
+                <span className="text-xs font-medium text-gray-600 bg-gray-100 rounded px-1.5 py-0.5 leading-tight">
                   Wk {g.week_number}
                 </span>
               ) : null}

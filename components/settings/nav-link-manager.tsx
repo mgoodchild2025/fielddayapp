@@ -166,7 +166,7 @@ function NavLinkForm({ initial, onSave, onCancel, pending, error }: NavLinkFormP
             onChange={e => set('file', e.target.files?.[0] ?? null)}
             className="block text-sm text-gray-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border file:text-xs file:font-medium file:bg-white file:text-gray-700 hover:file:bg-gray-50"
           />
-          <p className="text-xs text-gray-400 mt-1">PDF only · Max 10 MB</p>
+          <p className="text-xs text-gray-500 mt-1">PDF only · Max 10 MB</p>
           <UploadStatus active={pending && !!state.file} label="Uploading PDF" file={state.file} className="mt-1" />
         </div>
       )}
@@ -404,7 +404,7 @@ export function NavLinkManager({ initialLinks }: Props) {
                       type="button"
                       onClick={() => move(index, -1)}
                       disabled={index === 0 || reorderPending}
-                      className="p-1 rounded text-gray-400 hover:text-gray-600 hover:bg-gray-100 disabled:opacity-20 transition-colors"
+                      className="p-1 rounded text-gray-500 hover:text-gray-700 hover:bg-gray-100 disabled:opacity-20 transition-colors"
                       aria-label="Move up"
                     >
                       <ChevronUp className="w-4 h-4" />
@@ -413,7 +413,7 @@ export function NavLinkManager({ initialLinks }: Props) {
                       type="button"
                       onClick={() => move(index, 1)}
                       disabled={index === links.length - 1 || reorderPending}
-                      className="p-1 rounded text-gray-400 hover:text-gray-600 hover:bg-gray-100 disabled:opacity-20 transition-colors"
+                      className="p-1 rounded text-gray-500 hover:text-gray-700 hover:bg-gray-100 disabled:opacity-20 transition-colors"
                       aria-label="Move down"
                     >
                       <ChevronDown className="w-4 h-4" />
@@ -465,7 +465,7 @@ export function NavLinkManager({ initialLinks }: Props) {
       {links.length === 0 && !adding && (
         <div className="bg-white border border-dashed rounded-xl p-8 text-center space-y-1">
           <p className="text-sm font-medium text-gray-500">No custom links yet</p>
-          <p className="text-xs text-gray-400">Add links to your nav bar below.</p>
+          <p className="text-xs text-gray-500">Add links to your nav bar below.</p>
         </div>
       )}
 
@@ -485,14 +485,14 @@ export function NavLinkManager({ initialLinks }: Props) {
       {/* Add button / cap message */}
       {!adding && (
         atCap ? (
-          <p className="text-sm text-gray-400 text-center py-2">
+          <p className="text-sm text-gray-500 text-center py-2">
             Maximum of {MAX_LINKS} links reached.
           </p>
         ) : (
           <button
             type="button"
             onClick={() => { setAdding(true); setGlobalError(null) }}
-            className="w-full py-2.5 rounded-xl border-2 border-dashed text-sm font-medium text-gray-400 hover:text-gray-600 hover:border-gray-300 transition-colors"
+            className="w-full py-2.5 rounded-xl border-2 border-dashed text-sm font-medium text-gray-500 hover:text-gray-700 hover:border-gray-300 transition-colors"
           >
             + Add link
           </button>
@@ -553,7 +553,7 @@ function ReplaceDocField({
       >
         {pending ? 'Uploading…' : 'Replace PDF'}
       </button>
-      <p className="text-xs text-gray-400 w-full">PDF only · Max 10 MB</p>
+      <p className="text-xs text-gray-500 w-full">PDF only · Max 10 MB</p>
       {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
     </div>
   )

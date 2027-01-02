@@ -143,7 +143,7 @@ export function NotificationSettingsForm({ initial }: { initial: NotificationSet
               A single digest message is sent each morning to players who have games that day,
               listing all of their games in one text. Fires after 7 am local time.
             </p>
-            <p className="text-xs text-gray-400 mt-2">
+            <p className="text-xs text-gray-500 mt-2">
               Controlled by each player in their profile under <span className="italic">Notification Preferences → Game Day</span>. No configuration needed here.
             </p>
           </div>
@@ -173,7 +173,7 @@ export function NotificationSettingsForm({ initial }: { initial: NotificationSet
         <>
           <div className="space-y-3">
             {reminders.length === 0 && (
-              <div className="bg-white rounded-lg border border-dashed p-6 text-center text-sm text-gray-400">
+              <div className="bg-white rounded-lg border border-dashed p-6 text-center text-sm text-gray-500">
                 No reminders configured. Add one below.
               </div>
             )}
@@ -215,7 +215,7 @@ export function NotificationSettingsForm({ initial }: { initial: NotificationSet
                     <button
                       type="button"
                       onClick={() => removeReminder(reminder.key)}
-                      className="press shrink-0 inline-flex items-center justify-center w-10 h-10 -m-2 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50"
+                      className="press shrink-0 inline-flex items-center justify-center w-10 h-10 -m-2 rounded-md text-gray-500 hover:text-red-600 hover:bg-red-50"
                       title="Remove reminder"
                       aria-label="Remove reminder"
                     >
@@ -229,7 +229,7 @@ export function NotificationSettingsForm({ initial }: { initial: NotificationSet
                   <div className="px-4 py-3">
                     <div className="flex items-center justify-between mb-1.5">
                       <label className="text-xs font-medium text-gray-500">Message</label>
-                      <span className={`text-xs tabular-nums ${isOverLimit ? 'text-red-600 font-semibold' : isNearLimit ? 'text-amber-500' : 'text-gray-400'}`}>
+                      <span className={`text-xs tabular-nums ${isOverLimit ? 'text-red-600 font-semibold' : isNearLimit ? 'text-amber-700' : 'text-gray-500'}`}>
                         {reminder.messageTemplate.length}/{MAX_MESSAGE_CHARS}
                       </span>
                     </div>
@@ -243,7 +243,7 @@ export function NotificationSettingsForm({ initial }: { initial: NotificationSet
                       }`}
                       placeholder="Message sent to players…"
                     />
-                    <p className="text-xs text-gray-400 mt-1">
+                    <p className="text-xs text-gray-500 mt-1">
                       Sent as: <span className="text-gray-500 italic">Your Org – League Name · {reminder.messageTemplate || '…'} · Reply STOP to unsubscribe.</span>
                     </p>
                   </div>
@@ -266,7 +266,7 @@ export function NotificationSettingsForm({ initial }: { initial: NotificationSet
             </button>
           )}
 
-          <p className="text-xs text-gray-400">
+          <p className="text-xs text-gray-500">
             Only sent to players who have opted in to SMS notifications on their profile.
           </p>
         </>
@@ -300,7 +300,7 @@ export function NotificationSettingsForm({ initial }: { initial: NotificationSet
                 <option key={o.hours} value={o.hours}>{o.label}</option>
               ))}
             </select>
-            <p className="text-xs text-gray-400">
+            <p className="text-xs text-gray-500">
               Players can opt out of email reminders in their profile under{' '}
               <span className="italic">Notification Preferences</span>.
             </p>
@@ -338,13 +338,13 @@ export function NotificationSettingsForm({ initial }: { initial: NotificationSet
             {testState === 'sending' ? 'Sending…' : 'Send test email to me'}
           </button>
           {testState === 'sent' && (
-            <span className="text-sm text-green-600">✓ Sample sent — check your inbox</span>
+            <span className="text-sm text-green-700">✓ Sample sent — check your inbox</span>
           )}
           {testState === 'error' && (
             <span className="text-sm text-red-600">{testError ?? 'Failed to send'}</span>
           )}
           {testState === 'idle' && (
-            <span className="text-xs text-gray-400">Sends a sample to your admin email address.</span>
+            <span className="text-xs text-gray-500">Sends a sample to your admin email address.</span>
           )}
         </div>
       </div>
@@ -375,7 +375,7 @@ export function NotificationSettingsForm({ initial }: { initial: NotificationSet
               placeholder="Leave blank to notify all Org Admins"
               className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-transparent"
             />
-            <p className="text-xs text-gray-400">
+            <p className="text-xs text-gray-500">
               {regNotifEmail.trim()
                 ? `Notifications will go to ${regNotifEmail.trim()}.`
                 : 'Notifications will go to all Org Admin members.'}

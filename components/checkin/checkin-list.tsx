@@ -207,7 +207,7 @@ export function CheckInList({ registrations, leagueId, timezone, sessionId }: Pr
                   <div className="flex items-center gap-2 flex-wrap">
                     <p className="text-sm font-medium text-gray-900 truncate">{reg.playerName}</p>
                     {reg.isWalkIn && (
-                      <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded font-semibold bg-amber-100 text-amber-700">
+                      <span className="shrink-0 text-xs px-1.5 py-0.5 rounded font-semibold bg-amber-100 text-amber-700">
                         Walk-in
                       </span>
                     )}
@@ -238,7 +238,7 @@ export function CheckInList({ registrations, leagueId, timezone, sessionId }: Pr
                   className={`press shrink-0 flex items-center gap-1.5 min-h-11 px-4 rounded-full text-sm font-semibold disabled:opacity-60 ${
                     checkedIn
                       ? 'bg-green-100 text-green-700 hover:bg-green-200'
-                      : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                      : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
                   }`}
                 >
                   <span className={`w-2 h-2 rounded-full ${checkedIn ? 'bg-green-500' : 'bg-gray-400'}`} />

@@ -114,7 +114,7 @@ export default async function ComparePage({ params }: { params: Promise<{ slug: 
               <table className="w-full text-sm">
                 <thead>
                   <tr className="bg-gray-50 border-b border-gray-200">
-                    <th className="text-left px-5 py-3.5 font-bold text-gray-400 text-[11px] uppercase tracking-widest w-1/4">Dimension</th>
+                    <th className="text-left px-5 py-3.5 font-bold text-gray-500 text-xs uppercase tracking-widest w-1/4">Dimension</th>
                     <th className="text-left px-5 py-3.5 font-bold text-emerald-700 bg-emerald-50/60">Fieldday</th>
                     <th className="text-left px-5 py-3.5 font-bold text-gray-900">{page.competitor}</th>
                   </tr>
@@ -131,7 +131,7 @@ export default async function ComparePage({ params }: { params: Promise<{ slug: 
               </table>
             </div>
           </div>
-          <p className="text-xs text-gray-400 text-center mt-4">
+          <p className="text-xs text-gray-500 text-center mt-4">
             {page.competitor} details reflect publicly available information as of August 2026 and may change — verify
             current pricing and features with {page.competitor} directly.
           </p>
@@ -155,12 +155,12 @@ export default async function ComparePage({ params }: { params: Promise<{ slug: 
               </details>
             ))}
           </div>
-          <p className="text-center text-sm text-gray-400 mt-8">
+          <p className="text-center text-sm text-gray-500 mt-8">
             More comparisons:{' '}
             {COMPARISONS.filter((c) => c.slug !== page.slug).map((c, i) => (
               <span key={c.slug}>
                 {i > 0 && ' · '}
-                <Link href={`/compare/${c.slug}`} className="text-emerald-600 hover:underline font-medium">
+                <Link href={`/compare/${c.slug}`} className="text-emerald-700 hover:underline font-medium">
                   vs {c.competitor}
                 </Link>
               </span>
@@ -169,7 +169,7 @@ export default async function ComparePage({ params }: { params: Promise<{ slug: 
             {SPORT_PAGES.map((s, i) => (
               <span key={s.slug}>
                 {i > 0 && ' · '}
-                <Link href={`/leagues/${s.slug}`} className="text-emerald-600 hover:underline font-medium">
+                <Link href={`/leagues/${s.slug}`} className="text-emerald-700 hover:underline font-medium">
                   {s.sport}
                 </Link>
               </span>

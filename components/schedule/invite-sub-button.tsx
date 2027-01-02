@@ -89,14 +89,14 @@ export function InviteSubButton({ gameId, teamId, initialSubs }: Props) {
           {subs.map((sub) => (
             <li key={sub.id} className="flex items-center gap-2 text-sm">
               <span className={`shrink-0 font-bold w-3 text-center ${
-                sub.status === 'confirmed' ? 'text-green-500' : 'text-gray-300'
+                sub.status === 'confirmed' ? 'text-green-700' : 'text-gray-300'
               }`}>
                 {sub.status === 'confirmed' ? '✓' : '?'}
               </span>
               <span className="flex-1 truncate text-gray-600">{sub.invitedEmail}</span>
-              <span className={`shrink-0 text-[11px] font-semibold px-1.5 py-0.5 rounded-full ${
+              <span className={`shrink-0 text-xs font-semibold px-1.5 py-0.5 rounded-full ${
                 sub.status === 'confirmed'
-                  ? 'bg-green-50 text-green-600 border border-green-100'
+                  ? 'bg-green-50 text-green-700 border border-green-100'
                   : 'bg-gray-50 text-gray-500 border border-gray-100'
               }`}>
                 {sub.status === 'confirmed' ? 'Confirmed' : 'Invited'}
@@ -118,7 +118,7 @@ export function InviteSubButton({ gameId, teamId, initialSubs }: Props) {
 
       {/* Success message */}
       {success && (
-        <p className="fd-fade-in text-[11px] text-green-600 font-medium">{success}</p>
+        <p className="fd-fade-in text-xs text-green-700 font-medium">{success}</p>
       )}
 
       {/* Invite form or button */}
@@ -145,7 +145,7 @@ export function InviteSubButton({ gameId, teamId, initialSubs }: Props) {
             aria-label="Note to sub (optional)"
             className="w-full min-h-11 border rounded px-3 text-base focus:outline-none focus:ring-1 focus:ring-[var(--brand-primary)] bg-white"
           />
-          {error && <p role="alert" className="text-[11px] text-red-600">{error}</p>}
+          {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
           <div className="flex gap-1.5">
             <button
               type="button"

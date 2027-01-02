@@ -149,7 +149,7 @@ export function SponsorManager({ initialSponsors }: { initialSponsors: Sponsor[]
                 ) : sponsor.logo_url ? (
                   <Image src={sponsor.logo_url} alt={sponsor.name} width={56} height={40} className="max-h-10 w-auto object-contain" unoptimized />
                 ) : (
-                  <span className="text-xs text-gray-400">No logo</span>
+                  <span className="text-xs text-gray-500">No logo</span>
                 )}
               </div>
 

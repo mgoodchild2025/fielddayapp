@@ -62,7 +62,7 @@ export function TaxCalc({ amount, defaultPct = 0, onCalc }: {
           aria-label="Tax rate percent"
           className="w-16 border border-l-0 rounded-r pl-2 pr-5 py-1.5 text-xs text-gray-700"
         />
-        <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-gray-400">%</span>
+        <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-gray-500">%</span>
       </span>
     </span>
   )

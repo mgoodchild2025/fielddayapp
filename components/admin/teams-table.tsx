@@ -91,13 +91,13 @@ export function TeamsTable({ teams, totalCount }: { teams: Team[]; totalCount: n
       </div>
 
       {hasFilters && (
-        <p className="text-xs text-gray-400 mb-3">
+        <p className="text-xs text-gray-500 mb-3">
           {filtered.length} of {totalCount} team{totalCount !== 1 ? 's' : ''}
         </p>
       )}
 
       {grouped.length === 0 ? (
-        <div className="bg-white rounded-lg border p-12 text-center text-gray-400">
+        <div className="bg-white rounded-lg border p-12 text-center text-gray-500">
           {hasFilters ? 'No teams match your search.' : 'No teams yet. Teams are created when you set up leagues.'}
         </div>
       ) : (
@@ -110,7 +110,7 @@ export function TeamsTable({ teams, totalCount }: { teams: Team[]; totalCount: n
                 {league!.sport && (
                   <span className="text-xs text-gray-500 capitalize">{league!.sport.replace('_', ' ')}</span>
                 )}
-                <span className="text-xs text-gray-400 ml-1">({leagueTeams.length})</span>
+                <span className="text-xs text-gray-500 ml-1">({leagueTeams.length})</span>
                 <Link
                   href={`/admin/events/${league!.slug ?? league!.id}`}
                   className="text-xs hover:underline ml-auto"
@@ -145,7 +145,7 @@ export function TeamsTable({ teams, totalCount }: { teams: Team[]; totalCount: n
                         <td className="px-4 py-3 text-gray-600">{team.memberCount}</td>
                         <td className="px-4 py-3">
                           <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-                            team.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'
+                            team.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'
                           }`}>
                             {team.status ?? 'active'}
                           </span>
@@ -179,7 +179,7 @@ export function TeamsTable({ teams, totalCount }: { teams: Team[]; totalCount: n
                       </div>
                       {/* Status badge */}
                       <span className={`shrink-0 text-xs px-2 py-0.5 rounded-full font-medium ${
-                        team.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'
+                        team.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'
                       }`}>
                         {team.status ?? 'active'}
                       </span>

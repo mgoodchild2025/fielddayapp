@@ -232,7 +232,7 @@ function CardHeader({ courtName, time, right }: { courtName: string | null; time
     <div className="flex items-baseline justify-between gap-2 mb-2">
       <p className="min-w-0 text-sm">
         {c && <span className="font-bold text-gray-900">{c}</span>}
-        {c && <span className="text-gray-400"> · </span>}
+        {c && <span className="text-gray-500"> · </span>}
         <span className="font-semibold text-gray-700 tabular-nums">{time}</span>
       </p>
       <span className="truncate max-w-[50%] text-xs text-gray-500">{right}</span>

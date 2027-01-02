@@ -52,7 +52,7 @@ export function Step0RoleSelect({ leagueName, priceCents, teamsAtCapacity = fals
               <div>
                 <p className="font-semibold">I&apos;m a captain</p>
                 {teamsAtCapacity ? (
-                  <p className="text-sm text-amber-600 mt-0.5 font-medium">
+                  <p className="text-sm text-amber-700 mt-0.5 font-medium">
                     🔒 Teams are full — no new teams are being accepted
                   </p>
                 ) : (
