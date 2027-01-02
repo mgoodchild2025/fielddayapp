@@ -42,12 +42,28 @@ export async function resolveTxtViaDoH(host: string): Promise<string[]> {
 }
 
 /**
+ * The public names a record could be under. Railway gives the host the way a
+ * registrar's form wants it, relative to the registered domain: for
+ * www.club.com that's "_railway-verify.www", which lives at
+ * _railway-verify.www.club.com, not under www.club.com. So the host is tried
+ * under the custom domain and each domain above it, then the domain itself.
+ */
+export function dnsLookupNames(hostlabel: string, customDomain?: string): string[] {
+  const host = hostlabel.replace(/\.$/, '').toLowerCase()
+  const domain = customDomain?.replace(/\.$/, '').toLowerCase()
+  if (!domain) return [host]
+
+  const labels = domain.split('.')
+  const zones = labels.slice(0, -1).map((_, i) => labels.slice(i).join('.'))
+  const full = zones.some((zone) => host === zone || host.endsWith(`.${zone}`))
+  return [...new Set([...(full ? [host] : zones.map((zone) => `${host}.${zone}`)), domain])]
+}
+
+/**
  * Check each DNS record against public DNS and override PENDING → VALID
  * when the record resolves to the expected Railway target.
  *
- * Handles both CNAME and TXT records. Railway's hostlabel can be just the
- * subdomain label ("www") or a full FQDN ("www.example.com"). We try both
- * so it works either way.
+ * Handles both CNAME and TXT records.
  */
 export async function verifyCnameRecords(
   records: RailwayDnsRecord[],
@@ -61,12 +77,7 @@ export async function verifyCnameRecords(
     const { hostlabel, requiredValue, recordType } = record
     const expected = normalize(requiredValue)
 
-    // Try multiple candidates in case hostlabel is a label ("www") not a FQDN
-    const candidates = new Set<string>([hostlabel])
-    if (customDomain) {
-      if (!hostlabel.endsWith(customDomain)) candidates.add(`${hostlabel}.${customDomain}`)
-      candidates.add(customDomain)
-    }
+    const candidates = dnsLookupNames(hostlabel, customDomain)
 
     if (recordType === 'CNAME') {
       for (const candidate of candidates) {
