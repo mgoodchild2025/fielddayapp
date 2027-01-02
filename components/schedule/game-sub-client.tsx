@@ -1,5 +1,7 @@
 'use client'
 
+import { CircleCheck, TriangleAlert } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { useState, useRef, useEffect } from 'react'
 import Link from 'next/link'
 import { signWaiver } from '@/actions/waivers'
@@ -156,7 +158,7 @@ export function GameSubClient({ token, invite, gameDate, gameTime, waiver, hasEx
       <div className="space-y-4">
         {gameCard}
         <div className="bg-green-50 border border-green-200 rounded-xl p-6 text-center space-y-3">
-          <div className="text-4xl">✅</div>
+          <div className="text-4xl"><InlineIcon icon={CircleCheck} alone className="text-green-600" /></div>
           <p className="font-bold text-green-800 text-lg">You&apos;re confirmed!</p>
           <p className="text-sm text-green-700">This game has been added to your schedule.</p>
           <Link
@@ -216,7 +218,7 @@ export function GameSubClient({ token, invite, gameDate, gameTime, waiver, hasEx
   if (stage === 'waiver' && waiver) {
     const minorBanner = isMinor ? (
       <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 flex gap-3">
-        <span className="text-amber-700 text-lg leading-none mt-0.5">⚠</span>
+        <span className="text-amber-700 text-lg leading-none mt-0.5"><InlineIcon icon={TriangleAlert} alone /></span>
         <div className="text-sm text-amber-800">
           <p className="font-semibold">Parent or guardian signature required</p>
           <p className="mt-0.5 text-amber-700">You are under 18. A parent or legal guardian must sign on your behalf.</p>

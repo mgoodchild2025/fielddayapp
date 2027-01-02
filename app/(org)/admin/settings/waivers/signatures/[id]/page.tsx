@@ -1,3 +1,5 @@
+import { Printer, TriangleAlert } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { headers } from 'next/headers'
 import { PrintLink } from '@/components/print/print-link'
 import { notFound } from 'next/navigation'
@@ -76,14 +78,14 @@ export default async function WaiverSignaturePage({ params }: { params: Promise<
           className="shrink-0 flex items-center gap-1.5 text-sm font-medium px-3 py-1.5 rounded-md border hover:bg-gray-50 transition-colors mt-6"
           style={{ color: 'var(--brand-primary-ink, var(--brand-primary))', borderColor: 'var(--brand-primary)' }}
         >
-          🖨 Print / Save as PDF
+          <InlineIcon icon={Printer} alone />Print / Save as PDF
         </PrintLink>
       </div>
 
       {/* Guardian notice banner */}
       {isGuardian && (
         <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 flex gap-3">
-          <span className="text-amber-700 text-lg leading-none mt-0.5">⚠</span>
+          <span className="text-amber-700 text-lg leading-none mt-0.5"><InlineIcon icon={TriangleAlert} alone /></span>
           <div className="text-sm text-amber-800">
             <p className="font-semibold">Guardian-signed waiver</p>
             <p className="mt-0.5 text-amber-700">

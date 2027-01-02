@@ -1,3 +1,5 @@
+import { Handshake } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { formatDateOnly, formatGameTime } from '@/lib/format-time'
 import { headers } from 'next/headers'
 import { clearSupersededOfflinePayments } from '@/lib/payments/clear-superseded-offline'
@@ -228,7 +230,7 @@ export default async function RegistrationSuccessPage({
         )}
         {isFreeAgent && !myTeam && !isPending && (
           <p className="mt-4 rounded-lg border bg-white px-4 py-3 text-left text-sm text-gray-700">
-            <span className="font-semibold">🤝 You&apos;re signed up as a free agent.</span> The organizer will place you on a team. If a captain gives you their team code, enter it on the event page.
+            <span className="font-semibold"><InlineIcon icon={Handshake} />You&apos;re signed up as a free agent.</span> The organizer will place you on a team. If a captain gives you their team code, enter it on the event page.
           </p>
         )}
         {sessionWhen ? (

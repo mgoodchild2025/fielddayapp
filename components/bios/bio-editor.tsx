@@ -1,5 +1,7 @@
 'use client'
 
+import { Camera } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { useRef, useState, useTransition } from 'react'
 import { saveMyBio, uploadBioPhoto } from '@/actions/player-bios'
 import { ShowCardPrompt } from './show-card-prompt'
@@ -161,7 +163,7 @@ export function BioEditor({
             onChange={(e) => { const f = e.target.files?.[0]; if (f) handlePhoto(f) }} />
           <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading}
             className="press min-h-10 text-sm font-medium border rounded-md px-3 text-gray-700 hover:bg-gray-50 disabled:opacity-50">
-            {uploading ? 'Uploading…' : photoUrl ? 'Change card photo' : '📸 Add a card photo'}
+            {uploading ? 'Uploading…' : photoUrl ? 'Change card photo' : <><InlineIcon icon={Camera} />Add a card photo</>}
           </button>
           <span className="text-xs text-gray-500">No photo? Your profile picture is used.</span>
           <UploadStatus active={uploading} label="Uploading photo" className="basis-full" />

@@ -1,5 +1,7 @@
 'use client'
 
+import { Tag } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { useState, useMemo, useEffect } from 'react'
 import { EditPaymentForm } from '@/components/payments/edit-payment-form'
 import { StatusChip } from '@/components/ui/status-chip'
@@ -303,7 +305,7 @@ export function PaymentsTable({ rows, isOrgAdmin = true, taxRates = [], initialS
                       : amountLabel(r)
                     }
                     {discountLabel(r) && (
-                      <span className="block text-xs font-normal text-green-700 mt-0.5">🏷 {discountLabel(r)}</span>
+                      <span className="block text-xs font-normal text-green-700 mt-0.5"><InlineIcon icon={Tag} />{discountLabel(r)}</span>
                     )}
                   </td>
                   <td className="px-4 py-3">
@@ -360,7 +362,7 @@ export function PaymentsTable({ rows, isOrgAdmin = true, taxRates = [], initialS
                   <p className={`text-sm font-semibold ${r.isFree ? 'text-gray-500 font-normal' : ''}`}>
                     {amountLabel(r)}
                   </p>
-                  {discountLabel(r) && <p className="text-xs text-green-700">🏷 {discountLabel(r)}</p>}
+                  {discountLabel(r) && <p className="text-xs text-green-700"><InlineIcon icon={Tag} />{discountLabel(r)}</p>}
                 </div>
               </div>
 

@@ -11,7 +11,8 @@ import { Footer } from '@/components/layout/footer'
 import { BioFlipCard } from '@/components/bios/bio-flip-card'
 import { redirectToLogin } from '@/lib/auth'
 import { EmptyState } from '@/components/ui/empty-state'
-import { Users } from 'lucide-react'
+import { Users, IdCard } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import type { Metadata } from 'next'
 import { isEventAdmin } from '@/lib/event-access'
 
@@ -62,7 +63,7 @@ export default async function TeamCardsPage({ params }: { params: Promise<{ team
         <Link href={`/teams/${teamId}`} className="text-sm text-gray-500 hover:underline">← {team.name}</Link>
         <TeamPageNav teamId={teamId} active="cards" />
         <h1 className="mt-4 text-2xl font-bold" style={{ fontFamily: 'var(--brand-heading-font)' }}>
-          🃏 {team.name} — Card Binder
+          <InlineIcon icon={IdCard} />{team.name} — Card Binder
         </h1>
         <p className="text-sm text-gray-500 mt-1">Tap any card to flip it over.</p>
 

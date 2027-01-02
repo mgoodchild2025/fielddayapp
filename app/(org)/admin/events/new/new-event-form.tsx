@@ -1,5 +1,7 @@
 'use client'
 
+import { CalendarDays, Target, Trophy, Zap } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -57,25 +59,25 @@ const EVENT_TYPES = [
   {
     value: 'league',
     label: 'League',
-    icon: '🏆',
+    icon: Trophy,
     desc: 'Season-long team competition with standings',
   },
   {
     value: 'tournament',
     label: 'Tournament',
-    icon: '⚡',
+    icon: Zap,
     desc: 'Single-day or weekend bracket event',
   },
   {
     value: 'pickup',
     label: 'Pickup',
-    icon: '🎯',
+    icon: Target,
     desc: 'Casual open-play session, no roster',
   },
   {
     value: 'drop_in',
     label: 'Drop-in',
-    icon: '📅',
+    icon: CalendarDays,
     desc: 'Pay-per-session open play',
   },
 ] as const
@@ -551,7 +553,7 @@ export function NewEventForm({ waivers, ruleTemplates, hasEarlyBird = false }: P
                       : {}
                   }
                 >
-                  <span className="text-xl">{et.icon}</span>
+                  <span className="text-xl"><InlineIcon icon={et.icon} alone className="text-brand-ink" /></span>
                   <p className="font-semibold text-sm mt-1">{et.label}</p>
                   <p className="text-xs text-gray-500 mt-0.5">{et.desc}</p>
                 </button>

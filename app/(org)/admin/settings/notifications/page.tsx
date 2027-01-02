@@ -1,3 +1,5 @@
+import { Smartphone } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { headers } from 'next/headers'
 import { getCurrentOrg } from '@/lib/tenant'
 import { requireOrgMember } from '@/lib/auth'
@@ -47,7 +49,7 @@ export default async function NotificationSettingsPage() {
         <p className="text-sm text-gray-500 mt-1">Configure automated messages sent to players and alerts sent to admins.</p>
       </div>
       <div className="mb-6 rounded-lg border bg-white p-4 flex items-start gap-3">
-        <span className="text-xl" aria-hidden>📱</span>
+        <span className="text-xl" aria-hidden><InlineIcon icon={Smartphone} alone className="text-gray-500" /></span>
         <div className="text-sm">
           <p className="font-medium text-gray-900">Phone alerts</p>
           {pushReach.configured ? (

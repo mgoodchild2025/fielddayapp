@@ -1,5 +1,7 @@
 'use client'
 
+import { CircleCheck } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { formatDateOnly } from '@/lib/format-time'
 import { useEffect, useRef } from 'react'
 import { activateRegistration } from '@/actions/registrations'
@@ -25,7 +27,7 @@ export function Step4Confirmation({ league, registrationId }: Props) {
 
   return (
     <div className="bg-white rounded-lg border p-8 text-center space-y-4">
-      <div className="text-5xl">✅</div>
+      <div className="text-5xl"><InlineIcon icon={CircleCheck} alone className="text-green-600" /></div>
       <h2 className="text-2xl font-bold uppercase" style={{ fontFamily: 'var(--brand-heading-font)' }}>
         You&apos;re Registered!
       </h2>

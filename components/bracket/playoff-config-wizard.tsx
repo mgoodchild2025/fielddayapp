@@ -3,7 +3,8 @@
 import { PrintLink } from '@/components/print/print-link'
 import { useState, useTransition, useRef, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { Printer, Trash2 } from 'lucide-react'
+import { Printer, Trash2, Medal, Star } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { savePlayoffConfig, generateAllTierBrackets, deletePlayoffConfig } from '@/actions/playoff-config'
 import { awardLeagueMedals } from '@/actions/medals'
 import { publishBracket, unpublishBracket, deleteBracket, seedBracket, clearBracketSeeding, advanceBestLoser } from '@/actions/brackets'
@@ -548,7 +549,7 @@ function TierBracketCard({
                   className="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-amber-300 text-amber-700 bg-amber-50 hover:bg-amber-100 transition-colors disabled:opacity-60"
                   title="Determine and place the best loser from the first round"
                 >
-                  {isPending ? '…' : '⭐ Advance Best Loser'}
+                  {isPending ? '…' : <><InlineIcon icon={Star} />Advance Best Loser</>}
                 </button>
               )}
               {!isScaffold && !confirmClearSeed && (
@@ -775,7 +776,7 @@ function ManageHeader({
                   className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
                   title="Write medals from the playoff results — runs automatically when the event completes; re-run here after a correction"
                 >
-                  🏅 Award Medals
+                  <InlineIcon icon={Medal} />Award Medals
                 </button>
                 <div className="border-t my-1" />
                 <button
@@ -1067,7 +1068,7 @@ export function PlayoffConfigWizard({
       const r = await awardLeagueMedals(leagueId)
       if (r.error) { setErr(r.error); return }
       setGenMsg(r.awarded > 0
-        ? `🏅 Awarded ${r.awarded} medal${r.awarded !== 1 ? 's' : ''} — they're in the players' trophy cases.`
+        ? `Awarded ${r.awarded} medal${r.awarded !== 1 ? 's' : ''} — they're in the players' trophy cases.`
         : 'No decided placements yet — finish the deciding matches first.')
       router.refresh()
     })

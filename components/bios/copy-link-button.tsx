@@ -1,5 +1,7 @@
 'use client'
 
+import { Link2 } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { useState } from 'react'
 import { announce } from '@/lib/announce'
 
@@ -27,7 +29,7 @@ export function CopyLinkButton({ href, variant = 'button' }: { href?: string; va
     >
       {copied
         ? <span key="copied" className="fd-fade-in">✓ Link copied</span>
-        : variant === 'text' ? 'Copy link' : '🔗 Copy link'}
+        : variant === 'text' ? 'Copy link' : <><InlineIcon icon={Link2} />Copy link</>}
     </button>
   )
 }

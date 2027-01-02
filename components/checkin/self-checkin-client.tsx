@@ -1,5 +1,8 @@
 'use client'
 
+import { Hourglass } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
+import { CheckinResultIcon, type CheckinIcon } from '@/components/checkin/checkin-result-icon'
 import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import { checkInSelfForEvent } from '@/actions/checkin'
@@ -9,7 +12,7 @@ import { CaptainCheckinButton } from '@/components/checkin/captain-checkin-butto
 type State =
   | { phase: 'idle' }
   | { phase: 'loading' }
-  | { phase: 'done'; icon: string; heading: string; body: string; success: boolean; retry?: boolean }
+  | { phase: 'done'; icon: CheckinIcon; heading: string; body: string; success: boolean; retry?: boolean }
 
 interface Props {
   leagueId: string
@@ -45,18 +48,18 @@ export function SelfCheckinClient({
       try {
         result = await checkInSelfForEvent(leagueId)
       } catch {
-        setState({ phase: 'done', icon: '📶', heading: "Couldn't reach the server", body: 'Check your connection and try again.', success: false, retry: true })
+        setState({ phase: 'done', icon: 'offline', heading: "Couldn't reach the server", body: 'Check your connection and try again.', success: false, retry: true })
         return
       }
 
-      let icon: string
+      let icon: CheckinIcon
       let heading: string
       let body: string
       let success = false
       let retry = false
 
       if (result.status === 'success') {
-        icon = '✅'
+        icon = 'done'
         heading = "You're checked in!"
         body = `Welcome, ${result.playerName}. Enjoy ${leagueName}!`
         success = true
@@ -67,17 +70,17 @@ export function SelfCheckinClient({
           minute: '2-digit',
           timeZone: timezone,
         })
-        icon = '✓'
+        icon = 'done'
         heading = 'Already checked in'
         body = `${result.playerName}, you checked in at ${time}. You're all set!`
       } else if (result.status === 'not_registered') {
-        icon = '🚫'
+        icon = 'refused'
         heading = 'Not registered'
         body = result.playerName
           ? `${result.playerName}, we couldn't find a registration for you in ${leagueName}. Please see the event staff.`
           : `We couldn't find a registration for you in ${leagueName}. Please see the event staff.`
       } else {
-        icon = '⚠️'
+        icon = 'problem'
         heading = 'Something went wrong'
         body = 'Try again, or see the event staff.'
         retry = true
@@ -115,7 +118,7 @@ export function SelfCheckinClient({
       {/* Loading */}
       {state.phase === 'loading' && (
         <div className="bg-white rounded-2xl border shadow-sm p-8 text-center space-y-4">
-          <div className="text-4xl motion-safe:animate-pulse">⏳</div>
+          <div className="text-4xl motion-safe:animate-pulse"><InlineIcon icon={Hourglass} alone className="text-gray-400" /></div>
           <p className="text-sm text-gray-500">Checking you in…</p>
         </div>
       )}
@@ -124,7 +127,7 @@ export function SelfCheckinClient({
       {state.phase === 'done' && (
         <>
           <div className="fd-step-in bg-white rounded-2xl border shadow-sm p-8 text-center space-y-4">
-            <div className="text-5xl"><span className={state.success ? 'fd-check-pop' : undefined}>{state.icon}</span></div>
+            <div className="text-5xl"><span className={`inline-block ${state.success ? 'fd-check-pop' : ''}`}><CheckinResultIcon icon={state.icon} /></span></div>
             <div>
               <h1 className={`text-xl font-bold ${state.success ? 'text-green-700' : 'text-gray-800'}`}>
                 {state.heading}

@@ -1,5 +1,7 @@
 'use client'
 
+import { Mail, MessageSquare } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { useState, useMemo, useTransition } from 'react'
 import { confirmAction } from '@/components/ui/confirm-dialog'
 import { sendAnnouncement } from '@/actions/messages'
@@ -324,7 +326,7 @@ export function ComposeMessageForm({
             style={channel === 'email' ? { backgroundColor: 'var(--brand-primary)' } : {}}
           >
             <input type="radio" name="channel" value="email" checked={channel === 'email'} onChange={() => setChannel('email')} className="sr-only" />
-            ✉️ Email
+            <InlineIcon icon={Mail} />Email
           </label>
 
           {/* SMS — gated */}
@@ -347,7 +349,7 @@ export function ComposeMessageForm({
               disabled={!canSms}
               className="sr-only"
             />
-            💬 SMS
+            <InlineIcon icon={MessageSquare} />SMS
           </label>
 
           {/* Both — gated */}
@@ -370,7 +372,7 @@ export function ComposeMessageForm({
               disabled={!canSms}
               className="sr-only"
             />
-            ✉️💬 Both
+            <InlineIcon icon={Mail} /><InlineIcon icon={MessageSquare} />Both
           </label>
         </div>
         {(channel === 'sms' || channel === 'both') && canSms ? (

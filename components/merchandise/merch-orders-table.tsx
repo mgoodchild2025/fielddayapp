@@ -1,5 +1,7 @@
 'use client'
 
+import { StickyNote } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { useState, useTransition } from 'react'
 import { fulfillMerchandiseOrder, fulfillAllMerchandiseOrders, fulfillAllShopOrders, fulfillAllOrgOrders, markMerchandiseOrderPaid } from '@/actions/merchandise'
 import type { MerchOrder } from '@/actions/merchandise'
@@ -361,7 +363,7 @@ export function MerchandiseOrdersTable({ fulfillAllTarget, orders: initialOrders
                     <p className="text-sm text-gray-800 max-w-[180px] max-sm:max-w-none truncate">{order.item_name}</p>
                     {order.notes && (
                       <p className="text-xs text-gray-500 italic max-w-[180px] max-sm:max-w-none truncate" title={order.notes}>
-                        📝 {order.notes}
+                        <InlineIcon icon={StickyNote} />{order.notes}
                       </p>
                     )}
                   </td>

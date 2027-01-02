@@ -1,3 +1,5 @@
+import { TriangleAlert } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { getCurrentOrg } from '@/lib/tenant'
@@ -57,7 +59,7 @@ export default async function SelfCheckInEventPage({
         <main id="main" tabIndex={-1} className="flex-1 flex flex-col focus:outline-none">
         <div className="flex-1 flex items-center justify-center px-4">
           <div className="text-center space-y-3">
-            <div className="text-4xl">⚠️</div>
+            <div className="text-4xl"><InlineIcon icon={TriangleAlert} alone className="text-amber-500" /></div>
             <h1 className="text-xl font-semibold text-gray-800">Event not found</h1>
             <p className="text-gray-500 text-sm">This check-in link may be invalid.</p>
           </div>

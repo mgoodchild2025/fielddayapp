@@ -1,3 +1,5 @@
+import { SearchX } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { getCurrentOrg } from '@/lib/tenant'
@@ -49,7 +51,7 @@ export default async function JoinTeamPage({
         <OrgNav org={org} logoUrl={logoUrl} />
         <main id="main" tabIndex={-1} className="flex-1 flex flex-col focus:outline-none">
         <div className="max-w-md mx-auto px-4 py-16 text-center space-y-3">
-          <p className="text-4xl">🔍</p>
+          <p className="text-4xl"><InlineIcon icon={SearchX} alone className="text-gray-400" /></p>
           <p className="text-2xl font-bold">Team Not Found</p>
           <p className="text-gray-500 text-sm">
             This team code is invalid or the team is no longer accepting players.

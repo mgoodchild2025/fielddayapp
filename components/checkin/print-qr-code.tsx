@@ -1,5 +1,7 @@
 'use client'
 
+import { Smartphone } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import QRCode from 'react-qr-code'
 import { usePrintOrShare } from '@/components/print/use-print-or-share'
 
@@ -51,7 +53,7 @@ export function PrintQrCode({ checkinUrl, eventName, sessionLabel, orgName }: Pr
           {/* "Scan to check in" — big and obvious */}
           <div className="space-y-2">
             <p className="text-5xl font-black text-gray-900 tracking-tight leading-none whitespace-nowrap">
-              📱 Scan to check in
+              <InlineIcon icon={Smartphone} />Scan to check in
             </p>
             <p className="text-lg text-gray-500">
               Open your phone camera and point it at the code below

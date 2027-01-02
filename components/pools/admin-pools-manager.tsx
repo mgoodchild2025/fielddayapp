@@ -1,6 +1,7 @@
 'use client'
 
-import { ChevronUp, ChevronDown } from 'lucide-react'
+import { ChevronUp, ChevronDown, Zap } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { useState, useTransition, useMemo } from 'react'
 import { toast } from 'sonner'
 import { confirmAction } from '@/components/ui/confirm-dialog'
@@ -98,7 +99,7 @@ function PoolScheduleForm({ pool, leagueId, teamCount }: { pool: Pool; leagueId:
         className="text-xs font-semibold"
         style={{ color: 'var(--brand-primary-ink, var(--brand-primary))' }}
       >
-        {open ? '▲ Hide schedule generator' : '⚡ Generate pool schedule'}
+        {open ? '▲ Hide schedule generator' : <><InlineIcon icon={Zap} />Generate pool schedule</>}
       </button>
       {open && (
         <form onSubmit={handleSubmit} className="mt-3 space-y-2 bg-gray-50 rounded-lg p-4 border">

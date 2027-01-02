@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { LogIn, UserPlus, ArrowLeft } from 'lucide-react'
+import { LogIn, UserPlus, ArrowLeft, Banknote } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { RichTextContent } from '@/components/ui/rich-text-content'
 import { signWaiverAsGuest } from '@/actions/waivers'
 import { registerGuestDropin } from '@/actions/registrations'
@@ -214,7 +215,7 @@ export function GuestRegistrationFlow({
             {league.name}
           </h1>
           {priceLabel && <p className="text-lg font-semibold mt-1" style={{ color: 'var(--brand-primary-ink, var(--brand-primary))' }}>{priceLabel} drop-in</p>}
-          {payInPerson && <p className="text-xs text-gray-500 mt-1">💵 Paid in person at the venue</p>}
+          {payInPerson && <p className="text-xs text-gray-500 mt-1"><InlineIcon icon={Banknote} />Paid in person at the venue</p>}
         </div>
 
         <a
@@ -257,7 +258,7 @@ export function GuestRegistrationFlow({
 
         {payInPerson && (
           <div className="rounded-md bg-amber-50 border border-amber-200 px-3 py-2.5 text-sm text-amber-800">
-            💵 <strong>Pay {priceLabel} in person</strong> at the venue — there&apos;s no online payment for this event.
+            <InlineIcon icon={Banknote} /><strong>Pay {priceLabel} in person</strong> at the venue — there&apos;s no online payment for this event.
             {manualInstructions && <span className="block text-amber-700 mt-1 whitespace-pre-wrap">{manualInstructions}</span>}
           </div>
         )}

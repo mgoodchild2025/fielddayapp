@@ -1,5 +1,7 @@
 'use client'
 
+import { Snowflake, TriangleAlert } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { useState, useTransition } from 'react'
 import {
   createSubscriptionCheckout,
@@ -291,7 +293,7 @@ export function BillingPageClient({ org, subscription, successRedirect, canceled
                 <span className="inline-flex items-center rounded-full bg-gray-100 text-gray-600 text-xs font-medium px-2 py-0.5">Free forever</span>
               )}
               {isHibernating && (
-                <span className="inline-flex items-center rounded-full bg-blue-100 text-blue-800 text-xs font-medium px-2 py-0.5">❄️ Hibernating</span>
+                <span className="inline-flex items-center rounded-full bg-blue-100 text-blue-800 text-xs font-medium px-2 py-0.5"><InlineIcon icon={Snowflake} />Hibernating</span>
               )}
               {isPastDue && (
                 <span className="inline-flex items-center rounded-full bg-red-100 text-red-800 text-xs font-medium px-2 py-0.5">Payment past due</span>
@@ -331,7 +333,7 @@ export function BillingPageClient({ org, subscription, successRedirect, canceled
             </div>
             {subscription.cancel_at_period_end && !pendingTier && (
               <p className="mt-1 text-xs text-amber-700">
-                ⚠ Your subscription will cancel on {formatDate(subscription.current_period_end)} and will not renew.
+                <InlineIcon icon={TriangleAlert} />Your subscription will cancel on {formatDate(subscription.current_period_end)} and will not renew.
               </p>
             )}
           </div>
@@ -341,7 +343,7 @@ export function BillingPageClient({ org, subscription, successRedirect, canceled
         {isHibernating && (
           <div className="px-5 py-4 bg-blue-50">
             <div className="flex items-start gap-3">
-              <span className="text-2xl shrink-0">❄️</span>
+              <span className="text-2xl shrink-0"><InlineIcon icon={Snowflake} alone className="text-blue-500" /></span>
               <div className="flex-1">
                 <p className="text-sm font-semibold text-blue-900 mb-1">Account is hibernating</p>
                 <p className="text-sm text-blue-700 mb-3">
@@ -552,7 +554,7 @@ export function BillingPageClient({ org, subscription, successRedirect, canceled
       {isActive && hasStripeSubscription && !isFree && (
         <div className="rounded-xl border border-gray-200 bg-white px-5 py-5">
           <h2 className="text-sm font-semibold text-gray-700 mb-1 flex items-center gap-2">
-            ❄️ Hibernate for the off-season
+            <InlineIcon icon={Snowflake} alone />Hibernate for the off-season
           </h2>
           <p className="text-sm text-gray-500 mb-4 leading-relaxed">
             Running a summer or winter-only league? Hibernate your account during the off-season.
@@ -603,7 +605,7 @@ export function BillingPageClient({ org, subscription, successRedirect, canceled
                 </button>
               </div>
               <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-                ⚠ Once hibernated, your public site will show an off-season page immediately.
+                <InlineIcon icon={TriangleAlert} />Once hibernated, your public site will show an off-season page immediately.
                 You will be charged $9/mo until you resume.
               </p>
             </div>
@@ -633,7 +635,7 @@ export function BillingPageClient({ org, subscription, successRedirect, canceled
             {/* Blocker: active paid subscription */}
             {hasStripeSubscription && isActive && (
               <div className="flex items-start gap-2 text-sm text-red-700">
-                <span className="mt-0.5 shrink-0">⚠</span>
+                <span className="mt-0.5 shrink-0"><InlineIcon icon={TriangleAlert} alone className="text-amber-500" /></span>
                 <span>
                   You have an active subscription. Please{' '}
                   <button onClick={handleManage} className="underline font-medium">cancel it via the billing portal</button>

@@ -1,5 +1,7 @@
 'use client'
 
+import { Star } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { useState, useRef, useEffect } from 'react'
 import Image from 'next/image'
 import { uploadOrgPhoto, deleteOrgPhoto, updatePhotoCaption, reorderOrgPhotos, rotateOrgPhoto, togglePhotoFeatured } from '@/actions/org-photos'
@@ -381,7 +383,7 @@ export function PhotoManager({ initialPhotos }: { initialPhotos: Photo[] }) {
           <p className="text-xs text-gray-500 mb-3">
             <span className="hidden sm:inline">Drag to reorder · </span>
             <span className="sm:hidden">Hold to reorder · </span>
-            {photos.length} photo{photos.length !== 1 ? 's' : ''} · ⭐ {photos.filter(p => p.featured).length} featured on home page
+            {photos.length} photo{photos.length !== 1 ? 's' : ''} · <InlineIcon icon={Star} />{photos.filter(p => p.featured).length} featured on home page
           </p>
 
           <div
@@ -428,7 +430,7 @@ export function PhotoManager({ initialPhotos }: { initialPhotos: Photo[] }) {
                   {/* Featured badge — always visible top-left */}
                   {photo.featured && (
                     <div className="absolute top-1.5 left-1.5 z-10 pointer-events-none">
-                      <span className="text-sm leading-none drop-shadow-sm" title="Featured on home page">⭐</span>
+                      <span className="text-sm leading-none drop-shadow-sm" title="Featured on home page"><InlineIcon icon={Star} alone className="fill-amber-400 text-amber-400" /></span>
                     </div>
                   )}
 
@@ -499,7 +501,7 @@ export function PhotoManager({ initialPhotos }: { initialPhotos: Photo[] }) {
                           aria-label={photo.featured ? 'Remove from home page' : 'Feature on home page'}
                           aria-pressed={photo.featured}
                         >
-                          ⭐
+                          <InlineIcon icon={Star} alone className={photo.featured ? 'fill-current' : ''} />
                         </button>
                         {/* Rotate CCW */}
                         <button
@@ -593,7 +595,7 @@ export function PhotoManager({ initialPhotos }: { initialPhotos: Photo[] }) {
                             ].join(' ')}
                             aria-label={photo.featured ? 'Remove from home page' : 'Feature on home page'}
                           >
-                            ⭐
+                            <InlineIcon icon={Star} alone className={photo.featured ? 'fill-current' : ''} />
                           </button>
                           {/* Rotate CCW */}
                           <button

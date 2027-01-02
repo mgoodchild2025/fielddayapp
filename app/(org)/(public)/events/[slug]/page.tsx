@@ -45,7 +45,8 @@ import {
   accumulateGameResult, emptyTeamStat, computeStreaks,
   type TeamStat as BaseTeamStat, type TeamStatTotals,
   type PtsMethod, type VolleyballMode, countsForStandings } from '@/lib/standings'
-import { ChevronRight, CalendarDays, BarChart3, FileText } from 'lucide-react'
+import { ChevronRight, CalendarDays, BarChart3, FileText, Clapperboard, Link2, Lock, Mail, Radio, Tally5, Tv, UserPlus } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { TeamAvatar } from '@/components/ui/team-avatar'
 import { PlayerAvatar } from '@/components/ui/player-avatar'
 import { EventAvatar } from '@/components/ui/event-avatar'
@@ -387,7 +388,7 @@ function DateGroup({
                   href={`/scoreboard?game=${game.id}`}
                   className="press inline-flex items-center min-h-10 text-xs font-semibold px-3 rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50"
                 >
-                  🔢 Open scoreboard
+                  <InlineIcon icon={Tally5} />Open scoreboard
                 </a>
               )}
 
@@ -1666,7 +1667,7 @@ export default async function EventDetailPage({
             <span className="motion-safe:animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75" />
             <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-white" />
           </span>
-          🔴 This event is live{eventLiveStream.title ? ` — ${eventLiveStream.title}` : ''} · Watch →
+          <InlineIcon icon={Radio} />This event is live{eventLiveStream.title ? ` — ${eventLiveStream.title}` : ''} · Watch →
         </a>
       )}
 
@@ -1711,7 +1712,7 @@ export default async function EventDetailPage({
               <span className="text-sm text-white/80">Free agents: {freeAgentPrice}</span>
             )}
             {teamsAtCapacity && !isOrgAdmin && (league.status === 'registration_open' || league.status === 'active') && (
-              <span className="text-sm text-amber-300 font-medium">🙋 Players can still join a team</span>
+              <span className="text-sm text-amber-300 font-medium"><InlineIcon icon={UserPlus} />Players can still join a team</span>
             )}
           </div>
         </div>
@@ -1816,7 +1817,7 @@ export default async function EventDetailPage({
           <CardNudge storageKey={`fd-display-card-${league.id}`} className="mb-5 rounded-xl border bg-white px-4 py-3">
             <Link href="/profile?tab=card" className="block">
               <p className="text-sm font-semibold text-gray-900">
-                📺 Player cards play on the screens{league.venue_name ? ` at ${league.venue_name}` : ' at this event'}
+                <InlineIcon icon={Tv} />Player cards play on the screens{league.venue_name ? ` at ${league.venue_name}` : ' at this event'}
               </p>
               <p className="mt-0.5 text-sm text-gray-600">
                 {myDisplayBio
@@ -1957,7 +1958,7 @@ export default async function EventDetailPage({
                   <span className="block text-xs font-semibold uppercase tracking-[.16em] text-brand-primary">Season wrapped</span>
                   <span className="block text-base font-bold">See your season and share it</span>
                 </span>
-                <span aria-hidden className="text-2xl">🎬</span>
+                <span aria-hidden className="text-2xl"><InlineIcon icon={Clapperboard} alone className="text-gray-400" /></span>
               </Link>
             )}
 
@@ -1987,7 +1988,7 @@ export default async function EventDetailPage({
                 </>
               ) : isFull ? (
                 <div className="w-full text-center px-8 py-4 rounded-md font-bold text-lg uppercase tracking-wide bg-red-50 border border-red-200 text-red-700" style={{ fontFamily: 'var(--brand-heading-font)' }}>
-                  🔒 Event Full
+                  <InlineIcon icon={Lock} />Event Full
                 </div>
               ) : isRegOpen ? (
                 <>
@@ -2201,7 +2202,7 @@ export default async function EventDetailPage({
                 </>
               ) : isFull ? (
                 <div className="w-full text-center px-8 py-4 rounded-md font-bold text-lg uppercase tracking-wide bg-red-50 border border-red-200 text-red-700" style={{ fontFamily: 'var(--brand-heading-font)' }}>
-                  🔒 Event Full
+                  <InlineIcon icon={Lock} />Event Full
                 </div>
               ) : isOpen && joinPolicy === 'admin_only' && !isOrgAdmin ? (
                 <div className="w-full text-center px-5 py-4 rounded-md bg-gray-50 border border-gray-200">
@@ -2224,7 +2225,7 @@ export default async function EventDetailPage({
                   className="inline-block w-full text-center px-8 py-4 rounded-md font-bold text-lg uppercase tracking-wide text-white transition-opacity hover:opacity-90 active:opacity-75"
                   style={{ backgroundColor: 'var(--brand-primary)', fontFamily: 'var(--brand-heading-font)' }}
                 >
-                  🙋 Join an Existing Team →
+                  <InlineIcon icon={UserPlus} />Join an Existing Team →
                 </Link>
               ) : isOpen ? (
                 <Link
@@ -2294,10 +2295,10 @@ export default async function EventDetailPage({
             {(joinParam === 'restricted' || joinParam === 'invite_required' || joinParam === 'link_required') && !myRegistration && (
               <div className="mt-3 px-4 py-3 rounded-lg bg-amber-50 border border-amber-200 text-sm text-amber-800">
                 {joinParam === 'restricted'
-                  ? '🔒 Registration for this league is managed by the organiser. Contact your league admin to be added to a team.'
+                  ? <><InlineIcon icon={Lock} />Registration for this league is managed by the organiser. Contact your league admin to be added to a team.</>
                   : joinParam === 'link_required'
-                    ? '🔗 This event is open to people with the event link. Please register using the link the organiser shared with you.'
-                    : '✉️ Registration for this event requires an invitation from the organiser.'}
+                    ? <><InlineIcon icon={Link2} />This event is open to people with the event link. Please register using the link the organiser shared with you.</>
+                    : <><InlineIcon icon={Mail} />Registration for this event requires an invitation from the organiser.</>}
               </div>
             )}
           </div>

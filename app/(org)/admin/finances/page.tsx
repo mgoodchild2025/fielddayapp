@@ -1,3 +1,5 @@
+import { FileText } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { headers } from 'next/headers'
 import { getCurrentOrg } from '@/lib/tenant'
 import { requireOrgMember } from '@/lib/auth'
@@ -57,7 +59,7 @@ export default async function FinancesPage() {
             href="/admin/finances/report"
             className="inline-flex items-center px-3 py-1.5 rounded-md border text-sm font-medium text-gray-700 hover:bg-gray-50"
           >
-            📄 Financial report
+            <InlineIcon icon={FileText} />Financial report
           </Link>
         </div>
         <p className="text-sm text-gray-500 mt-1">

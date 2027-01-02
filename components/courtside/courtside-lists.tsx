@@ -1,7 +1,8 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { CalendarX, ChevronDown, Search, X } from 'lucide-react'
+import { CalendarX, ChevronDown, Search, X, Tally5, Trophy } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { EmptyState } from '@/components/ui/empty-state'
 import { AdminScoreEntry } from '@/components/scores/admin-score-entry'
 import { TeamAvatar } from '@/components/ui/team-avatar'
@@ -317,7 +318,7 @@ function GameCard({ ctx, g, highlight }: { ctx: CardCtx; g: CourtsideGame; highl
             href={`/scoreboard?game=${g.id}`}
             className="press mt-2 flex items-center justify-center min-h-11 rounded-lg border text-sm font-semibold text-gray-700 hover:bg-gray-50"
           >
-            🔢 Open scoreboard →
+            <InlineIcon icon={Tally5} />Open scoreboard →
           </a>
         </div>
       )}
@@ -331,7 +332,7 @@ function BracketCard({ ctx, m, highlight }: { ctx: CardCtx; m: CourtsideBracketM
       <CardHeader
         courtName={m.court}
         time={m.timeLabel}
-        right={<span className="text-amber-700 font-semibold">🏆 {m.bracket?.name} · {roundDisplayName(m.bracket?.round_names ?? null, m.round_number, m.bracket?.bracket_size ?? 0, m.match_number)}</span>}
+        right={<span className="text-amber-700 font-semibold"><InlineIcon icon={Trophy} />{m.bracket?.name} · {roundDisplayName(m.bracket?.round_names ?? null, m.round_number, m.bracket?.bracket_size ?? 0, m.match_number)}</span>}
       />
       <Teams a={m.team1} b={m.team2} score={m.status === 'completed' && m.score1 !== null ? `${m.score1} – ${m.score2}` : null} />
       <EnteredBy text={m.enteredBy} />
@@ -358,7 +359,7 @@ function BracketCard({ ctx, m, highlight }: { ctx: CardCtx; m: CourtsideBracketM
             href={`/scoreboard?match=${m.id}`}
             className="press mt-2 flex items-center justify-center min-h-11 rounded-lg border border-gray-200 text-sm font-semibold text-gray-700 hover:bg-gray-50"
           >
-            🔢 Open scoreboard →
+            <InlineIcon icon={Tally5} />Open scoreboard →
           </a>
         </div>
       )}

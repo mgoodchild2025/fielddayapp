@@ -1,5 +1,7 @@
 'use client'
 
+import { CircleCheck } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -33,7 +35,7 @@ export function StepCaptainTeam({ leagueId, captainTeamId, captainTeamName, past
     return (
       <div className="bg-white rounded-lg border p-6 space-y-4 text-center">
         <div className="w-14 h-14 rounded-full bg-emerald-50 flex items-center justify-center mx-auto text-2xl">
-          ✅
+          <InlineIcon icon={CircleCheck} alone className="text-green-600" />
         </div>
         <div>
           <h2 className="font-semibold text-lg">You&apos;re already a captain!</h2>

@@ -1,3 +1,5 @@
+import { TriangleAlert } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { verifyUnsubscribeToken } from '@/lib/unsubscribe'
 import { unsubscribeMarketing } from '@/actions/player-consents'
 
@@ -37,7 +39,7 @@ export default async function UnsubscribePage({
           </>
         ) : (
           <>
-            <div className="text-3xl mb-3">⚠️</div>
+            <div className="text-3xl mb-3"><InlineIcon icon={TriangleAlert} alone className="text-amber-500" /></div>
             <h1 className="text-xl font-bold mb-2">Link not valid</h1>
             <p className="text-sm text-gray-600">
               This unsubscribe link is invalid or has expired. You can manage your communication

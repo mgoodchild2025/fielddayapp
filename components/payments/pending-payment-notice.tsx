@@ -1,3 +1,5 @@
+import { TriangleAlert } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import Link from 'next/link'
 
 /**
@@ -31,7 +33,7 @@ export function PendingPaymentNotice({
   return (
     <div className={`${className} rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-left text-sm text-amber-800`}>
       <p className="font-semibold">
-        ⚠ Payment outstanding{amountFormatted ? ` — ${amountFormatted}` : ''}
+        <InlineIcon icon={TriangleAlert} />Payment outstanding{amountFormatted ? ` — ${amountFormatted}` : ''}
       </p>
       {payHref ? (
         <>

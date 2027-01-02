@@ -1,3 +1,5 @@
+import { Tag } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { headers } from 'next/headers'
 import { getCurrentOrg, getOrgTimezone } from '@/lib/tenant'
 import { createServiceRoleClient } from '@/lib/supabase/service'
@@ -238,7 +240,7 @@ export default async function AdminPaymentsPage({ searchParams }: { searchParams
       <h1 className="text-2xl font-bold mb-6">Payments</h1>
       {codeId && (
         <p className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900">
-          <span>🏷 Showing payments that used <span className="font-mono font-semibold">{codeName ?? 'this code'}</span></span>
+          <span><InlineIcon icon={Tag} />Showing payments that used <span className="font-mono font-semibold">{codeName ?? 'this code'}</span></span>
           <Link href="/admin/payments" className="font-semibold underline">Show all payments</Link>
         </p>
       )}

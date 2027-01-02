@@ -3,7 +3,8 @@
 import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Settings, ArrowLeft, ChevronDown, CircleHelp, ExternalLink } from 'lucide-react'
+import { Settings, ArrowLeft, ChevronDown, CircleHelp, ExternalLink, Timer } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import type { OrgContext } from '@/lib/tenant'
 import { cn } from '@/lib/utils'
 import { Overlay } from '@/components/ui/overlay'
@@ -183,7 +184,7 @@ export function AdminSidebar({ org, role }: AdminSidebarProps) {
           aria-current={pathname?.startsWith('/admin/courtside') ? 'page' : undefined}
           className="press inline-flex items-center gap-1 min-h-10 px-3 rounded-full text-sm font-semibold bg-white/15 hover:bg-white/25 aria-[current=page]:bg-white/30"
         >
-          ⏱ Courtside
+          <InlineIcon icon={Timer} alone />Courtside
         </Link>
         <button
           // Hidden on phones, where the tab bar's Admin button opens the menu.

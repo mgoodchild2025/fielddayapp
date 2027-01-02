@@ -1,5 +1,7 @@
 'use client'
 
+import { AlarmClock, ClipboardList, Mail, Sunrise } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { SaveBar } from '@/components/ui/save-bar'
@@ -136,7 +138,7 @@ export function NotificationSettingsForm({ initial }: { initial: NotificationSet
       {/* ── Game-day morning SMS — informational, player-controlled ── */}
       <div className="bg-white rounded-lg border p-5 space-y-2">
         <div className="flex items-start gap-3">
-          <span className="text-lg leading-none mt-0.5">🌅</span>
+          <span className="text-lg leading-none mt-0.5"><InlineIcon icon={Sunrise} alone className="text-amber-500" /></span>
           <div>
             <p className="font-medium text-gray-900">Game-Day Morning SMS</p>
             <p className="text-sm text-gray-500 mt-0.5">
@@ -155,7 +157,7 @@ export function NotificationSettingsForm({ initial }: { initial: NotificationSet
         <div className="flex items-start justify-between gap-4">
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-lg leading-none">⏰</span>
+              <span className="text-lg leading-none"><InlineIcon icon={AlarmClock} alone className="text-gray-500" /></span>
               <p className="font-medium text-gray-900">Pre-Game SMS Reminders</p>
             </div>
             <p className="text-sm text-gray-500 mt-0.5">
@@ -277,7 +279,7 @@ export function NotificationSettingsForm({ initial }: { initial: NotificationSet
         <div className="flex items-start justify-between gap-4 p-5">
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-lg leading-none">✉️</span>
+              <span className="text-lg leading-none"><InlineIcon icon={Mail} alone className="text-gray-500" /></span>
               <p className="font-medium text-gray-900">Email Game Reminders</p>
             </div>
             <p className="text-sm text-gray-500 mt-0.5">
@@ -313,7 +315,7 @@ export function NotificationSettingsForm({ initial }: { initial: NotificationSet
         <div className="flex items-start justify-between gap-4 p-5">
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-lg leading-none">📋</span>
+              <span className="text-lg leading-none"><InlineIcon icon={ClipboardList} alone className="text-gray-500" /></span>
               <p className="font-medium text-gray-900">Captain Prep Email</p>
             </div>
             <p className="text-sm text-gray-500 mt-0.5">

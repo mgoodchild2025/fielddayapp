@@ -1,5 +1,7 @@
 'use client'
 
+import { Radio } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { goLive, endLiveStream, type LiveStream } from '@/actions/live'
@@ -120,7 +122,7 @@ export function GoLivePanel({
         <button onClick={start} disabled={isPending || !url.trim()}
           className="px-5 py-2.5 rounded-md text-sm font-semibold text-white disabled:opacity-50"
           style={{ backgroundColor: '#dc2626' }}>
-          {isPending ? 'Going live…' : `🔴 Go Live${scope ? ` — ${eventName(scope)}` : ''}`}
+          {isPending ? 'Going live…' : <><InlineIcon icon={Radio} />Go Live{scope ? ` — ${eventName(scope)}` : ''}</>}
         </button>
       </div>
     </div>

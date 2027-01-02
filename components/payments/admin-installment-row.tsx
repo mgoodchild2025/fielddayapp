@@ -1,7 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { ChevronDown, ChevronUp } from 'lucide-react'
+import { ChevronDown, ChevronUp, CreditCard } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { InstallmentSchedule } from './installment-schedule'
 import type { InstallmentRow } from './installment-schedule'
 import { adminMarkInstallmentPaid } from '@/actions/payment-plans'
@@ -62,7 +63,7 @@ export function AdminInstallmentRow({ registrationId, installments, canMarkPaid 
         aria-expanded={open}
         aria-label={`Payment plan: ${paidCount} of ${total} paid`}
       >
-        💳 Plan ({paidCount}/{total})
+        <InlineIcon icon={CreditCard} />Plan ({paidCount}/{total})
         {open ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
       </button>
 

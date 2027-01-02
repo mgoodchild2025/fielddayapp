@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation'
 import { delayRemainingGames } from '@/actions/schedule'
 import { delayRemainingBracketMatches } from '@/actions/brackets'
 import { Collapse } from '@/components/ui/collapse'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, Timer } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 
 type Mode = 'games' | 'bracket'
 
@@ -63,11 +64,11 @@ export function DelayScheduleControl({ leagueId, mode, collapsible = false }: Pr
           aria-expanded={expanded}
           className="press -m-4 p-4 w-[calc(100%+2rem)] min-h-12 flex items-center justify-between gap-2 text-left"
         >
-          <span className="font-semibold text-sm flex items-center gap-1.5">⏱️ Running behind?</span>
+          <span className="font-semibold text-sm flex items-center gap-1.5"><InlineIcon icon={Timer} alone />Running behind?</span>
           <ChevronDown className={`w-4 h-4 text-gray-500 transition-transform ${expanded ? 'rotate-180' : ''}`} aria-hidden />
         </button>
       ) : (
-        <h3 className="font-semibold mb-1 text-sm flex items-center gap-1.5">⏱️ Running Behind?</h3>
+        <h3 className="font-semibold mb-1 text-sm flex items-center gap-1.5"><InlineIcon icon={Timer} alone />Running Behind?</h3>
       )}
       <Collapse open={expanded}>
       <div className={collapsible ? 'pt-5' : undefined}>

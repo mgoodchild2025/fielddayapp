@@ -1,5 +1,7 @@
 'use client'
 
+import { Mail, MessageSquare } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { useState } from 'react'
 import { sendTeamMessage } from '@/actions/teams'
 import { safeAction } from '@/lib/action-errors'
@@ -62,7 +64,7 @@ export function TeamMessageForm({ teamId, memberCount }: Props) {
         onClick={() => setOpen(true)}
         className="press mt-3 w-full min-h-11 rounded-md text-sm font-medium border hover:bg-gray-50 text-gray-700"
       >
-        ✉️ Message Team ({memberCount - 1} recipient{memberCount - 1 !== 1 ? 's' : ''})
+        <InlineIcon icon={Mail} />Message Team ({memberCount - 1} recipient{memberCount - 1 !== 1 ? 's' : ''})
       </button>
     )
   }
@@ -123,9 +125,9 @@ export function TeamMessageForm({ teamId, memberCount }: Props) {
                 }`}
                 style={channel === ch ? { backgroundColor: 'var(--brand-primary)' } : {}}
               >
-                {ch === 'email' && '✉️ Email'}
-                {ch === 'sms' && '💬 SMS'}
-                {ch === 'both' && '✉️💬 Both'}
+                {ch === 'email' && <><InlineIcon icon={Mail} />Email</>}
+                {ch === 'sms' && <><InlineIcon icon={MessageSquare} />SMS</>}
+                {ch === 'both' && <><InlineIcon icon={Mail} /><InlineIcon icon={MessageSquare} />Both</>}
               </button>
             ))}
           </div>

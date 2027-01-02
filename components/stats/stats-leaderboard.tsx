@@ -1,5 +1,7 @@
 'use client'
 
+import { IdCard } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { useState } from 'react'
 import Link from 'next/link'
 import { PlayerAvatar } from '@/components/ui/player-avatar'
@@ -64,7 +66,7 @@ export function StatsLeaderboard({ statDefs, players, includeUncredited = false,
       {binderHref && (
         <div className="flex justify-end -mb-1">
           <Link href={binderHref} className="text-xs font-semibold hover:underline" style={{ color: 'var(--brand-primary-ink, var(--brand-primary))' }}>
-            🃏 Card Binder →
+            <InlineIcon icon={IdCard} />Card Binder →
           </Link>
         </div>
       )}

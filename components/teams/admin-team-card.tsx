@@ -1,5 +1,7 @@
 'use client'
 
+import { TriangleAlert } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { useState } from 'react'
 import { TeamAvatar } from '@/components/ui/team-avatar'
 import { AdminEditTeamForm } from '@/components/teams/admin-edit-team-form'
@@ -122,7 +124,7 @@ export function AdminTeamCard({
                 they create a SECOND team and get charged again. Assign one here. */}
             {fee?.state === 'paid' && !fee.hasCaptain && (
               <p className="text-xs text-amber-700 mt-0.5">
-                ⚠ Fee paid, but no captain yet — assign one below, or a captain who registers on their own will create a second team and be charged again.
+                <InlineIcon icon={TriangleAlert} />Fee paid, but no captain yet — assign one below, or a captain who registers on their own will create a second team and be charged again.
               </p>
             )}
           </div>

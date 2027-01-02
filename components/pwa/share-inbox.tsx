@@ -1,5 +1,7 @@
 'use client'
 
+import { Camera, Clapperboard, FileText } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { recordEventMediaUpload } from '@/actions/event-media'
@@ -144,7 +146,7 @@ export function ShareInbox({
   if (finished) {
     return (
       <div className="rounded-xl border bg-white p-6 text-center">
-        <p className="text-3xl">📸</p>
+        <p className="text-3xl"><InlineIcon icon={Camera} alone className="text-brand-ink" /></p>
         {wentLive ? (
           <>
             <h2 className="mt-2 font-semibold text-gray-900">Thanks! You&rsquo;re live.</h2>
@@ -218,7 +220,7 @@ export function ShareInbox({
               {previews[it.id]
                 // eslint-disable-next-line @next/next/no-img-element -- local blob: preview, not optimizable
                 ? <img src={previews[it.id]} alt={it.name} className="h-full w-full object-cover" />
-                : <div className="h-full w-full grid place-items-center text-2xl">{it.type.startsWith('video/') ? '🎬' : '📄'}</div>}
+                : <div className="h-full w-full grid place-items-center text-2xl">{it.type.startsWith('video/') ? <InlineIcon icon={Clapperboard} alone className="text-gray-400" /> : <InlineIcon icon={FileText} alone className="text-gray-400" />}</div>}
               {p?.state === 'uploading' && (
                 <div className="absolute inset-x-0 bottom-0 h-1.5 bg-black/20"><div className="h-full bg-white" style={{ width: `${Math.round(p.fraction * 100)}%` }} /></div>
               )}

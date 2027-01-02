@@ -1,5 +1,7 @@
 'use client'
 
+import { TriangleAlert } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { useState, useEffect, useTransition } from 'react'
 import { getTeamCheckinStatus, toggleTeamMemberCheckin } from '@/actions/team-checkin'
 import type { TeamMemberCheckinStatus } from '@/actions/team-checkin'
@@ -188,7 +190,7 @@ function TeamCheckinContent({ teamId, leagueId, timezone, onClose }: Props) {
                     {member.waiverSigned ? (
                       <span className="text-xs text-green-700 font-medium">✓ Waiver</span>
                     ) : (
-                      <span className="text-xs text-amber-700 font-medium">⚠ No waiver</span>
+                      <span className="text-xs text-amber-700 font-medium"><InlineIcon icon={TriangleAlert} />No waiver</span>
                     )}
                     {checkedIn && member.checkedInAt && (
                       <span className="text-xs text-gray-500">

@@ -1,3 +1,5 @@
+import { Download } from 'lucide-react'
+import { InlineIcon } from '@/components/ui/inline-icon'
 import { headers } from 'next/headers'
 import { getCurrentOrg, getOrgTimezone } from '@/lib/tenant'
 import { requireOrgMember } from '@/lib/auth'
@@ -123,7 +125,7 @@ export default async function FinancialReportPage({
                 className="px-3 py-1.5 rounded-md border text-gray-700 hover:bg-gray-50"
                 download
               >
-                ⬇ {label}
+                <InlineIcon icon={Download} />{label}
               </a>
             ))}
           </div>
