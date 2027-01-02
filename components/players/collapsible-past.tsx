@@ -22,7 +22,7 @@ export function CollapsiblePast({ count, noun, children }: Props) {
         aria-expanded={expanded}
         type="button"
         onClick={() => setExpanded((v) => !v)}
-        className="flex items-center gap-1 text-sm text-gray-400 hover:text-gray-600 transition-colors py-1"
+        className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700 transition-colors py-1"
       >
         <svg
           className={`w-3.5 h-3.5 transition-transform ${expanded ? 'rotate-90' : ''}`}

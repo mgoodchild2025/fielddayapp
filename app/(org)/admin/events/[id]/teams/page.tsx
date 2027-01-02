@@ -353,7 +353,7 @@ export default async function TeamsPage({ params }: { params: Promise<{ id: stri
             )
           })
         ) : (
-          <div className="bg-white rounded-lg border p-12 text-center text-gray-400">
+          <div className="bg-white rounded-lg border p-12 text-center text-gray-500">
             No teams yet. Create one to get started.
           </div>
         )}

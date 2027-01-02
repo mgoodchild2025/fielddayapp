@@ -53,7 +53,7 @@ export function GoLivePanel({
             <div key={s.id} className="px-5 py-3 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-sm font-medium truncate">{s.title ?? `${s.platform} stream`}</p>
-                <p className="text-xs text-gray-400">
+                <p className="text-xs text-gray-500">
                   {eventName(s.league_id)} · {s.platform}
                   {s.detected_via === 'api' && ' · auto-detected'}
                 </p>
@@ -97,7 +97,7 @@ export function GoLivePanel({
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">Title <span className="text-gray-400 font-normal">(optional)</span></label>
+          <label className="block text-xs font-medium text-gray-600 mb-1">Title <span className="text-gray-500 font-normal">(optional)</span></label>
           <input aria-label="Title (optional)" value={title} onChange={e => setTitle(e.target.value)} maxLength={120}
             placeholder="e.g. Court 1 — Championship Final"
             className="w-full border rounded-md px-3 py-2 text-sm" />
@@ -109,7 +109,7 @@ export function GoLivePanel({
             placeholder={platform === 'youtube' ? 'https://youtube.com/live/…' : 'https://instagram.com/…'}
             className="w-full border rounded-md px-3 py-2 text-sm" />
           {platform === 'instagram' && (
-            <p className="text-xs text-gray-400 mt-1">
+            <p className="text-xs text-gray-500 mt-1">
               Instagram Live can&apos;t be embedded, so we&apos;ll show a &ldquo;Watch live on Instagram&rdquo; link instead.
             </p>
           )}

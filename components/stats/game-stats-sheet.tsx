@@ -209,12 +209,12 @@ function GameStatsContent({
           <div>
             <p className="text-xs text-gray-500 uppercase tracking-wide font-medium">Enter Stats</p>
             <p className="text-sm font-semibold mt-0.5">
-              {homeTeam.name} <span className="text-gray-400 font-normal">vs</span> {awayTeam.name}
+              {homeTeam.name} <span className="text-gray-500 font-normal">vs</span> {awayTeam.name}
             </p>
           </div>
           <button
             onClick={onClose}
-            className="p-2 rounded-full text-gray-400 hover:text-gray-600 hover:bg-gray-100"
+            className="p-2 rounded-full text-gray-500 hover:text-gray-700 hover:bg-gray-100"
             aria-label="Close"
           >
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -249,7 +249,7 @@ function GameStatsContent({
               )}
               {/* Column definitions legend */}
               <div className="pt-2 border-t">
-                <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-1.5">Column Definitions</p>
+                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">Column Definitions</p>
                 <div className="flex flex-wrap gap-x-4 gap-y-1">
                   {statDefs.map(def => (
                     <span key={def.key} className="text-xs text-gray-500">

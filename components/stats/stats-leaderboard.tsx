@@ -122,7 +122,7 @@ export function StatsLeaderboard({ statDefs, players, includeUncredited = false,
                 {/* Rank — only meaningful for a player with a recorded value */}
                 <span
                   className={`w-6 text-center text-sm font-bold shrink-0 ${
-                    !ranked ? 'text-gray-200' : i === 0 ? 'text-amber-500' : i === 1 ? 'text-gray-500' : i === 2 ? 'text-orange-400' : 'text-gray-300'
+                    !ranked ? 'text-gray-200' : i === 0 ? 'text-amber-700' : i === 1 ? 'text-gray-500' : i === 2 ? 'text-orange-400' : 'text-gray-300'
                   }`}
                 >
                   {ranked ? i + 1 : '·'}

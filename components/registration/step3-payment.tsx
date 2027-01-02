@@ -231,7 +231,7 @@ export function Step3Payment({ org, league, userId, registrationId, priceCents, 
       <div className="space-y-4">
         <div className="bg-white rounded-lg border p-6 space-y-4">
           <div className="flex items-center gap-3">
-            <span className="flex items-center justify-center w-8 h-8 rounded-full bg-green-100 text-green-600">
+            <span className="flex items-center justify-center w-8 h-8 rounded-full bg-green-100 text-green-700">
               <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
               </svg>
@@ -273,7 +273,7 @@ export function Step3Payment({ org, league, userId, registrationId, priceCents, 
       <div className="space-y-4">
         <div className="bg-white rounded-lg border p-6 space-y-4">
           <div className="flex items-center gap-3">
-            <span className="flex items-center justify-center w-8 h-8 rounded-full bg-green-100 text-green-600">
+            <span className="flex items-center justify-center w-8 h-8 rounded-full bg-green-100 text-green-700">
               <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
               </svg>
@@ -326,7 +326,7 @@ export function Step3Payment({ org, league, userId, registrationId, priceCents, 
                 <span className="font-medium">{league.name}</span>
                 <p className="text-xs text-gray-500 mt-0.5">Registration fee</p>
               </div>
-              <span className={`font-bold text-lg tabular-nums ${appliedDiscount ? 'line-through text-gray-400' : ''}`} style={appliedDiscount ? {} : { color: 'var(--brand-primary-ink, var(--brand-primary))' }}>
+              <span className={`font-bold text-lg tabular-nums ${appliedDiscount ? 'line-through text-gray-500' : ''}`} style={appliedDiscount ? {} : { color: 'var(--brand-primary-ink, var(--brand-primary))' }}>
                 {formatDollars(registrationPriceCents)} {currency}
               </span>
             </div>
@@ -339,7 +339,7 @@ export function Step3Payment({ org, league, userId, registrationId, priceCents, 
                 <span className="text-sm font-medium text-green-800">
                   Discount: {appliedDiscount.code}
                 </span>
-                <span className="text-xs text-green-600 bg-green-100 rounded px-1.5 py-0.5">
+                <span className="text-xs text-green-700 bg-green-100 rounded px-1.5 py-0.5">
                   {appliedDiscount.type === 'percent' ? `${appliedDiscount.value}% off` : `$${appliedDiscount.value} off`}
                 </span>
                 <button

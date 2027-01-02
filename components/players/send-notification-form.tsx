@@ -72,11 +72,11 @@ export function SendNotificationForm({ userId, phone, smsOptedIn, leagueName }: 
               className="rounded"
             />
             <span className="text-xs text-gray-600">
-              Also send via SMS <span className="text-gray-400">({phone})</span>
+              Also send via SMS <span className="text-gray-500">({phone})</span>
             </span>
           </label>
         ) : (
-          <p className="text-xs text-gray-400">
+          <p className="text-xs text-gray-500">
             {!phone
               ? 'No phone number on file — SMS unavailable.'
               : 'Player has not opted in to SMS notifications.'}
@@ -94,7 +94,7 @@ export function SendNotificationForm({ userId, phone, smsOptedIn, leagueName }: 
         >
           {isPending ? 'Sending…' : 'Send Notification'}
         </button>
-        {sent && <span className="fd-fade-in text-sm text-green-600">Sent</span>}
+        {sent && <span className="fd-fade-in text-sm text-green-700">Sent</span>}
       </div>
     </form>
   )

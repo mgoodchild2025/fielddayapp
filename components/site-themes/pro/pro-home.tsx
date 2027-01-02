@@ -118,7 +118,7 @@ export function ProHome({ org, branding, heroContent, sponsors, staff, recentRes
               <div className="flex gap-4 min-w-max">
                 {recentResults.map((r) => (
                   <div key={r.id} className="shrink-0 bg-white/5 rounded-lg px-4 py-3 text-white text-center min-w-[140px]">
-                    {r.league_name && <p className="text-[10px] text-white/40 uppercase tracking-wider mb-1.5">{r.league_name}</p>}
+                    {r.league_name && <p className="text-xs text-white/70 uppercase tracking-wider mb-1.5">{r.league_name}</p>}
                     {r.is_exhibition && <p className="mb-1.5"><ExhibitionBadge isExhibition /></p>}
                     <p className="text-xs text-white/60 truncate max-w-[120px] mx-auto">{r.home_team_name}</p>
                     <p className="text-2xl font-black my-1" style={{ fontFamily: 'var(--brand-heading-font)' }}>
@@ -143,7 +143,7 @@ export function ProHome({ org, branding, heroContent, sponsors, staff, recentRes
                     <h2 className="text-xl font-black uppercase tracking-wide" style={{ fontFamily: 'var(--brand-heading-font)' }}>
                       Open for Registration
                     </h2>
-                    <Link href="/events" className="text-xs text-gray-400 hover:text-gray-600">All events →</Link>
+                    <Link href="/events" className="text-xs text-gray-500 hover:text-gray-700">All events →</Link>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     {openEvents.map((league) => {
@@ -163,16 +163,16 @@ export function ProHome({ org, branding, heroContent, sponsors, staff, recentRes
                               {league.name}
                             </h3>
                           </div>
-                          <div className="flex items-center justify-between gap-2 text-xs text-gray-400">
+                          <div className="flex items-center justify-between gap-2 text-xs text-gray-500">
                             <div className="flex items-center gap-2">
                               <span className="capitalize">{league.event_type ?? 'league'}</span>
                               {league.skill_level && <><span>·</span><span className="capitalize">{league.skill_level}</span></>}
                               {timeRangePro(league.game_start_time, league.game_end_time) && <><span>·</span><span>{timeRangePro(league.game_start_time, league.game_end_time)}</span></>}
                             </div>
                             {atCapacity
-                              ? <span className="text-amber-600 font-medium">{spots?.unit === 'team' ? 'Teams Full' : 'Full'}</span>
+                              ? <span className="text-amber-700 font-medium">{spots?.unit === 'team' ? 'Teams Full' : 'Full'}</span>
                               : isLow
-                                ? <span className="text-amber-500 font-medium">Only {spotsLeft} {spots?.unit} spot{spotsLeft !== 1 ? 's' : ''} left</span>
+                                ? <span className="text-amber-700 font-medium">Only {spotsLeft} {spots?.unit} spot{spotsLeft !== 1 ? 's' : ''} left</span>
                                 : null}
                           </div>
                           {league.date_line && <p className="text-xs text-gray-500 mt-1">{league.date_line}</p>}
@@ -253,7 +253,7 @@ export function ProHome({ org, branding, heroContent, sponsors, staff, recentRes
         return (
           <section key="sponsors" className="py-12" style={{ backgroundColor: 'var(--brand-secondary)' }}>
             <div className="max-w-5xl mx-auto px-6">
-              <p className="text-xs font-semibold uppercase tracking-widest text-center text-white/40 mb-8">Partners & Sponsors</p>
+              <p className="text-xs font-semibold uppercase tracking-widest text-center text-white/70 mb-8">Partners & Sponsors</p>
               {gold.length > 0 && (
                 <div className="mb-8">
                   <p className="text-xs text-center text-yellow-400/70 uppercase tracking-widest mb-4">Gold</p>
@@ -332,7 +332,7 @@ export function ProHome({ org, branding, heroContent, sponsors, staff, recentRes
       {hasNoEvents && orderedKeys.includes('events') && (
         <section className="py-20 text-center">
           <div className="max-w-5xl mx-auto px-6">
-            <p className="text-gray-400">No active events. Stay tuned.</p>
+            <p className="text-gray-500">No active events. Stay tuned.</p>
           </div>
         </section>
       )}

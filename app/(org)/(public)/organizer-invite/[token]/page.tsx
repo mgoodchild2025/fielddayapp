@@ -122,7 +122,7 @@ export default async function OrganizerInvitePage({
               {user && (
                 <Link
                   href={`/admin/events/${invite.league_id}`}
-                  className="block mt-1 text-green-600 hover:underline"
+                  className="block mt-1 text-green-700 hover:underline"
                 >
                   Go to Event →
                 </Link>

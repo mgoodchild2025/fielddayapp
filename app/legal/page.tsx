@@ -29,7 +29,7 @@ export default async function LegalIndexPage() {
         </p>
 
         {docs.length === 0 ? (
-          <p className="text-gray-400">No published documents yet.</p>
+          <p className="text-gray-500">No published documents yet.</p>
         ) : (
           <div className="space-y-3">
             {docs.map((doc) => (
@@ -47,10 +47,10 @@ export default async function LegalIndexPage() {
                   </div>
                   <div className="shrink-0 text-right">
                     {doc.version && (
-                      <span className="text-xs text-gray-400">v{doc.version}</span>
+                      <span className="text-xs text-gray-500">v{doc.version}</span>
                     )}
                     {doc.effective_date && (
-                      <p className="text-xs text-gray-400 mt-0.5">
+                      <p className="text-xs text-gray-500 mt-0.5">
                         Effective {new Date(doc.effective_date + 'T00:00:00').toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' })}
                       </p>
                     )}

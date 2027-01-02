@@ -66,7 +66,7 @@ function ChipInput({
             >×</button>
           </span>
         ))}
-        {values.length === 0 && <span className="text-xs text-gray-400 py-1.5">None yet</span>}
+        {values.length === 0 && <span className="text-xs text-gray-500 py-1.5">None yet</span>}
       </div>
       <div className="flex gap-2">
         <input

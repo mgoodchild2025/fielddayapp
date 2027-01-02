@@ -68,7 +68,7 @@ export function PdfUploadField({ label, currentUrl, onUpload, onRemove }: Props)
             View {label} PDF
           </a>
         ) : (
-          <span className="inline-flex items-center gap-1.5 text-xs text-gray-400">
+          <span className="inline-flex items-center gap-1.5 text-xs text-gray-500">
             <DocIcon />
             No PDF uploaded
           </span>
@@ -103,7 +103,7 @@ export function PdfUploadField({ label, currentUrl, onUpload, onRemove }: Props)
         )}
       </div>
 
-      <p className="text-xs text-gray-400">PDF only · Max 10 MB</p>
+      <p className="text-xs text-gray-500">PDF only · Max 10 MB</p>
       {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
     </div>
   )

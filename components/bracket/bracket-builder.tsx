@@ -55,8 +55,8 @@ export function BracketBuilder({ bracket, leagueId }: { bracket: BracketData; le
   return (
     <div className="rounded-lg border border-dashed border-gray-300 bg-gray-50/60 p-3 space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Structure — hand-built</p>
-        <p className="text-[11px] text-gray-400">Seat teams &amp; set routes on each match (✎)</p>
+        <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Structure — hand-built</p>
+        <p className="text-xs text-gray-500">Seat teams &amp; set routes on each match (✎)</p>
       </div>
 
       {err && <p role="alert" className="text-xs text-red-600">{err}</p>}
@@ -101,7 +101,7 @@ export function BracketBuilder({ bracket, leagueId }: { bracket: BracketData; le
               {/* Matches */}
               <span className="flex flex-wrap items-center gap-1 ml-1">
                 {roundMatches.map((m) => (
-                  <span key={m.id} className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-xs ${m.status === 'completed' ? 'border-gray-200 bg-gray-100 text-gray-400' : 'border-gray-200 text-gray-600'}`}>
+                  <span key={m.id} className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-xs ${m.status === 'completed' ? 'border-gray-200 bg-gray-100 text-gray-600' : 'border-gray-200 text-gray-600'}`}>
                     M{m.matchNumber}
                     {!m.isBye && (
                       <>
@@ -186,7 +186,7 @@ export function BracketBuilder({ bracket, leagueId }: { bracket: BracketData; le
                     run(() => deleteBracketRound({ bracketId: bracket.id, leagueId, roundNumber: rn }))
                   }}
                   disabled={isPending || hasScores}
-                  className="press inline-flex items-center justify-center w-10 h-10 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 disabled:opacity-30"
+                  className="press inline-flex items-center justify-center w-10 h-10 rounded-md text-gray-500 hover:text-red-600 hover:bg-red-50 disabled:opacity-30"
                   title={hasScores ? 'A match in this round has a score' : 'Delete this round and its matches'}
                   aria-label="Delete round"
                 >
@@ -197,7 +197,7 @@ export function BracketBuilder({ bracket, leagueId }: { bracket: BracketData; le
           )
         })}
         {roundNumbers.length === 0 && (
-          <p className="text-xs text-gray-400 px-1">No rounds yet — add the first one below.</p>
+          <p className="text-xs text-gray-500 px-1">No rounds yet — add the first one below.</p>
         )}
       </div>
 

@@ -450,7 +450,7 @@ export function EditEventForm({ league, waivers, ruleTemplates, hasEarlyBird = f
           <div className="rounded-lg border border-amber-100 bg-amber-50 p-4 space-y-3">
             <div>
               <p className="text-sm font-semibold text-amber-800">Early Bird Pricing</p>
-              <p className="text-xs text-amber-600 mt-0.5">Offer a discounted price until the deadline. Leave blank to disable.</p>
+              <p className="text-xs text-amber-700 mt-0.5">Offer a discounted price until the deadline. Leave blank to disable.</p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Field label="Early bird price">
@@ -807,7 +807,7 @@ export function EditEventForm({ league, waivers, ruleTemplates, hasEarlyBird = f
               ))}
             </select>
             {waivers.length === 0 && (
-              <p className="text-xs text-amber-600 mt-1">
+              <p className="text-xs text-amber-700 mt-1">
                 No waivers set up.{' '}
                 <a href="/admin/settings/waivers" className="underline">Create one in Settings → Waiver text</a>.
               </p>
@@ -883,7 +883,7 @@ export function EditEventForm({ league, waivers, ruleTemplates, hasEarlyBird = f
                   minHeight="200px"
                 />
                 {ruleTemplates.length === 0 && (
-                  <p className="text-xs text-amber-600">
+                  <p className="text-xs text-amber-700">
                     No rule templates set up.{' '}
                     <a href="/admin/settings/event-rules" className="underline">Create one in Settings → Event Rules</a>.
                   </p>

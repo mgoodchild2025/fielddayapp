@@ -53,7 +53,7 @@ export function WaiverEditor({ existing }: Props) {
             {isNew ? 'Create Waiver' : `Active Waiver — v${existing.version}`}
           </h2>
           {!isNew && (
-            <p className="text-xs text-gray-400 mt-0.5">
+            <p className="text-xs text-gray-500 mt-0.5">
               Saving changes will increment the version number. Players who already signed will not need to re-sign.
             </p>
           )}
@@ -80,7 +80,7 @@ export function WaiverEditor({ existing }: Props) {
 
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Waiver Text</label>
-          <p className="text-xs text-gray-400 mb-2">
+          <p className="text-xs text-gray-500 mb-2">
             Players will see this in a scrollable box and must reach the bottom before signing.
           </p>
           <RichTextEditor
@@ -102,7 +102,7 @@ export function WaiverEditor({ existing }: Props) {
             {loading ? 'Saving…' : isNew ? 'Create Waiver' : 'Save Changes'}
           </button>
           {!isNew && (
-            <span className="text-xs text-gray-400">
+            <span className="text-xs text-gray-500">
               Saving will bump to v{existing.version + 1}
             </span>
           )}

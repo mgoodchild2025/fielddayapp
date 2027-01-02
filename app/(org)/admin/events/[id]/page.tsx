@@ -178,7 +178,7 @@ export default async function EventOverviewPage({ params }: { params: Promise<{ 
                 <MapLink
                   address={league.venue_address}
                   title="Open in maps"
-                  className="shrink-0 text-gray-400 hover:text-blue-600 transition-colors"
+                  className="shrink-0 text-gray-500 hover:text-blue-600 transition-colors"
                 >
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
@@ -205,7 +205,7 @@ export default async function EventOverviewPage({ params }: { params: Promise<{ 
         </dl>
         {league.description && (
           <div className="mt-4 pt-4 border-t">
-            <p className="text-xs font-medium text-gray-400 uppercase tracking-wide mb-1">Description</p>
+            <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Description</p>
             <RichTextContent content={league.description} className="text-sm text-gray-700" />
           </div>
         )}
@@ -227,7 +227,7 @@ export default async function EventOverviewPage({ params }: { params: Promise<{ 
           <div className="bg-white rounded-lg border p-5">
             <div className="mb-4">
               <h2 className="font-semibold text-sm">Event Info</h2>
-              <p className="text-xs text-gray-400 mt-0.5">
+              <p className="text-xs text-gray-500 mt-0.5">
                 PDF files players can download from the event page. Drag to reorder.
               </p>
             </div>
@@ -294,7 +294,7 @@ export default async function EventOverviewPage({ params }: { params: Promise<{ 
 
             {/* Manual override */}
             <form action={setStatus} className="space-y-2">
-              <p className="text-xs text-gray-400">Set manually</p>
+              <p className="text-xs text-gray-500">Set manually</p>
               <div className="flex gap-2">
                 <select
                   name="status"

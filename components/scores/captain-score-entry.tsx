@@ -252,7 +252,7 @@ export function CaptainScoreEntry({
           {isSegmented ? (
             <div className="space-y-2">
               {/* Column headers */}
-              <div className="flex items-center gap-2 text-[11px] text-gray-500 font-medium">
+              <div className="flex items-center gap-2 text-xs text-gray-500 font-medium">
                 <span className="w-10 text-center">{segmentName(scoringMode)}</span>
                 <span className="w-16 text-center truncate">{homeTeamName}</span>
                 <span className="w-4" />
@@ -289,7 +289,7 @@ export function CaptainScoreEntry({
                 </button>
               )}
 
-              <p className="text-[11px] text-gray-500 ml-10">
+              <p className="text-xs text-gray-500 ml-10">
                 {(() => {
                   const [h, a] = calcFinalScore(scoringMode, sets)
                   return `${scoreSummaryLabel(scoringMode)}: ${homeTeamName} ${h} – ${a} ${awayTeamName}`
@@ -299,7 +299,7 @@ export function CaptainScoreEntry({
           ) : (
             <div className="flex items-end gap-3">
               <div className="flex flex-col items-center">
-                <label htmlFor="captain-home-score" className="text-[11px] text-gray-500 mb-1 truncate max-w-[64px] text-center">{homeTeamName}</label>
+                <label htmlFor="captain-home-score" className="text-xs text-gray-500 mb-1 truncate max-w-[64px] text-center">{homeTeamName}</label>
                 <input
                   id="captain-home-score"
                   aria-label={`${homeTeamName} score`}
@@ -310,7 +310,7 @@ export function CaptainScoreEntry({
               </div>
               <span className="text-gray-300 font-bold text-xl mb-2">–</span>
               <div className="flex flex-col items-center">
-                <label htmlFor="captain-away-score" className="text-[11px] text-gray-500 mb-1 truncate max-w-[64px] text-center">{awayTeamName}</label>
+                <label htmlFor="captain-away-score" className="text-xs text-gray-500 mb-1 truncate max-w-[64px] text-center">{awayTeamName}</label>
                 <input
                   id="captain-away-score"
                   aria-label={`${awayTeamName} score`}

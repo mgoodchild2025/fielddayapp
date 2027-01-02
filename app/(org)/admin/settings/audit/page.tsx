@@ -53,7 +53,7 @@ export default async function AuditLogPage({ searchParams }: Props) {
 
   return (
     <div className="max-w-3xl">
-      <div className="mb-1 text-sm text-gray-400">
+      <div className="mb-1 text-sm text-gray-500">
         <Link href="/admin/settings" className="hover:text-gray-600 transition-colors">Settings</Link>
         <span className="mx-1">/</span>
         <span className="text-gray-700 font-medium">Audit Log</span>
@@ -81,13 +81,13 @@ export default async function AuditLogPage({ searchParams }: Props) {
             <button type="submit" className="ml-2 text-sm px-3 py-2 rounded-md border bg-white hover:bg-gray-50">Filter</button>
           </form>
           {actionFilter && (
-            <Link href="/admin/settings/audit" className="text-sm text-gray-400 hover:text-gray-600">Clear</Link>
+            <Link href="/admin/settings/audit" className="text-sm text-gray-500 hover:text-gray-700">Clear</Link>
           )}
         </div>
       )}
 
       {rows.length === 0 ? (
-        <div className="bg-white rounded-lg border p-12 text-center text-gray-400">
+        <div className="bg-white rounded-lg border p-12 text-center text-gray-500">
           No audit entries yet.
         </div>
       ) : (
@@ -102,7 +102,7 @@ export default async function AuditLogPage({ searchParams }: Props) {
                   {r.actor_label ? `by ${r.actor_label}` : 'by system'}
                 </p>
               </div>
-              <p className="text-xs text-gray-400 whitespace-nowrap shrink-0">
+              <p className="text-xs text-gray-500 whitespace-nowrap shrink-0">
                 {new Date(r.created_at).toLocaleString('en-CA', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: timezone })}
               </p>
             </div>

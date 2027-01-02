@@ -127,13 +127,13 @@ function AllocationEditor({ expense, targets, onDone }: {
             <input type="checkbox" checked={checked.has(t.leagueId)} onChange={() => toggle(t.leagueId)} />
             <span className="flex-1 min-w-0">
               <span className="block truncate text-gray-800">{t.name}</span>
-              <span className="text-[11px] text-gray-400 capitalize">
+              <span className="text-xs text-gray-500 capitalize">
                 {t.status.replace(/_/g, ' ')}{t.sessionCount > 0 ? ` · ${t.sessionCount} sessions` : ''}
               </span>
             </span>
             {checked.has(t.leagueId) && (
               <span className="relative">
-                <span className="absolute left-2 top-1/2 -translate-y-1/2 text-xs text-gray-400">$</span>
+                <span className="absolute left-2 top-1/2 -translate-y-1/2 text-xs text-gray-500">$</span>
                 <input
                   type="number" inputMode="decimal" step="0.01" min="0"
                   value={amounts[t.leagueId] ?? ''}
@@ -144,10 +144,10 @@ function AllocationEditor({ expense, targets, onDone }: {
             )}
           </label>
         ))}
-        {targets.length === 0 && <p className="px-3 py-3 text-sm text-gray-400">No events to allocate to.</p>}
+        {targets.length === 0 && <p className="px-3 py-3 text-sm text-gray-500">No events to allocate to.</p>}
       </div>
       <div className="flex items-center justify-between">
-        <p className={`text-xs ${remainingCents < 0 ? 'text-red-600 font-semibold' : 'text-gray-400'}`}>
+        <p className={`text-xs ${remainingCents < 0 ? 'text-red-600 font-semibold' : 'text-gray-500'}`}>
           {remainingCents < 0
             ? `Over-allocated by ${money(-remainingCents)}`
             : `${money(remainingCents)} stays unallocated org overhead`}
@@ -294,7 +294,7 @@ export function OrgOverheadManager({ initialOverhead, allocationTargets = [], de
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-lg font-semibold text-gray-900">Overhead</h2>
-          <p className="text-xs text-gray-400">Org-wide costs not tied to one event (insurance, equipment, software…).</p>
+          <p className="text-xs text-gray-500">Org-wide costs not tied to one event (insurance, equipment, software…).</p>
         </div>
         {!adding && (
           <button
@@ -310,7 +310,7 @@ export function OrgOverheadManager({ initialOverhead, allocationTargets = [], de
 
 
       {initialOverhead.length === 0 && !isNew ? (
-        <div className="bg-white rounded-lg border border-dashed p-6 text-center text-sm text-gray-400">
+        <div className="bg-white rounded-lg border border-dashed p-6 text-center text-sm text-gray-500">
           No overhead yet. Insurance, rent, software — log org-wide costs here and allocate them to events.
         </div>
       ) : (
@@ -324,7 +324,7 @@ export function OrgOverheadManager({ initialOverhead, allocationTargets = [], de
                 <tr className="hover:bg-gray-50/50">
                   <td className="px-4 py-2.5">
                     <p className="text-gray-800">{e.description}</p>
-                    <p className="text-xs text-gray-400">
+                    <p className="text-xs text-gray-500">
                       {CATEGORY_LABELS[e.category]} · {PERIOD_LABELS[e.period]}
                       {e.applies_to === 'shop' ? ' · Shop' : ''}
                       {e.incurred_on ? ` · ${formatDateOnly(e.incurred_on)}` : ''}
@@ -333,7 +333,7 @@ export function OrgOverheadManager({ initialOverhead, allocationTargets = [], de
                     {allocated > 0 && (
                       <p className="text-xs text-gray-500 mt-0.5">
                         {money(allocated)} allocated to {(e.allocations ?? []).length} event{(e.allocations ?? []).length !== 1 ? 's' : ''}
-                        <span className="text-gray-400"> · {(e.allocations ?? []).map((a) => a.leagueName).join(', ')}</span>
+                        <span className="text-gray-500"> · {(e.allocations ?? []).map((a) => a.leagueName).join(', ')}</span>
                       </p>
                     )}
                     <div className="mt-0.5">
@@ -343,7 +343,7 @@ export function OrgOverheadManager({ initialOverhead, allocationTargets = [], de
                   <td className="px-4 py-2.5 text-right font-medium text-gray-800 whitespace-nowrap">{money(e.amount_cents)}</td>
                   <td className="px-2 py-2.5 text-right whitespace-nowrap">
                     <button type="button" onClick={() => setAllocatingId(allocatingId === e.id ? null : e.id)}
-                      className="text-xs text-gray-400 hover:text-gray-700 underline underline-offset-2 mr-2 py-2 -my-2 px-1">
+                      className="text-xs text-gray-500 hover:text-gray-700 underline underline-offset-2 mr-2 py-2 -my-2 px-1">
                       Allocate
                     </button>
                     <button type="button" onClick={() => startEdit(e)} disabled={pending} className="press inline-flex items-center justify-center w-10 h-10 -my-2 rounded-md text-gray-500 hover:text-gray-800 hover:bg-gray-100 disabled:opacity-40" aria-label="Edit overhead">
@@ -369,7 +369,7 @@ export function OrgOverheadManager({ initialOverhead, allocationTargets = [], de
               <tr className="bg-gray-50 border-t font-semibold text-gray-800">
                 <td className="px-4 py-2.5">
                   Total overhead
-                  {totalTax > 0 && <span className="ml-2 text-xs font-normal text-gray-400">incl. {money(totalTax)} recoverable tax</span>}
+                  {totalTax > 0 && <span className="ml-2 text-xs font-normal text-gray-500">incl. {money(totalTax)} recoverable tax</span>}
                 </td>
                 <td className="px-4 py-2.5 text-right">{money(total)}</td>
                 <td />

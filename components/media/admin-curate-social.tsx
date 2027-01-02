@@ -37,7 +37,7 @@ export function AdminCurateSocial({ leagueId, posts }: { leagueId: string; posts
     <div className="space-y-3">
       <div>
         <h2 className="text-lg font-semibold text-gray-900">Featured social posts</h2>
-        <p className="text-xs text-gray-400">Paste an Instagram, TikTok, or YouTube post link to feature it on the event gallery.</p>
+        <p className="text-xs text-gray-500">Paste an Instagram, TikTok, or YouTube post link to feature it on the event gallery.</p>
       </div>
 
       {error && <div role="alert" className="rounded-md bg-red-50 border border-red-200 text-red-700 px-3 py-2 text-sm">{error}</div>}
@@ -72,8 +72,8 @@ export function AdminCurateSocial({ leagueId, posts }: { leagueId: string; posts
                 )}
               </a>
               <div className="flex items-center justify-between px-2 py-1.5">
-                <span className="text-[10px] font-medium uppercase tracking-wide text-gray-400">{PLATFORM_LABEL[p.platform] ?? p.platform}</span>
-                <button type="button" onClick={() => remove(p.id)} disabled={pending} className="text-gray-400 hover:text-red-600 disabled:opacity-40" aria-label="Remove">
+                <span className="text-xs font-medium uppercase tracking-wide text-gray-500">{PLATFORM_LABEL[p.platform] ?? p.platform}</span>
+                <button type="button" onClick={() => remove(p.id)} disabled={pending} className="text-gray-500 hover:text-red-600 disabled:opacity-40" aria-label="Remove">
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>

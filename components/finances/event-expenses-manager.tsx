@@ -203,7 +203,7 @@ export function EventExpensesManager({
 
 
       {initialExpenses.length === 0 && !isNew ? (
-        <div className="bg-white rounded-lg border border-dashed p-6 text-center text-sm text-gray-400">
+        <div className="bg-white rounded-lg border border-dashed p-6 text-center text-sm text-gray-500">
           No expenses yet. Log venue, referees, prizes — the P&L above updates as you go.
         </div>
       ) : (
@@ -214,7 +214,7 @@ export function EventExpensesManager({
                 <tr key={e.id} className={`hover:bg-gray-50/50 ${editing === e.id ? 'bg-gray-50' : ''}`}>
                   <td className="px-4 py-2.5">
                     <p className="text-gray-800">{e.description}</p>
-                    <p className="text-xs text-gray-400">
+                    <p className="text-xs text-gray-500">
                       {CATEGORY_LABELS[e.category]}
                       {e.session_id ? ` · ${sessionLabels.get(e.session_id) ?? 'Session'}` : ''}
                       {e.vendor ? ` · ${e.vendor}` : ''}
@@ -241,7 +241,7 @@ export function EventExpensesManager({
               <tr className="bg-gray-50 border-t font-semibold text-gray-800">
                 <td className="px-4 py-2.5">
                   Total expenses
-                  {totalTax > 0 && <span className="ml-2 text-xs font-normal text-gray-400">incl. {money(totalTax)} recoverable tax</span>}
+                  {totalTax > 0 && <span className="ml-2 text-xs font-normal text-gray-500">incl. {money(totalTax)} recoverable tax</span>}
                 </td>
                 <td className="px-4 py-2.5 text-right">{money(total)}</td>
                 <td />

@@ -66,7 +66,7 @@ export function PlayoffRosterPanel({ teams, roster, onChange, seedsNeeded, disab
       <div className="px-4 py-3 bg-gray-50 border-b flex items-center gap-3 flex-wrap">
         <div>
           <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Playoff Roster</p>
-          <p className="text-xs text-gray-400 mt-0.5">
+          <p className="text-xs text-gray-500 mt-0.5">
             {field.length} team{field.length !== 1 ? 's' : ''} in the field
             {' · '}
             {isCustom ? 'custom order' : 'standings order'}
@@ -98,12 +98,12 @@ export function PlayoffRosterPanel({ teams, roster, onChange, seedsNeeded, disab
           const seed = i + 1
           return (
             <li key={t.teamId} className="px-3 sm:px-4 py-1.5 flex items-center gap-2 sm:gap-3">
-              <span className={`text-xs font-mono w-6 shrink-0 ${seed > seedsNeeded ? 'text-gray-300' : 'text-gray-400'}`}>
+              <span className={`text-xs font-mono w-6 shrink-0 ${seed > seedsNeeded ? 'text-gray-500' : 'text-gray-500'}`}>
                 {seed}
               </span>
-              <span className={`text-sm flex-1 truncate ${seed > seedsNeeded ? 'text-gray-400' : 'text-gray-800'}`}>
+              <span className={`text-sm flex-1 truncate ${seed > seedsNeeded ? 'text-gray-500' : 'text-gray-800'}`}>
                 {t.teamName}
-                {seed > seedsNeeded && <span className="text-xs text-gray-300 ml-2">(outside the bracket)</span>}
+                {seed > seedsNeeded && <span className="text-xs text-gray-500 ml-2">(outside the bracket)</span>}
               </span>
               <span className="text-xs text-gray-500 tabular-nums max-sm:hidden">{record(t)}</span>
               {/* 40px each; Sit out set apart so a thumb meant for ↓ doesn't bench a team. */}
@@ -143,18 +143,18 @@ export function PlayoffRosterPanel({ teams, roster, onChange, seedsNeeded, disab
           )
         })}
         {field.length === 0 && (
-          <li className="px-4 py-6 text-center text-xs text-gray-400">Every team is sitting out.</li>
+          <li className="px-4 py-6 text-center text-xs text-gray-500">Every team is sitting out.</li>
         )}
       </ul>
 
       {sittingOut.length > 0 && (
         <div className="border-t bg-gray-50">
-          <p className="px-4 pt-3 text-xs font-semibold text-gray-400 uppercase tracking-wide">Sitting out</p>
+          <p className="px-4 pt-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Sitting out</p>
           <ul className="divide-y divide-gray-100">
             {sittingOut.map((t) => (
               <li key={t.teamId} className="px-4 py-2 flex items-center gap-3">
-                <span className="text-sm text-gray-400 line-through flex-1 truncate">{t.teamName}</span>
-                <span className="text-xs text-gray-300 tabular-nums">{record(t)}</span>
+                <span className="text-sm text-gray-500 line-through flex-1 truncate">{t.teamName}</span>
+                <span className="text-xs text-gray-500 tabular-nums">{record(t)}</span>
                 <button
                   type="button"
                   onClick={() => bringBack(t.teamId)}

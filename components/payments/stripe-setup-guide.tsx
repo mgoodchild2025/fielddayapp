@@ -50,7 +50,7 @@ function NavPath({ items }: { items: string[] }) {
     <div className="inline-flex flex-wrap items-center gap-1 bg-gray-100 text-gray-600 text-xs px-2.5 py-1.5 rounded-md mt-2 font-mono">
       {items.map((item, i) => (
         <span key={i} className="flex items-center gap-1">
-          {i > 0 && <span className="text-gray-400">›</span>}
+          {i > 0 && <span className="text-gray-500">›</span>}
           <span>{item}</span>
         </span>
       ))}
@@ -98,7 +98,7 @@ const STEPS: Step[] = [
           You&apos;ll see two keys: a <em>Publishable key</em> and a <em>Secret key</em>. Click <strong>Reveal live key</strong> under the Secret key section.
         </Step>
         <Step number={4}>
-          Copy the key — it starts with <code className="bg-gray-100 px-1 rounded text-[11px]">sk_live_</code> (or <code className="bg-gray-100 px-1 rounded text-[11px]">sk_test_</code> in test mode).
+          Copy the key — it starts with <code className="bg-gray-100 px-1 rounded text-xs">sk_live_</code> (or <code className="bg-gray-100 px-1 rounded text-xs">sk_test_</code> in test mode).
         </Step>
         <div className="mt-4 p-3 bg-blue-50 border border-blue-100 rounded-lg text-xs text-blue-800">
           <strong>Security:</strong> Keep your Secret Key private. Never share it publicly or put it in a website&apos;s front-end code.
@@ -151,7 +151,7 @@ const STEPS: Step[] = [
               {['checkout.session.completed', 'checkout.session.expired', 'payment_intent.payment_failed'].map((e) => (
                 <li key={e} className="flex items-center gap-2">
                   <span className="w-1.5 h-1.5 rounded-full bg-gray-400 shrink-0" />
-                  <code className="bg-gray-100 px-1.5 py-0.5 rounded text-[11px] font-mono">{e}</code>
+                  <code className="bg-gray-100 px-1.5 py-0.5 rounded text-xs font-mono">{e}</code>
                 </li>
               ))}
             </ul>
@@ -172,7 +172,7 @@ const STEPS: Step[] = [
           After saving your endpoint, Stripe will show the endpoint detail page. Click <strong>Reveal</strong> under the <strong>Signing secret</strong> section.
         </Step>
         <Step number={2}>
-          Copy the signing secret — it starts with <code className="bg-gray-100 px-1 rounded text-[11px]">whsec_</code>.
+          Copy the signing secret — it starts with <code className="bg-gray-100 px-1 rounded text-xs">whsec_</code>.
         </Step>
         <Step number={3}>
           Scroll down on this page and paste it into the <strong>Webhook Signing Secret</strong> field.
@@ -195,7 +195,7 @@ const STEPS: Step[] = [
           Click <strong>Save</strong>. The status indicators at the top will update to show both as configured.
         </Step>
         <Step number={3}>
-          To test the full flow, set a league fee on a test event, register a player, and use Stripe&apos;s test card number <code className="bg-gray-100 px-1.5 py-0.5 rounded text-[11px] font-mono">4242 4242 4242 4242</code> with any future expiry date and any CVC.
+          To test the full flow, set a league fee on a test event, register a player, and use Stripe&apos;s test card number <code className="bg-gray-100 px-1.5 py-0.5 rounded text-xs font-mono">4242 4242 4242 4242</code> with any future expiry date and any CVC.
         </Step>
         <Step number={4}>
           After the test payment, check that the registration shows as <strong>Active</strong> and the payment shows as <strong>Paid</strong> in your admin dashboard.

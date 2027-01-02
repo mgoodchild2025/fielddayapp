@@ -104,7 +104,7 @@ export function ShopItemCard({ item, onAddToCart, addedKey }: Props) {
         active
           ? 'border-brand-primary bg-brand-primary text-on-brand'
           : soldOut
-          ? 'border-gray-200 text-gray-400 line-through'
+          ? 'border-gray-200 text-gray-500 line-through'
           : 'border-gray-200 text-gray-700 hover:border-gray-400'
       }`
     if (!isGrid) {

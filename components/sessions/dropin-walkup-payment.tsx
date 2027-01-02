@@ -60,7 +60,7 @@ export function DropinWalkupPayment({ orgId, leagueId, sessions, priceLabel }: P
     <div className="rounded-xl border bg-white p-4 space-y-3 max-w-md">
       <div className="flex items-center justify-between">
         <h2 className="font-semibold text-gray-900">Walk-up payment · {priceLabel}</h2>
-        <button type="button" onClick={() => setOpen(false)} className="text-gray-400 hover:text-gray-600" aria-label="Close"><X className="w-5 h-5" /></button>
+        <button type="button" onClick={() => setOpen(false)} className="text-gray-500 hover:text-gray-700" aria-label="Close"><X className="w-5 h-5" /></button>
       </div>
       <p className="text-xs text-gray-500">
         Continue to a Stripe checkout the player can pay on this device — card, Apple&nbsp;Pay, or Google&nbsp;Pay.

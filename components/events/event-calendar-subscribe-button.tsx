@@ -36,7 +36,7 @@ export function EventCalendarSubscribeButton({ slug, calendarToken, host }: Prop
         <p className="text-xs font-semibold text-gray-600 uppercase tracking-wide">Subscribe to Schedule</p>
         <button
           onClick={() => setOpen(false)}
-          className="text-gray-400 hover:text-gray-600"
+          className="text-gray-500 hover:text-gray-700"
           aria-label="Close"
         >
           <X className="w-4 h-4" />

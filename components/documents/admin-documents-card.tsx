@@ -76,7 +76,7 @@ export function AdminDocumentsCard({ leagueId, initialDocuments }: {
       <div className="px-4 py-3 border-b flex items-center justify-between">
         <div>
           <p className="text-sm font-semibold text-gray-900">Admin documents</p>
-          <p className="text-xs text-gray-400 mt-0.5">
+          <p className="text-xs text-gray-500 mt-0.5">
             Permits, insurance, contracts — private to admins, never shown to players.
           </p>
         </div>
@@ -120,7 +120,7 @@ export function AdminDocumentsCard({ leagueId, initialDocuments }: {
             className="block w-full text-xs text-gray-500 file:mr-3 file:rounded-md file:border file:border-gray-200 file:bg-white file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-gray-700"
           />
           <div className="flex items-center justify-end gap-2">
-            {fileName && <span className="text-xs text-gray-400 truncate flex-1">{fileName}</span>}
+            {fileName && <span className="text-xs text-gray-500 truncate flex-1">{fileName}</span>}
             <button type="button" onClick={() => { setAdding(false); setError(null) }} className="px-3 py-1.5 rounded-md border text-xs text-gray-600 hover:bg-gray-100">Cancel</button>
             <button type="submit" disabled={pending} className="px-3 py-1.5 rounded-md text-xs font-semibold text-white disabled:opacity-60" style={{ backgroundColor: 'var(--brand-primary)' }}>
               {pending ? 'Uploading…' : 'Upload'}
@@ -131,7 +131,7 @@ export function AdminDocumentsCard({ leagueId, initialDocuments }: {
       )}
 
       {initialDocuments.length === 0 && !adding ? (
-        <p className="px-4 py-6 text-center text-sm text-gray-400">No documents yet — add permits, insurance, or contracts to keep them one tap away.</p>
+        <p className="px-4 py-6 text-center text-sm text-gray-500">No documents yet — add permits, insurance, or contracts to keep them one tap away.</p>
       ) : (
         <ul className="divide-y divide-gray-50">
           {initialDocuments.filter((d) => !isHidden(d.id)).map((d) => (
@@ -146,7 +146,7 @@ export function AdminDocumentsCard({ leagueId, initialDocuments }: {
                 >
                   {d.name}
                 </button>
-                <p className="text-xs text-gray-400">
+                <p className="text-xs text-gray-500">
                   {CATEGORY_LABELS[d.category]} · {new Date(d.created_at).toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: 'numeric' })}
                   {d.uploaderName ? ` · ${d.uploaderName}` : ''}
                 </p>

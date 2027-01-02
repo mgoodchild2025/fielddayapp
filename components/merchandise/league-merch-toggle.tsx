@@ -92,7 +92,7 @@ export function LeagueMerchToggle({ leagueId, allItems, enabledItemIds, enabledI
     return (
       <div className="bg-white rounded-lg border border-dashed p-8 text-center space-y-2">
         <p className="text-sm font-medium text-gray-600">No merchandise items in your library</p>
-        <p className="text-xs text-gray-400">
+        <p className="text-xs text-gray-500">
           Go to{' '}
           <a href="/admin/shop?tab=items" className="underline font-medium">
             Shop → Items
@@ -117,7 +117,7 @@ export function LeagueMerchToggle({ leagueId, allItems, enabledItemIds, enabledI
 
       {enabledItems.length > 0 && (
         <div className="space-y-2">
-          <p className="text-xs font-semibold uppercase tracking-wider text-gray-400">Enabled for this event</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">Enabled for this event</p>
           {enabledItems.map((item) => (
             <ItemRow
               key={item.id}
@@ -135,7 +135,7 @@ export function LeagueMerchToggle({ leagueId, allItems, enabledItemIds, enabledI
 
       {disabledItems.length > 0 && (
         <div className="space-y-2">
-          <p className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+          <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
             {enabledItems.length > 0 ? 'Available to add' : 'All items — none enabled yet'}
           </p>
           {disabledItems.map((item) => (
@@ -213,7 +213,7 @@ function ItemRow({
             <span className="text-sm font-semibold" style={{ color: 'var(--brand-primary-ink, var(--brand-primary))' }}>
               ${displayPrice}
               {isOverrideActive && (
-                <span className="ml-1 text-xs text-gray-400 font-normal line-through">
+                <span className="ml-1 text-xs text-gray-500 font-normal line-through">
                   ${(item.price_cents / 100).toFixed(2)}
                 </span>
               )}
@@ -225,10 +225,10 @@ function ItemRow({
           {item.variants.length > 0 && (
             <div className="flex flex-wrap gap-1 mt-1.5">
               {item.variants.map((v) => (
-                <span key={v.id} className="text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-500">
+                <span key={v.id} className="text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">
                   {v.label}
                   {v.stock_quantity !== null && (
-                    <span className="ml-0.5 text-gray-400">({v.stock_quantity})</span>
+                    <span className="ml-0.5 text-gray-500">({v.stock_quantity})</span>
                   )}
                 </span>
               ))}
@@ -243,7 +243,7 @@ function ItemRow({
         <div className="flex items-center gap-3 pt-1 border-t">
           <label className="text-xs text-gray-500 shrink-0">Event price override</label>
           <div className="relative flex-1 max-w-[140px]">
-            <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 text-xs">$</span>
+            <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-500 text-xs">$</span>
             <input
               type="number" inputMode="decimal"
               step="0.01"
@@ -269,13 +269,13 @@ function ItemRow({
               type="button"
               disabled={priceSaving}
               onClick={() => { setPriceInput(''); onPriceSave(''); setDirty(false) }}
-              className="text-xs text-gray-400 hover:text-gray-600 transition-colors"
+              className="text-xs text-gray-500 hover:text-gray-700 transition-colors"
             >
               Clear
             </button>
           )}
           {!dirty && priceOverrideCents === null && (
-            <span className="text-xs text-gray-400">Using base price</span>
+            <span className="text-xs text-gray-500">Using base price</span>
           )}
         </div>
       )}

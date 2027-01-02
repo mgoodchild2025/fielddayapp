@@ -87,12 +87,12 @@ export function SignaturesTable({
                       )}
                     </td>
                     <td data-label="Event" className="px-4 py-3 text-sm text-gray-700 max-sm:p-0 max-sm:flex max-sm:items-center max-sm:gap-1.5 max-sm:before:content-[attr(data-label)] max-sm:before:text-xs max-sm:before:text-gray-500">
-                      {row.eventName || <span className="text-gray-400">—</span>}
+                      {row.eventName || <span className="text-gray-500">—</span>}
                     </td>
                     <td data-label="Waiver" className="px-4 py-3 max-sm:p-0 max-sm:flex max-sm:items-center max-sm:gap-1.5 max-sm:before:content-[attr(data-label)] max-sm:before:text-xs max-sm:before:text-gray-500">
                       <div className="text-sm">{row.waiverTitle || '—'}</div>
                       {row.waiverVersion && (
-                        <div className="text-xs text-gray-400">v{row.waiverVersion}</div>
+                        <div className="text-xs text-gray-500">v{row.waiverVersion}</div>
                       )}
                     </td>
                     <td data-label="Signed" className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap max-sm:p-0 max-sm:flex max-sm:items-center max-sm:gap-1.5 max-sm:before:content-[attr(data-label)] max-sm:before:text-xs max-sm:before:text-gray-500">
@@ -137,7 +137,7 @@ export function SignaturesTable({
               })}
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="px-4 py-12 text-center text-gray-400">
+                  <td colSpan={5} className="px-4 py-12 text-center text-gray-500">
                     {totalOnRecord === 0 ? 'No signed waivers yet.' : 'No results match your filters.'}
                   </td>
                 </tr>
@@ -158,7 +158,7 @@ export function SignaturesTable({
         </div>
       )}
       {rows.length > PAGE_SIZE && (
-        <p className="mt-2 text-center text-xs text-gray-400">
+        <p className="mt-2 text-center text-xs text-gray-500">
           Showing {visibleRows.length} of {rows.length}
         </p>
       )}

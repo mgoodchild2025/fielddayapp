@@ -25,7 +25,7 @@ function Legend({ items }: { items: { abbr: string; label: string }[] }) {
 function StreakBadge({ streak }: { streak: string }) {
   return (
     <span
-      className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold tabular-nums ${streak.startsWith('W') ? 'bg-green-50 text-green-700' : streak.startsWith('L') ? 'bg-red-50 text-red-600' : 'bg-gray-100 text-gray-500'}`}
+      className={`inline-block px-1.5 py-0.5 rounded text-xs font-bold tabular-nums ${streak.startsWith('W') ? 'bg-green-50 text-green-700' : streak.startsWith('L') ? 'bg-red-50 text-red-600' : 'bg-gray-100 text-gray-600'}`}
       title={streak.startsWith('W') ? `${streak.slice(1)}-game win streak` : streak.startsWith('L') ? `${streak.slice(1)}-game losing streak` : `${streak.slice(1)} straight ties`}
     >
       {streak}

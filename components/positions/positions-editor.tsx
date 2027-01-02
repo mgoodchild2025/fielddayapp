@@ -85,7 +85,7 @@ export function PositionsEditor({ sport, positions: initialPositions, isCustom }
           </li>
         ))}
         {positions.length === 0 && (
-          <li className="py-2 text-sm text-gray-400 italic">
+          <li className="py-2 text-sm text-gray-500 italic">
             {customized ? 'No positions. Add one below.' : 'Using platform defaults (reload to see them).'}
           </li>
         )}
@@ -116,7 +116,7 @@ export function PositionsEditor({ sport, positions: initialPositions, isCustom }
         <button
           onClick={handleReset}
           disabled={isPending}
-          className="mt-2 text-xs text-gray-400 hover:text-gray-600 underline disabled:opacity-50"
+          className="mt-2 text-xs text-gray-500 hover:text-gray-700 underline disabled:opacity-50"
         >
           Reset to platform defaults
         </button>

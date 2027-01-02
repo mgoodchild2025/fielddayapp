@@ -80,7 +80,7 @@ export function PushSettingsCard() {
     <div className="bg-white rounded-xl border overflow-hidden">
       <div className="px-5 py-3 bg-gray-50 border-b">
         <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Phone alerts</p>
-        <p className="text-xs text-gray-400 mt-0.5">Push notifications for this device. Each phone or browser is switched on separately.</p>
+        <p className="text-xs text-gray-500 mt-0.5">Push notifications for this device. Each phone or browser is switched on separately.</p>
       </div>
       <div className="p-5">
         {body}

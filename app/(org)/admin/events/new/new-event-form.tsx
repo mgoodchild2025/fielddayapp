@@ -198,7 +198,7 @@ function AccordionSection({
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-sm font-semibold text-gray-800">{title}</span>
             {isRequired && (
-              <span className="text-[10px] font-semibold uppercase tracking-wide text-rose-400">
+              <span className="text-xs font-semibold uppercase tracking-wide text-rose-400">
                 required
               </span>
             )}
@@ -207,7 +207,7 @@ function AccordionSection({
             )}
           </div>
           {!isOpen && (
-            <p className="text-xs text-gray-400 mt-0.5 truncate">{summary}</p>
+            <p className="text-xs text-gray-500 mt-0.5 truncate">{summary}</p>
           )}
         </div>
         <svg
@@ -712,7 +712,7 @@ export function NewEventForm({ waivers, ruleTemplates, hasEarlyBird = false }: P
                 error={errors.price_cents?.message}
               >
                 <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm pointer-events-none">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm pointer-events-none">
                     $
                   </span>
                   <input
@@ -735,7 +735,7 @@ export function NewEventForm({ waivers, ruleTemplates, hasEarlyBird = false }: P
                   error={errors.drop_in_price_cents?.message}
                 >
                   <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm">
                       $
                     </span>
                     <input
@@ -765,7 +765,7 @@ export function NewEventForm({ waivers, ruleTemplates, hasEarlyBird = false }: P
             {withTeams && paymentMode === 'per_team' && (
               <Field label="Free agent fee (optional)" error={errors.free_agent_price_cents?.message}>
                 <div className="relative sm:max-w-[calc(50%-0.5rem)]">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm pointer-events-none">$</span>
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm pointer-events-none">$</span>
                   <input
                     {...register('free_agent_price_cents', {
                       setValueAs: (v) => (v === '' || v == null ? undefined : Math.round(Number(v) * 100)),
@@ -798,12 +798,12 @@ export function NewEventForm({ waivers, ruleTemplates, hasEarlyBird = false }: P
               <div className="rounded-lg border border-amber-100 bg-amber-50 p-4 space-y-3">
                 <div>
                   <p className="text-sm font-semibold text-amber-800">Early Bird Pricing</p>
-                  <p className="text-xs text-amber-600 mt-0.5">Offer a discounted price until the deadline. Leave blank to disable.</p>
+                  <p className="text-xs text-amber-700 mt-0.5">Offer a discounted price until the deadline. Leave blank to disable.</p>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <Field label="Early bird price" error={errors.early_bird_price_cents?.message}>
                     <div className="relative">
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm pointer-events-none">$</span>
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm pointer-events-none">$</span>
                       <input
                         {...register('early_bird_price_cents', {
                           setValueAs: (v) => (v === '' || v == null ? undefined : Math.round(Number(v) * 100)),
@@ -892,7 +892,7 @@ export function NewEventForm({ waivers, ruleTemplates, hasEarlyBird = false }: P
               <div className="pt-1 border-t border-gray-100 space-y-3">
                 <div>
                   <p className="text-sm font-medium text-gray-700">Tab Visibility</p>
-                  <p className="text-xs text-gray-400 mt-0.5">
+                  <p className="text-xs text-gray-500 mt-0.5">
                     Who can see each tab on the public event page.
                   </p>
                 </div>
@@ -965,14 +965,14 @@ export function NewEventForm({ waivers, ruleTemplates, hasEarlyBird = false }: P
               <input type="checkbox" {...register('advertised')} className="w-4 h-4 mt-0.5 rounded border-gray-300" />
               <span className="text-sm text-gray-700">
                 Advertise as “Coming Soon”
-                <span className="block text-xs text-gray-400">Show a public teaser with a “Notify me” signup before registration opens (set Registration Opens to a future date).</span>
+                <span className="block text-xs text-gray-500">Show a public teaser with a “Notify me” signup before registration opens (set Registration Opens to a future date).</span>
               </span>
             </label>
             <label className="flex items-start gap-3 cursor-pointer">
               <input type="checkbox" {...register('featured')} className="w-4 h-4 mt-0.5 rounded border-gray-300" />
               <span className="text-sm text-gray-700">
                 Feature on homepage
-                <span className="block text-xs text-gray-400">Highlight this event at the top of your public homepage and events list.</span>
+                <span className="block text-xs text-gray-500">Highlight this event at the top of your public homepage and events list.</span>
               </span>
             </label>
             <Field label="Teaser blurb">
@@ -982,7 +982,7 @@ export function NewEventForm({ waivers, ruleTemplates, hasEarlyBird = false }: P
               <input type="checkbox" {...register('notify_on_open')} className="w-4 h-4 mt-0.5 rounded border-gray-300" />
               <span className="text-sm text-gray-700">
                 Email the notify-me list when registration opens
-                <span className="block text-xs text-gray-400">Turn off to collect interest now and send a promotion yourself later from the Promote tab.</span>
+                <span className="block text-xs text-gray-500">Turn off to collect interest now and send a promotion yourself later from the Promote tab.</span>
               </span>
             </label>
           </div>
@@ -1153,7 +1153,7 @@ export function NewEventForm({ waivers, ruleTemplates, hasEarlyBird = false }: P
               />
               <span className="text-sm text-gray-700">Enable QR code check-in</span>
             </label>
-            <p className="text-xs text-gray-400 mt-1">
+            <p className="text-xs text-gray-500 mt-1">
               Players will receive a QR code in their confirmation email and can show it for check-in.
             </p>
           </div>
@@ -1177,7 +1177,7 @@ export function NewEventForm({ waivers, ruleTemplates, hasEarlyBird = false }: P
               ))}
             </select>
             {waivers.length === 0 && (
-              <p className="text-xs text-amber-600 mt-1">
+              <p className="text-xs text-amber-700 mt-1">
                 No waivers set up yet.{' '}
                 <a href="/admin/settings/waivers" className="underline">
                   Create one in Settings → Waiver text
@@ -1191,7 +1191,7 @@ export function NewEventForm({ waivers, ruleTemplates, hasEarlyBird = false }: P
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Event Format
             </label>
-            <p className="text-xs text-gray-400 mb-2">Describe how the event is structured — playoff format, set/period rules, tiebreakers, etc.</p>
+            <p className="text-xs text-gray-500 mb-2">Describe how the event is structured — playoff format, set/period rules, tiebreakers, etc.</p>
             <RichTextEditor
               content={formatContent}
               onChange={setFormatContent}
@@ -1220,7 +1220,7 @@ export function NewEventForm({ waivers, ruleTemplates, hasEarlyBird = false }: P
               ))}
             </select>
             {ruleTemplates.length === 0 && (
-              <p className="text-xs text-amber-600 mt-1">
+              <p className="text-xs text-amber-700 mt-1">
                 No rule templates yet.{' '}
                 <a href="/admin/settings/event-rules" className="underline">
                   Create one in Settings → Event Rules
@@ -1240,7 +1240,7 @@ export function NewEventForm({ waivers, ruleTemplates, hasEarlyBird = false }: P
               minHeight="200px"
             />
             {rulesContent && selectedTemplateId && (
-              <p className="text-xs text-gray-400 mt-1">
+              <p className="text-xs text-gray-500 mt-1">
                 Editing here only affects this event — the template is not modified.
               </p>
             )}

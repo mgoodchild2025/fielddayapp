@@ -42,7 +42,7 @@ export function YouTubeSyncPanel({
         </div>
         {connection && (
           <button onClick={disconnect} disabled={isPending}
-            className="text-xs text-gray-400 hover:text-red-600 shrink-0">
+            className="text-xs text-gray-500 hover:text-red-600 shrink-0">
             Disconnect
           </button>
         )}
@@ -69,7 +69,7 @@ export function YouTubeSyncPanel({
             <span className="inline-block w-2 h-2 rounded-full bg-green-500" />
             <span className="text-gray-700">Connected to <strong>{connection.account_handle ?? connection.external_account_id}</strong></span>
             {connection.last_synced_at && (
-              <span className="text-xs text-gray-400">· last synced {new Date(connection.last_synced_at).toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
+              <span className="text-xs text-gray-500">· last synced {new Date(connection.last_synced_at).toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
             )}
           </div>
 
@@ -77,7 +77,7 @@ export function YouTubeSyncPanel({
           <div>
             <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2">Synced videos</p>
             {items.length === 0 ? (
-              <p className="text-sm text-gray-400 py-6 text-center bg-gray-50 rounded-lg border">
+              <p className="text-sm text-gray-500 py-6 text-center bg-gray-50 rounded-lg border">
                 No videos synced yet. New uploads appear here within ~30 minutes.
               </p>
             ) : (
@@ -90,9 +90,9 @@ export function YouTubeSyncPanel({
                     )}
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium truncate">{item.caption ?? 'Untitled'}</p>
-                      <p className="text-xs text-gray-400">
+                      <p className="text-xs text-gray-500">
                         {item.posted_at ? new Date(item.posted_at).toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: 'numeric' }) : ''}
-                        {item.approved && <span className="ml-2 text-green-600">· Shown publicly</span>}
+                        {item.approved && <span className="ml-2 text-green-700">· Shown publicly</span>}
                       </p>
                     </div>
                     {item.approved ? (

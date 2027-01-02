@@ -69,7 +69,7 @@ export function ReacceptForm({ orgId, orgName, docs, redirectTo }: Props) {
                       >
                         {doc.title}
                       </a>
-                      <div className="flex items-center gap-2 mt-0.5 text-xs text-gray-400">
+                      <div className="flex items-center gap-2 mt-0.5 text-xs text-gray-500">
                         <span>Version {doc.version}</span>
                         {doc.effectiveDate && (
                           <span>
@@ -90,7 +90,7 @@ export function ReacceptForm({ orgId, orgName, docs, redirectTo }: Props) {
                       href={doc.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="shrink-0 text-xs text-gray-400 hover:text-gray-600 transition-colors"
+                      className="shrink-0 text-xs text-gray-500 hover:text-gray-700 transition-colors"
                     >
                       View ↗
                     </a>
@@ -136,7 +136,7 @@ export function ReacceptForm({ orgId, orgName, docs, redirectTo }: Props) {
           </form>
         </div>
 
-        <p className="text-center text-xs text-gray-400 mt-6">
+        <p className="text-center text-xs text-gray-500 mt-6">
           Non-admin members of your organization can still access the platform.
           Only organization admins need to accept on behalf of the organization.
         </p>

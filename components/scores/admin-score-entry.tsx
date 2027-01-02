@@ -277,7 +277,7 @@ function ScoreEntrySheet({
           {isSegmented ? (
             /* Volleyball sets / Hockey periods / Baseball innings */
             <div className="space-y-3">
-              <div className="flex items-center gap-2 text-xs font-medium text-gray-400 uppercase tracking-wide">
+              <div className="flex items-center gap-2 text-xs font-medium text-gray-500 uppercase tracking-wide">
                 <span className="w-10 text-center">{segmentName(scoringMode)}</span>
                 <span className="flex-1 text-center truncate">{homeTeamName}</span>
                 <span className="w-4" />
@@ -285,7 +285,7 @@ function ScoreEntrySheet({
               </div>
               {sets.map((s, i) => (
                 <div key={i} className="flex items-center gap-2">
-                  <span className="text-xs text-gray-400 w-10 text-center font-semibold">
+                  <span className="text-xs text-gray-500 w-10 text-center font-semibold">
                     {segmentLabel(scoringMode, i)}
                   </span>
                   <div className="flex-1 flex justify-center">
@@ -413,11 +413,11 @@ function ScoreEntrySheet({
                 <p className="text-xs text-gray-500">Who forfeited?</p>
                 <button type="button" onClick={() => applyForfeit('home')} disabled={isPending}
                   className="press w-full min-h-11 rounded-lg text-sm font-medium border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 disabled:opacity-50 text-left px-3">
-                  {homeTeamName} forfeited <span className="text-amber-500">— {awayTeamName} wins</span>
+                  {homeTeamName} forfeited <span className="text-amber-700">— {awayTeamName} wins</span>
                 </button>
                 <button type="button" onClick={() => applyForfeit('away')} disabled={isPending}
                   className="press w-full min-h-11 rounded-lg text-sm font-medium border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 disabled:opacity-50 text-left px-3">
-                  {awayTeamName} forfeited <span className="text-amber-500">— {homeTeamName} wins</span>
+                  {awayTeamName} forfeited <span className="text-amber-700">— {homeTeamName} wins</span>
                 </button>
                 {!bracketMatch && (
                 <button type="button" onClick={() => applyForfeit('both')} disabled={isPending}
@@ -599,14 +599,14 @@ export function AdminScoreEntry({ gameId, leagueId, sport, homeTeamName, awayTea
             {existingResult!.homeScore} – {existingResult!.awayScore}
           </span>
           {existingResult?.sets && existingResult.sets.length > 0 && (
-            <span className="ml-1.5 text-[10px] text-gray-400">
+            <span className="ml-1.5 text-xs text-gray-500">
               ({existingResult.sets.map((s) => `${s.home}–${s.away}`).join(', ')})
             </span>
           )}
           {existingResult?.status === 'confirmed' ? (
-            <span className="ml-1.5 text-[10px] font-medium text-green-600 bg-green-50 px-1 py-0.5 rounded">✓ confirmed</span>
+            <span className="ml-1.5 text-xs font-medium text-green-700 bg-green-50 px-1 py-0.5 rounded">✓ confirmed</span>
           ) : (
-            <span className="ml-1.5 text-[10px] font-medium text-amber-600 bg-amber-50 px-1 py-0.5 rounded">pending</span>
+            <span className="ml-1.5 text-xs font-medium text-amber-700 bg-amber-50 px-1 py-0.5 rounded">pending</span>
           )}
           <span className="ml-1 text-[10px] text-blue-400 opacity-0 group-hover:opacity-100 transition-opacity">edit</span>
         </button>

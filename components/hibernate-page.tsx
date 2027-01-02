@@ -60,14 +60,14 @@ export function HibernatePage({ orgName, resumeAt, branding, timezone = 'America
         <p className="text-sm pt-2">
           <a
             href="/login?redirect=/admin/settings/billing"
-            className="text-gray-400 underline hover:text-gray-600 transition-colors"
+            className="text-gray-500 underline hover:text-gray-700 transition-colors"
           >
             Organizer? Sign in
           </a>
         </p>
 
         {/* Footer */}
-        <p className="text-xs text-gray-400 pt-4">
+        <p className="text-xs text-gray-500 pt-4">
           Powered by{' '}
           <a
             href="https://fielddayapp.ca"

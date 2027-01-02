@@ -135,7 +135,7 @@ export function BudgetPlanner({ leagueId, initial }: { leagueId: string; initial
     >
       <div>
         <h2 className="text-lg font-semibold text-gray-900">Pricing planner</h2>
-        <p className="text-xs text-gray-400">
+        <p className="text-xs text-gray-500">
           Model projected costs and get a recommended price, per player or per team. Advise only — it doesn&rsquo;t
           change the event&rsquo;s price. Recommendations are pre-tax.
         </p>
@@ -154,7 +154,7 @@ export function BudgetPlanner({ leagueId, initial }: { leagueId: string; initial
             <label className="text-xs text-gray-500">Target margin
               <div className="relative mt-1">
                 <input type="number" inputMode="numeric" min="0" max="99" value={marginPct} onChange={(e) => setMarginPct(e.target.value)} className="w-full border rounded pl-2 pr-6 py-1.5 text-sm" />
-                <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-gray-400">%</span>
+                <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-gray-500">%</span>
               </div>
             </label>
           </div>
@@ -169,10 +169,10 @@ export function BudgetPlanner({ leagueId, initial }: { leagueId: string; initial
                   {(['fixed', 'per_team', 'per_player'] as BudgetCostType[]).map((t) => <option key={t} value={t}>{COST_TYPE_LABELS[t]}</option>)}
                 </select>
                 <div className="relative w-24 shrink-0">
-                  <span className="absolute left-2 top-1/2 -translate-y-1/2 text-xs text-gray-400">$</span>
+                  <span className="absolute left-2 top-1/2 -translate-y-1/2 text-xs text-gray-500">$</span>
                   <input type="number" inputMode="decimal" step="0.01" min="0" value={l.amount} onChange={(e) => updateLine(l.key, { amount: e.target.value })} placeholder="0.00" aria-label="Amount" className="w-full min-h-10 border rounded-md pl-5 pr-1.5 text-sm" />
                 </div>
-                <button type="button" onClick={() => removeLine(l.key)} className="press w-10 h-10 inline-flex items-center justify-center rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 shrink-0" aria-label={`Remove ${l.label || 'cost'}`}>
+                <button type="button" onClick={() => removeLine(l.key)} className="press w-10 h-10 inline-flex items-center justify-center rounded-md text-gray-500 hover:text-red-600 hover:bg-red-50 shrink-0" aria-label={`Remove ${l.label || 'cost'}`}>
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>
@@ -205,7 +205,7 @@ export function BudgetPlanner({ leagueId, initial }: { leagueId: string; initial
               ))}
             </div>
             {pricingModel !== eventPaymentMode && (
-              <span className="text-[11px] text-amber-700">
+              <span className="text-xs text-amber-700">
                 Event bills {MODEL_LABELS[eventPaymentMode].unit} today
               </span>
             )}
@@ -221,13 +221,13 @@ export function BudgetPlanner({ leagueId, initial }: { leagueId: string; initial
               Recommended price ({MODEL_LABELS[pricingModel].unit}, {Math.round(calc.margin * 100)}% margin)
             </p>
             <p className="text-2xl font-bold text-gray-900 mt-0.5">
-              {recommendedCents !== null ? money(Math.ceil(recommendedCents)) : <span className="text-gray-300 text-base">enter expected {MODEL_LABELS[pricingModel].plural}</span>}
+              {recommendedCents !== null ? money(Math.ceil(recommendedCents)) : <span className="text-gray-500 text-base">enter expected {MODEL_LABELS[pricingModel].plural}</span>}
             </p>
             {breakevenCents !== null && (
-              <p className="text-[11px] text-gray-400 mt-1">Break-even: {money(Math.ceil(breakevenCents))}</p>
+              <p className="text-xs text-gray-500 mt-1">Break-even: {money(Math.ceil(breakevenCents))}</p>
             )}
             {otherRecommendedCents !== null && (
-              <p className="text-[11px] text-gray-400 mt-1">
+              <p className="text-xs text-gray-500 mt-1">
                 Same plan {MODEL_LABELS[otherModel].unit}: {money(Math.ceil(otherRecommendedCents))}
               </p>
             )}
@@ -240,14 +240,14 @@ export function BudgetPlanner({ leagueId, initial }: { leagueId: string; initial
             </div>
             <div className="flex items-center justify-between">
               <span className="text-gray-600">Projected profit at current price</span>
-              <span className={`font-semibold ${calc.projectedProfit < 0 ? 'text-red-600' : 'text-green-600'}`}>{money(calc.projectedProfit)}</span>
+              <span className={`font-semibold ${calc.projectedProfit < 0 ? 'text-red-600' : 'text-green-700'}`}>{money(calc.projectedProfit)}</span>
             </div>
-            <p className="text-[11px] text-gray-400">
+            <p className="text-xs text-gray-500">
               Based on {calc.nTeams} team{calc.nTeams !== 1 ? 's' : ''} / {calc.nPlayers} player{calc.nPlayers !== 1 ? 's' : ''}
               , billed {MODEL_LABELS[eventPaymentMode].unit}.
             </p>
             {pricingModel !== eventPaymentMode && (
-              <p className="text-[11px] text-gray-400">
+              <p className="text-xs text-gray-500">
                 To charge {MODEL_LABELS[pricingModel].unit}, switch the event&rsquo;s price model in its settings — the
                 planner never changes it for you.
               </p>

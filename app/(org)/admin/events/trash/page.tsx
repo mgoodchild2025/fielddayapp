@@ -39,7 +39,7 @@ export default async function EventsTrashPage() {
 
   return (
     <div className="max-w-3xl">
-      <div className="mb-1 text-sm text-gray-400">
+      <div className="mb-1 text-sm text-gray-500">
         <Link href="/admin/events" className="hover:text-gray-600 transition-colors">Events</Link>
         <span className="mx-1">/</span>
         <span className="text-gray-700 font-medium">Trash</span>
@@ -51,7 +51,7 @@ export default async function EventsTrashPage() {
       </p>
 
       {rows.length === 0 ? (
-        <div className="bg-white rounded-lg border p-12 text-center text-gray-400">
+        <div className="bg-white rounded-lg border p-12 text-center text-gray-500">
           Trash is empty.
         </div>
       ) : (
@@ -60,10 +60,10 @@ export default async function EventsTrashPage() {
             <div key={r.id} className="bg-white rounded-lg border p-4 flex items-center justify-between gap-4">
               <div className="min-w-0">
                 <p className="font-semibold truncate">{r.name}</p>
-                <p className="text-xs text-gray-400 mt-0.5">
+                <p className="text-xs text-gray-500 mt-0.5">
                   {r.event_type ?? 'league'} · deleted {new Date(r.deleted_at).toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: 'numeric' })}
                   {' · '}
-                  <span className={daysLeft(r.deleted_at) <= 5 ? 'text-amber-600 font-medium' : ''}>
+                  <span className={daysLeft(r.deleted_at) <= 5 ? 'text-amber-700 font-medium' : ''}>
                     {daysLeft(r.deleted_at)} day{daysLeft(r.deleted_at) !== 1 ? 's' : ''} until permanent deletion
                   </span>
                 </p>

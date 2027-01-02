@@ -80,7 +80,7 @@ export function AttachmentsControl({ kind, expenseId, attachments }: {
             <Paperclip className="w-3.5 h-3.5" aria-hidden="true" /> {a.label ?? 'Attachment'}
           </button>
           <button type="button" onClick={() => remove(a.id, a.label ?? 'this attachment')} disabled={pending} aria-label={`Remove ${a.label ?? 'attachment'}`}
-            className="press inline-flex items-center justify-center w-10 h-10 -mx-2 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 disabled:opacity-50">
+            className="press inline-flex items-center justify-center w-10 h-10 -mx-2 rounded-md text-gray-500 hover:text-red-600 hover:bg-red-50 disabled:opacity-50">
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </span>

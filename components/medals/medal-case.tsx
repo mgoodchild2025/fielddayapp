@@ -28,7 +28,7 @@ const GLYPH: Record<MedalView['placement'], string> = {
   gold: '🥇', silver: '🥈', bronze: '🥉', tier_champion: '🏆',
 }
 const TINT: Record<MedalView['placement'], string> = {
-  gold: 'text-amber-600', silver: 'text-gray-500', bronze: 'text-orange-700', tier_champion: 'text-purple-600',
+  gold: 'text-amber-700', silver: 'text-gray-500', bronze: 'text-orange-700', tier_champion: 'text-purple-600',
 }
 
 function awardedLabel(iso: string): string {

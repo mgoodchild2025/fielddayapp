@@ -48,8 +48,8 @@ export interface EventItem {
 const STATUS_LABEL: Record<string, { label: string; className: string }> = {
   registration_open: { label: 'Open',       className: 'bg-green-50 text-green-700'   },
   active:            { label: 'In Season',  className: 'bg-blue-50 text-blue-700'     },
-  completed:         { label: 'Completed',  className: 'bg-gray-100 text-gray-500'    },
-  archived:          { label: 'Archived',   className: 'bg-gray-100 text-gray-500'    },
+  completed:         { label: 'Completed',  className: 'bg-gray-100 text-gray-600'    },
+  archived:          { label: 'Archived',   className: 'bg-gray-100 text-gray-600'    },
   draft:             { label: 'Draft',      className: 'bg-yellow-50 text-yellow-700' },
 }
 
@@ -82,7 +82,7 @@ function EventCard({ item, timezone, faded }: { item: EventItem; timezone: strin
       weekday: 'short', month: 'short', day: 'numeric',
       hour: 'numeric', minute: '2-digit', timeZone: timezone,
     })
-  const statusInfo = STATUS_LABEL[league.league_status] ?? { label: league.league_status, className: 'bg-gray-100 text-gray-500' }
+  const statusInfo = STATUS_LABEL[league.league_status] ?? { label: league.league_status, className: 'bg-gray-100 text-gray-600' }
   const isActive = registrationStatus === 'active'
   const showQR = isActive && !!checkinUrl && ['active', 'registration_open'].includes(league.league_status) && league.checkin_enabled === true
   const isDropIn = registrationType === 'drop_in'
@@ -104,7 +104,7 @@ function EventCard({ item, timezone, faded }: { item: EventItem; timezone: strin
           name={league.name}
           sport={league.sport ?? null}
           size="sm"
-          className={`shrink-0 border border-gray-100${faded ? ' opacity-60' : ''}`}
+          className={`shrink-0 border border-gray-100${faded ? ' opacity-80' : ''}`}
         />
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">

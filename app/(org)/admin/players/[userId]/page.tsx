@@ -52,7 +52,7 @@ const paymentStatusColors: Record<string, string> = {
   pending: 'bg-yellow-100 text-yellow-700',
   failed: 'bg-red-100 text-red-600',
   manual: 'bg-blue-100 text-blue-700',
-  refunded: 'bg-gray-100 text-gray-500',
+  refunded: 'bg-gray-100 text-gray-600',
 }
 
 export default async function PlayerManagementPage({
@@ -270,7 +270,7 @@ export default async function PlayerManagementPage({
                   ['Emergency Phone', playerDetails?.emergency_contact_phone ?? '—'],
                 ].map(([label, value]) => (
                   <div key={label}>
-                    <dt className="text-xs text-gray-400 font-medium uppercase tracking-wide mb-0.5">{label}</dt>
+                    <dt className="text-xs text-gray-500 font-medium uppercase tracking-wide mb-0.5">{label}</dt>
                     <dd className="font-medium">{value}</dd>
                   </div>
                 ))}
@@ -289,7 +289,7 @@ export default async function PlayerManagementPage({
             const waiver = latest('waiver')
             const fmt = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric', timeZone })
             const Pill = ({ on }: { on: boolean }) => (
-              <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${on ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
+              <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${on ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'}`}>
                 {on ? 'Opted in' : 'Opted out'}
               </span>
             )
@@ -302,7 +302,7 @@ export default async function PlayerManagementPage({
                     <dd className="text-gray-800">
                       {privacy
                         ? <>Accepted {privacy.document_version ? `v${privacy.document_version} · ` : ''}{fmt(privacy.consented_at)}</>
-                        : <span className="text-gray-400">Not on record</span>}
+                        : <span className="text-gray-500">Not on record</span>}
                     </dd>
                   </div>
                   <div className="flex items-center justify-between">
@@ -310,7 +310,7 @@ export default async function PlayerManagementPage({
                     <dd className="text-gray-800">
                       {waiver
                         ? <>Signed {waiver.document_version ? `v${waiver.document_version} · ` : ''}{fmt(waiver.consented_at)}</>
-                        : <span className="text-gray-400">Not on record</span>}
+                        : <span className="text-gray-500">Not on record</span>}
                     </dd>
                   </div>
                   <div className="flex items-center justify-between">
@@ -322,7 +322,7 @@ export default async function PlayerManagementPage({
                     <dd>
                       <Pill on={(profile.sms_opted_in ?? false) && !!profile.phone} />
                       {(profile.sms_opted_in ?? false) && !profile.phone && (
-                        <span className="ml-1 text-xs text-gray-400">(no phone)</span>
+                        <span className="ml-1 text-xs text-gray-500">(no phone)</span>
                       )}
                     </dd>
                   </div>
@@ -335,7 +335,7 @@ export default async function PlayerManagementPage({
                     <dd><Pill on={marketing.sms} /></dd>
                   </div>
                 </dl>
-                <p className="text-xs text-gray-400 mt-3">
+                <p className="text-xs text-gray-500 mt-3">
                   Marketing consent is per-organization and player-controlled. Waiver signatures are also viewable under Settings → Signed Waivers.
                 </p>
               </div>
@@ -346,7 +346,7 @@ export default async function PlayerManagementPage({
           <div className="bg-white rounded-lg border p-6">
             <h2 className="text-base font-semibold mb-4">
               Leagues
-              <span className="ml-2 text-sm font-normal text-gray-400">{activeRegistrations.length}</span>
+              <span className="ml-2 text-sm font-normal text-gray-500">{activeRegistrations.length}</span>
             </h2>
 
             {activeRegistrations.length > 0 && (
@@ -375,7 +375,7 @@ export default async function PlayerManagementPage({
                             )}
                             {/* Player's registration status — only show if not the default "active" to avoid confusion */}
                             {reg.status !== 'active' && (
-                              <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${regStatusColors[reg.status] ?? 'bg-gray-100 text-gray-500'}`}>
+                              <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${regStatusColors[reg.status] ?? 'bg-gray-100 text-gray-600'}`}>
                                 {reg.status}
                               </span>
                             )}
@@ -384,20 +384,20 @@ export default async function PlayerManagementPage({
                           <div className="flex flex-wrap items-center gap-2 mt-1.5">
                             {payment ? (
                               <span
-                                className={`inline-flex items-center text-xs px-1.5 py-0.5 rounded font-medium ${paymentStatusColors[payment.status] ?? 'bg-gray-100 text-gray-500'}`}
+                                className={`inline-flex items-center text-xs px-1.5 py-0.5 rounded font-medium ${paymentStatusColors[payment.status] ?? 'bg-gray-100 text-gray-600'}`}
                               >
                                 {payment.status === 'paid' || payment.status === 'manual'
                                   ? `${formatDollars(payment.amount_cents)} ${payment.currency.toUpperCase()} · ${payment.payment_method}`
                                   : payment.status}
                               </span>
                             ) : (
-                              <span className="text-xs text-gray-400">No payment</span>
+                              <span className="text-xs text-gray-500">No payment</span>
                             )}
                             <span
                               className={`text-xs px-1.5 py-0.5 rounded font-medium ${
                                 reg.waiver_signature_id
                                   ? 'bg-green-100 text-green-700'
-                                  : 'bg-gray-100 text-gray-500'
+                                  : 'bg-gray-100 text-gray-600'
                               }`}
                             >
                               {reg.waiver_signature_id ? 'Waiver signed' : 'No waiver'}
@@ -432,7 +432,7 @@ export default async function PlayerManagementPage({
             )}
 
             {activeRegistrations.length === 0 && pastRegistrations.length === 0 && (
-              <p className="text-sm text-gray-400 mb-4">Not registered in any leagues.</p>
+              <p className="text-sm text-gray-500 mb-4">Not registered in any leagues.</p>
             )}
 
             {/* Past (completed/archived) leagues — hidden until expanded */}
@@ -459,22 +459,22 @@ export default async function PlayerManagementPage({
                               </span>
                             )}
                             {reg.status !== 'active' && (
-                              <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${regStatusColors[reg.status] ?? 'bg-gray-100 text-gray-500'}`}>
+                              <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${regStatusColors[reg.status] ?? 'bg-gray-100 text-gray-600'}`}>
                                 {reg.status}
                               </span>
                             )}
                           </div>
                           <div className="flex flex-wrap items-center gap-2 mt-1.5">
                             {payment ? (
-                              <span className={`inline-flex items-center text-xs px-1.5 py-0.5 rounded font-medium ${paymentStatusColors[payment.status] ?? 'bg-gray-100 text-gray-500'}`}>
+                              <span className={`inline-flex items-center text-xs px-1.5 py-0.5 rounded font-medium ${paymentStatusColors[payment.status] ?? 'bg-gray-100 text-gray-600'}`}>
                                 {payment.status === 'paid' || payment.status === 'manual'
                                   ? `${formatDollars(payment.amount_cents)} ${payment.currency.toUpperCase()} · ${payment.payment_method}`
                                   : payment.status}
                               </span>
                             ) : (
-                              <span className="text-xs text-gray-400">No payment</span>
+                              <span className="text-xs text-gray-500">No payment</span>
                             )}
-                            <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${reg.waiver_signature_id ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
+                            <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${reg.waiver_signature_id ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'}`}>
                               {reg.waiver_signature_id ? 'Waiver signed' : 'No waiver'}
                             </span>
                           </div>
@@ -502,11 +502,11 @@ export default async function PlayerManagementPage({
           <div className="bg-white rounded-lg border p-6">
             <h2 className="text-base font-semibold mb-4">
               Teams
-              <span className="ml-2 text-sm font-normal text-gray-400">{activeTeams.length}</span>
+              <span className="ml-2 text-sm font-normal text-gray-500">{activeTeams.length}</span>
             </h2>
 
             {activeTeams.length === 0 && pastTeams.length === 0 && (
-              <p className="text-sm text-gray-400">Not on any teams.</p>
+              <p className="text-sm text-gray-500">Not on any teams.</p>
             )}
 
             {activeTeams.length > 0 && (
@@ -526,7 +526,7 @@ export default async function PlayerManagementPage({
                       <div>
                         <p className="text-sm font-medium">{team?.name ?? '—'}</p>
                         {leagueData && (
-                          <p className="text-xs text-gray-400 mt-0.5">{leagueData.name}</p>
+                          <p className="text-xs text-gray-500 mt-0.5">{leagueData.name}</p>
                         )}
                       </div>
                       {isOrgAdmin && (
@@ -561,7 +561,7 @@ export default async function PlayerManagementPage({
                       <div>
                         <p className="text-sm font-medium">{team?.name ?? '—'}</p>
                         {leagueData && (
-                          <p className="text-xs text-gray-400 mt-0.5">{leagueData.name}</p>
+                          <p className="text-xs text-gray-500 mt-0.5">{leagueData.name}</p>
                         )}
                       </div>
                       {isOrgAdmin && (

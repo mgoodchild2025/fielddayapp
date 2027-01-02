@@ -99,7 +99,7 @@ export function MobileNav({ userName, userEmail, isAdmin, customLinks = [], show
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold truncate">{userName}</p>
               {userEmail && userEmail !== userName && (
-                <p className="text-xs opacity-60 truncate">{userEmail}</p>
+                <p className="text-xs opacity-80 truncate">{userEmail}</p>
               )}
             </div>
             <ChevronRight className="w-4 h-4 opacity-40 shrink-0" />

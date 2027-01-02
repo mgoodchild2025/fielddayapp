@@ -203,20 +203,20 @@ export function PaymentsTable({ rows, isOrgAdmin = true, taxRates = [], initialS
             {money(filteredStats.collected.totalCents)}
           </p>
           {filteredStats.collected.taxCents > 0 && (
-            <p className="text-[11px] text-gray-400 mt-0.5">incl. {money(filteredStats.collected.taxCents)} tax</p>
+            <p className="text-xs text-gray-500 mt-0.5">incl. {money(filteredStats.collected.taxCents)} tax</p>
           )}
         </FilterCard>
         <FilterCard label="Total Unpaid" tone="unpaid" active={statusFilter === 'unpaid'} onToggle={() => toggleStatus('unpaid')}>
-          <p className="text-xl sm:text-2xl font-bold mt-1 text-amber-600">{money(filteredStats.outstanding.totalCents)}</p>
+          <p className="text-xl sm:text-2xl font-bold mt-1 text-amber-700">{money(filteredStats.outstanding.totalCents)}</p>
           {filteredStats.outstanding.taxCents > 0 && (
-            <p className="text-[11px] text-gray-400 mt-0.5">incl. {money(filteredStats.outstanding.taxCents)} tax</p>
+            <p className="text-xs text-gray-500 mt-0.5">incl. {money(filteredStats.outstanding.taxCents)} tax</p>
           )}
         </FilterCard>
         <FilterCard label="Paid" tone="paid" active={statusFilter === 'paid'} onToggle={() => toggleStatus('paid')}>
           <p className="text-xl sm:text-2xl font-bold mt-1">{filteredStats.paidCount}</p>
         </FilterCard>
         <FilterCard label="Unpaid" tone="unpaid" active={statusFilter === 'unpaid'} onToggle={() => toggleStatus('unpaid')}>
-          <p className="text-xl sm:text-2xl font-bold mt-1 text-amber-600">{filteredStats.outstanding.count}</p>
+          <p className="text-xl sm:text-2xl font-bold mt-1 text-amber-700">{filteredStats.outstanding.count}</p>
         </FilterCard>
       </div>
 
@@ -262,7 +262,7 @@ export function PaymentsTable({ rows, isOrgAdmin = true, taxRates = [], initialS
       </div>
 
       {hasFilters && (
-        <p className="text-xs text-gray-400 mb-3">
+        <p className="text-xs text-gray-500 mb-3">
           {filtered.length} of {rows.length} registration{rows.length !== 1 ? 's' : ''}
         </p>
       )}
@@ -291,7 +291,7 @@ export function PaymentsTable({ rows, isOrgAdmin = true, taxRates = [], initialS
                       <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">Free agent</span>
                     )}
                     {r.registration_type === 'drop_in' && (
-                      <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-medium bg-purple-50 text-purple-700 border border-purple-200">
+                      <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded text-xs font-medium bg-purple-50 text-purple-700 border border-purple-200">
                         Drop-in
                       </span>
                     )}
@@ -299,11 +299,11 @@ export function PaymentsTable({ rows, isOrgAdmin = true, taxRates = [], initialS
                   <td className="px-4 py-3 text-gray-600">{r.league?.name ?? '—'}</td>
                   <td className="px-4 py-3 font-semibold">
                     {r.isFree
-                      ? <span className="text-gray-400 font-normal">Free</span>
+                      ? <span className="text-gray-500 font-normal">Free</span>
                       : amountLabel(r)
                     }
                     {discountLabel(r) && (
-                      <span className="block text-xs font-normal text-green-600 mt-0.5">🏷 {discountLabel(r)}</span>
+                      <span className="block text-xs font-normal text-green-700 mt-0.5">🏷 {discountLabel(r)}</span>
                     )}
                   </td>
                   <td className="px-4 py-3">
@@ -317,7 +317,7 @@ export function PaymentsTable({ rows, isOrgAdmin = true, taxRates = [], initialS
               ))}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-12 text-center text-gray-400">
+                  <td colSpan={6} className="px-4 py-12 text-center text-gray-500">
                     {hasFilters ? 'No registrations match your search.' : 'No registrations found.'}
                   </td>
                 </tr>
@@ -330,7 +330,7 @@ export function PaymentsTable({ rows, isOrgAdmin = true, taxRates = [], initialS
       {/* ── Mobile cards (below md) ── */}
       <div className="md:hidden space-y-3">
         {filtered.length === 0 ? (
-          <div className="bg-white rounded-lg border p-10 text-center text-gray-400 text-sm">
+          <div className="bg-white rounded-lg border p-10 text-center text-gray-500 text-sm">
             {hasFilters ? 'No registrations match your search.' : 'No registrations found.'}
           </div>
         ) : (
@@ -345,7 +345,7 @@ export function PaymentsTable({ rows, isOrgAdmin = true, taxRates = [], initialS
                     <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">Free agent</span>
                   )}
                   {r.registration_type === 'drop_in' && (
-                    <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-medium bg-purple-50 text-purple-700 border border-purple-200">
+                    <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded text-xs font-medium bg-purple-50 text-purple-700 border border-purple-200">
                       Drop-in
                     </span>
                   )}
@@ -357,15 +357,15 @@ export function PaymentsTable({ rows, isOrgAdmin = true, taxRates = [], initialS
               <div className="flex items-center justify-between mt-2">
                 <p className="text-sm text-gray-600 truncate mr-3">{r.league?.name ?? '—'}</p>
                 <div className="shrink-0 text-right">
-                  <p className={`text-sm font-semibold ${r.isFree ? 'text-gray-400 font-normal' : ''}`}>
+                  <p className={`text-sm font-semibold ${r.isFree ? 'text-gray-500 font-normal' : ''}`}>
                     {amountLabel(r)}
                   </p>
-                  {discountLabel(r) && <p className="text-xs text-green-600">🏷 {discountLabel(r)}</p>}
+                  {discountLabel(r) && <p className="text-xs text-green-700">🏷 {discountLabel(r)}</p>}
                 </div>
               </div>
 
               {/* Secondary details */}
-              <div className="flex items-center gap-3 mt-1.5 text-xs text-gray-400">
+              <div className="flex items-center gap-3 mt-1.5 text-xs text-gray-500">
                 {r.payment?.payment_method && (
                   <span className="capitalize">{r.payment.payment_method}</span>
                 )}
@@ -389,7 +389,7 @@ export function PaymentsTable({ rows, isOrgAdmin = true, taxRates = [], initialS
         </div>
       )}
       {filtered.length > PAGE_SIZE && (
-        <p className="mt-2 text-center text-xs text-gray-400">
+        <p className="mt-2 text-center text-xs text-gray-500">
           Showing {visible.length} of {filtered.length}
         </p>
       )}

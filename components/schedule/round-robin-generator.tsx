@@ -176,7 +176,7 @@ function TimeSlotList({
               <button
                 type="button"
                 onClick={() => remove(i)}
-                className="press shrink-0 w-10 h-10 inline-flex items-center justify-center rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 text-lg leading-none"
+                className="press shrink-0 w-10 h-10 inline-flex items-center justify-center rounded-md text-gray-500 hover:text-red-600 hover:bg-red-50 text-lg leading-none"
                 aria-label="Remove time slot"
               >
                 ×
@@ -383,7 +383,7 @@ export function RoundRobinGenerator({
         className="w-full flex items-center justify-between text-sm font-semibold"
       >
         <span>⚡ Schedule Generator</span>
-        <span className="text-gray-400">{open ? '▲' : '▼'}</span>
+        <span className="text-gray-500">{open ? '▲' : '▼'}</span>
       </button>
 
       {open && (
@@ -413,7 +413,7 @@ export function RoundRobinGenerator({
 
           {result?.error && <p role="alert" className="text-xs text-red-600">{result.error}</p>}
           {result?.count != null && !result.error && (
-            <p className="text-xs text-green-600">
+            <p className="text-xs text-green-700">
               {result.isTemplate
                 ? `Generated ${result.count} template games — assign teams from the schedule table.`
                 : `Generated ${result.count} games!`}
@@ -736,7 +736,7 @@ export function RoundRobinGenerator({
                       className="border border-gray-200 rounded px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-orange-400"
                     />
                     <div className="flex flex-col items-start">
-                      <span className="text-[10px] text-gray-400 mb-0.5">Start</span>
+                      <span className="text-xs text-gray-500 mb-0.5">Start</span>
                       <input
                         type="time"
                         value={br.startTime}
@@ -745,7 +745,7 @@ export function RoundRobinGenerator({
                       />
                     </div>
                     <div className="flex flex-col items-start">
-                      <span className="text-[10px] text-gray-400 mb-0.5">Min</span>
+                      <span className="text-xs text-gray-500 mb-0.5">Min</span>
                       <input
                         type="number" inputMode="numeric"
                         min={1} max={480}

@@ -49,7 +49,7 @@ export function WaiverQrPoster({ waiverUrl, leagueName, orgName, waiverTitle }: 
 
           {/* Org name */}
           <p
-            className="text-xs font-bold uppercase tracking-[0.2em] text-gray-400 mb-6"
+            className="text-xs font-bold uppercase tracking-[0.2em] text-gray-500 mb-6"
           >
             {orgName}
           </p>
@@ -64,7 +64,7 @@ export function WaiverQrPoster({ waiverUrl, leagueName, orgName, waiverTitle }: 
 
           {/* Event name */}
           <p className="text-lg font-semibold text-gray-600 mb-1">{leagueName}</p>
-          <p className="text-sm text-gray-400 mb-10">{waiverTitle}</p>
+          <p className="text-sm text-gray-500 mb-10">{waiverTitle}</p>
 
           {/* QR code */}
           <div className="flex justify-center mb-8">
@@ -81,19 +81,19 @@ export function WaiverQrPoster({ waiverUrl, leagueName, orgName, waiverTitle }: 
           <p className="text-xl font-semibold text-gray-700 mb-4">
             Scan with your phone camera
           </p>
-          <p className="text-sm text-gray-400 mb-6">
+          <p className="text-sm text-gray-500 mb-6">
             No app download required &mdash; opens in your browser.
           </p>
 
           {/* URL fallback */}
           <div className="border border-gray-200 rounded-xl px-5 py-3 inline-block">
-            <p className="text-[11px] text-gray-400 mb-1 uppercase tracking-wide font-medium">Or visit</p>
+            <p className="text-xs text-gray-500 mb-1 uppercase tracking-wide font-medium">Or visit</p>
             <p className="text-sm font-mono text-gray-700 break-all">{waiverUrl}</p>
           </div>
 
           {/* Footer rule */}
           <div className="mt-12 border-t border-gray-100 pt-4">
-            <p className="text-[10px] text-gray-300 uppercase tracking-widest">
+            <p className="text-xs text-gray-500 uppercase tracking-widest">
               {orgName} &mdash; Powered by Fieldday
             </p>
           </div>

@@ -131,7 +131,7 @@ export function EventRevenueManager({ leagueId, initialRevenue }: { leagueId: st
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-lg font-semibold text-gray-900">Other income</h2>
-          <p className="text-xs text-gray-400">Donations, 50/50 draws, sponsorships, concessions, fundraisers…</p>
+          <p className="text-xs text-gray-500">Donations, 50/50 draws, sponsorships, concessions, fundraisers…</p>
         </div>
         {editing === null && (
           <button
@@ -147,7 +147,7 @@ export function EventRevenueManager({ leagueId, initialRevenue }: { leagueId: st
 
 
       {initialRevenue.length === 0 && !isNew ? (
-        <div className="bg-white rounded-lg border border-dashed p-6 text-center text-sm text-gray-400">
+        <div className="bg-white rounded-lg border border-dashed p-6 text-center text-sm text-gray-500">
           No other income logged yet.
         </div>
       ) : (
@@ -158,7 +158,7 @@ export function EventRevenueManager({ leagueId, initialRevenue }: { leagueId: st
                 <tr key={e.id} className={`hover:bg-gray-50/50 ${editing === e.id ? 'bg-gray-50' : ''}`}>
                   <td className="px-4 py-2.5">
                     <p className="text-gray-800">{e.description}</p>
-                    <p className="text-xs text-gray-400">
+                    <p className="text-xs text-gray-500">
                       {CATEGORY_LABELS[e.category]}
                       {e.source ? ` · ${e.source}` : ''}
                       {e.received_on ? ` · ${formatDateOnly(e.received_on)}` : ''}

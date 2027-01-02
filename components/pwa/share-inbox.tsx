@@ -165,7 +165,7 @@ export function ShareInbox({
     )
   }
 
-  if (items === null) return <p className="text-sm text-gray-400">Loading shared files…</p>
+  if (items === null) return <p className="text-sm text-gray-500">Loading shared files…</p>
 
   if (items.length === 0) {
     return (
@@ -183,7 +183,7 @@ export function ShareInbox({
           From your phone&rsquo;s photo app, pick the photos or videos from a game, tap <span className="font-semibold">Share</span>, and choose this app.
           They&rsquo;ll show up here so you can send them to the right event.
         </p>
-        <p className="text-xs text-gray-400">Sharing into the app only works once it&rsquo;s installed on your home screen.</p>
+        <p className="text-xs text-gray-500">Sharing into the app only works once it&rsquo;s installed on your home screen.</p>
       </div>
     )
   }
@@ -204,7 +204,7 @@ export function ShareInbox({
           {events.length === 0 && <span className="block text-xs text-red-600 mt-1">No events are open for uploads right now.</span>}
         </label>
         <label className="block text-sm">
-          <span className="font-medium text-gray-700">Caption <span className="text-gray-400 font-normal">(optional, applies to all)</span></span>
+          <span className="font-medium text-gray-700">Caption <span className="text-gray-500 font-normal">(optional, applies to all)</span></span>
           <input value={caption} onChange={(e) => setCaption(e.target.value.slice(0, 200))} disabled={busy} maxLength={200}
             className="mt-1 w-full border rounded-md px-3 py-2 text-base" placeholder="Semi-final, court 2" />
         </label>
@@ -238,7 +238,7 @@ export function ShareInbox({
         style={{ backgroundColor: 'var(--brand-primary)' }}>
         {busy ? 'Uploading…' : `Upload ${items.length} file${items.length !== 1 ? 's' : ''} to ${event?.name ?? 'event'}`}
       </button>
-      <p className="text-xs text-gray-400 text-center">Uploads are reviewed by an admin before they appear.</p>
+      <p className="text-xs text-gray-500 text-center">Uploads are reviewed by an admin before they appear.</p>
     </div>
   )
 }

@@ -93,11 +93,11 @@ export function MerchSummaryWidget({ orders, leagueId }: Props) {
       {/* Top items */}
       {topItems.length > 0 && (
         <div className="space-y-1.5">
-          <p className="text-xs font-medium text-gray-400 uppercase tracking-wider">Top items</p>
+          <p className="text-xs font-medium text-gray-500 uppercase tracking-wider">Top items</p>
           {topItems.map((item) => (
             <div key={item.name} className="flex items-center justify-between text-sm">
               <span className="text-gray-700 truncate flex-1 mr-2">{item.name}</span>
-              <span className="text-gray-400 tabular-nums shrink-0">
+              <span className="text-gray-500 tabular-nums shrink-0">
                 {item.qty} · ${(item.revenueCents / 100).toFixed(0)}
               </span>
             </div>
@@ -112,7 +112,7 @@ function StatBox({ label, value, muted }: { label: string; value: string; muted?
   return (
     <div className="bg-gray-50 rounded-lg p-3 text-center">
       <p className="text-xs text-gray-500 mb-0.5">{label}</p>
-      <p className={`text-xl font-bold ${muted ? 'text-gray-400' : 'text-gray-900'}`}>{value}</p>
+      <p className={`text-xl font-bold ${muted ? 'text-gray-500' : 'text-gray-900'}`}>{value}</p>
     </div>
   )
 }

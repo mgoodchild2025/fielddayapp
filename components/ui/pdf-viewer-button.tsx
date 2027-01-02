@@ -144,12 +144,12 @@ export function PdfViewerButton({ url, label = 'View PDF', variant = 'pill', cla
 
             {/* PDF viewer — uses blob URL to bypass X-Frame-Options on storage */}
             {loading && (
-              <div className="flex-1 flex items-center justify-center bg-gray-100 text-sm text-gray-400">
+              <div className="flex-1 flex items-center justify-center bg-gray-100 text-sm text-gray-600">
                 Loading…
               </div>
             )}
             {fetchError && (
-              <div className="flex-1 flex flex-col items-center justify-center gap-3 bg-gray-100 text-sm text-gray-500">
+              <div className="flex-1 flex flex-col items-center justify-center gap-3 bg-gray-100 text-sm text-gray-600">
                 <p>Could not load the PDF inline.</p>
                 <a
                   href={url}

@@ -62,7 +62,7 @@ export function OrgMediaExport() {
                   <a href={result.videoZipUrl} className="font-medium text-[var(--brand-primary)] hover:underline">Download videos (ZIP) ↗</a>
                 )}
               </div>
-              <p className="text-xs text-gray-400">ZIP links are time-limited. The manifest CSV lists every direct file URL as a backup.</p>
+              <p className="text-xs text-gray-500">ZIP links are time-limited. The manifest CSV lists every direct file URL as a backup.</p>
             </>
           )}
         </div>

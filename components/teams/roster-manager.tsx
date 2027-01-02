@@ -60,7 +60,7 @@ interface Props {
 const REG_BADGE: Record<string, { label: string; className: string }> = {
   active:  { label: 'Registered',  className: 'bg-green-100 text-green-700' },
   pending: { label: 'Pending pay', className: 'bg-amber-100 text-amber-700' },
-  none:    { label: 'Not registered', className: 'bg-gray-100 text-gray-500' },
+  none:    { label: 'Not registered', className: 'bg-gray-100 text-gray-600' },
 }
 
 const WAIVER_BADGE: Record<string, { label: string; className: string }> = {
@@ -240,16 +240,16 @@ export function RosterManager({
                   <li key={inv.id} className="px-4 py-3 flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2">
                     {/* Avatar placeholder — no account yet */}
                     <div className="w-8 h-8 rounded-full bg-amber-100 flex items-center justify-center shrink-0">
-                      <span className="text-xs font-medium text-amber-600">?</span>
+                      <span className="text-xs font-medium text-amber-700">?</span>
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium truncate">{inv.invitedEmail}</p>
                       <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
-                        <span className="text-[10px] px-1.5 py-0.5 rounded-full font-medium bg-amber-100 text-amber-700">
+                        <span className="text-xs px-1.5 py-0.5 rounded-full font-medium bg-amber-100 text-amber-700">
                           Invited · {inv.role}
                         </span>
                         {isExpired && (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded-full font-medium bg-red-100 text-red-600">
+                          <span className="text-xs px-1.5 py-0.5 rounded-full font-medium bg-red-100 text-red-600">
                             Expired
                           </span>
                         )}
@@ -327,11 +327,11 @@ export function RosterManager({
                         {/* Status pills */}
                         {leagueId && (
                           <div className="flex flex-wrap gap-1 mt-1">
-                            <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium ${reg.className}`}>
+                            <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${reg.className}`}>
                               {reg.label}
                             </span>
                             {waiver && waiver.label && (
-                              <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium ${waiver.className}`}>
+                              <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${waiver.className}`}>
                                 {waiver.label}
                               </span>
                             )}
@@ -416,7 +416,7 @@ export function RosterManager({
         {/* ── Join code & link ── */}
         {(teamCode || joinUrl) && (
           <div className="border-t bg-gray-50 px-5 py-4 space-y-3" data-tutorial="join-info">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+            <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
               Team Join Info
             </p>
 
@@ -424,7 +424,7 @@ export function RosterManager({
             {teamCode && (
               <div className="flex items-center gap-3">
                 <div className="flex-1 min-w-0">
-                  <p className="text-[11px] text-gray-500 mb-0.5">Join Code</p>
+                  <p className="text-xs text-gray-500 mb-0.5">Join Code</p>
                   <p className="font-mono font-bold text-lg tracking-widest text-gray-800 leading-none">
                     {teamCode}
                   </p>
@@ -452,7 +452,7 @@ export function RosterManager({
             {joinUrl && (
               <div className="flex items-center gap-3">
                 <div className="flex-1 min-w-0">
-                  <p className="text-[11px] text-gray-500 mb-0.5">Join Link</p>
+                  <p className="text-xs text-gray-500 mb-0.5">Join Link</p>
                   <p className="text-xs text-gray-500 font-mono truncate">{joinUrl}</p>
                 </div>
                 <button

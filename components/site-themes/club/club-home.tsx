@@ -73,7 +73,7 @@ function SponsorStrip({ sponsors }: { sponsors: Sponsor[] }) {
   return (
     <section className="border-t py-10" style={{ backgroundColor: 'var(--brand-bg)' }}>
       <div className="max-w-5xl mx-auto px-6">
-        <p className="text-xs font-semibold uppercase tracking-widest text-center text-gray-400 mb-6">Our Sponsors</p>
+        <p className="text-xs font-semibold uppercase tracking-widest text-center text-gray-500 mb-6">Our Sponsors</p>
         <div className="flex flex-wrap items-center justify-center gap-8">
           {sorted.map((s) => {
             const el = s.logo_url ? (
@@ -169,10 +169,10 @@ export function ClubHome({ org, branding, heroContent, aboutContent, sponsors, s
                               {league.event_type ?? 'league'}
                             </span>
                             {atCapacity
-                              ? <span className="text-xs text-amber-600 font-medium">{spots?.unit === 'team' ? 'Teams Full' : 'Full'}</span>
+                              ? <span className="text-xs text-amber-700 font-medium">{spots?.unit === 'team' ? 'Teams Full' : 'Full'}</span>
                               : isLow
-                                ? <span className="text-xs text-amber-500 font-medium">Only {spotsLeft} {spots?.unit} spot{spotsLeft !== 1 ? 's' : ''} left</span>
-                                : <span className="text-xs text-green-600 font-medium">Open</span>}
+                                ? <span className="text-xs text-amber-700 font-medium">Only {spotsLeft} {spots?.unit} spot{spotsLeft !== 1 ? 's' : ''} left</span>
+                                : <span className="text-xs text-green-700 font-medium">Open</span>}
                           </div>
                           <div className="flex items-center gap-3 mb-1">
                             <EventAvatar logoUrl={league.logo_url} name={league.name} sport={league.sport} size="sm" />
@@ -210,10 +210,10 @@ export function ClubHome({ org, branding, heroContent, aboutContent, sponsors, s
                           <EventAvatar logoUrl={league.logo_url} name={league.name} sport={league.sport} size="sm" />
                           <div>
                             <p className="font-semibold text-sm" style={{ fontFamily: 'var(--brand-heading-font)' }}>{league.name}</p>
-                            <p className="text-xs text-gray-400 mt-0.5 capitalize">{league.event_type ?? 'league'}</p>
+                            <p className="text-xs text-gray-500 mt-0.5 capitalize">{league.event_type ?? 'league'}</p>
                           </div>
                         </div>
-                        <span className="text-xs text-gray-400">Standings →</span>
+                        <span className="text-xs text-gray-500">Standings →</span>
                       </Link>
                     ))}
                   </div>
@@ -309,7 +309,7 @@ export function ClubHome({ org, branding, heroContent, aboutContent, sponsors, s
       {hasNoEvents && orderedKeys.includes('events') && (
         <section className="py-20 text-center">
           <div className="max-w-5xl mx-auto px-6">
-            <p className="text-gray-400">No events currently open. Check back soon.</p>
+            <p className="text-gray-500">No events currently open. Check back soon.</p>
           </div>
         </section>
       )}

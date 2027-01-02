@@ -162,7 +162,7 @@ export default async function StandingsPage() {
                     >
                       {EVENT_TYPE_LABELS[et] ?? et}
                     </span>
-                    <span className="text-xs font-medium text-green-600">Active</span>
+                    <span className="text-xs font-medium text-green-700">Active</span>
                   </div>
                   <h2
                     className="text-base font-black uppercase tracking-tight leading-snug"

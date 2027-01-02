@@ -114,7 +114,7 @@ function ComingSoonCard({ event, timezone }: { event: EventItem; timezone?: stri
             </span>
           )}
           {event.featured && (
-            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">★ Featured</span>
+            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">★ Featured</span>
           )}
         </div>
         <span className="text-xs font-semibold shrink-0 px-2 py-0.5 rounded-full" style={{ backgroundColor: 'var(--brand-primary)', color: 'var(--brand-on-primary)' }}>
@@ -207,7 +207,7 @@ function Accordion({
       >
         <div className="flex items-center gap-2.5">
           <span className="text-sm font-semibold text-gray-800">{label}</span>
-          <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-500">
+          <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">
             {count}
           </span>
         </div>

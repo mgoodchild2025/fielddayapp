@@ -40,7 +40,7 @@ export function SendWaiverRemindersButton({ leagueId, unsignedCount, hasWaiver }
 
   if (unsignedCount === 0) {
     return (
-      <span className="inline-flex items-center gap-1 text-xs font-medium text-green-600 px-3 py-1.5 border border-green-200 rounded-md bg-green-50">
+      <span className="inline-flex items-center gap-1 text-xs font-medium text-green-700 px-3 py-1.5 border border-green-200 rounded-md bg-green-50">
         All signed ✓
       </span>
     )
@@ -56,7 +56,7 @@ export function SendWaiverRemindersButton({ leagueId, unsignedCount, hasWaiver }
         {loading ? 'Sending…' : `Send Waiver Reminders (${unsignedCount} unsigned)`}
       </button>
       {message && (
-        <span className={`fd-fade-in text-xs font-medium ${message.isError ? 'text-red-600' : 'text-green-600'}`}>
+        <span className={`fd-fade-in text-xs font-medium ${message.isError ? 'text-red-600' : 'text-green-700'}`}>
           {message.text}
         </span>
       )}

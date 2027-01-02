@@ -84,7 +84,7 @@ export function BioFlipCard({ bio, career }: { bio: BioCardData; career: PlayerC
           {career ? (
             <PlayerCardBack bio={bio} career={career} />
           ) : (
-            <div className="flex h-full items-center justify-center text-sm text-white/50">Loading career…</div>
+            <div className="flex h-full items-center justify-center text-sm text-white/70">Loading career…</div>
           )}
         </div>
       </div>

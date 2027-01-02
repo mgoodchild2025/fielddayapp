@@ -106,7 +106,7 @@ export function PlayerDetailsForm({ userId, profile, playerDetails, orgRole }: P
       </div>
 
       <div className="border-t pt-4">
-        <p className="text-xs font-medium text-gray-400 uppercase tracking-wide mb-3">Emergency Contact</p>
+        <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-3">Emergency Contact</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className={labelClass}>Name</label>
@@ -148,7 +148,7 @@ export function PlayerDetailsForm({ userId, profile, playerDetails, orgRole }: P
         >
           {isPending ? 'Saving…' : 'Save Changes'}
         </button>
-        {saved && <span className="fd-fade-in text-sm text-green-600">Saved</span>}
+        {saved && <span className="fd-fade-in text-sm text-green-700">Saved</span>}
       </div>
     </form>
   )

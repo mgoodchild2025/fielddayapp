@@ -14,7 +14,7 @@ export interface InterestRow {
 }
 
 function statusOf(r: InterestRow): { label: string; cls: string } {
-  if (r.unsubscribed_at) return { label: 'Unsubscribed', cls: 'bg-gray-100 text-gray-500' }
+  if (r.unsubscribed_at) return { label: 'Unsubscribed', cls: 'bg-gray-100 text-gray-600' }
   if (r.notified_at) return { label: 'Notified on open', cls: 'bg-green-100 text-green-700' }
   return { label: 'Awaiting open', cls: 'bg-amber-100 text-amber-700' }
 }
@@ -142,7 +142,7 @@ export function EventInterestManager({
                 const isUnsub = !!r.unsubscribed_at
                 return (
                   <tr key={r.id} className={`max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-4 max-sm:gap-y-2 max-sm:p-4 ${isUnsub ? 'opacity-60' : ''}`}>
-                    <td className="px-4 py-2.5 text-gray-800 max-sm:p-0 max-sm:w-full max-sm:font-medium">{r.name ?? <span className="text-gray-400">—</span>}</td>
+                    <td className="px-4 py-2.5 text-gray-800 max-sm:p-0 max-sm:w-full max-sm:font-medium">{r.name ?? <span className="text-gray-500">—</span>}</td>
                     <td className="px-4 py-2.5 text-gray-600 max-sm:p-0 max-sm:w-full [overflow-wrap:anywhere]">{r.email}</td>
                     <td data-label="Signed up" className="px-4 py-2.5 text-gray-500 max-sm:p-0 max-sm:flex max-sm:items-center max-sm:gap-1.5 max-sm:before:content-[attr(data-label)] max-sm:before:text-xs max-sm:before:text-gray-500">{fmtDate(r.created_at)}</td>
                     <td className="px-4 py-2.5 max-sm:p-0">

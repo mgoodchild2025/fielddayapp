@@ -69,7 +69,7 @@ export function UpcomingEventsSection({ events, timezone }: { events: UpcomingLe
                     {league.name}
                   </h3>
                   {league.featured && (
-                    <span className="inline-block mt-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">★ Featured</span>
+                    <span className="inline-block mt-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">★ Featured</span>
                   )}
                 </div>
               </div>

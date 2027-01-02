@@ -92,7 +92,7 @@ export function EventSponsorManager({ leagueId, showOrgSponsors, links, orgSpons
           <p className="text-sm font-semibold text-gray-900">Featured on this event</p>
         </div>
         {links.length === 0 ? (
-          <p className="px-4 py-6 text-sm text-gray-400 text-center">
+          <p className="px-4 py-6 text-sm text-gray-500 text-center">
             No event-specific sponsors yet.{showOrgSponsors ? ' Your org sponsors will still appear.' : ''}
           </p>
         ) : (
@@ -104,17 +104,17 @@ export function EventSponsorManager({ leagueId, showOrgSponsors, links, orgSpons
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={s.logo_url} alt={s.name} className="h-8 w-16 object-contain shrink-0" />
                   ) : (
-                    <div className="h-8 w-16 rounded bg-gray-100 flex items-center justify-center text-[10px] text-gray-400 shrink-0">no logo</div>
+                    <div className="h-8 w-16 rounded bg-gray-100 flex items-center justify-center text-xs text-gray-600 shrink-0">no logo</div>
                   )}
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-gray-900 truncate">{s.name}</p>
-                    <p className="text-xs text-gray-400 capitalize">{s.tier}{s.sponsor_id ? ' · org sponsor' : ' · event-only'}</p>
+                    <p className="text-xs text-gray-500 capitalize">{s.tier}{s.sponsor_id ? ' · org sponsor' : ' · event-only'}</p>
                   </div>
                   <button
                     type="button"
                     disabled={pending}
                     onClick={() => run(() => removeEventSponsor(s.id, leagueId))}
-                    className="text-xs text-gray-400 hover:text-red-600 disabled:opacity-50"
+                    className="text-xs text-gray-500 hover:text-red-600 disabled:opacity-50"
                   >
                     Remove
                   </button>
@@ -125,8 +125,8 @@ export function EventSponsorManager({ leagueId, showOrgSponsors, links, orgSpons
                     <>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={s.ad_image_url} alt="" className="h-9 w-16 object-cover rounded border" />
-                      <span className="text-xs text-emerald-600 font-medium">Ad creative ✓</span>
-                      <button type="button" disabled={pending} onClick={() => run(() => removeEventSponsorAd(s.id, leagueId))} className="text-xs text-gray-400 hover:text-red-600 disabled:opacity-50">
+                      <span className="text-xs text-emerald-700 font-medium">Ad creative ✓</span>
+                      <button type="button" disabled={pending} onClick={() => run(() => removeEventSponsorAd(s.id, leagueId))} className="text-xs text-gray-500 hover:text-red-600 disabled:opacity-50">
                         Remove ad
                       </button>
                     </>
@@ -223,7 +223,7 @@ export function EventSponsorManager({ leagueId, showOrgSponsors, links, orgSpons
           <div className="rounded-lg border bg-white">
             <div className="px-4 py-3 border-b">
               <p className="text-sm font-semibold text-gray-900">Performance</p>
-              <p className="text-xs text-gray-400 mt-0.5">All-time impressions (display screens) and website clicks.</p>
+              <p className="text-xs text-gray-500 mt-0.5">All-time impressions (display screens) and website clicks.</p>
             </div>
             <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -241,7 +241,7 @@ export function EventSponsorManager({ leagueId, showOrgSponsors, links, orgSpons
                     <td className="px-4 py-2 text-gray-900 truncate max-w-[12rem]">{resolveName(r.sponsor_key)}</td>
                     <td className="px-4 py-2 text-right tabular-nums text-gray-700">{r.impressions.toLocaleString()}</td>
                     <td className="px-4 py-2 text-right tabular-nums text-gray-700">{r.clicks.toLocaleString()}</td>
-                    <td className="px-4 py-2 text-right tabular-nums text-gray-400">
+                    <td className="px-4 py-2 text-right tabular-nums text-gray-500">
                       {r.impressions > 0 ? `${((r.clicks / r.impressions) * 100).toFixed(1)}%` : '—'}
                     </td>
                   </tr>

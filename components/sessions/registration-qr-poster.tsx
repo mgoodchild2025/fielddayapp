@@ -75,7 +75,7 @@ export function RegistrationQrPoster({ url, eventName, priceLabel }: Props) {
       </div>
 
       <div className="bg-white rounded-2xl border p-8 text-center">
-        <p className="text-xs uppercase tracking-[0.2em] text-gray-400">Scan to join</p>
+        <p className="text-xs uppercase tracking-[0.2em] text-gray-500">Scan to join</p>
         <h1 className="text-2xl font-bold text-gray-900 mt-1 leading-tight">{eventName}</h1>
         {priceLabel && (
           <p className="text-lg font-semibold mt-1" style={{ color: 'var(--brand-primary-ink, var(--brand-primary))' }}>{priceLabel} drop-in</p>
@@ -89,7 +89,7 @@ export function RegistrationQrPoster({ url, eventName, priceLabel }: Props) {
 
         <p className="text-sm text-gray-700 font-medium">Scan with your phone camera</p>
         <p className="text-xs text-gray-500 mt-1">Register, sign the waiver{priceLabel ? ', and pay' : ''} — all on your phone.</p>
-        <p className="mt-3 text-[10px] text-gray-300 break-all">{url}</p>
+        <p className="mt-3 text-xs text-gray-500 break-all">{url}</p>
       </div>
     </div>
   )

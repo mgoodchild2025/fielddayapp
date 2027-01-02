@@ -250,7 +250,7 @@ export function MerchItemForm({ item, onSaved, onCancel }: Props) {
         {/* Image upload */}
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-2">
-            Item image <span className="text-gray-400 font-normal">(optional)</span>
+            Item image <span className="text-gray-500 font-normal">(optional)</span>
           </label>
           <div className="flex items-center gap-4">
             {/* Preview circle */}
@@ -306,7 +306,7 @@ export function MerchItemForm({ item, onSaved, onCancel }: Props) {
                   </button>
                 </>
               ) : (
-                <p className="italic text-gray-400">Save the item first to add an image</p>
+                <p className="italic text-gray-500">Save the item first to add an image</p>
               )}
             </div>
           </div>
@@ -335,7 +335,7 @@ export function MerchItemForm({ item, onSaved, onCancel }: Props) {
         {/* Description */}
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">
-            Description <span className="text-gray-400 font-normal">(optional)</span>
+            Description <span className="text-gray-500 font-normal">(optional)</span>
           </label>
           <textarea aria-label="Description (optional)"
             value={description}
@@ -350,7 +350,7 @@ export function MerchItemForm({ item, onSaved, onCancel }: Props) {
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Price (CAD)</label>
           <div className="relative">
-            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">$</span>
+            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm">$</span>
             <input
               type="number" inputMode="decimal"
               step="0.01"
@@ -367,11 +367,11 @@ export function MerchItemForm({ item, onSaved, onCancel }: Props) {
         {/* Unit cost (for margin / profit) */}
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">
-            Unit cost <span className="text-gray-400 font-normal">(optional — what it costs you, for profit tracking)</span>
+            Unit cost <span className="text-gray-500 font-normal">(optional — what it costs you, for profit tracking)</span>
           </label>
           <div className="flex items-center gap-3">
             <div className="relative w-40">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">$</span>
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm">$</span>
               <input
                 type="number" inputMode="decimal"
                 step="0.01"
@@ -388,7 +388,7 @@ export function MerchItemForm({ item, onSaved, onCancel }: Props) {
               if (isNaN(price) || isNaN(cost) || price <= 0) return null
               const margin = ((price - cost) / price) * 100
               const profit = price - cost
-              const tone = profit < 0 ? 'text-red-600' : 'text-green-600'
+              const tone = profit < 0 ? 'text-red-600' : 'text-green-700'
               return (
                 <span className={`text-xs font-medium ${tone}`}>
                   {profit >= 0 ? '+' : '−'}${Math.abs(profit).toFixed(2)} · {margin.toFixed(0)}% margin
@@ -402,7 +402,7 @@ export function MerchItemForm({ item, onSaved, onCancel }: Props) {
         {(optionMode === 'grid' ? grid.colours.length + grid.sizes.length === 0 : variants.length === 0) && (
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
-              Stock quantity <span className="text-gray-400 font-normal">(optional — leave blank for unlimited)</span>
+              Stock quantity <span className="text-gray-500 font-normal">(optional — leave blank for unlimited)</span>
             </label>
             <input aria-label="Stock quantity (optional — leave blank for unlimited)"
               type="number" inputMode="numeric"
@@ -418,7 +418,7 @@ export function MerchItemForm({ item, onSaved, onCancel }: Props) {
         {/* Low-stock threshold */}
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">
-            Low-stock alert threshold <span className="text-gray-400 font-normal">(notify when stock ≤ this number)</span>
+            Low-stock alert threshold <span className="text-gray-500 font-normal">(notify when stock ≤ this number)</span>
           </label>
           <input aria-label="Low-stock alert threshold (notify when stock ≤ this number)"
             type="number" inputMode="numeric"
@@ -452,7 +452,7 @@ export function MerchItemForm({ item, onSaved, onCancel }: Props) {
         {item?.id && (
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
-              Additional photos <span className="text-gray-400 font-normal">(optional — shown in shop carousel)</span>
+              Additional photos <span className="text-gray-500 font-normal">(optional — shown in shop carousel)</span>
             </label>
             <div className="flex flex-wrap gap-2">
               {galleryImages.map((url) => (
@@ -496,7 +496,7 @@ export function MerchItemForm({ item, onSaved, onCancel }: Props) {
                     <svg className="w-4 h-4 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                       <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
                     </svg>
-                    <span className="text-[10px] text-gray-400 mt-0.5">Add</span>
+                    <span className="text-xs text-gray-500 mt-0.5">Add</span>
                   </>
                 )}
               </button>
@@ -516,7 +516,7 @@ export function MerchItemForm({ item, onSaved, onCancel }: Props) {
         <div>
           <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
             <span className="text-sm font-medium text-gray-700">
-              Options <span className="text-gray-400 font-normal">(optional)</span>
+              Options <span className="text-gray-500 font-normal">(optional)</span>
             </span>
             <div role="radiogroup" aria-label="How shoppers choose" className="inline-flex rounded-lg border p-0.5 text-xs font-medium">
               {([['list', 'One list'], ['grid', 'Colours & sizes']] as const).map(([m, label]) => (
@@ -547,7 +547,7 @@ export function MerchItemForm({ item, onSaved, onCancel }: Props) {
           </div>
 
           {variants.length === 0 && (
-            <p className="text-xs text-gray-400 bg-gray-50 rounded-md px-3 py-2.5">
+            <p className="text-xs text-gray-500 bg-gray-50 rounded-md px-3 py-2.5">
               No options — one size fits all. Add sizes here, or switch to Colours &amp; sizes for T-shirts in several colours.
             </p>
           )}
@@ -604,7 +604,7 @@ export function MerchItemForm({ item, onSaved, onCancel }: Props) {
                 <button
                   type="button"
                   onClick={() => removeVariant(v.key)}
-                  className="press w-10 h-10 -mx-1 inline-flex items-center justify-center rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 shrink-0"
+                  className="press w-10 h-10 -mx-1 inline-flex items-center justify-center rounded-md text-gray-500 hover:text-red-600 hover:bg-red-50 shrink-0"
                   aria-label={`Remove ${v.label || 'option'}`}
                 >
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -637,7 +637,7 @@ export function MerchItemForm({ item, onSaved, onCancel }: Props) {
           Cancel
         </button>
         <div className="flex items-center gap-3">
-          {saved && <span className="fd-fade-in text-sm text-green-600">Saved</span>}
+          {saved && <span className="fd-fade-in text-sm text-green-700">Saved</span>}
           <button
             type="submit"
             disabled={isPending}

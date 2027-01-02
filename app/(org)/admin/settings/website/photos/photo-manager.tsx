@@ -35,7 +35,7 @@ function UploadProgress({ items }: { items: UploadItem[] }) {
               ? `Done — ${errors} photo${errors !== 1 ? 's' : ''} failed`
               : 'All photos uploaded!'}
         </p>
-        <p className="text-sm text-gray-400 shrink-0 tabular-nums">
+        <p className="text-sm text-gray-500 shrink-0 tabular-nums">
           {done < total ? `Photo ${currentNum} of ${total}` : `${done} of ${total}`}
         </p>
       </div>
@@ -371,14 +371,14 @@ export function PhotoManager({ initialPhotos }: { initialPhotos: Photo[] }) {
 
       {/* Gallery grid */}
       {photos.length === 0 && !uploadItems ? (
-        <div className="text-center py-16 text-gray-400 border-2 border-dashed rounded-xl">
+        <div className="text-center py-16 text-gray-500 border-2 border-dashed rounded-xl">
           <p className="text-lg">No photos yet</p>
           <p className="text-sm mt-1">Upload photos to display a gallery on your public site.</p>
         </div>
       ) : photos.length > 0 && (
         <div>
           {/* Hint — different text for touch vs mouse */}
-          <p className="text-xs text-gray-400 mb-3">
+          <p className="text-xs text-gray-500 mb-3">
             <span className="hidden sm:inline">Drag to reorder · </span>
             <span className="sm:hidden">Hold to reorder · </span>
             {photos.length} photo{photos.length !== 1 ? 's' : ''} · ⭐ {photos.filter(p => p.featured).length} featured on home page

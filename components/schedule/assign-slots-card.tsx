@@ -73,7 +73,7 @@ export function AssignSlotsCard({ leagueId, slotLabels, teams }: Props) {
     <div className="bg-white rounded-lg border p-4">
       <div className="flex items-center justify-between mb-1">
         <h3 className="font-semibold text-sm">Assign Teams to Slots</h3>
-        <span className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5 font-medium">
+        <span className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5 font-medium">
           {slotLabels.length} unassigned
         </span>
       </div>
@@ -108,7 +108,7 @@ export function AssignSlotsCard({ leagueId, slotLabels, teams }: Props) {
                     <option
                       key={t.id}
                       value={t.id}
-                      className={picked.has(t.id) && assignments[slot] !== t.id ? 'text-gray-400' : ''}
+                      className={picked.has(t.id) && assignments[slot] !== t.id ? 'text-gray-500' : ''}
                     >
                       {t.name}
                     </option>

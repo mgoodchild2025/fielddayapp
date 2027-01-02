@@ -108,7 +108,7 @@ export default async function ChampionsPage() {
                     <p className="mt-1 text-sm font-bold uppercase leading-tight" style={{ fontFamily: 'var(--brand-heading-font)' }}>
                       {b.teamName}
                     </p>
-                    <p className="mt-1.5 font-mono text-[9px] uppercase tracking-widest opacity-75">
+                    <p className="mt-1.5 font-mono text-xs uppercase tracking-widest opacity-75">
                       {b.leagueName}
                     </p>
                   </a>
@@ -222,7 +222,7 @@ function Board({ title, sub, children }: { title: string; sub: string; children:
   return (
     <div className="rounded-xl border bg-white p-5">
       <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">{title}</p>
-      <p className="text-[11px] text-gray-500">{sub}</p>
+      <p className="text-xs text-gray-500">{sub}</p>
       {children}
     </div>
   )

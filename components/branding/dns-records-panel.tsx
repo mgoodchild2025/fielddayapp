@@ -68,14 +68,14 @@ function RecordRow({ record, index }: { record: RailwayDnsRecord; index: number 
       </div>
       <div className="space-y-1.5 text-xs">
         <div className="flex items-center gap-2">
-          <span className="w-10 shrink-0 text-gray-400 font-medium">Host</span>
+          <span className="w-10 shrink-0 text-gray-500 font-medium">Host</span>
           <code className="flex-1 bg-white border rounded px-2 py-1 font-mono text-gray-800 truncate">
             {record.hostlabel}
           </code>
           <CopyButton value={record.hostlabel} />
         </div>
         <div className="flex items-center gap-2">
-          <span className="w-10 shrink-0 text-gray-400 font-medium">Value</span>
+          <span className="w-10 shrink-0 text-gray-500 font-medium">Value</span>
           <code className="flex-1 bg-white border rounded px-2 py-1 font-mono text-gray-800 truncate">
             {record.requiredValue}
           </code>

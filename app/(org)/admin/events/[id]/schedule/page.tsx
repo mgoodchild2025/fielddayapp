@@ -238,7 +238,7 @@ export default async function AdminSchedulePage({ params, searchParams }: { para
                   <h3 className="text-sm font-medium text-gray-700">Import Schedule (CSV)</h3>
                   <UpgradeBadge requiredTier="pro" />
                 </div>
-                <p className="text-xs text-gray-400">Import game schedules from a CSV file.</p>
+                <p className="text-xs text-gray-500">Import game schedules from a CSV file.</p>
               </div>
             )
           }

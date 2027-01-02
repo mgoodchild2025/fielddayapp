@@ -48,13 +48,13 @@ export function MaintenancePage({ message, until, branding, timezone = 'America/
 
         {/* Expected return time */}
         {untilFormatted && (
-          <p className="text-sm text-gray-400">
+          <p className="text-sm text-gray-500">
             Expected back: <span className="font-medium text-gray-600">{untilFormatted}</span>
           </p>
         )}
 
         <div className="border-t border-gray-100 pt-4">
-          <p className="text-xs text-gray-400">
+          <p className="text-xs text-gray-500">
             Thank you for your patience.
           </p>
         </div>

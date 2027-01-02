@@ -581,7 +581,7 @@ function MatchCard({
           runManual(() => overrideBracketSlot({ matchId: match.id, bracketId, leagueId, slot, teamId }))
         }}
         onClick={(e) => e.stopPropagation()}
-        className="w-full text-xs text-gray-400 bg-transparent border border-dashed border-gray-300 rounded px-1 py-0.5 hover:border-gray-400 hover:text-gray-600 cursor-pointer"
+        className="w-full text-xs text-gray-500 bg-transparent border border-dashed border-gray-300 rounded px-1 py-0.5 hover:border-gray-400 hover:text-gray-700 cursor-pointer"
         aria-label={`Seat a team in slot ${slot}`}
       >
         <option value="">— seat team —</option>
@@ -598,7 +598,7 @@ function MatchCard({
         {(match.court || match.scheduledAt || match.medalMatch) && (
           <div className="px-3 pt-2 text-xs text-gray-600 flex items-center gap-1.5 flex-wrap">
             {match.medalMatch && (
-              <span className={`font-semibold uppercase tracking-wide ${match.medalMatch === 'gold' ? 'text-amber-600' : 'text-orange-700'}`}>
+              <span className={`font-semibold uppercase tracking-wide ${match.medalMatch === 'gold' ? 'text-amber-700' : 'text-orange-700'}`}>
                 {match.medalMatch === 'gold' ? '🥇 Gold Medal Match' : '🥉 Bronze Medal Match'}
               </span>
             )}
@@ -687,7 +687,7 @@ function MatchCard({
                     <TeamAvatar logoUrl={match.team2LogoUrl ?? null} color={match.team2Color ?? null} name={match.team2Name ?? '?'} size="xs" />
                   )}
                   <span className={`truncate font-medium ${
-                    isBye ? 'text-gray-300 italic' :
+                    isBye ? 'text-gray-500 italic' :
                     isCompleted && match.winnerTeamId === match.team2Id ? 'text-green-700' :
                     isTbd ? 'text-gray-500' : ''
                   }`}>
@@ -706,7 +706,7 @@ function MatchCard({
         {isCompleted && match.sets && match.sets.length > 0 && (
           <div className="px-3 py-1.5 border-t bg-gray-50 flex gap-2 flex-wrap">
             {match.sets.map((s, i) => (
-              <span key={i} className="text-[11px] text-gray-500">
+              <span key={i} className="text-xs text-gray-500">
                 <span className="font-medium text-gray-700">{s.s1}–{s.s2}</span>
               </span>
             ))}
@@ -850,7 +850,7 @@ function BracketDiagram({
               style={{ width: CHAMPION_WIDTH, height: totalHeight }}
               className="flex flex-col justify-center shrink-0 pl-3"
             >
-              <p className="text-[10px] uppercase tracking-widest text-gray-500 mb-1">Champion</p>
+              <p className="text-xs uppercase tracking-widest text-gray-500 mb-1">Champion</p>
               <p
                 className="text-lg font-bold leading-tight"
                 style={{ fontFamily: 'var(--brand-heading-font)', color: 'var(--brand-primary-ink, var(--brand-primary))' }}
@@ -943,7 +943,7 @@ function BracketScoreList({
                             {match.team1Seed && <span className="text-xs text-gray-500 w-4 shrink-0">{match.team1Seed}</span>}
                             <span className="text-sm truncate">{match.team1Name ?? match.team1Label ?? 'TBD'}{isCompleted && match.winnerTeamId === match.team1Id && <span className="sr-only"> (winner)</span>}</span>
                           </div>
-                          <div className={`flex items-center gap-1.5 ${isCompleted && match.winnerTeamId === match.team2Id ? 'text-green-700 font-semibold' : isBye ? 'text-gray-300 italic' : ''}`}>
+                          <div className={`flex items-center gap-1.5 ${isCompleted && match.winnerTeamId === match.team2Id ? 'text-green-700 font-semibold' : isBye ? 'text-gray-500 italic' : ''}`}>
                             {match.team2Seed && <span className="text-xs text-gray-500 w-4 shrink-0">{match.team2Seed}</span>}
                             <span className="text-sm truncate">{isBye ? 'Bye' : (match.team2Name ?? match.team2Label ?? 'TBD')}{isCompleted && match.winnerTeamId === match.team2Id && <span className="sr-only"> (winner)</span>}</span>
                           </div>
@@ -968,7 +968,7 @@ function BracketScoreList({
                           </div>
                         )}
                         {isReady && !readOnly && !liveBoards[match.id] && (
-                          <span className="shrink-0 text-xs font-medium text-orange-600">No score</span>
+                          <span className="shrink-0 text-xs font-medium text-orange-700">No score</span>
                         )}
                       </div>
                     </div>
@@ -1413,7 +1413,7 @@ export function BracketView({ bracket, leagueId, isAdmin = false, sport, timezon
           {/* Podium — brackets with medal matches, once the gold match is decided */}
           {podium && (
             <div className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
-              <span className="text-sm font-semibold text-amber-600">🥇 {podium.gold}</span>
+              <span className="text-sm font-semibold text-amber-700">🥇 {podium.gold}</span>
               <span className="text-sm font-semibold text-gray-500">🥈 {podium.silver}</span>
               {podium.bronze && <span className="text-sm font-semibold text-orange-700">🥉 {podium.bronze}</span>}
             </div>

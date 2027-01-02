@@ -75,7 +75,7 @@ export function InstallmentSchedule({ installments, currency = 'CAD', onPayClick
           </span>
         )}
         {remaining === 0 && (
-          <span className="text-xs font-medium text-green-600">Paid in full</span>
+          <span className="text-xs font-medium text-green-700">Paid in full</span>
         )}
       </div>
 
@@ -105,7 +105,7 @@ export function InstallmentSchedule({ installments, currency = 'CAD', onPayClick
                 <span className="text-sm font-medium text-gray-800">
                   Instalment {inst.installment_number}
                 </span>
-                <span className={`ml-2 text-xs ${overdue ? 'text-red-600 font-medium' : 'text-gray-400'}`}>
+                <span className={`ml-2 text-xs ${overdue ? 'text-red-600 font-medium' : 'text-gray-500'}`}>
                   {inst.status === 'paid'
                     ? `Paid ${fmtDate(inst.due_date, timeZone)}`
                     : overdue
@@ -115,7 +115,7 @@ export function InstallmentSchedule({ installments, currency = 'CAD', onPayClick
               </div>
 
               {/* Amount */}
-              <span className={`text-sm font-semibold tabular-nums shrink-0 ${inst.status === 'paid' ? 'text-gray-400' : 'text-gray-900'}`}>
+              <span className={`text-sm font-semibold tabular-nums shrink-0 ${inst.status === 'paid' ? 'text-gray-500' : 'text-gray-900'}`}>
                 {fmtMoney(inst.amount_cents, currency)}
               </span>
 

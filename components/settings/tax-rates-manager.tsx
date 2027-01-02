@@ -97,7 +97,7 @@ export function TaxRatesManager({ rates }: { rates: TaxRateRow[] }) {
         </ul>
       )}
       {active.length === 0 && !adding && (
-        <p className="mt-4 text-sm text-gray-400">No tax is being collected.</p>
+        <p className="mt-4 text-sm text-gray-500">No tax is being collected.</p>
       )}
 
       {adding ? (

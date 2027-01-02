@@ -122,7 +122,7 @@ export default async function AdminPositionsPage() {
               {isCustom ? (
                 <span className="text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-medium">Custom</span>
               ) : (
-                <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-500">Platform defaults</span>
+                <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">Platform defaults</span>
               )}
             </div>
             <PositionsEditor sport={sport} positions={positions} isCustom={isCustom} />
@@ -130,7 +130,7 @@ export default async function AdminPositionsPage() {
         ))}
 
         {sportData.length === 0 && (
-          <div className="bg-white rounded-lg border p-8 text-center text-gray-400 text-sm">
+          <div className="bg-white rounded-lg border p-8 text-center text-gray-500 text-sm">
             No sports configured yet. Create a league first to see positions here.
           </div>
         )}

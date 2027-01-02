@@ -59,7 +59,7 @@ export function RuleTemplateList({ templates: initial }: { templates: Template[]
       )}
 
       {templates.length === 0 && !creating && (
-        <div className="bg-white rounded-lg border p-12 text-center text-gray-400">
+        <div className="bg-white rounded-lg border p-12 text-center text-gray-500">
           No rule templates yet. Create one above.
         </div>
       )}
@@ -69,8 +69,8 @@ export function RuleTemplateList({ templates: initial }: { templates: Template[]
           <div className="flex items-center gap-3 px-5 py-4">
             <div className="flex-1 min-w-0">
               <p className="font-semibold">{t.title}</p>
-              <p className="text-xs text-gray-400 mt-0.5 line-clamp-1">{t.content.slice(0, 120)}{t.content.length > 120 ? '…' : ''}</p>
-              <p className="text-xs text-gray-400 mt-0.5">
+              <p className="text-xs text-gray-500 mt-0.5 line-clamp-1">{t.content.slice(0, 120)}{t.content.length > 120 ? '…' : ''}</p>
+              <p className="text-xs text-gray-500 mt-0.5">
                 Updated {new Date(t.updated_at ?? t.created_at).toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: 'numeric' })}
               </p>
             </div>

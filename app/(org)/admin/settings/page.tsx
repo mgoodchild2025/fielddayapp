@@ -53,7 +53,7 @@ export default async function AdminSettingsPage() {
               {tier} plan
             </span>
             {subscription?.status && (
-              <span className={`text-xs ${subscription.status === 'active' ? 'text-green-600' : 'text-gray-400'}`}>
+              <span className={`text-xs ${subscription.status === 'active' ? 'text-green-700' : 'text-gray-500'}`}>
                 {subscription.status}
               </span>
             )}

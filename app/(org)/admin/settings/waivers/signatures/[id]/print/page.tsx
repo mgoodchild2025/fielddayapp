@@ -115,15 +115,15 @@ export default async function WaiverSignaturePrintPage({
         {/* Document header */}
         <div className="flex items-start justify-between mb-6 pb-4 border-b-2 border-gray-800">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 mb-1">
+            <p className="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-1">
               {org.name}
             </p>
             <h1 className="text-2xl font-bold text-gray-900">{waiver?.title ?? 'Waiver'}</h1>
             {waiver?.version && (
-              <p className="text-xs text-gray-400 mt-0.5">Version {waiver.version}</p>
+              <p className="text-xs text-gray-500 mt-0.5">Version {waiver.version}</p>
             )}
           </div>
-          <div className="text-right text-xs text-gray-400 shrink-0 ml-6">
+          <div className="text-right text-xs text-gray-500 shrink-0 ml-6">
             <p className="font-medium text-gray-600">{eventName}</p>
             {teamName && <p className="text-gray-500">{teamName}</p>}
             <p className="mt-1">{signedDate}</p>
@@ -145,7 +145,7 @@ export default async function WaiverSignaturePrintPage({
         {/* Signatory details */}
         <div className="mb-6 rounded border border-gray-200 px-4 py-3 grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
           <div>
-            <p className="text-xs uppercase tracking-wide text-gray-400 font-semibold mb-0.5">
+            <p className="text-xs uppercase tracking-wide text-gray-500 font-semibold mb-0.5">
               Player{isGuestSig ? ' (Guest)' : ''}
             </p>
             <p className="font-medium text-gray-900">{player.full_name ?? '—'}</p>
@@ -155,7 +155,7 @@ export default async function WaiverSignaturePrintPage({
 
           {isGuardian && (
             <div>
-              <p className="text-xs uppercase tracking-wide text-gray-400 font-semibold mb-0.5">
+              <p className="text-xs uppercase tracking-wide text-gray-500 font-semibold mb-0.5">
                 Signed By ({guardianLabel})
               </p>
               <p className="font-medium italic text-gray-900" style={{ fontFamily: 'Georgia, serif' }}>
@@ -166,7 +166,7 @@ export default async function WaiverSignaturePrintPage({
 
           {!isGuardian && (
             <div>
-              <p className="text-xs uppercase tracking-wide text-gray-400 font-semibold mb-0.5">Signature</p>
+              <p className="text-xs uppercase tracking-wide text-gray-500 font-semibold mb-0.5">Signature</p>
               <p className="font-medium italic text-lg text-gray-900" style={{ fontFamily: 'Georgia, serif' }}>
                 {sig.signature_name}
               </p>
@@ -174,20 +174,20 @@ export default async function WaiverSignaturePrintPage({
           )}
 
           <div>
-            <p className="text-xs uppercase tracking-wide text-gray-400 font-semibold mb-0.5">Date Signed</p>
+            <p className="text-xs uppercase tracking-wide text-gray-500 font-semibold mb-0.5">Date Signed</p>
             <p className="text-gray-900">{signedDate}</p>
             <p className="text-xs text-gray-500">{signedTime}</p>
           </div>
 
           {teamName && (
             <div>
-              <p className="text-xs uppercase tracking-wide text-gray-400 font-semibold mb-0.5">Team</p>
+              <p className="text-xs uppercase tracking-wide text-gray-500 font-semibold mb-0.5">Team</p>
               <p className="text-gray-900">{teamName}</p>
             </div>
           )}
           {sig.ip_address && (
             <div>
-              <p className="text-xs uppercase tracking-wide text-gray-400 font-semibold mb-0.5">IP Address</p>
+              <p className="text-xs uppercase tracking-wide text-gray-500 font-semibold mb-0.5">IP Address</p>
               <p className="font-mono text-xs text-gray-600">{sig.ip_address}</p>
             </div>
           )}
@@ -195,7 +195,7 @@ export default async function WaiverSignaturePrintPage({
 
         {/* Waiver text */}
         <div className="mb-8">
-          <p className="text-xs uppercase tracking-wide text-gray-400 font-semibold mb-3">Waiver Text</p>
+          <p className="text-xs uppercase tracking-wide text-gray-500 font-semibold mb-3">Waiver Text</p>
           <div className="rounded border border-gray-200 p-5 bg-gray-50">
             {contentIsHtml ? (
               <div
@@ -212,12 +212,12 @@ export default async function WaiverSignaturePrintPage({
 
         {/* Signature block */}
         <div className="border-t-2 border-gray-800 pt-5">
-          <p className="text-xs uppercase tracking-wide text-gray-400 font-semibold mb-4">
+          <p className="text-xs uppercase tracking-wide text-gray-500 font-semibold mb-4">
             Electronic Signature Confirmation
           </p>
           <div className="flex items-end justify-between gap-6">
             <div className="flex-1">
-              <p className="text-xs text-gray-400 mb-1">
+              <p className="text-xs text-gray-500 mb-1">
                 {isGuardian
                   ? `${guardianLabel} — agreed & signed on behalf of ${player.full_name ?? 'the minor player'}`
                   : 'Agreed & signed by'}
@@ -233,11 +233,11 @@ export default async function WaiverSignaturePrintPage({
               <p className="font-medium">{signedDate}</p>
               <p>{signedTime}</p>
               {sig.ip_address && (
-                <p className="font-mono mt-0.5 text-gray-400">{sig.ip_address}</p>
+                <p className="font-mono mt-0.5 text-gray-500">{sig.ip_address}</p>
               )}
             </div>
           </div>
-          <p className="text-xs text-gray-400 mt-4">
+          <p className="text-xs text-gray-500 mt-4">
             This document is an electronic record of a waiver signature captured by {org.name} through
             the Fieldday platform. The signature was entered by the signatory at the date, time, and IP
             address shown above.

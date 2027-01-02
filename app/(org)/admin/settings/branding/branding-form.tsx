@@ -175,7 +175,7 @@ export function BrandingForm({
             <li><strong>Shape:</strong> Square (1:1 ratio) — e.g. 512 × 512 px</li>
             <li><strong>Size:</strong> At least 200 × 200 px, max 10 MB</li>
           </ul>
-          <p className="text-amber-600 text-xs mt-1">
+          <p className="text-amber-700 text-xs mt-1">
             The logo is displayed inside a circle on your public site. A transparent-background square PNG will fill the circle cleanly without any visible edges or white borders.
           </p>
         </div>
@@ -192,7 +192,7 @@ export function BrandingForm({
                 <span className="text-xs text-gray-500">No logo</span>
               )}
             </div>
-            <span className="text-xs text-gray-400">Preview</span>
+            <span className="text-xs text-gray-500">Preview</span>
           </div>
 
           <div className="space-y-2">
@@ -212,7 +212,7 @@ export function BrandingForm({
             >
               {logoUploading ? 'Uploading…' : logoUrl ? 'Replace logo' : 'Upload logo'}
             </button>
-            <p className="text-xs text-gray-400">PNG or SVG recommended · max 10 MB · auto-converted to WebP</p>
+            <p className="text-xs text-gray-500">PNG or SVG recommended · max 10 MB · auto-converted to WebP</p>
             <UploadStatus active={logoUploading} label="Uploading logo" />
             {logoError && <p role="alert" className="text-sm text-red-600">{logoError}</p>}
           </div>

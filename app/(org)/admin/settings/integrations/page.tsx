@@ -17,7 +17,7 @@ export default async function IntegrationsPage() {
 
   return (
     <div className="max-w-2xl">
-      <div className="mb-1 text-sm text-gray-400">
+      <div className="mb-1 text-sm text-gray-500">
         <Link href="/admin/settings" className="hover:text-gray-600 transition-colors">Settings</Link>
         <span className="mx-1">/</span>
         <span className="text-gray-700 font-medium">Integrations</span>
@@ -44,7 +44,7 @@ export default async function IntegrationsPage() {
                   Connect your account to sync your posts. Coming soon.
                 </p>
               </div>
-              <span className="text-xs px-2 py-1 rounded-full bg-gray-100 text-gray-500">Coming soon</span>
+              <span className="text-xs px-2 py-1 rounded-full bg-gray-100 text-gray-600">Coming soon</span>
             </div>
           </div>
         </div>

@@ -131,7 +131,7 @@ export function OrgExportControls() {
                       </svg>
                       <span className="text-green-700 font-medium">Export ready</span>
                       {job?.archive_size_bytes && (
-                        <span className="text-green-600 text-xs">({formatBytes(job.archive_size_bytes)})</span>
+                        <span className="text-green-700 text-xs">({formatBytes(job.archive_size_bytes)})</span>
                       )}
                     </div>
                     <a
@@ -145,7 +145,7 @@ export function OrgExportControls() {
                     </a>
                   </div>
                   {job?.expires_at && (
-                    <p className="text-green-600 text-xs mt-1.5">
+                    <p className="text-green-700 text-xs mt-1.5">
                       Available until {new Date(job.expires_at).toLocaleDateString('en-CA', { dateStyle: 'medium' })}
                       {job.downloaded_at && ` · Last downloaded ${new Date(job.downloaded_at).toLocaleDateString('en-CA', { dateStyle: 'short' })}`}
                     </p>
@@ -244,7 +244,7 @@ export function OrgExportControls() {
             </>
           )}
 
-          <p className="mt-3 text-xs text-gray-400">
+          <p className="mt-3 text-xs text-gray-500">
             You&apos;ll receive an email when the export is ready. Archives are available for 7 days. Maximum 3 exports per 24 hours.
           </p>
         </div>

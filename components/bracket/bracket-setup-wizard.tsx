@@ -165,7 +165,7 @@ export function BracketSetupWizard({ leagueId, divisionId, recommendation, seede
   // ── No bracket + non-org-admin: read-only placeholder ──────────────────────
   if (!bracket && !isOrgAdmin) {
     return (
-      <div className="bg-white rounded-lg border p-10 text-center text-gray-400">
+      <div className="bg-white rounded-lg border p-10 text-center text-gray-500">
         <p className="text-sm">No bracket has been created yet.</p>
       </div>
     )
@@ -344,7 +344,7 @@ export function BracketSetupWizard({ leagueId, divisionId, recommendation, seede
             </label>
           )}
           {bracketType === 'double_elimination' && (
-            <p className="text-xs text-gray-400">
+            <p className="text-xs text-gray-500">
               Double elimination uses a Winners Bracket + Losers Bracket. Teams must lose twice to be eliminated. The LB champion meets the WB champion in the Grand Final.
             </p>
           )}
@@ -399,7 +399,7 @@ export function BracketSetupWizard({ leagueId, divisionId, recommendation, seede
               const isBye = i >= teamsAdvancing
               return (
                 <tr key={teamId} className={`border-b last:border-0 ${isBye ? 'opacity-40' : ''}`}>
-                  <td className="px-4 py-2.5 font-bold text-gray-400 w-10">#{i + 1}</td>
+                  <td className="px-4 py-2.5 font-bold text-gray-500 w-10">#{i + 1}</td>
                   <td className="px-4 py-2.5 font-medium">{teamById.get(teamId) ?? teamId}</td>
                   <td className="px-4 py-2.5 text-center text-gray-500">{team ? `${team.wins}-${team.losses}` : '—'}</td>
                   <td className="px-4 py-2.5 text-center text-gray-500">{team ? `${(team.pointsFor - team.pointsAgainst) >= 0 ? '+' : ''}${team.pointsFor - team.pointsAgainst}` : '—'}</td>

@@ -55,7 +55,7 @@ export function TrashRowActions({ leagueId, name }: { leagueId: string; name: st
             >
               {isPending ? 'Deleting…' : `Permanently delete ${name}?`}
             </button>
-            <button onClick={() => setConfirming(false)} className="text-sm text-gray-400 hover:text-gray-600">
+            <button onClick={() => setConfirming(false)} className="text-sm text-gray-500 hover:text-gray-700">
               Cancel
             </button>
           </div>

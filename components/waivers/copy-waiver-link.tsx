@@ -47,7 +47,7 @@ export function CopyWaiverLink({ url, compact = false }: Props) {
         {/* Text + actions */}
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5 mb-1">
-            <span className="text-amber-600 text-sm">⚠</span>
+            <span className="text-amber-700 text-sm">⚠</span>
             <p className="text-sm font-semibold text-amber-900">Last Resort — Waiver Signing Only</p>
           </div>
           <p className="text-xs text-amber-800 mb-1 leading-relaxed">

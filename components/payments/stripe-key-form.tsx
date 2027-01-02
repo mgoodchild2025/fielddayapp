@@ -59,7 +59,7 @@ export function StripeKeyForm({ orgSlug, hasSecretKey, hasWebhookSecret, isTestM
             <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-green-100 text-green-700">Live · Active</span>
           )}
           {!isConfigured && (
-            <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-500">Not configured</span>
+            <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-600">Not configured</span>
           )}
         </div>
       </div>
@@ -68,11 +68,11 @@ export function StripeKeyForm({ orgSlug, hasSecretKey, hasWebhookSecret, isTestM
         <div className="grid grid-cols-2 gap-3 text-sm">
           <div className="bg-gray-50 rounded-md p-3">
             <p className="text-gray-500 text-xs uppercase tracking-wide mb-1">Secret key</p>
-            <p className="font-semibold text-green-600">Configured ✓</p>
+            <p className="font-semibold text-green-700">Configured ✓</p>
           </div>
           <div className="bg-gray-50 rounded-md p-3">
             <p className="text-gray-500 text-xs uppercase tracking-wide mb-1">Webhook secret</p>
-            <p className={`font-semibold ${hasWebhookSecret ? 'text-green-600' : 'text-amber-600'}`}>
+            <p className={`font-semibold ${hasWebhookSecret ? 'text-green-700' : 'text-amber-700'}`}>
               {hasWebhookSecret ? 'Configured ✓' : 'Not set'}
             </p>
           </div>
@@ -89,7 +89,7 @@ export function StripeKeyForm({ orgSlug, hasSecretKey, hasWebhookSecret, isTestM
           <label className="block text-xs font-medium text-gray-600 mb-1">
             Secret Key
             {detectedMode && (
-              <span className={`ml-2 px-1.5 py-0.5 rounded text-[10px] font-semibold ${detectedMode === 'live' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
+              <span className={`ml-2 px-1.5 py-0.5 rounded text-xs font-semibold ${detectedMode === 'live' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
                 {detectedMode === 'live' ? 'LIVE' : 'TEST'}
               </span>
             )}
@@ -106,12 +106,12 @@ export function StripeKeyForm({ orgSlug, hasSecretKey, hasWebhookSecret, isTestM
             <button
               type="button"
               onClick={() => setShowSecretKey((v) => !v)}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-gray-400 hover:text-gray-600 px-1"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-gray-500 hover:text-gray-700 px-1"
             >
               {showSecretKey ? 'Hide' : 'Show'}
             </button>
           </div>
-          <p className="text-xs text-gray-400 mt-1">
+          <p className="text-xs text-gray-500 mt-1">
             Find this in your{' '}
             <a href="https://dashboard.stripe.com/apikeys" target="_blank" rel="noopener noreferrer" className="underline">Stripe Dashboard → Developers → API keys</a>
           </p>
@@ -131,7 +131,7 @@ export function StripeKeyForm({ orgSlug, hasSecretKey, hasWebhookSecret, isTestM
             <button
               type="button"
               onClick={() => setShowWebhookSecret((v) => !v)}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-gray-400 hover:text-gray-600 px-1"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-gray-500 hover:text-gray-700 px-1"
             >
               {showWebhookSecret ? 'Hide' : 'Show'}
             </button>
@@ -174,14 +174,14 @@ export function StripeKeyForm({ orgSlug, hasSecretKey, hasWebhookSecret, isTestM
           <button
             type="button"
             onClick={() => navigator.clipboard.writeText(webhookUrl)}
-            className="text-xs text-gray-400 hover:text-gray-600 shrink-0"
+            className="text-xs text-gray-500 hover:text-gray-700 shrink-0"
           >
             Copy
           </button>
         </div>
         <p className="text-xs text-gray-500">
           After adding the endpoint, copy the <strong>Signing secret</strong> (whsec_…) from Stripe and paste it in the Webhook Signing Secret field above.
-          Enable <code className="bg-gray-100 px-1 rounded text-[11px]">checkout.session.completed</code> and <code className="bg-gray-100 px-1 rounded text-[11px]">checkout.session.expired</code> (it releases shop orders nobody paid for).
+          Enable <code className="bg-gray-100 px-1 rounded text-xs">checkout.session.completed</code> and <code className="bg-gray-100 px-1 rounded text-xs">checkout.session.expired</code> (it releases shop orders nobody paid for).
         </p>
       </div>
     </div>

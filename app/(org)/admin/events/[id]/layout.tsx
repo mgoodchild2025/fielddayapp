@@ -53,7 +53,7 @@ export default async function EventAdminLayout({
         </div>
       )}
       <div className="print:hidden mb-6">
-        <Link href="/admin/events" className="text-sm text-gray-400 hover:text-gray-600">
+        <Link href="/admin/events" className="text-sm text-gray-500 hover:text-gray-700">
           ← Events
         </Link>
         <div className="flex items-center gap-3 mt-1">

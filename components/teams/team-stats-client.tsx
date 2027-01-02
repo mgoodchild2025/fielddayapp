@@ -50,7 +50,7 @@ export type H2HRecord = {
 function OutcomeBadge({ outcome }: { outcome: SeasonResult['outcome'] }) {
   if (outcome === 'upcoming') {
     return (
-      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-500 uppercase tracking-wide">
+      <span className="text-xs font-bold px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-600 uppercase tracking-wide">
         Upcoming
       </span>
     )
@@ -61,7 +61,7 @@ function OutcomeBadge({ outcome }: { outcome: SeasonResult['outcome'] }) {
     T: { bg: 'bg-amber-50',   text: 'text-amber-700'   },
   }[outcome]
   return (
-    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${cfg.bg} ${cfg.text} uppercase tracking-wide`}>
+    <span className={`text-xs font-bold px-1.5 py-0.5 rounded-full ${cfg.bg} ${cfg.text} uppercase tracking-wide`}>
       {outcome}
     </span>
   )
@@ -70,7 +70,7 @@ function OutcomeBadge({ outcome }: { outcome: SeasonResult['outcome'] }) {
 /** "25–20 · 23–25 · 15–12" from this team's perspective. */
 function SetScores({ sets }: { sets: { mine: number; theirs: number }[] }) {
   return (
-    <span className="text-[11px] text-gray-500 tabular-nums">
+    <span className="text-xs text-gray-500 tabular-nums">
       {sets.map((s, i) => (
         <span key={i}>
           {i > 0 && <span className="text-gray-300"> · </span>}
@@ -203,13 +203,13 @@ function H2HRow({ record, showKind }: { record: H2HRecord; showKind?: boolean })
 
         {/* W-D-L summary */}
         <div className="flex items-center gap-3 shrink-0 text-xs text-gray-500 tabular-nums">
-          <span className="font-bold text-emerald-600">{wins}W</span>
-          {draws > 0 && <span className="font-bold text-amber-600">{draws}D</span>}
+          <span className="font-bold text-emerald-700">{wins}W</span>
+          {draws > 0 && <span className="font-bold text-amber-700">{draws}D</span>}
           <span className="font-bold text-red-600">{losses}L</span>
           <span className="text-gray-500">
             {goalsFor}–{goalsAgainst}
             {' '}
-            <span className={gd > 0 ? 'text-emerald-600' : gd < 0 ? 'text-red-600' : 'text-gray-500'}>
+            <span className={gd > 0 ? 'text-emerald-700' : gd < 0 ? 'text-red-600' : 'text-gray-500'}>
               ({gd > 0 ? '+' : ''}{gd})
             </span>
           </span>

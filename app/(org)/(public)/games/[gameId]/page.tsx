@@ -415,7 +415,7 @@ export default async function GameMatchupPage({
                 </span>
               )}
               {isPostponed && (
-                <span className="text-xs font-semibold text-amber-600 bg-amber-50 border border-amber-100 rounded-full px-2 py-0.5">
+                <span className="text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-100 rounded-full px-2 py-0.5">
                   Postponed
                 </span>
               )}
@@ -456,10 +456,10 @@ export default async function GameMatchupPage({
             <div className="mt-4 flex flex-wrap justify-center gap-2" aria-label="Set scores">
               {(result.sets as { home: number; away: number }[]).map((set, i) => (
                 <div key={i} className="min-w-[4.5rem] rounded-lg bg-gray-50 border border-gray-100 px-3 py-1.5 text-center">
-                  <p className="text-[11px] font-medium uppercase tracking-wide text-gray-500">Set {i + 1}</p>
+                  <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Set {i + 1}</p>
                   <p className="text-base tabular-nums text-gray-700">
                     <span className={set.home > set.away ? 'font-bold text-gray-900' : ''}>{set.home}</span>
-                    <span className="text-gray-400" aria-hidden="true">–</span>
+                    <span className="text-gray-500" aria-hidden="true">–</span>
                     <span className="sr-only"> to </span>
                     <span className={set.away > set.home ? 'font-bold text-gray-900' : ''}>{set.away}</span>
                   </p>
@@ -633,7 +633,7 @@ export default async function GameMatchupPage({
                     key={g.id}
                     href={`/games/${g.id}`}
                     className={`block bg-white rounded-lg px-4 py-3 transition-shadow hover:shadow-sm ${
-                      gIsCancelled ? 'opacity-60' : ''
+                      gIsCancelled ? 'opacity-80' : ''
                     }`}
                     style={isThis
                       ? { border: '2px solid var(--brand-primary)' }
@@ -662,7 +662,7 @@ export default async function GameMatchupPage({
                       {/* Status / badge */}
                       <div className="shrink-0">
                         {isThis ? (
-                          <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-gray-100 text-gray-500">
+                          <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">
                             This game
                           </span>
                         ) : gIsCancelled ? (

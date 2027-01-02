@@ -112,15 +112,15 @@ export default async function EventFinancesPage({ params }: { params: Promise<{ 
             <div>
               <p className="text-sm font-semibold text-gray-900">Net profit</p>
               {pnl.marginPct !== null && (
-                <p className="text-xs text-gray-400">{Math.round(pnl.marginPct * 100)}% margin</p>
+                <p className="text-xs text-gray-500">{Math.round(pnl.marginPct * 100)}% margin</p>
               )}
             </div>
-            <p className={`text-xl font-bold ${pnl.profitCents < 0 ? 'text-red-600' : 'text-green-600'}`}>
+            <p className={`text-xl font-bold ${pnl.profitCents < 0 ? 'text-red-600' : 'text-green-700'}`}>
               {money(pnl.profitCents)}
             </p>
           </div>
         </div>
-        <p className="text-xs text-gray-400">
+        <p className="text-xs text-gray-500">
           Revenue counts paid &amp; manual registration payments, this event&rsquo;s merch sales, and any other income
           you log below (donations, 50/50, sponsorships…). Set unit costs on merch items to include their cost.
         </p>
@@ -135,13 +135,13 @@ export default async function EventFinancesPage({ params }: { params: Promise<{ 
               <div key={r.sessionId ?? 'league'} className="flex items-center justify-between px-5 py-3">
                 <div>
                   <p className="text-sm font-medium text-gray-800">{r.label}</p>
-                  <p className="text-xs text-gray-400">{r.paymentCount} payment{r.paymentCount !== 1 ? 's' : ''}</p>
+                  <p className="text-xs text-gray-500">{r.paymentCount} payment{r.paymentCount !== 1 ? 's' : ''}</p>
                 </div>
                 <p className="text-sm font-semibold tabular-nums">{money(r.amountCents)}</p>
               </div>
             ))}
           </div>
-          <p className="text-xs text-gray-400">
+          <p className="text-xs text-gray-500">
             Grouped by the session each registration was for. Season passes and team fees aren&rsquo;t tied
             to a single session, so they&rsquo;re listed on their own line.
           </p>

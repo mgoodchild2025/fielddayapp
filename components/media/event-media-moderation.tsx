@@ -13,7 +13,7 @@ import { useUndoableRemove } from '@/components/ui/use-undoable-remove'
 const STATUS_BADGE: Record<string, string> = {
   pending: 'bg-amber-100 text-amber-700 border-amber-200',
   approved: 'bg-green-100 text-green-700 border-green-200',
-  hidden: 'bg-gray-100 text-gray-500 border-gray-200',
+  hidden: 'bg-gray-100 text-gray-600 border-gray-200',
 }
 
 export function EventMediaModeration({ items }: { items: EventMediaItem[] }) {
@@ -84,7 +84,7 @@ export function EventMediaModeration({ items }: { items: EventMediaItem[] }) {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={cloudinaryThumb(m.thumbnailUrl ?? m.url, { width: 400, height: 400 })} alt={m.caption ?? 'Upload'} loading="lazy" className="h-full w-full object-cover" />
               {m.mediaType === 'video' && (
-                <span className="absolute bottom-1.5 left-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white">Video</span>
+                <span className="absolute bottom-1.5 left-1.5 rounded bg-black/60 px-1.5 py-0.5 text-xs font-medium text-white">Video</span>
               )}
             </a>
             <div className="p-2 space-y-1.5">

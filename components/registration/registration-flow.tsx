@@ -442,7 +442,7 @@ export function RegistrationFlow({
                   <p className="text-sm text-gray-500 mt-0.5">
                     {date.toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: timezone })}
                     {spotsLeft !== null && (
-                      <span className={`ml-2 ${spotsLeft <= 3 ? 'text-amber-600 font-medium' : ''}`}>
+                      <span className={`ml-2 ${spotsLeft <= 3 ? 'text-amber-700 font-medium' : ''}`}>
                         · {isFull ? 'Full' : `${spotsLeft} spot${spotsLeft !== 1 ? 's' : ''} left`}
                       </span>
                     )}

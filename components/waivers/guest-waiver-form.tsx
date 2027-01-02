@@ -171,7 +171,7 @@ export function GuestWaiverForm({ waiver, leagueId, leagueName, orgId, prefill, 
 
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">
-            Team Name <span className="text-gray-400 font-normal">(optional)</span>
+            Team Name <span className="text-gray-500 font-normal">(optional)</span>
           </label>
           <input aria-label="Team Name (optional)"
             type="text"
@@ -185,7 +185,7 @@ export function GuestWaiverForm({ waiver, leagueId, leagueName, orgId, prefill, 
 
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">
-            Date of Birth <span className="text-gray-400 font-normal">(optional — required if under 18)</span>
+            Date of Birth <span className="text-gray-500 font-normal">(optional — required if under 18)</span>
           </label>
           <input aria-label="Date of Birth (optional — required if under 18)"
             type="date"

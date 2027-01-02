@@ -50,10 +50,10 @@ function StaffForm({
         </div>
       </div>
       <div>
-        <label className="block text-xs font-medium text-gray-600 mb-1">Bio <span className="text-gray-400">(optional)</span></label>
+        <label className="block text-xs font-medium text-gray-600 mb-1">Bio <span className="text-gray-500">(optional)</span></label>
         <textarea aria-label="Bio (optional)" value={bio} onChange={e => setBio(e.target.value)} rows={3} maxLength={500}
           className="w-full border rounded-md px-3 py-2 text-sm resize-none" placeholder="A short bio shown on the public site…" />
-        <p className="text-xs text-gray-400 mt-0.5">{bio.length} / 500</p>
+        <p className="text-xs text-gray-500 mt-0.5">{bio.length} / 500</p>
       </div>
       <div className="flex gap-2">
         <button type="submit" disabled={saving} className="px-4 py-2 text-sm font-semibold text-white rounded-md disabled:opacity-60" style={{ backgroundColor: 'var(--brand-primary)' }}>
@@ -127,14 +127,14 @@ export function StaffManager({ initialStaff }: { initialStaff: StaffMember[] }) 
                 ) : member.avatar_url ? (
                   <Image src={member.avatar_url} alt={member.name} width={48} height={48} className="w-full h-full object-cover" unoptimized />
                 ) : (
-                  <span className="text-lg font-bold text-gray-400">{member.name.charAt(0).toUpperCase()}</span>
+                  <span className="text-lg font-bold text-gray-500">{member.name.charAt(0).toUpperCase()}</span>
                 )}
               </div>
 
               <div className="flex-1 min-w-0">
                 <p className="font-semibold text-sm">{member.name}</p>
                 {member.role && <p className="text-xs text-gray-500 mt-0.5">{member.role}</p>}
-                {member.bio && <p className="text-xs text-gray-400 mt-1 line-clamp-1">{member.bio}</p>}
+                {member.bio && <p className="text-xs text-gray-500 mt-1 line-clamp-1">{member.bio}</p>}
                 <UploadStatus active={uploadingId === member.id} label="Uploading photo" className="mt-1" />
               </div>
 
