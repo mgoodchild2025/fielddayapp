@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation'
 import {
   LayoutDashboard, Trophy, CreditCard, ShoppingBag, Users,
   ClipboardList, Image, Radio, Mail, Settings, PersonStanding, CalendarDays,
-  TrendingUp, Timer, ArrowLeft, CircleHelp, ExternalLink,
+  TrendingUp, Timer, Handshake, ArrowLeft, CircleHelp, ExternalLink,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { OrgContext } from '@/lib/tenant'
@@ -27,6 +27,7 @@ const orgAdminNav: NavItem[] = [
   { label: 'Teams',     href: '/admin/teams',                        icon: Users },
   { label: 'Players',   href: '/admin/players',                      icon: PersonStanding },
   { label: 'Waivers',   href: '/admin/settings/waivers/signatures',  icon: ClipboardList },
+  { label: 'Sponsors',  href: '/admin/sponsors',                     icon: Handshake },
   { label: 'Gallery',   href: '/admin/gallery',                      icon: Image },
   { label: 'Live',      href: '/admin/live',                         icon: Radio },
   { label: 'Messages',  href: '/admin/messages',                     icon: Mail },
@@ -81,7 +82,7 @@ function SidebarContent({ org, role, onClose }: { org: OrgContext; role: string;
               onClick={onClose}
               aria-current={active ? 'page' : undefined}
               className={cn(
-                'flex items-center gap-3 px-3 py-2.5 rounded-md text-sm transition-colors',
+                'flex items-center gap-3 px-3 py-2.5 lg:py-2 rounded-md text-sm transition-colors',
                 active ? 'bg-white/15 font-semibold' : 'opacity-70 hover:opacity-100 hover:bg-white/10'
               )}
             >
@@ -96,7 +97,7 @@ function SidebarContent({ org, role, onClose }: { org: OrgContext; role: string;
           target="_blank"
           rel="noopener noreferrer"
           onClick={onClose}
-          className="flex items-center gap-3 px-3 py-2.5 rounded-md text-sm transition-colors opacity-70 hover:opacity-100 hover:bg-white/10"
+          className="flex items-center gap-3 px-3 py-2.5 lg:py-2 rounded-md text-sm transition-colors opacity-70 hover:opacity-100 hover:bg-white/10"
         >
           <CircleHelp className="w-4 h-4 shrink-0" aria-hidden="true" />
           Help and guides
