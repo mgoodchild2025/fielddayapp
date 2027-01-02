@@ -58,7 +58,7 @@ export function PaymentMethodsField({ value, onChange, instructions, onInstructi
       </div>
       {value.includes('card') && (
         <p className="text-xs text-gray-500 mt-1.5">
-          Card payments require Stripe to be configured in Settings → Payments.
+          Card payments require Stripe to be configured in Settings → Payment setup.
         </p>
       )}
 

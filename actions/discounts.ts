@@ -64,7 +64,7 @@ export async function createDiscount(input: z.infer<typeof discountSchema>) {
   })
 
   if (error) return { error: error.message }
-  revalidatePath('/admin/settings/discounts')
+  revalidatePath('/admin/discounts')
   return { error: null }
 }
 
@@ -92,7 +92,7 @@ export async function updateDiscount(id: string, input: Partial<z.infer<typeof d
     .eq('organization_id', org.id)
 
   if (error) return { error: error.message }
-  revalidatePath('/admin/settings/discounts')
+  revalidatePath('/admin/discounts')
   return { error: null }
 }
 
@@ -110,7 +110,7 @@ export async function deleteDiscount(id: string) {
     .eq('organization_id', org.id)
 
   if (error) return { error: error.message }
-  revalidatePath('/admin/settings/discounts')
+  revalidatePath('/admin/discounts')
   return { error: null }
 }
 

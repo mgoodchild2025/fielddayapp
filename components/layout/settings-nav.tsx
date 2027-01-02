@@ -14,7 +14,9 @@ export function SettingsNav() {
   const router = useRouter()
   const pathname = usePathname()
 
-  if (pathname === '/admin/settings') return null
+  // Signed Waivers is a menu page that happens to live under /settings. League
+  // admins use it too, and every choice in here would turn them away.
+  if (pathname === '/admin/settings' || pathname.startsWith('/admin/settings/waivers/signatures')) return null
 
   const current = SETTINGS_CATEGORIES.find(c => pathname === c.href || pathname.startsWith(c.href + '/')) ?? null
 

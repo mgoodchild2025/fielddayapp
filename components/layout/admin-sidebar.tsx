@@ -1,57 +1,49 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import {
-  LayoutDashboard, Trophy, CreditCard, ShoppingBag, Users,
-  ClipboardList, Image, Radio, Mail, Settings, PersonStanding, CalendarDays,
-  TrendingUp, Timer, Handshake, ArrowLeft, CircleHelp, ExternalLink,
-} from 'lucide-react'
-import type { LucideIcon } from 'lucide-react'
+import { Settings, ArrowLeft, ChevronDown, CircleHelp, ExternalLink } from 'lucide-react'
 import type { OrgContext } from '@/lib/tenant'
 import { cn } from '@/lib/utils'
 import { Overlay } from '@/components/ui/overlay'
+import { scrollBehavior } from '@/lib/motion'
 import { OPEN_ADMIN_MENU } from '@/lib/nav-events'
+import { currentMenuHref, LEAGUE_ADMIN_MENU, ORG_ADMIN_MENU, SETTINGS_HREF } from '@/lib/admin-menu'
 
-interface NavItem { label: string; href: string; icon: LucideIcon }
-
-const orgAdminNav: NavItem[] = [
-  { label: 'Dashboard', href: '/admin/dashboard',                    icon: LayoutDashboard },
-  { label: 'Calendar',  href: '/admin/calendar',                     icon: CalendarDays },
-  { label: 'Events',    href: '/admin/events',                       icon: Trophy },
-  { label: 'Courtside', href: '/admin/courtside',                    icon: Timer },
-  { label: 'Payments',  href: '/admin/payments',                     icon: CreditCard },
-  { label: 'Finances',  href: '/admin/finances',                     icon: TrendingUp },
-  { label: 'Shop',      href: '/admin/shop',                         icon: ShoppingBag },
-  { label: 'Teams',     href: '/admin/teams',                        icon: Users },
-  { label: 'Players',   href: '/admin/players',                      icon: PersonStanding },
-  { label: 'Waivers',   href: '/admin/settings/waivers/signatures',  icon: ClipboardList },
-  { label: 'Sponsors',  href: '/admin/sponsors',                     icon: Handshake },
-  { label: 'Gallery',   href: '/admin/gallery',                      icon: Image },
-  { label: 'Live',      href: '/admin/live',                         icon: Radio },
-  { label: 'Messages',  href: '/admin/messages',                     icon: Mail },
-  { label: 'Settings',  href: '/admin/settings',                     icon: Settings },
-]
-
-const leagueAdminNav: NavItem[] = [
-  { label: 'Events',   href: '/admin/events',                      icon: Trophy },
-  { label: 'Courtside', href: '/admin/courtside',                   icon: Timer },
-  { label: 'Teams',    href: '/admin/teams',                       icon: Users },
-  { label: 'Players',  href: '/admin/players',                     icon: PersonStanding },
-  { label: 'Waivers',  href: '/admin/settings/waivers/signatures', icon: ClipboardList },
-  { label: 'Payments', href: '/admin/payments',                    icon: CreditCard },
-  { label: 'Messages', href: '/admin/messages',                    icon: Mail },
-]
+const ROW = 'flex items-center gap-3 px-3 py-2.5 lg:py-1.5 rounded-md text-sm transition-colors'
+const IDLE = 'opacity-70 hover:opacity-100 hover:bg-white/10'
+const CURRENT = 'bg-white/15 font-semibold'
 
 function SidebarContent({ org, role, onClose }: { org: OrgContext; role: string; onClose?: () => void }) {
   const pathname = usePathname()
-  const navItems = role === 'league_admin' ? leagueAdminNav : orgAdminNav
-  // One item is current: the longest href the path sits under. (Waivers lives
-  // at /admin/settings/waivers/…, so a plain prefix test lit Settings too.)
-  const currentHref = navItems
-    .filter((item) => pathname === item.href || pathname.startsWith(item.href + '/'))
-    .reduce<string | null>((best, item) => (!best || item.href.length > best.length ? item.href : best), null)
+  const menu = role === 'league_admin' ? LEAGUE_ADMIN_MENU : ORG_ADMIN_MENU
+  const currentHref = currentMenuHref(menu, pathname)
+  const listRef = useRef<HTMLElement>(null)
+
+  // The menu can be taller than a small screen: keep the current item in view.
+  useEffect(() => {
+    // By hand: scrollIntoView would also move whatever holds the sliding drawer.
+    const list = listRef.current
+    const item = list?.querySelector('[aria-current]')
+    if (!list || !item) return
+    const box = list.getBoundingClientRect(), row = item.getBoundingClientRect()
+    if (row.top < box.top) list.scrollTop -= box.top - row.top + 12
+    else if (row.bottom > box.bottom - 56) list.scrollTop += row.bottom - box.bottom + 56 // clear of the More fade
+  }, [currentHref])
+
+  // Without a cue the list can end neatly between two rows, and the groups
+  // below it (Website) look like they don't exist.
+  const [moreBelow, setMoreBelow] = useState(false)
+  useEffect(() => {
+    const list = listRef.current
+    if (!list) return
+    const check = () => setMoreBelow(list.scrollTop + list.clientHeight < list.scrollHeight - 8)
+    const sizes = new ResizeObserver(check) // also reports once on observe
+    sizes.observe(list)
+    list.addEventListener('scroll', check, { passive: true })
+    return () => { sizes.disconnect(); list.removeEventListener('scroll', check) }
+  }, [])
 
   return (
     <div className="flex flex-col h-full">
@@ -71,33 +63,37 @@ function SidebarContent({ org, role, onClose }: { org: OrgContext; role: string;
         )}
       </div>
 
-      <nav className="flex-1 min-h-0 overflow-y-auto p-3 space-y-0.5">
-        {navItems.map((item) => {
-          const active = item.href === currentHref
-          const Icon = item.icon
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              onClick={onClose}
-              aria-current={active ? 'page' : undefined}
-              className={cn(
-                'flex items-center gap-3 px-3 py-2.5 lg:py-2 rounded-md text-sm transition-colors',
-                active ? 'bg-white/15 font-semibold' : 'opacity-70 hover:opacity-100 hover:bg-white/10'
-              )}
-            >
-              <Icon className="w-4 h-4 shrink-0" />
-              {item.label}
-            </Link>
-          )
-        })}
-        {/* Last item of the main menu; Public site stays alone at the bottom. */}
+      <nav ref={listRef} aria-label="Admin" className="flex-1 min-h-0 overflow-y-auto p-3">
+        {menu.map((group, gi) => (
+          <div key={group.title ?? 'top'} role="group" aria-label={group.title ?? undefined} className={cn('space-y-0.5', gi > 0 && 'mt-3 lg:mt-2')}>
+            {group.title && (
+              <p aria-hidden="true" className="px-3 pt-1 pb-0.5 text-xs font-semibold opacity-60">{group.title}</p>
+            )}
+            {group.items.map((item) => {
+              const active = item.href === currentHref
+              const Icon = item.icon
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={onClose}
+                  aria-current={active ? 'page' : undefined}
+                  className={cn(ROW, active ? CURRENT : IDLE)}
+                >
+                  <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  {item.label}
+                </Link>
+              )
+            })}
+          </div>
+        ))}
+        {/* Last item of the list, kept away from Public site (they were mis-tapped side by side). */}
         <a
           href="https://docs.fielddayapp.ca"
           target="_blank"
           rel="noopener noreferrer"
           onClick={onClose}
-          className="flex items-center gap-3 px-3 py-2.5 lg:py-2 rounded-md text-sm transition-colors opacity-70 hover:opacity-100 hover:bg-white/10"
+          className={cn(ROW, IDLE, 'mt-3 lg:mt-2')}
         >
           <CircleHelp className="w-4 h-4 shrink-0" aria-hidden="true" />
           Help and guides
@@ -106,8 +102,36 @@ function SidebarContent({ org, role, onClose }: { org: OrgContext; role: string;
         </a>
       </nav>
 
-      <div className="p-2 border-t border-white/10">
-        <Link href="/" onClick={onClose} className="press flex items-center gap-3 min-h-11 px-3 rounded-md text-sm opacity-80 hover:opacity-100 hover:bg-white/10">
+      <div className="relative px-3 py-2 border-t border-white/10">
+        {moreBelow && (
+          <div
+            className="pointer-events-none absolute inset-x-0 bottom-full h-14 flex items-end justify-center pb-1"
+            style={{ background: 'linear-gradient(to top, var(--brand-secondary) 35%, transparent)' }}
+          >
+            {/* For the eye and the thumb; the links themselves are all in the list. */}
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-hidden="true"
+              onClick={() => listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: scrollBehavior() })}
+              className="pointer-events-auto inline-flex items-center gap-1 min-h-8 px-3 rounded-full text-xs font-semibold opacity-80 hover:opacity-100"
+            >
+              More <ChevronDown className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+        {role !== 'league_admin' && (
+          <Link
+            href={SETTINGS_HREF}
+            onClick={onClose}
+            aria-current={currentHref === SETTINGS_HREF ? 'page' : undefined}
+            className={cn(ROW, currentHref === SETTINGS_HREF ? CURRENT : IDLE)}
+          >
+            <Settings className="w-4 h-4 shrink-0" aria-hidden="true" />
+            Settings
+          </Link>
+        )}
+        <Link href="/" onClick={onClose} className="press flex items-center gap-3 min-h-11 lg:min-h-9 px-3 rounded-md text-sm opacity-80 hover:opacity-100 hover:bg-white/10">
           <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
           Public site
         </Link>

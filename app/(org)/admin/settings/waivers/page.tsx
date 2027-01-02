@@ -6,7 +6,7 @@ import { WaiverList } from './waiver-list'
 import type { Metadata } from 'next'
 import { requireOrgMember } from '@/lib/auth'
 
-export const metadata: Metadata = { title: 'Waivers' }
+export const metadata: Metadata = { title: 'Waiver text' }
 
 export default async function AdminWaiversPage() {
   const headersList = await headers()
@@ -46,7 +46,7 @@ export default async function AdminWaiversPage() {
     <div className="max-w-3xl">
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold">Waivers</h1>
+          <h1 className="text-2xl font-bold">Waiver text</h1>
           <p className="text-sm text-gray-500 mt-1">
             The <strong>active</strong> waiver is shown to players during registration. Each league can also use a specific waiver set on its Overview page.
           </p>

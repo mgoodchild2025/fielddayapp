@@ -119,7 +119,7 @@ export function StaffManager({ initialStaff }: { initialStaff: StaffMember[] }) 
           {editingId === member.id ? (
             <StaffForm initial={member} onSave={handleSaved} onCancel={() => setEditingId(null)} />
           ) : (
-            <div className="bg-white border rounded-xl px-5 py-4 flex items-center gap-4">
+            <div className="bg-white border rounded-xl px-5 py-4 flex max-sm:flex-wrap items-center gap-x-4 gap-y-2">
               {/* Avatar */}
               <div className="shrink-0 w-12 h-12 rounded-full bg-gray-100 overflow-hidden flex items-center justify-center">
                 {uploadingId === member.id ? (
@@ -138,7 +138,7 @@ export function StaffManager({ initialStaff }: { initialStaff: StaffMember[] }) 
                 <UploadStatus active={uploadingId === member.id} label="Uploading photo" className="mt-1" />
               </div>
 
-              <div className="shrink-0 flex items-center gap-2">
+              <div className="shrink-0 flex items-center gap-2 max-sm:w-full max-sm:-ml-2.5">
                 <input
                   ref={el => { fileRefs.current[member.id] = el }}
                   type="file" accept="image/jpeg,image/png,image/webp" className="hidden"

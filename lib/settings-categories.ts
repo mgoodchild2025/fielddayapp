@@ -1,5 +1,5 @@
 import {
-  Palette, CreditCard, Bell, ScrollText, Globe, Menu, Plug, Banknote, TicketPercent,
+  Palette, CreditCard, Bell, ScrollText, Globe, Menu, Plug, Banknote,
   BookOpen, Shirt, ScanLine, BellRing, FileSignature, ShieldCheck, Scale,
   type LucideIcon,
 } from 'lucide-react'
@@ -37,8 +37,7 @@ export const SETTINGS_GROUPS: { title: string; items: SettingsCategory[] }[] = [
   {
     title: 'Payments',
     items: [
-      { href: '/admin/settings/payments',      label: 'Payments',         Icon: Banknote,      description: 'Connect your Stripe account to accept online payments.' },
-      { href: '/admin/settings/discounts',     label: 'Discount Codes',   Icon: TicketPercent, description: 'Create and manage promo / discount codes.' },
+      { href: '/admin/settings/payments',      label: 'Payment setup',    Icon: Banknote,      description: 'Connect Stripe, choose how players pay, and set sales tax.' },
     ],
   },
   {
@@ -53,7 +52,7 @@ export const SETTINGS_GROUPS: { title: string; items: SettingsCategory[] }[] = [
   {
     title: 'Compliance',
     items: [
-      { href: '/admin/settings/waivers',       label: 'Waivers',          Icon: FileSignature, description: 'Liability waiver shown during player registration.' },
+      { href: '/admin/settings/waivers',       label: 'Waiver text',      Icon: FileSignature, description: 'Liability waiver shown during player registration.' },
       { href: '/admin/settings/data',          label: 'Data & Privacy',   Icon: ShieldCheck,   description: 'Export player data and manage data retention settings.' },
       { href: '/admin/settings/agreements',    label: 'Legal Agreements', Icon: Scale,         description: 'View the Fieldday agreements your organization has accepted.' },
     ],

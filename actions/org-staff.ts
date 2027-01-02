@@ -34,7 +34,7 @@ export async function upsertStaffMember(
       .update({ name: parsed.data.name, role: parsed.data.role || null, bio: parsed.data.bio || null })
       .eq('id', id).eq('organization_id', org.id)
     if (error) return { id: null, error: error.message }
-    revalidatePath('/'); revalidatePath('/admin/settings/website/staff')
+    revalidatePath('/'); revalidatePath('/admin/staff')
     return { id, error: null }
   }
 
@@ -50,7 +50,7 @@ export async function upsertStaffMember(
     .insert({ organization_id: org.id, ...parsed.data, role: parsed.data.role || null, bio: parsed.data.bio || null, display_order })
     .select('id').single()
   if (error) return { id: null, error: error.message }
-  revalidatePath('/'); revalidatePath('/admin/settings/website/staff')
+  revalidatePath('/'); revalidatePath('/admin/staff')
   return { id: (data as { id: string }).id, error: null }
 }
 
@@ -63,7 +63,7 @@ export async function deleteStaffMember(staffId: string): Promise<{ error: strin
 
   const { error } = await db.from('org_staff').delete().eq('id', staffId).eq('organization_id', org.id)
   if (error) return { error: error.message }
-  revalidatePath('/'); revalidatePath('/admin/settings/website/staff')
+  revalidatePath('/'); revalidatePath('/admin/staff')
   return { error: null }
 }
 
@@ -96,6 +96,6 @@ export async function uploadStaffAvatar(
 
 
   await db.from('org_staff').update({ avatar_url: url }).eq('id', staffId).eq('organization_id', org.id)
-  revalidatePath('/'); revalidatePath('/admin/settings/website/staff')
+  revalidatePath('/'); revalidatePath('/admin/staff')
   return { url, error: null }
 }

@@ -11,7 +11,7 @@ import { FiscalYearForm } from '@/components/finances/fiscal-year-form'
 import type { Metadata } from 'next'
 import { requireOrgMember } from '@/lib/auth'
 
-export const metadata: Metadata = { title: 'Payment settings' }
+export const metadata: Metadata = { title: 'Payment setup' }
 
 export default async function PaymentSettingsPage() {
   const headersList = await headers()
@@ -68,7 +68,7 @@ export default async function PaymentSettingsPage() {
       <div className="mb-6">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold">Payments</h1>
+            <h1 className="text-2xl font-bold">Payment setup</h1>
             <p className="text-sm text-gray-500 mt-1">
               Connect your own Stripe account to accept online registration payments.
               Without it, players can still register and you collect payment offline.

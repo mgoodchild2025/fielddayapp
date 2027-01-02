@@ -144,7 +144,7 @@ export default async function WaiverSignaturesPage({ searchParams }: Props) {
     <div className="max-w-5xl">
       <div className="mb-6">
         {scope.isOrgAdmin && <Link href="/admin/settings/waivers" className="text-sm text-gray-400 hover:text-gray-600">
-            ← Waivers
+            ← Waiver text
           </Link>}
         <h1 className="text-2xl font-bold mt-1">Signed Waivers</h1>
         <p className="text-sm text-gray-500 mt-1">

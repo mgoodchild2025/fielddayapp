@@ -48,7 +48,7 @@ export function chargeLines(product: Priced, lines: Sized[], due: JerseyDue): { 
 /** Which ways this order can be paid, and the instructions for paying without a card. */
 export function payOptions({ hasStripe, shopMode, productInstructions, shopInstructions, registrationInstructions }: {
   hasStripe: boolean
-  /** Admin → Settings → Payments: 'manual' = the shop doesn't take cards. */
+  /** Admin → Settings → Payment setup: 'manual' = the shop doesn't take cards. */
   shopMode: string | null | undefined
   productInstructions: string | null
   shopInstructions: string | null | undefined

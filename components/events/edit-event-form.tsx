@@ -809,7 +809,7 @@ export function EditEventForm({ league, waivers, ruleTemplates, hasEarlyBird = f
             {waivers.length === 0 && (
               <p className="text-xs text-amber-600 mt-1">
                 No waivers set up.{' '}
-                <a href="/admin/settings/waivers" className="underline">Create one in Settings → Waivers</a>.
+                <a href="/admin/settings/waivers" className="underline">Create one in Settings → Waiver text</a>.
               </p>
             )}
           </Field>

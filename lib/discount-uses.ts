@@ -4,7 +4,7 @@ import type { createServiceRoleClient } from '@/lib/supabase/service'
  * A discount code's uses: the purchases that hold it — one per registration,
  * team fee or shop checkout, however many payment rows it took (a retried card
  * checkout, a revisited $0 step). Failed payments and cancelled orders don't
- * count. The SAME rule drives the use count on Settings → Discounts, the
+ * count. The SAME rule drives the use count on Admin → Discount Codes, the
  * "Used by" list, and every usage-limit check (`isCodeUsedUp`) — the old
  * `discount_codes.use_count` counter went up on every checkout attempt
  * (6 "uses" for 3 purchases) and is no longer read.
