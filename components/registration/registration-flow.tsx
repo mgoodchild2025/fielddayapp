@@ -391,7 +391,7 @@ export function RegistrationFlow({
                   {seasonPassQuote.prorated ? (
                     <>
                       <s>{formatDollars(seasonPassQuote.fullPriceCents)}</s>{' '}
-                      <span className="font-semibold text-gray-900">${(seasonPassQuote.priceCents / 100).toFixed(seasonPassQuote.priceCents % 100 === 0 ? 0 : 2)}</span>
+                      <span className="font-semibold text-gray-900">{formatDollars(seasonPassQuote.priceCents)}</span>
                       {' — covers the remaining '}{seasonPassQuote.remainingSessions} of {seasonPassQuote.totalSessions} sessions
                     </>
                   ) : (

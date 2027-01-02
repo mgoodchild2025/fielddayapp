@@ -48,16 +48,6 @@ export function ShopItemCard({ item, onAddToCart, addedKey }: Props) {
     if (idx >= 0) setSelectedImageIdx(idx)
   }
 
-  // Short, single-line description preview for the card. Truncating the TEXT
-  // (not relying on CSS line-clamp) avoids the iOS Safari bug where
-  // -webkit-line-clamp shows an ellipsis but doesn't cap the element height,
-  // leaving tall blank space. The modal shows the full description.
-  const descPreview = (() => {
-    const d = item.description?.replace(/\s+/g, ' ').trim()
-    if (!d) return null
-    return d.length > 110 ? d.slice(0, 110).trimEnd() + '…' : d
-  })()
-
   const hasVariants = item.variants.length > 0
   const needsVariantSelection = hasVariants && !selectedVariantId
   const selectedVariant = item.variants.find((v) => v.id === selectedVariantId) ?? null
@@ -249,9 +239,8 @@ export function ShopItemCard({ item, onAddToCart, addedKey }: Props) {
               className="text-left focus:outline-none w-full"
             >
               <h3 className="font-semibold text-gray-900 text-sm leading-snug hover:underline">{item.name}</h3>
-              {descPreview && (
-                <p className="text-xs text-gray-500 mt-0.5 leading-relaxed break-words">{descPreview}</p>
-              )}
+              {/* The write-up opens with the item: on a phone it filled the card. */}
+              {item.description?.trim() && <span className="block text-xs text-gray-500 mt-0.5 underline underline-offset-2">Details</span>}
             </button>
             <p className="text-base font-bold mt-1.5" style={{ color: 'var(--brand-primary-ink, var(--brand-primary))' }}>
               ${(item.price_cents / 100).toFixed(2)}

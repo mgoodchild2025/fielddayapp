@@ -10,6 +10,7 @@ import { Home, Trophy, Zap, ChevronUp, ChevronDown } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { SaveBar } from '@/components/ui/save-bar'
+import { HeroPhotoField } from './hero-photo-field'
 import { useUnsavedChanges } from '@/components/ui/use-unsaved-changes'
 
 type Theme = 'community' | 'club' | 'pro'
@@ -102,11 +103,13 @@ interface Props {
   currentTheme: Theme
   orgSlug: string
   heroContent: { headline?: string; subheadline?: string; cta_label?: string; cta_href?: string }
+  heroImageUrl: string | null
+  orgName: string
   aboutContent: { title?: string; body?: string }
   savedSections: { key: string; visible: boolean }[] | null
 }
 
-export function WebsiteSettingsForm({ currentTheme, orgSlug, heroContent, aboutContent, savedSections }: Props) {
+export function WebsiteSettingsForm({ currentTheme, orgSlug, orgName, heroContent, heroImageUrl, aboutContent, savedSections }: Props) {
   const [saveError, setSaveError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [dirty, setDirty] = useState(false)
@@ -354,11 +357,16 @@ export function WebsiteSettingsForm({ currentTheme, orgSlug, heroContent, aboutC
 
       {/* ── Hero Section ── */}
       <div className="bg-white rounded-lg border p-5 space-y-4">
-        <h2 className="font-semibold">Hero Section</h2>
+        <h2 className="font-semibold">Home page banner</h2>
         <p className="text-sm text-gray-500">
           The large banner at the top of your homepage. Leave fields blank to use defaults.
         </p>
         <div className="space-y-3">
+          <HeroPhotoField
+            initialUrl={heroImageUrl}
+            tint={selectedTheme === 'club' ? 'var(--brand-primary)' : 'var(--brand-secondary)'}
+            title={watch('hero_headline') || orgName}
+          />
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Headline</label>
             <input aria-label="Headline"

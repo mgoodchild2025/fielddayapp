@@ -1,5 +1,6 @@
 'use server'
 
+import { displayName, type RosterNameStyle } from '@/lib/team-cards'
 import { revalidatePath } from 'next/cache'
 import { headers } from 'next/headers'
 import { z } from 'zod'
@@ -36,13 +37,14 @@ type Row = {
   status: 'pending' | 'approved' | 'hidden'; created_at: string
 }
 
-async function mapRows(db: ReturnType<typeof createServiceRoleClient>, rows: Row[], leagueNames?: Map<string, string>): Promise<EventMediaItem[]> {
+/** Galleries are public, so they credit "Sam L.", like the TV; only the admin queue gets full names. */
+async function mapRows(db: ReturnType<typeof createServiceRoleClient>, rows: Row[], nameStyle: RosterNameStyle, leagueNames?: Map<string, string>): Promise<EventMediaItem[]> {
   const uploaderIds = [...new Set(rows.map((r) => r.uploaded_by).filter(Boolean) as string[])]
   const names = new Map<string, string>()
   if (uploaderIds.length > 0) {
     const { data: profiles } = await db.from('profiles').select('id, full_name').in('id', uploaderIds)
     for (const p of (profiles ?? []) as { id: string; full_name: string | null }[]) {
-      if (p.full_name) names.set(p.id, p.full_name)
+      if (p.full_name) names.set(p.id, displayName(p.full_name, nameStyle))
     }
   }
   return rows.map((r) => ({
@@ -72,7 +74,7 @@ export async function getApprovedEventMedia(leagueId: string): Promise<EventMedi
     .from('event_media').select(SELECT)
     .eq('league_id', leagueId).eq('status', 'approved')
     .order('created_at', { ascending: false })
-  return mapRows(db, (data ?? []) as Row[])
+  return mapRows(db, (data ?? []) as Row[], 'short')
 }
 
 /** All media for one event, any status (admin moderation queue). */
@@ -84,7 +86,7 @@ export async function getEventMediaForAdmin(leagueId: string): Promise<EventMedi
     .from('event_media').select(SELECT)
     .eq('league_id', leagueId)
     .order('created_at', { ascending: false })
-  return mapRows(db, (data ?? []) as Row[])
+  return mapRows(db, (data ?? []) as Row[], 'full')
 }
 
 /** Approved media across all of an org's events (org-wide /media page). */
@@ -102,7 +104,7 @@ export async function getOrgApprovedEventMedia(orgId: string, limit = 60): Promi
   const { data: leagues } = await db.from('leagues').select('id, name').in('id', leagueIds)
   const leagueNames = new Map<string, string>()
   for (const l of (leagues ?? []) as { id: string; name: string }[]) leagueNames.set(l.id, l.name)
-  return mapRows(db, rows, leagueNames)
+  return mapRows(db, rows, 'short', leagueNames)
 }
 
 // ── Write ────────────────────────────────────────────────────────────────────
